@@ -1,0 +1,3 @@
+# Store every file byte-for-byte: no line-ending conversion. The station's
+# scripts are LF, the .cmd files and config.json are CRLF, and both work as-is.
+* -text

@@ -1,0 +1,21 @@
+# Student and device records never go to GitHub. They stay on the station PC
+# and in its backups (see README, "Backups").
+data/
+data-full/
+
+# Hand-made snapshots, some holding roster and issue-log copies.
+archive/
+
+# Label previews the station draws on demand.
+.preview-cache/
+
+# Odds and ends.
+*.lock
+*.tmp
+*.bak
+Thumbs.db
+desktop.ini
+
+# Output the test suites leave behind.
+tests/regression/student-test/
+tests/**/*.png

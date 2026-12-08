@@ -1,0 +1,666 @@
+# Part of the Asset Tagging Station - dot-sourced by Scan-And-Print.ps1, in order.
+# The main window: layout, the device list and its helpers.
+# Not run on its own. (Lines 3869-4506 of the single-file version.)
+
+$clrOk      = [System.Drawing.Color]::FromArgb(31, 122, 60)
+$clrWarn    = [System.Drawing.Color]::FromArgb(186, 128, 16)
+$clrErr     = [System.Drawing.Color]::FromArgb(178, 42, 42)
+$clrIdle    = [System.Drawing.Color]::FromArgb(222, 226, 231)
+$clrInk     = [System.Drawing.Color]::FromArgb(55, 58, 62)
+$clrRowDone = [System.Drawing.Color]::FromArgb(223, 243, 228)
+$clrRowNext = [System.Drawing.Color]::FromArgb(209, 231, 255)
+$clrRowFlag = [System.Drawing.Color]::FromArgb(250, 205, 205)
+$clrRowBroken  = [System.Drawing.Color]::FromArgb(255, 236, 200)
+$clrRowRetired = [System.Drawing.Color]::FromArgb(232, 233, 236)
+$clrRowImport  = [System.Drawing.Color]::FromArgb(233, 222, 250)
+$clrRowUncollected = [System.Drawing.Color]::FromArgb(208, 236, 240)
+# A student is being held for the next device (banner and prompt).
+$clrInfo    = [System.Drawing.Color]::FromArgb(29, 78, 160)
+
+$fontRow     = New-Object System.Drawing.Font('Segoe UI', 9)
+$fontRowBold = New-Object System.Drawing.Font('Segoe UI', 9, [System.Drawing.FontStyle]::Bold)
+
+$form = New-Object System.Windows.Forms.Form
+$form.Text = 'Asset Tagging Station'
+if ($script:AppIcon) { $form.Icon = $script:AppIcon }
+$form.ClientSize = New-Object System.Drawing.Size(900, 756)
+$form.MinimumSize = New-Object System.Drawing.Size(760, 540)
+$form.StartPosition = 'CenterScreen'
+$form.BackColor = [System.Drawing.Color]::FromArgb(246, 247, 249)
+
+$lblPrompt = New-Object System.Windows.Forms.Label
+$lblPrompt.Text = 'Scan the serial barcode on the box'
+$lblPrompt.Font = New-Object System.Drawing.Font('Segoe UI', 10)
+$lblPrompt.Location = New-Object System.Drawing.Point(536, 6)
+$lblPrompt.Size = New-Object System.Drawing.Size(316, 44)
+$lblPrompt.TextAlign = 'MiddleLeft'
+$lblPrompt.AutoEllipsis = $true
+$lblPrompt.ForeColor = [System.Drawing.Color]::White
+$lblPrompt.BackColor = [System.Drawing.Color]::Transparent
+$lblPrompt.Anchor = 'Top,Right'
+$script:PromptText     = $lblPrompt.Text
+$script:PromptFont     = $lblPrompt.Font
+$script:PromptFontBold = New-Object System.Drawing.Font('Segoe UI', 10, [System.Drawing.FontStyle]::Bold)
+
+# What the next scan does: tag new boxes, hand devices out, or check them in.
+# See "scan modes" further down.
+$script:ModeButtons = @()
+foreach ($m in @(@('Tag devices', 'Tag', 20, 104), @('Hand out', 'HandOut', 128, 96), @('Check in', 'CheckIn', 228, 96))) {
+    $b = New-Object System.Windows.Forms.RadioButton
+    $b.Appearance = 'Button'
+    $b.TextAlign = 'MiddleCenter'
+    $b.Text = $m[0]
+    $b.Tag = $m[1]
+    $b.Location = New-Object System.Drawing.Point($m[2], 9)
+    $b.Size = New-Object System.Drawing.Size($m[3], 28)
+    $b.Font = New-Object System.Drawing.Font('Segoe UI', 9, [System.Drawing.FontStyle]::Bold)
+    $b.FlatStyle = 'Flat'
+    $b.TabStop = $false
+    $b.Anchor = 'Top,Left'
+    # A RadioButton that gets focus without the mouse (the window coming back
+    # to the front, say) raises Click. Only a real change of mode may reset
+    # things, or a held student would be dropped. Esc drops a held student.
+    $b.Add_Click({ if ([string]$this.Tag -ne $script:ScanMode) { Set-ScanMode ([string]$this.Tag) }; Reset-Input })
+    $form.Controls.Add($b)
+    $script:ModeButtons += $b
+}
+
+$lblBatch = New-Object System.Windows.Forms.Label
+$lblBatch.Text = 'Batch / PO'
+$lblBatch.Font = New-Object System.Drawing.Font('Segoe UI', 9)
+$lblBatch.Location = New-Object System.Drawing.Point(660, 16)
+$lblBatch.Size = New-Object System.Drawing.Size(70, 20)
+$lblBatch.Anchor = 'Top,Right'
+$form.Controls.Add($lblBatch)
+
+$txtBatch = New-Object System.Windows.Forms.TextBox
+$txtBatch.Font = New-Object System.Drawing.Font('Segoe UI', 9)
+$txtBatch.Location = New-Object System.Drawing.Point(732, 13)
+$txtBatch.Size = New-Object System.Drawing.Size(148, 22)
+$txtBatch.Anchor = 'Top,Right'
+$form.Controls.Add($txtBatch)
+
+# The operator's guide, Help.html beside the script. Also on F1, from anywhere
+# in the window.
+$btnHelp = New-Object System.Windows.Forms.Button
+$btnHelp.Text = 'Help'
+$btnHelp.Font = New-Object System.Drawing.Font('Segoe UI', 9)
+$btnHelp.Location = New-Object System.Drawing.Point(584, 11)
+$btnHelp.Size = New-Object System.Drawing.Size(64, 26)
+$btnHelp.TabStop = $false
+$btnHelp.Anchor = 'Top,Right'
+
+# The scan box: in a coloured frame right above the list, with what to scan
+# beside it. Blue while it has the cursor (a scan will land in it); amber when
+# the cursor is somewhere else, so it is obvious a scan would go astray.
+# The ready colour follows the mode (see Update-StudentPrompt).
+$script:ScanReadyColour = [System.Drawing.Color]::FromArgb(31, 122, 60)
+$clrScanAway  = [System.Drawing.Color]::FromArgb(186, 128, 16)
+$pnlScan = New-Object System.Windows.Forms.Panel
+$pnlScan.Name = 'pnlScan'
+$pnlScan.Location = New-Object System.Drawing.Point(20, 180)
+$pnlScan.Size = New-Object System.Drawing.Size(860, 56)
+$pnlScan.BackColor = $clrScanAway
+$pnlScan.Anchor = 'Top,Left,Right'
+$form.Controls.Add($pnlScan)
+
+$txtScan = New-Object System.Windows.Forms.TextBox
+$txtScan.Font = New-Object System.Drawing.Font('Consolas', 20)
+$txtScan.Location = New-Object System.Drawing.Point(6, 6)
+$txtScan.Size = New-Object System.Drawing.Size(520, 44)
+$txtScan.Anchor = 'Top,Left,Right'
+$pnlScan.Controls.Add($txtScan)
+$pnlScan.Controls.Add($lblPrompt)
+$txtScan.Add_Enter({ $pnlScan.BackColor = $script:ScanReadyColour })
+$txtScan.Add_Leave({ $pnlScan.BackColor = $clrScanAway })
+$pnlScan.Add_Click({ $txtScan.Focus() | Out-Null })
+$lblPrompt.Add_Click({ $txtScan.Focus() | Out-Null })
+
+$pnlStatus = New-Object System.Windows.Forms.Panel
+$pnlStatus.Location = New-Object System.Drawing.Point(20, 76)
+$pnlStatus.Size = New-Object System.Drawing.Size(860, 96)
+$pnlStatus.BackColor = $clrIdle
+$pnlStatus.Anchor = 'Top,Left,Right'
+$form.Controls.Add($pnlStatus)
+
+$lblStatus = New-Object System.Windows.Forms.Label
+$lblStatus.Font = New-Object System.Drawing.Font('Segoe UI', 22, [System.Drawing.FontStyle]::Bold)
+$lblStatus.Location = New-Object System.Drawing.Point(16, 10)
+$lblStatus.Size = New-Object System.Drawing.Size(828, 42)
+$lblStatus.ForeColor = $clrInk
+$lblStatus.Anchor = 'Top,Left,Right'
+$pnlStatus.Controls.Add($lblStatus)
+
+$lblStatusSub = New-Object System.Windows.Forms.Label
+$lblStatusSub.Font = New-Object System.Drawing.Font('Segoe UI', 10)
+$lblStatusSub.Location = New-Object System.Drawing.Point(18, 54)
+$lblStatusSub.Size = New-Object System.Drawing.Size(826, 36)
+$lblStatusSub.ForeColor = $clrInk
+$lblStatusSub.Anchor = 'Top,Left,Right'
+$pnlStatus.Controls.Add($lblStatusSub)
+
+# Up to three buttons at the banner's right, for the device just scanned
+# (Student label / Check in, Hand out..., Undo / Broken / Decommission).
+# Every new banner hides them. Set-BannerActions spaces them.
+$script:BannerButtons = @()
+foreach ($i in 0, 1, 2) {
+    $b = New-Object System.Windows.Forms.Button
+    $b.Location = New-Object System.Drawing.Point(688, (12 + 40 * $i))
+    $b.Size = New-Object System.Drawing.Size(156, 32)
+    $b.Font = New-Object System.Drawing.Font('Segoe UI', 9, [System.Drawing.FontStyle]::Bold)
+    $b.BackColor = [System.Drawing.Color]::White
+    $b.ForeColor = $clrInk
+    $b.TabStop = $false
+    $b.Visible = $false
+    $b.Anchor = 'Top,Right'
+    $b.Tag = $i
+    $b.Add_Click({ Invoke-BannerAction ([int]$this.Tag); Reset-Input })
+    $pnlStatus.Controls.Add($b)
+    $script:BannerButtons += $b
+}
+
+$lblFind = New-Object System.Windows.Forms.Label
+$lblFind.Text = 'Find'
+$lblFind.Font = New-Object System.Drawing.Font('Segoe UI', 9)
+$lblFind.Location = New-Object System.Drawing.Point(20, 48)
+$lblFind.Size = New-Object System.Drawing.Size(34, 20)
+$lblFind.Anchor = 'Top,Left'
+$form.Controls.Add($lblFind)
+
+$txtSearch = New-Object System.Windows.Forms.TextBox
+$txtSearch.Font = New-Object System.Drawing.Font('Segoe UI', 10)
+$txtSearch.Location = New-Object System.Drawing.Point(58, 44)
+$txtSearch.Size = New-Object System.Drawing.Size(280, 24)
+$txtSearch.Anchor = 'Top,Left'
+$form.Controls.Add($txtSearch)
+
+$btnClearSearch = New-Object System.Windows.Forms.Button
+$btnClearSearch.Text = 'Clear'
+$btnClearSearch.Font = New-Object System.Drawing.Font('Segoe UI', 9)
+$btnClearSearch.Location = New-Object System.Drawing.Point(346, 43)
+$btnClearSearch.Size = New-Object System.Drawing.Size(66, 26)
+$btnClearSearch.TabStop = $false
+$btnClearSearch.Anchor = 'Top,Left'
+$form.Controls.Add($btnClearSearch)
+
+$lblMatch = New-Object System.Windows.Forms.Label
+$lblMatch.Font = New-Object System.Drawing.Font('Segoe UI', 9)
+$lblMatch.Location = New-Object System.Drawing.Point(424, 48)
+$lblMatch.Size = New-Object System.Drawing.Size(206, 20)
+$lblMatch.AutoEllipsis = $true
+$lblMatch.ForeColor = [System.Drawing.Color]::FromArgb(70, 74, 80)
+$lblMatch.Anchor = 'Top,Left,Right'
+$form.Controls.Add($lblMatch)
+
+# The serial qualifier: characters every serial in this batch contains.
+$lblQual = New-Object System.Windows.Forms.Label
+$lblQual.Text = 'Serial must contain'
+$lblQual.Font = New-Object System.Drawing.Font('Segoe UI', 9)
+$lblQual.Location = New-Object System.Drawing.Point(388, 16)
+$lblQual.Size = New-Object System.Drawing.Size(122, 20)
+$lblQual.TextAlign = 'TopRight'
+$lblQual.Anchor = 'Top,Right'
+$form.Controls.Add($lblQual)
+
+$txtQual = New-Object System.Windows.Forms.TextBox
+$txtQual.Font = New-Object System.Drawing.Font('Consolas', 11)
+$txtQual.Location = New-Object System.Drawing.Point(514, 13)
+$txtQual.Size = New-Object System.Drawing.Size(136, 24)
+$txtQual.MaxLength = 60
+$txtQual.TabStop = $false
+$txtQual.Anchor = 'Top,Right'
+$txtQual.Text = "$($cfg.SerialMustContain)".Trim()
+$form.Controls.Add($txtQual)
+$ttQual = New-Object System.Windows.Forms.ToolTip
+$ttQual.SetToolTip($txtQual, 'A few characters every serial in this batch has, such as CND. For a mixed batch list several, separated by commas: MPT, CND, QRZ - a serial needs just one of them. A scan with none is refused as the wrong barcode. Press Enter to apply; empty turns it off.')
+
+$lvPool = New-Object System.Windows.Forms.ListView
+$lvPool.Location = New-Object System.Drawing.Point(20, 244)
+$lvPool.Size = New-Object System.Drawing.Size(860, 326)
+$lvPool.View = 'Details'
+$lvPool.FullRowSelect = $true
+$lvPool.HideSelection = $false
+$lvPool.Font = $fontRow
+$lvPool.Anchor = 'Top,Bottom,Left,Right'
+[void]$lvPool.Columns.Add('#', 54)
+[void]$lvPool.Columns.Add('Asset ID', 130)
+[void]$lvPool.Columns.Add('Serial', 190)
+[void]$lvPool.Columns.Add('Status', 112)
+[void]$lvPool.Columns.Add('Tagged (UTC)', 160)
+[void]$lvPool.Columns.Add('Issued to', 184)
+$form.Controls.Add($lvPool)
+
+$lblCount = New-Object System.Windows.Forms.Label
+$lblCount.Font = New-Object System.Drawing.Font('Segoe UI', 10)
+# Two lines: the pool on the first; old list, imports to check, spares and
+# out of service on the second, so none of them is cut off.
+$lblCount.Location = New-Object System.Drawing.Point(20, 578)
+$lblCount.Size = New-Object System.Drawing.Size(560, 44)
+$lblCount.AutoEllipsis = $true
+$lblCount.Anchor = 'Bottom,Left'
+
+# Backup state, right of the counters: when the log was last copied, and
+# whether the off-machine copy is working. Amber when it is not.
+$lblBackup = New-Object System.Windows.Forms.Label
+$lblBackup.Font = New-Object System.Drawing.Font('Segoe UI', 9)
+$lblBackup.Location = New-Object System.Drawing.Point(584, 600)
+$lblBackup.Size = New-Object System.Drawing.Size(296, 20)
+$lblBackup.TextAlign = 'MiddleRight'
+$lblBackup.Anchor = 'Bottom,Right'
+$lblBackup.ForeColor = [System.Drawing.Color]::FromArgb(110, 114, 120)
+$ttBackup = New-Object System.Windows.Forms.ToolTip
+$form.Controls.Add($lblBackup)
+$form.Controls.Add($lblCount)
+
+$lblTemplate = New-Object System.Windows.Forms.Label
+$lblTemplate.Font = New-Object System.Drawing.Font('Segoe UI', 9)
+$lblTemplate.Location = New-Object System.Drawing.Point(636, 626)
+$lblTemplate.Size = New-Object System.Drawing.Size(244, 22)
+$lblTemplate.TextAlign = 'MiddleRight'
+$lblTemplate.Anchor = 'Bottom,Right'
+$form.Controls.Add($lblTemplate)
+
+$lblProfile = New-Object System.Windows.Forms.Label
+$lblProfile.Text = 'Label'
+$lblProfile.Font = New-Object System.Drawing.Font('Segoe UI', 9)
+$lblProfile.Location = New-Object System.Drawing.Point(20, 628)
+$lblProfile.Size = New-Object System.Drawing.Size(38, 20)
+$lblProfile.Anchor = 'Bottom,Left'
+$form.Controls.Add($lblProfile)
+
+$cmbProfile = New-Object System.Windows.Forms.ComboBox
+$cmbProfile.DropDownStyle = 'DropDownList'
+$cmbProfile.Font = New-Object System.Drawing.Font('Segoe UI', 9)
+$cmbProfile.Location = New-Object System.Drawing.Point(62, 625)
+$cmbProfile.Size = New-Object System.Drawing.Size(200, 24)
+$cmbProfile.TabStop = $false
+$cmbProfile.Anchor = 'Bottom,Left'
+$form.Controls.Add($cmbProfile)
+
+# Shares the slot occupied by $lblTemplate: a sheet profile has no .lbx to
+# name, and a thermal profile has no sheet to print. Only one is ever visible.
+# Which slot the next sheet starts at. Deliberately session state and not
+# config: a part-used sheet is used up by one print, so a start position that
+# survived a restart would silently skip labels on a fresh sheet.
+$script:AveryStart = 1
+
+$btnStart = New-Object System.Windows.Forms.Button
+$btnStart.Text = 'Slot 1'
+$btnStart.Font = New-Object System.Drawing.Font('Segoe UI', 9)
+$btnStart.Location = New-Object System.Drawing.Point(636, 624)
+$btnStart.Size = New-Object System.Drawing.Size(68, 26)
+$btnStart.TabStop = $false
+$btnStart.Visible = $false
+$btnStart.Anchor = 'Bottom,Right'
+$form.Controls.Add($btnStart)
+
+$ttStart = New-Object System.Windows.Forms.ToolTip
+$ttStart.SetToolTip($btnStart, 'Choose which label on the sheet to start printing at, for a sheet that has already been part used.')
+
+$btnSheet = New-Object System.Windows.Forms.Button
+$btnSheet.Text = 'Print sheet (0)'
+$btnSheet.Font = New-Object System.Drawing.Font('Segoe UI', 9, [System.Drawing.FontStyle]::Bold)
+$btnSheet.Location = New-Object System.Drawing.Point(710, 624)
+$btnSheet.Size = New-Object System.Drawing.Size(170, 26)
+$btnSheet.TabStop = $false
+$btnSheet.Visible = $false
+$btnSheet.Anchor = 'Bottom,Right'
+$form.Controls.Add($btnSheet)
+
+$lblPrinter = New-Object System.Windows.Forms.Label
+$lblPrinter.Text = 'Printer'
+$lblPrinter.Font = New-Object System.Drawing.Font('Segoe UI', 9)
+$lblPrinter.Location = New-Object System.Drawing.Point(276, 628)
+$lblPrinter.Size = New-Object System.Drawing.Size(48, 20)
+$lblPrinter.Anchor = 'Bottom,Left'
+$form.Controls.Add($lblPrinter)
+
+$cmbPrinter = New-Object System.Windows.Forms.ComboBox
+$cmbPrinter.DropDownStyle = 'DropDownList'
+$cmbPrinter.Font = New-Object System.Drawing.Font('Segoe UI', 9)
+$cmbPrinter.Location = New-Object System.Drawing.Point(328, 625)
+$cmbPrinter.Size = New-Object System.Drawing.Size(300, 24)
+$cmbPrinter.TabStop = $false
+$cmbPrinter.Anchor = 'Bottom,Left'
+$form.Controls.Add($cmbPrinter)
+
+# Every bottom-row button, so the label preview can tell when a narrowed
+# window would slide it over one of them.
+$script:ActionButtons = New-Object System.Collections.ArrayList
+function New-ActionButton([string]$Text, [int]$X, [int]$W, [int]$Y) {
+    $b = New-Object System.Windows.Forms.Button
+    [void]$script:ActionButtons.Add($b)
+    $b.Text = $Text
+    $b.Location = New-Object System.Drawing.Point($X, $Y)
+    $b.Size = New-Object System.Drawing.Size($W, 36)
+    $b.Font = New-Object System.Drawing.Font('Segoe UI', 9)
+    $b.TabStop = $false
+    $b.Anchor = 'Bottom,Left'
+    $form.Controls.Add($b)
+    return $b
+}
+
+# Setting the station up, and reading the records out, live in the menu bar
+# (see 'menu bar' below): they are used now and then, and out of the way they
+# can't be clicked by accident in the middle of a run. Each is still a Button
+# carrying its own Click handler; the menu item raises that Click.
+function New-MenuButton([string]$Text) {
+    $b = New-Object System.Windows.Forms.Button
+    $b.Text = $Text
+    return $b
+}
+$btnImport   = New-MenuButton 'Import asset IDs...'
+$btnGenerate = New-MenuButton 'Generate IDs...'
+# Pick here, change there: the Label dropdown above chooses which label prints;
+# everything about the labels themselves - adding, removing, editing a design -
+# lives in the one Labels window. Two buttons here ("Set up this label..." and
+# "Add or remove labels...") beside the dropdown made three ways to touch
+# labels with no obvious difference between them.
+$btnLabels   = New-MenuButton 'Labels...'
+$btnFolder   = New-MenuButton 'Open folder'
+$btnReport   = New-MenuButton 'Report...'
+$btnExport   = New-MenuButton 'Export CSV'
+$btnStudents = New-MenuButton 'Students...'
+
+# The one row of buttons - what is needed while scanning. One reprint button
+# covers both cases: it opens Reprint a label with the selected device (or
+# the last scan) filled in, and any other device can be scanned there.
+# Reassign is in the Fix menu: an asset ID should hardly ever move to another
+# device, so it is kept out of reach of a stray click. They end left of the
+# label preview in the bottom-right corner.
+$btnReprint  = New-ActionButton 'Reprint a label...'      20  136 704
+$btnVoid     = New-ActionButton 'Void last'               164 100 704
+$btnJump     = New-ActionButton 'Jump to next'            272 104 704
+$btnReassign = New-MenuButton 'Reassign...'
+
+# Print status, in the free space right of the buttons: what Windows says about
+# the label printer and how many jobs are in its queue. Read from the Windows
+# print spooler only, never through b-PAC, so it is safe while a label prints.
+$lblPrintState = New-Object System.Windows.Forms.Label
+$lblPrintState.Location = New-Object System.Drawing.Point(392, 704)
+$lblPrintState.Size = New-Object System.Drawing.Size(284, 36)
+$lblPrintState.Anchor = 'Bottom,Left,Right'
+$lblPrintState.Font = New-Object System.Drawing.Font('Segoe UI', 9)
+$lblPrintState.TextAlign = 'MiddleLeft'
+$lblPrintState.AutoEllipsis = $true
+$lblPrintState.Cursor = [System.Windows.Forms.Cursors]::Hand
+$lblPrintState.ForeColor = [System.Drawing.Color]::FromArgb(110, 114, 120)
+$lblPrintState.Text = "Printer: checking..."
+$form.Controls.Add($lblPrintState)
+$ttPrintState = New-Object System.Windows.Forms.ToolTip
+
+# What the selected label looks like, under its name. Layout only, from the
+# same cache as the labels window (see Label-Preview.ps1). Exactly one of the
+# picture and the message is visible at a time.
+$pvMain = New-Object System.Windows.Forms.Panel
+$pvMain.Location = New-Object System.Drawing.Point(684, 656)
+$pvMain.Size = New-Object System.Drawing.Size(196, 88)
+$pvMain.BorderStyle = 'FixedSingle'
+$pvMain.BackColor = [System.Drawing.Color]::White
+$pvMain.Anchor = 'Bottom,Right'
+$form.Controls.Add($pvMain)
+
+$pvMainMsg = New-Object System.Windows.Forms.Label
+$pvMainMsg.Dock = 'Fill'
+$pvMainMsg.TextAlign = 'MiddleCenter'
+$pvMainMsg.Font = New-Object System.Drawing.Font('Segoe UI', 8)
+$pvMainMsg.ForeColor = [System.Drawing.Color]::FromArgb(110, 114, 120)
+$pvMain.Controls.Add($pvMainMsg)
+
+$pvMainPic = New-Object System.Windows.Forms.PictureBox
+$pvMainPic.Dock = 'Fill'
+$pvMainPic.SizeMode = 'Zoom'
+$pvMainPic.Visible = $false
+$pvMain.Controls.Add($pvMainPic)
+
+$ttPreview = New-Object System.Windows.Forms.ToolTip
+foreach ($c in @($pvMain, $pvMainMsg, $pvMainPic)) {
+    $ttPreview.SetToolTip($c, 'What the selected label looks like. Layout only: the real asset ID and serial print where the placeholders are.')
+}
+
+function Set-Status([string]$Main, [string]$Sub, [string]$Kind) {
+    Hide-BannerActions
+    $lblStatus.Text = $Main
+    $lblStatusSub.Text = $Sub
+    switch ($Kind) {
+        'ok'    { $pnlStatus.BackColor = $clrOk;   $lblStatus.ForeColor = 'White'; $lblStatusSub.ForeColor = 'White' }
+        'warn'  { $pnlStatus.BackColor = $clrWarn; $lblStatus.ForeColor = 'White'; $lblStatusSub.ForeColor = 'White' }
+        'error' { $pnlStatus.BackColor = $clrErr;  $lblStatus.ForeColor = 'White'; $lblStatusSub.ForeColor = 'White' }
+        'info'  { $pnlStatus.BackColor = $clrInfo; $lblStatus.ForeColor = 'White'; $lblStatusSub.ForeColor = 'White' }
+        default { $pnlStatus.BackColor = $clrIdle; $lblStatus.ForeColor = $clrInk; $lblStatusSub.ForeColor = $clrInk }
+    }
+    if ($Kind -eq 'ok')    { [System.Media.SystemSounds]::Beep.Play() }
+    if ($Kind -eq 'warn')  { [System.Media.SystemSounds]::Exclamation.Play() }
+    if ($Kind -eq 'error') { [System.Media.SystemSounds]::Hand.Play() }
+    if ($Kind -eq 'info')  { [System.Media.SystemSounds]::Asterisk.Play() }
+}
+
+function Set-RowStyle($Item, [string]$Id) {
+    $Item.ForeColor = [System.Drawing.SystemColors]::WindowText
+    $cond = if ($script:AssignedById.ContainsKey($Id)) { Get-DeviceCondition $Id } else { $null }
+    if ($cond) {
+        # Out of service: amber for broken (may come back), grey for decommissioned,
+        # teal for not collected yet (bulk swap; Bulk return collects it).
+        if ($cond.Status -eq 'Broken') { $Item.BackColor = $clrRowBroken }
+        elseif ($cond.Status -eq 'NotCollected') { $Item.BackColor = $clrRowUncollected }
+        else { $Item.BackColor = $clrRowRetired; $Item.ForeColor = [System.Drawing.Color]::FromArgb(120, 124, 130) }
+        $Item.Font = $fontRow
+        return
+    }
+    if ($script:FlaggedAssets -and $script:FlaggedAssets.ContainsKey($Id)) {
+        # Checked in as an exception: red until it is handed out again.
+        $Item.BackColor = $clrRowFlag
+        $Item.Font = $fontRowBold
+        return
+    }
+    if ($script:FollowUpEntries -and $script:FollowUpEntries.Count -and (Get-DeviceFollowUp $Id)) {
+        # Only partly imported: lavender until it is sorted out (check-up report).
+        $Item.BackColor = $clrRowImport
+        $Item.Font = $fontRowBold
+        return
+    }
+    if ($script:ScanMode -eq 'HandOut') {
+        # In Hand out the blue row is the next tagged device nobody has.
+        if ($Id -eq $script:NextFreeId) { $Item.BackColor = $clrRowNext; $Item.Font = $fontRowBold }
+        elseif ($script:AssignedById.ContainsKey($Id)) { $Item.BackColor = $clrRowDone; $Item.Font = $fontRow }
+        else { $Item.BackColor = [System.Drawing.Color]::White; $Item.Font = $fontRow }
+        return
+    }
+    if ($script:AssignedById.ContainsKey($Id)) {
+        $Item.BackColor = $clrRowDone
+        $Item.Font = $fontRow
+    } elseif ($Id -eq $script:NextId) {
+        $Item.BackColor = $clrRowNext
+        $Item.Font = $fontRowBold
+    } else {
+        $Item.BackColor = [System.Drawing.Color]::White
+        $Item.Font = $fontRow
+    }
+}
+
+function Update-RowContent([string]$Id) {
+    if (-not $script:ItemById.ContainsKey($Id)) { return }
+    $item = $script:ItemById[$Id]
+    $assigned = $script:AssignedById.ContainsKey($Id)
+    $item.SubItems[2].Text = if ($assigned) { $script:AssignedById[$Id] } else { '' }
+    $cond = if ($assigned) { Get-DeviceCondition $Id } else { $null }
+    $fu = if ($script:FollowUpEntries -and $script:FollowUpEntries.Count) { Get-DeviceFollowUp $Id } else { $null }
+    $item.SubItems[3].Text = if ($cond) { Get-ConditionLabel $cond.Status }
+                             elseif ($fu) { 'Check import' }
+                             elseif ($assigned -and (Test-SpareDevice $Id)) { 'Spare' }
+                             elseif ($assigned) { if ($script:ImportedIds -and $script:ImportedIds.ContainsKey($Id)) { 'Old list' } else { 'Tagged' } }
+                             elseif ($script:OldByAsset -and $script:OldByAsset.ContainsKey($Id)) { 'Needs serial' }
+                             else { 'Available' }
+    $item.SubItems[4].Text = if ($assigned -and $script:AssignedAt.ContainsKey($Id)) { $script:AssignedAt[$Id] } else { '' }
+    if ($item.SubItems.Count -gt 5) {
+        $iss = if ($script:IssuedByAsset -and $script:IssuedByAsset.ContainsKey($Id)) { $script:IssuedByAsset[$Id] } else { $null }
+        $item.SubItems[5].Text = if ($iss) { "$($iss.Name) ($($iss.StudentId))" }
+                                 elseif ($cond) { Format-DeviceCondition $cond }
+                                 elseif ($script:FlaggedAssets -and $script:FlaggedAssets.ContainsKey($Id)) { "$($script:FlaggedAssets[$Id])" }
+                                 elseif ($fu) { "Import: $($fu.Problem)" }
+                                 else { '' }
+    }
+    Set-RowStyle $item $Id
+}
+
+function Update-NextPointer {
+    $old = $script:NextId
+    $script:NextId = if ($script:Queue.Count -gt 0) { $script:Queue[0] } else { $null }
+    foreach ($id in @($old, $script:NextId)) {
+        if ($id -and $script:ItemById.ContainsKey($id)) { Set-RowStyle $script:ItemById[$id] $id }
+    }
+}
+
+function Test-RowMatch([string]$Id) {
+    if ($script:Filter -eq '') { return $true }
+    $serial = if ($script:AssignedById.ContainsKey($Id)) { $script:AssignedById[$Id] } else { '' }
+    $iss = if ($script:IssuedByAsset -and $script:IssuedByAsset.ContainsKey($Id)) { $script:IssuedByAsset[$Id] } else { $null }
+    $hay = if ($iss) { "$Id $serial $($iss.StudentId) $($iss.Name)" } else { "$Id $serial" }
+    if ($script:FlaggedAssets -and $script:FlaggedAssets.ContainsKey($Id)) { $hay += " $($script:FlaggedAssets[$Id])" }
+    if ($serial) {
+        $cond = Get-DeviceCondition $Id
+        if ($cond) { $hay += " $(Format-DeviceCondition $cond)" } elseif (Test-SpareDevice $Id) { $hay += ' Spare' }
+    }
+    return ($hay.IndexOf($script:Filter, [System.StringComparison]::OrdinalIgnoreCase) -ge 0)
+}
+
+function Get-ListIds {
+    # Every row of the list: the pool in its order, then - sorted - devices
+    # from outside it: tagged from an older list, or waiting for their serial.
+    $inPool = @{}
+    foreach ($x in $script:Pool) { $inPool["$x"] = $true }
+    $extra = @(@($script:AssignedById.Keys) + @(Get-OldListAssetIds) | Where-Object { -not $inPool.ContainsKey("$_") } | Sort-Object -Unique)
+    return @(@($script:Pool) + $extra)
+}
+
+function Build-PoolView {
+    $lvPool.BeginUpdate()
+    try {
+        $lvPool.Items.Clear()
+        $script:ItemById = @{}
+        $n = 0
+        $all = @(Get-ListIds)
+        $script:ListCount = $all.Count
+        foreach ($id in $all) {
+            # The # column keeps the position in the full pool, so it stays
+            # meaningful while a filter is applied.
+            $n++
+            if (-not (Test-RowMatch $id)) { continue }
+            $item = New-Object System.Windows.Forms.ListViewItem("$n")
+            [void]$item.SubItems.Add($id)
+            [void]$item.SubItems.Add('')
+            [void]$item.SubItems.Add('')
+            [void]$item.SubItems.Add('')
+            [void]$item.SubItems.Add('')
+            [void]$lvPool.Items.Add($item)
+            $script:ItemById[$id] = $item
+        }
+        $script:ShownCount = $lvPool.Items.Count
+        foreach ($id in @($script:ItemById.Keys)) { Update-RowContent $id }
+    } finally {
+        $lvPool.EndUpdate()
+    }
+}
+
+function Update-MatchLabel {
+    if ($script:Filter -eq '') {
+        $lblMatch.Text = ''
+        return
+    }
+    $lblMatch.Text = "Showing $($script:ShownCount) of $(if ($script:ListCount) { $script:ListCount } else { $script:Pool.Count }) matching '$($script:Filter)'"
+    $lblMatch.ForeColor = if ($script:ShownCount -eq 0) { $clrErr }
+                          else { [System.Drawing.Color]::FromArgb(70, 74, 80) }
+}
+
+function Set-Filter([string]$Text) {
+    $script:Filter = "$Text".Trim()
+    Build-PoolView
+    Update-MatchLabel
+    if ($script:Filter -eq '') { Show-NextRow }
+    elseif ($lvPool.Items.Count -gt 0) { $lvPool.Items[0].EnsureVisible() }
+}
+
+function Clear-Filter {
+    $script:SearchTimer.Stop()
+    if ($txtSearch.Text -ne '') { $txtSearch.Text = '' }
+    $script:SearchTimer.Stop()
+    Set-Filter ''
+}
+
+function Get-PointerId {
+    # The blue row: the next asset ID to tag, or in Hand out the next free device.
+    if ($script:ScanMode -eq 'HandOut') { return $script:NextFreeId }
+    return $script:NextId
+}
+
+function Show-NextRow {
+    $id = Get-PointerId
+    if ($id -and $script:ItemById.ContainsKey($id)) {
+        $script:ItemById[$id].EnsureVisible()
+    }
+}
+
+function Get-NextFreeDevice {
+    # The first tagged device, in list order, that no student has.
+    foreach ($id in @(Get-ListIds)) {
+        if ($script:AssignedById.ContainsKey($id) -and -not ($script:IssuedByAsset -and $script:IssuedByAsset.ContainsKey($id)) -and
+            -not ($script:FlaggedAssets -and $script:FlaggedAssets.ContainsKey($id)) -and -not (Get-DeviceCondition $id) -and
+            -not ($script:FollowUpEntries -and $script:FollowUpEntries.Count -and (Get-DeviceFollowUp $id))) { return [string]$id }
+    }
+    return $null
+}
+
+function Update-FreePointer {
+    $old = $script:NextFreeId
+    $script:NextFreeId = if ($script:ScanMode -eq 'HandOut') { Get-NextFreeDevice } else { $null }
+    foreach ($id in @($old, $script:NextFreeId, $script:NextId)) {
+        if ($id -and $script:ItemById.ContainsKey($id)) { Set-RowStyle $script:ItemById[$id] $id }
+    }
+}
+
+function Select-FreeDevice {
+    # Hand out: move the selection to the next free device, so it is the one
+    # to pick up next.
+    if (-not $script:NextFreeId -or -not $script:ItemById.ContainsKey($script:NextFreeId)) { return }
+    foreach ($it in $script:ItemById.Values) { if ($it.Selected) { $it.Selected = $false } }
+    $script:ItemById[$script:NextFreeId].Selected = $true
+    $script:ItemById[$script:NextFreeId].EnsureVisible()
+}
+
+function Get-FreeDeviceText {
+    if ($script:NextFreeId) { return " Next free device: $($script:NextFreeId)." }
+    return ' No tagged devices are left to hand out.'
+}
+
+function Update-Counters {
+    $total = $script:Pool.Count
+    $left = $script:Queue.Count
+    $done = @($script:Pool | Where-Object { $script:AssignedById.ContainsKey($_) }).Count
+    $next = if ($script:NextId) { $script:NextId } else { '(none)' }
+    # Devices from an older list: those tagged (outside the pool), and those
+    # still waiting for a scan.
+    $outside = $script:AssignedById.Count - $done
+    $wait = if (Get-Command Get-OldListWaitingCount -ErrorAction SilentlyContinue) { Get-OldListWaitingCount } else { 0 }
+    $old = if ($outside -gt 0 -or $wait -gt 0) { "     Old list: $outside" + $(if ($wait) { " (+$wait waiting)" } else { '' }) } else { '' }
+    $spare = 0; $out = 0; $unc = 0
+    foreach ($k in @($script:AssignedById.Keys)) {
+        $c = Get-DeviceCondition $k
+        if ($c) { if ($c.Status -eq 'NotCollected') { $unc++ } else { $out++ } } elseif (Test-SpareDevice $k) { $spare++ }
+    }
+    $svc = ''
+    if ($spare -gt 0) { $svc += "     Spares: $spare" }
+    if ($unc -gt 0) { $svc += "     Not collected: $unc" }
+    if ($out -gt 0) { $svc += "     Out of service: $out" }
+    $chk = if ($script:FollowUpEntries -and $script:FollowUpEntries.Count) { @(Get-OpenImportFollowUps).Count } else { 0 }
+    if ($chk -gt 0) { $svc += "     Check import: $chk" }
+    # Line 1: the pool and the old list. Line 2: what state devices are in.
+    $line2 = ($svc -replace '^\s+', '')
+    $lblCount.Text = "Pool: $total    Tagged: $done    Remaining: $left    Next ID: $next$($old -replace '^\s+', '    ')" + $(if ($line2) { "`r`n$line2" } else { '' })
+    if ($total -eq 0 -or $left -le [int]$cfg.LowStockWarning) { $lblCount.ForeColor = $clrErr }
+    else { $lblCount.ForeColor = [System.Drawing.Color]::FromArgb(70, 74, 80) }
+}
+
+function Reset-Input {
+    $txtScan.Clear()
+    $txtScan.Focus() | Out-Null
+}

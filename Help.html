@@ -1,0 +1,897 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Asset Tagging Station - Help</title>
+<style>
+  :root { --ink: #24272b; --muted: #5d636b; --line: #d9dde2; --blue: #d1e7ff; --green: #dff3e4;
+          --amber: #fff1d6; --red: #fbe0e0; --accent: #1f5fa8; }
+  * { box-sizing: border-box; }
+  body { font: 15px/1.55 "Segoe UI", system-ui, sans-serif; color: var(--ink); margin: 0; background: #f6f7f9; }
+  main { max-width: 820px; margin: 0 auto; padding: 28px 28px 60px; background: #fff; min-height: 100vh; }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  h2 { font-size: 19px; margin: 34px 0 8px; padding-top: 10px; border-top: 1px solid var(--line); }
+  h3 { font-size: 16px; margin: 20px 0 6px; }
+  p, li { max-width: 70ch; }
+  .lede { color: var(--muted); margin-top: 0; }
+  nav { background: #f1f3f6; border-radius: 8px; padding: 10px 16px; margin: 18px 0 8px; }
+  nav ol { margin: 4px 0; padding-left: 20px; columns: 2; column-gap: 28px; }
+  nav a { color: var(--accent); text-decoration: none; }
+  nav a:hover { text-decoration: underline; }
+  .flow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; }
+  .flow span { background: #eef3fa; border: 1px solid #cfdcec; border-radius: 6px; padding: 6px 10px; }
+  .flow b { color: var(--muted); font-weight: 400; }
+  .btn { display: inline-block; font-size: 13px; border: 1px solid #adb3ba; border-radius: 3px;
+         background: #f4f5f6; padding: 0 6px; white-space: nowrap; }
+  kbd { font: 12px Consolas, monospace; border: 1px solid #adb3ba; border-bottom-width: 2px;
+        border-radius: 3px; padding: 0 4px; background: #fafafa; }
+  code { font: 13px Consolas, monospace; background: #f1f3f6; padding: 0 3px; border-radius: 3px; }
+  table { border-collapse: collapse; margin: 8px 0; width: 100%; max-width: 70ch; }
+  th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-weight: 600; }
+  .sw { display: inline-block; width: 14px; height: 14px; border-radius: 3px; vertical-align: -2px;
+        margin-right: 6px; border: 1px solid rgba(0,0,0,.15); }
+  .tip, .warn { border-left: 4px solid; padding: 8px 12px; margin: 12px 0; border-radius: 0 6px 6px 0; max-width: 70ch; }
+  .tip { border-color: #5b8fd1; background: #eef4fb; }
+  .warn { border-color: #d39a2c; background: var(--amber); }
+  .faq dt { font-weight: 600; margin-top: 14px; }
+  .faq dd { margin: 2px 0 0 0; }
+  footer { color: var(--muted); font-size: 13px; margin-top: 40px; }
+  @media print {
+    body { background: #fff; } main { padding: 0; max-width: none; }
+    nav { display: none; } h2 { break-after: avoid; } .tip, .warn, table { break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Asset Tagging Station</h1>
+<p class="lede">Scan a device's serial number, get a label with its asset ID, and have the pairing recorded.
+Press <kbd>F1</kbd> or choose <strong>Help &rarr; Help guide</strong> in the station at any time to open this page.</p>
+
+<nav aria-label="Contents">
+<strong>On this page</strong>
+<ol>
+  <li><a href="#what">What the station does</a></li>
+  <li><a href="#tag">Tagging a device</a></li>
+  <li><a href="#colours">What the colours mean</a></li>
+  <li><a href="#mistakes">Fixing a mistake</a></li>
+  <li><a href="#find">Finding a device</a></li>
+  <li><a href="#students">Students</a></li>
+  <li><a href="#label">Choosing the label and printer</a></li>
+  <li><a href="#avery">Avery sheet labels</a></li>
+  <li><a href="#reports">Reports and exports</a></li>
+  <li><a href="#faq">Common questions</a></li>
+  <li><a href="#setup">Setting up (IT)</a></li>
+</ol>
+</nav>
+
+<h2 id="what">1. What the station does</h2>
+<p>Every device gets the next asset ID from a list loaded into the station. You never type an asset ID:</p>
+<div class="flow" aria-label="How a scan works">
+  <span>Scan the serial barcode</span><b>&rarr;</b>
+  <span>The next asset ID is assigned</span><b>&rarr;</b>
+  <span>A label prints with both</span><b>&rarr;</b>
+  <span>The pairing is saved</span>
+</div>
+<p>The list in the window is the whole pool of asset IDs. The <strong>blue</strong> row is the next one to be
+used, and <strong>green</strong> rows are already on a device. Everything is saved the moment it happens, so
+closing the window, or a power cut, loses nothing.</p>
+<h3 id="layout">Where things are</h3>
+<p>The buttons you need while scanning are along the bottom: <span class="btn">Reprint a label...</span>,
+<span class="btn">Void last</span> and <span class="btn">Jump to next</span>. Beside them is the
+<a href="#printstatus">printer's status</a>. Everything else is in the menu bar along the top:</p>
+<table>
+  <thead><tr><th scope="col">Menu</th><th scope="col">What's in it</th></tr></thead>
+  <tbody>
+    <tr><td><strong>File</strong></td><td>Import asset IDs... (<kbd>Ctrl</kbd>+<kbd>I</kbd>), Generate asset IDs...,
+      Import student roster..., Import existing devices..., <a href="#adddevice">Add an existing device...</a>,
+      Undo last import..., Open the station folder, Exit</td></tr>
+    <tr><td><strong>Reports</strong></td><td>Assignment report (<kbd>Ctrl</kbd>+<kbd>P</kbd>), Check-up report...
+      (<kbd>Ctrl</kbd>+<kbd>K</kbd>), Check the records..., Student barcode sheets..., <a href="#livelist">Today's hand-outs (live)</a> (<kbd>Ctrl</kbd>+<kbd>H</kbd>), Export CSV for the asset system (<kbd>Ctrl</kbd>+<kbd>E</kbd>)</td></tr>
+    <tr><td><strong>Fix</strong></td><td>Reprint a label... (<kbd>Ctrl</kbd>+<kbd>R</kbd>), Void last,
+      <a href="#mistakes">Undo last hand-out, Undo last check-in, Void a check-in...</a>, Reassign or untag an asset ID... (asset IDs shouldn't be reused, so this one is only in the menu)</td></tr>
+    <tr><td><strong>Setup</strong></td><td>Labels... (<kbd>Ctrl</kbd>+<kbd>L</kbd>), Students... (<kbd>Ctrl</kbd>+<kbd>T</kbd>),
+      <a href="#studentlabel">Print a student label with every hand-out</a>,
+      <a href="#bulkswap">Bulk swap: check old devices in without asking</a>,
+      <a href="#bulkreturn">Bulk return: check devices in without the student</a> (these two are also the
+      <strong>Bulk swap</strong> and <strong>Bulk return</strong> boxes on the main window)</td></tr>
+    <tr><td><strong>Help</strong></td><td>Help guide (<kbd>F1</kbd>), About...</td></tr>
+  </tbody>
+</table>
+<p>After you use the menu, the cursor goes straight back to the scan box, ready for the next scan.</p>
+<p>From the top down: the mode buttons with <strong>Serial must contain</strong> and <strong>Batch / PO</strong>
+beside them, then <strong>Find</strong>, then the banner, then the <strong>scan box</strong> in its coloured frame,
+right above the list. The words beside the scan box say what to scan next.</p>
+<div class="tip">The scan box's frame shows whether a scan will land in it. <strong>Green</strong> (Tag devices),
+<strong>blue</strong> (Hand out) or <strong>purple</strong> (Check in): the cursor is in the box, ready to scan.
+<strong>Amber</strong>: the cursor is somewhere else - click the box before scanning.</div>
+
+<h2 id="tag">2. Tagging a device</h2>
+<ol>
+  <li>Check <span class="btn">Tag devices</span> is picked at the top left (it always is when the station starts),
+      the banner says <strong>Ready</strong>, and the cursor is in the big box at the top.</li>
+  <li>Scan the <strong>serial number</strong> barcode on the box or device. Not the model number, and not the UPC.
+      On HP boxes the <strong>QR code</strong> works too, and is the safest one to scan: the station reads the serial
+      number out of it.</li>
+  <li>The label prints and the banner turns <strong>green</strong>, showing the asset ID it used.</li>
+  <li>Peel the label and stick it on the <strong>device</strong>, not the box. Boxes get recycled.</li>
+  <li>Scan the next one.</li>
+</ol>
+<div class="tip">The scanner is the only thing you need to touch. After every scan or button press, the cursor goes
+back to the scan box by itself.</div>
+<p>If you are working through a delivery, type the purchase order or batch name into <strong>Batch / PO</strong>
+at the top right first (beside <strong>Serial must contain</strong>). It is saved against every device you scan, which makes checking the order off later easy.</p>
+<h3 id="qualifier">Stopping the wrong barcode on the box: Serial must contain</h3>
+<p>Boxes carry several barcodes. In one delivery the serial numbers usually all start (or end) with the same few
+characters, for example <code>CND</code> on HP laptops. Type those characters into <strong>Serial must contain</strong>,
+at the top, beside Batch / PO, and press <kbd>Enter</kbd>. From then on, a scan that doesn't contain them is refused with
+a red <strong>WRONG BARCODE</strong> banner. Nothing prints and no asset ID is used. Capital or small letters don't
+matter.</p>
+<p>If a delivery mixes models, list several, separated by commas, for example <code>MPT, CND, QRZ</code>. A serial
+that contains any one of them is accepted.</p>
+<p>The box turns yellow while it's on, and it stays set until you clear it, even after a restart. <strong>Clear it
+(and press Enter) when you start a different delivery</strong>, or that delivery's serials will all be refused.</p>
+
+<h2 id="colours">3. What the colours mean</h2>
+<table>
+  <thead><tr><th scope="col">You see</th><th scope="col">It means</th></tr></thead>
+  <tbody>
+    <tr><td><span class="sw" style="background:#2e9e5b"></span>Green banner</td>
+        <td>Done. The asset ID is assigned and the label printed.</td></tr>
+    <tr><td><span class="sw" style="background:#d39a2c"></span>Amber banner: <strong>ALREADY TAGGED</strong></td>
+        <td>That serial already has an asset ID, which the banner shows. Nothing printed and no new ID was used.
+        Usually it means the device was scanned twice.</td></tr>
+    <tr><td><span class="sw" style="background:#d39a2c"></span>Amber banner: <strong>ASSET TAG SCANNED</strong></td>
+        <td>You scanned a printed asset tag, not the box. The banner shows which device it is on and selects its row.
+        Nothing printed and no new ID was used. To make a new copy of that label, press
+        <span class="btn">Reprint a label...</span>.</td></tr>
+    <tr><td><span class="sw" style="background:#1f7a3c"></span>Green frame round the scan box</td>
+        <td>Tag devices, and the cursor is in the scan box - ready to scan.</td></tr>
+    <tr><td><span class="sw" style="background:#ba8010"></span>Amber frame round the scan box</td>
+        <td>The cursor is not in the scan box, so a scan would go somewhere else. Click the scan box first.</td></tr>
+    <tr><td><span class="sw" style="background:#1d4ea0"></span>Blue banner and scan box</td>
+        <td>The station is in <strong>Hand out</strong> mode. A blue <strong>STUDENT:</strong> banner means a student
+        card was scanned and the next device goes to them. See <a href="#students">Students</a>.</td></tr>
+    <tr><td><span class="sw" style="background:#6d28d9"></span>Purple scan box</td>
+        <td>The station is in <strong>Check in</strong> mode. Every device scanned is checked back in.</td></tr>
+    <tr><td>Buttons on the right of the banner</td>
+        <td>After you scan a device that's already tagged, the banner offers what you can do with it:
+        <span class="btn">Student label</span> and <span class="btn">Check in</span> if a student has it,
+        <span class="btn">Hand out...</span> if nobody does. You can ignore them and keep scanning.</td></tr>
+    <tr><td><span class="sw" style="background:#c8423b"></span>Red banner</td>
+        <td>Something went wrong: an unreadable scan, a printer problem, or no IDs left. <strong>No asset ID was
+        used.</strong> Read the message, fix the problem, and scan the same device again.</td></tr>
+    <tr><td><span class="sw" style="background:var(--blue)"></span>Blue row</td><td>The next asset ID to be used.</td></tr>
+    <tr><td><span class="sw" style="background:var(--green)"></span>Green row</td><td>Already on a device. The Status column
+      says <strong>Tagged</strong> for a new device, or <strong>Spare</strong> for one that has come back from a student.</td></tr>
+    <tr><td><span class="sw" style="background:#ffecc8"></span>Amber row: <strong>Broken</strong></td><td>Out of service until
+      it's put back. It can't be handed out. See <a href="#condition">Broken and decommissioned devices</a>.</td></tr>
+    <tr><td><span class="sw" style="background:#d0ecf0"></span>Teal row: <strong>Not collected</strong></td><td>An old
+      device a <a href="#bulkswap">bulk swap</a> replaced: it's off the student's record, but you haven't got it back yet.
+      <strong>Issued to</strong> says who had it. It isn't a spare and can't be handed out until you scan it in
+      <a href="#bulkreturn">Bulk return</a>.</td></tr>
+    <tr><td><span class="sw" style="background:#e8e9ec"></span>Grey row: <strong>Decommissioned</strong></td><td>Retired for
+      good. It can't be handed out.</td></tr>
+    <tr><td><span class="sw" style="background:#e9defa"></span>Lavender row: <strong>Check import</strong></td><td>Only
+      <a href="#partly">partly imported</a> - for example the student isn't on the roster, or it was listed for two students.
+      <strong>Issued to</strong> says why. It is never picked as the next free device. It turns back to normal once it is
+      handed out, linked, marked broken or decommissioned, or untagged.</td></tr>
+  </tbody>
+</table>
+
+<h2 id="mistakes">4. Fixing a mistake</h2>
+<h3 id="reprint">The label came out smudged, crooked or cut short, or I need another copy</h3>
+<p>Click the device's row in the list (a green, tagged row), then click <span class="btn">Reprint a label...</span>. The window
+opens with that device's serial filled in and shows the asset ID it will print. Click
+<span class="btn">Print label</span>. It prints the <strong>same</strong> asset ID and serial again and uses up
+nothing. Throw the bad label away.</p>
+<p>Straight after a scan the device you just did is already selected, so you can click
+<span class="btn">Reprint a label...</span> (or press <kbd>Ctrl</kbd>+<kbd>R</kbd>) without clicking the row. To do a different device,
+just scan its serial in the window, or find it with <strong>Find</strong> first.</p>
+<p>Or <strong>right-click</strong> the row and choose <strong>Reprint asset tag</strong>. The menu shows the asset ID
+and serial it will print. It is greyed out on a row that has no serial assigned yet. Reprints from the menu are
+saved in the record, so they show in the device's history.</p>
+<h3>I scanned the wrong thing, or put the label on the wrong device</h3>
+<p>Click <span class="btn">Void last</span> straight away. It cancels the last scan and puts that asset ID back at
+the front of the list, ready for the next device. <strong>Destroy the printed label</strong>, because the same asset ID
+will be printed again for the next device.</p>
+<p>It asks for a <strong>reason</strong> first (pick one or type your own). The reason is saved with the record, so
+anyone reading it later can see why. <span class="btn">Untag...</span> and <span class="btn">Exception: check in</span>
+ask for one too.</p>
+<div class="warn"><span class="btn">Void last</span> only works on the <strong>most recent</strong> scan. For an
+older device, use <strong>Fix &gt; Reassign or untag an asset ID...</strong> to fix a wrong pairing or untag it (below). Nothing is ever deleted
+from the record, so it can always be corrected.</div>
+<h3 id="reassign">An asset ID is paired with the wrong serial number</h3>
+<p>For example, the wrong barcode was scanned, or the label went on a different device than the box it was
+scanned from. This works on <strong>any</strong> row, not just the last one. Asset IDs shouldn't be reused, so
+this is kept off the bottom row and is only in the menus.</p>
+<ol>
+  <li>Right-click the row in the list and choose <strong>Reassign or untag this asset ID...</strong>
+      Or choose <strong>Fix &gt; Reassign or untag an asset ID...</strong> and type or scan the asset ID.</li>
+  <li>The window shows the serial it is on now. Scan the <strong>correct serial number</strong>.</li>
+  <li>Read the message, then click <span class="btn">Reassign and print</span>. A corrected label prints, because
+      the old one has the wrong serial barcode. Swap it for the old label.</li>
+</ol>
+<p>If the printer isn't available, untick <strong>Print a corrected label</strong> to fix the record now. Then print
+the label later: click the row, then <span class="btn">Reprint a label...</span>.</p>
+<p>If the asset ID shouldn't be on any device at all, click <span class="btn">Untag...</span> instead. The ID goes
+back on the list of available IDs and the serial can be scanned again. Destroy its label.</p>
+<table>
+  <thead><tr><th scope="col">Colour</th><th scope="col">Meaning</th></tr></thead>
+  <tbody>
+    <tr><td><span class="sw" style="background:#eaf2fb"></span>Blue</td>
+        <td>The asset ID was found. Its current serial is shown. Scan the right one.</td></tr>
+    <tr><td><span class="sw" style="background:#fff1d6"></span>Amber: <span class="btn">Reassign</span></td>
+        <td>Ready. The asset ID moves to the new serial, and the old serial becomes untagged.</td></tr>
+    <tr><td><span class="sw" style="background:#fbe0e0"></span>Red</td>
+        <td>The new serial is already on another asset ID, or something can't be right. Fix that other asset ID
+        first (reassign or untag it).</td></tr>
+  </tbody>
+</table>
+<p>The old pairing stays in the record and the report as history.</p>
+<h3 id="replace">A device's label is missing, worn or damaged</h3>
+<p>Click <span class="btn">Reprint a label...</span>. This works for <strong>any</strong> device, including ones tagged before this
+station existed. If a row is selected its serial is already filled in; scanning another serial replaces it.</p>
+<ol>
+  <li>Scan the device's <strong>serial number</strong>.</li>
+  <li>If this station tagged it, the asset ID is found for you. Check the <strong>Will print</strong> line.</li>
+  <li>If the station has never seen it, look up its asset ID in the asset system and type or scan it into
+      <strong>Asset ID</strong>.</li>
+  <li>Read the coloured message, then click <span class="btn">Print label</span>. The window stays open for the
+      next device, so you can work through a pile in one go.</li>
+</ol>
+<p>A replacement never uses a new asset ID. The colour of the message tells you what will happen:</p>
+<table>
+  <thead><tr><th scope="col">Colour</th><th scope="col">Meaning</th></tr></thead>
+  <tbody>
+    <tr><td><span class="sw" style="background:#eaf2fb"></span>Blue</td>
+        <td>Fine to print. Nothing in the list changes.</td></tr>
+    <tr><td><span class="sw" style="background:#fff1d6"></span>Amber: <span class="btn">Record and print</span></td>
+        <td>That asset ID is still unused in this station's list. Once it is on a device it must not be handed
+        out again, so it is recorded against this serial and taken off the list. Check the ID is right first.</td></tr>
+    <tr><td><span class="sw" style="background:#fbe0e0"></span>Red</td>
+        <td>Printing would put one asset ID on two devices, or the serial or ID can't be right. Nothing
+        can be printed. The message says which device already has it. Ask IT if you're unsure.</td></tr>
+  </tbody>
+</table>
+<p>Pressing <kbd>Enter</kbd> after a scan only moves to the next box. It never prints, so scanning twice can't make
+two labels. Every replacement is listed under <em>Replacement labels</em> in the report, showing who printed it and when.</p>
+<h3>The printer jammed or ran out of tape</h3>
+<p>You get a red banner and no asset ID is used. Fix the printer, then scan the same device again.</p>
+<p>The <a href="#printstatus">printer status</a> beside the bottom buttons often shows the problem too,
+for example <strong>Printer: OFFLINE</strong> or <strong>Out of tape</strong>. Labels already sent wait in
+the queue and print once the printer is fixed, so check the count before you reprint anything, or you may
+get two of the same label.</p>
+
+<h2 id="find">5. Finding a device</h2>
+<p>Type into the <strong>Find</strong> box near the top of the window. It matches <strong>either</strong> the asset ID or the
+serial, so it answers both "which serial has asset 33950?" and "what asset ID did this serial get?". It also
+matches the name or ID of the student a device is issued to.</p>
+<ul>
+  <li>Press <kbd>Enter</kbd> when you are done, and the cursor goes back to the scan box.</li>
+  <li>Press <kbd>Esc</kbd> or click <span class="btn">Clear</span> to show the whole list again.</li>
+  <li><span class="btn">Jump to next</span> scrolls back to the blue row.</li>
+</ul>
+<div class="tip">While the cursor is in the Find box, a scan only searches. It cannot tag anything by mistake.</div>
+
+<h2 id="students">6. Students</h2>
+<p>The station can record which student has which device. This is kept separate from the asset ID and serial
+record: handing a device out, or checking it back in, never changes its asset tag.</p>
+<p>The three buttons at the top left choose what a scan does. Pick one before a stack of work, and every scan in
+that stack does the same job:</p>
+<table>
+  <thead><tr><th scope="col">Button</th><th scope="col">A scan...</th></tr></thead>
+  <tbody>
+    <tr><th scope="row"><span class="btn">Tag devices</span></th><td>tags a new box and prints its label. The station
+        always starts here.</td></tr>
+    <tr><th scope="row"><span class="btn">Hand out</span></th><td>of a student card, then of a device, gives that
+        device to that student. The scan box turns blue.</td></tr>
+    <tr><th scope="row"><span class="btn">Check in</span></th><td>of a device, then of the student returning it, checks
+        it back in if that student had it. The scan box turns purple.</td></tr>
+  </tbody>
+</table>
+<h3>Handing out devices</h3>
+<ol>
+  <li>Click <span class="btn">Hand out</span>. The <strong>blue row</strong> in the list (also selected) is the next
+      tagged device nobody has, and the banner names it. Hand them out in list order and that's the one to pick up.</li>
+  <li>Scan the student's <strong>ID card</strong>, or type their ID or the start of their first or last name. Names
+      that fit drop down under the box: pick one with the arrow keys and press <kbd>Enter</kbd> (or click it, then
+      press <kbd>Enter</kbd>). The banner turns blue and the line next to the buttons says <em>Next:</em> and the
+      student's name.</li>
+  <li>Scan the <strong>asset tag</strong> on their device (its serial works too). The banner turns green with
+      <strong>HANDED OUT</strong>, and the list shows the student in the <strong>Issued to</strong> column. The blue
+      row moves on to the next free device.</li>
+  <li>Scan the next student's card, then their device, and so on.</li>
+</ol>
+<ul>
+  <li><strong>One device per student.</strong> When a student already has one, the banner says
+      <strong>ALREADY HAS A DEVICE</strong> and shows it. To <strong>swap</strong> it, just scan the new device: the
+      station asks whether to check their current one in (returned and unassigned from them) and hand out the new one.
+      Answer <strong>No</strong> and they keep the one they have. Handing out a whole batch of new devices? See
+      <a href="#bulkswap">Bulk hand-out</a> below.</li>
+  <li>Hand out only takes devices that are already tagged. A new box is refused with <strong>NOT A TAGGED
+      DEVICE</strong> and nothing prints: tag it in <span class="btn">Tag devices</span> first.</li>
+  <li>If the student already has that device, the station just says <strong>ALREADY HAS IT</strong>.</li>
+  <li>If <strong>another</strong> student has it, the station asks whether to check it in from them and hand it out to
+      the new student. <strong>No</strong> leaves it where it is.</li>
+  <li>Press <kbd>Esc</kbd> to let go of a student you scanned by mistake. If nothing is scanned for two minutes, the
+      station lets go by itself. The next scan then does nothing and says <strong>STUDENT HOLD EXPIRED</strong>, so a
+      device is never given to a student who walked away.</li>
+</ul>
+<h3>Checking devices in</h3>
+<ol>
+  <li>Click <span class="btn">Check in</span>.</li>
+  <li>Scan the device being returned, or type its asset ID or serial number. The banner says <strong>RETURNING</strong>
+      and the asset ID.</li>
+  <li>Scan the card of the student handing it back, or type their student ID or the start of their name (names drop
+      down as you type). The station checks it against who the device is checked out to:
+    <ul>
+      <li><strong>It matches:</strong> green <strong>CHECKED IN</strong>, and the banner says it was verified. The device
+          is now a <strong>Spare</strong>, ready to hand out again.</li>
+      <li><strong>It doesn't</strong> (<strong>WRONG STUDENT</strong>), or the student isn't in the roster: nothing is
+          checked in. Check the card, or press <span class="btn">Exception: check in</span> on the banner to check it
+          in anyway. <span class="btn">Cancel</span> (or <kbd>Esc</kbd>) leaves it checked out.</li>
+    </ul></li>
+</ol>
+<p>The banner doesn't say who the device is checked out to until it's verified, so the student has to be the right
+one.</p>
+<p><strong>Exceptions are flagged.</strong> A device checked in with <span class="btn">Exception: check in</span> shows
+as a <strong>red row</strong> in the list, and the Issued to column says who returned it and who it was checked out to
+(the report shows the same). It stays red until it's handed out again, and Hand out doesn't offer it as the next free
+device. Type <code>exception</code> in Find to list them all.</p>
+<p>A device nobody had says <strong>NOT CHECKED OUT</strong> and nothing changes. If no student is scanned within two
+minutes, the device is let go (<strong>CHECK-IN EXPIRED</strong>) and has to be scanned again.</p>
+<h3 id="mistakes">Fixing check-in and check-out mistakes</h3>
+<table>
+  <thead><tr><th>What happened</th><th>Fix</th></tr></thead>
+  <tbody>
+    <tr><td>Just handed out the wrong device, or to the wrong student</td><td><span class="btn">Undo</span> on the
+      <strong>HANDED OUT</strong> banner, or <strong>Fix &rarr; Undo last hand-out</strong></td></tr>
+    <tr><td>Just checked in the wrong device</td><td><span class="btn">Undo</span> on the <strong>CHECKED IN</strong>
+      banner, or <strong>Fix &rarr; Undo last check-in</strong></td></tr>
+    <tr><td>An older hand-out was wrong</td><td>Open the device (double-click its row), right-click the student who has
+      it, <strong>Undo this hand-out...</strong></td></tr>
+    <tr><td>An older check-in was wrong</td><td>Scan it again in Check in and press <span class="btn">Void
+      check-in...</span>, or right-click its row, <strong>Void its last check-in...</strong></td></tr>
+    <tr><td>A device should go back to a student who had it before (a swap or bulk swap by mistake, a student keeping
+      their old one)</td><td>Open the device, right-click that student in its history, <strong>Hand back to...</strong></td></tr>
+  </tbody>
+</table>
+<h4 id="undohandout">Undo a hand-out</h4>
+<p>Puts everything back as it was before the hand-out. The device is checked in from the student. If it was a
+<strong>swap</strong>, their old device goes back to them, even after a <a href="#bulkswap">bulk swap</a> left it Not
+collected. If it was taken from <strong>another student</strong>, it goes back to that student if they have no other
+device. The banner says <strong>UNDONE</strong> and what moved. Undo from the banner or the Fix menu needs no reason;
+from the device window it asks why (wrong student, wrong device...). A device handed out by an import is undone with
+<strong>File &rarr; Undo last import...</strong> instead.</p>
+<h4 id="handback">Hand a device back to a student</h4>
+<p>In the device window (double-click a row), the list shows every student who has had the device. Right-click one
+and choose <strong>Hand back to <em>name</em>...</strong>. The station asks first, and says what else will happen:</p>
+<ul>
+  <li>if the student has another device now, it's checked in from them and becomes a spare - for example the new
+      Chromebook a bulk swap gave them by mistake;</li>
+  <li>if the device is <strong>Not collected</strong> from that student, it stops being Not collected (they still have
+      it);</li>
+  <li>a student label prints if <strong>Print a student label when handing out</strong> is ticked.</li>
+</ul>
+<p>The menu item is greyed out, with the reason, when it can't be done: the device is with someone else now (check it
+in first), it's broken or decommissioned, it's Not collected from a different student, or the student isn't on the
+roster. Right-clicking the student who has the device <strong>now</strong> offers
+<strong>Undo this hand-out...</strong> instead.</p>
+<h3 id="undoreturn">Undo or void a check-in</h3>
+<p>Checked in the wrong device, or one that isn't really back? Every check-in can be reversed - a normal one, an
+exception, one in <a href="#bulkreturn">Bulk return</a>, and a <strong>Not collected</strong> device collected there:</p>
+<ul>
+  <li><strong>Straight away:</strong> press <span class="btn">Undo</span>, the first button on the
+      <strong>CHECKED IN</strong> (or <strong>COLLECTED</strong>, or <strong>EXCEPTION</strong>) banner. Or use
+      <strong>Fix &rarr; Undo last check-in</strong>; press it again to go back further, one check-in at a time (this
+      session only).</li>
+  <li><strong>Later:</strong> scan the device again in Check in (or Bulk return). The banner says it's already in and
+      offers <span class="btn">Void check-in...</span>. You can also right-click its row and choose
+      <strong>Void its last check-in...</strong>, or select it and use <strong>Fix &rarr; Void a check-in...</strong>.
+      It asks why (scanned by mistake, wrong device, student still has it...).</li>
+</ul>
+<p>Either way the device goes back exactly as it was: checked out to the same student again (a red exception flag is
+cleared), or <strong>Not collected</strong> again with its note. The banner says <strong>UNDONE</strong>, and in Bulk
+return the count goes down by one. Nothing is erased: the log gets a new row saying the check-in was undone, when it
+had been checked in, and why.</p>
+<p>Only a device's <strong>last</strong> check-in can be undone, and only while nothing else has happened to it. The
+station refuses (and says why) if it has been handed out again, marked broken or decommissioned since (put it back in
+service first), or its student now has another device - for example the old device a
+<a href="#bulkswap">bulk swap</a> replaced.</p>
+<h3 id="condition">Broken and decommissioned devices</h3>
+<p>Every device that's checked in comes back as a <strong>Spare</strong>. If it isn't fit to go out again, press one of the
+buttons on the <strong>CHECKED IN</strong> banner straight away:</p>
+<ul>
+  <li><span class="btn">Broken...</span> - pick what's wrong (cracked screen, won't power on, and so on) or type it. The row
+      turns <strong>amber</strong>.</li>
+  <li><span class="btn">Decommission...</span> - for a device that's being retired for good: beyond repair, lost, stolen,
+      kept for parts. The row turns <strong>grey</strong>.</li>
+</ul>
+<p>Either way it <strong>can't be handed out</strong>: Hand out refuses it, the Students window says why, and it's never
+picked as the next free device. Its records and history are kept.</p>
+<p>You can do the same later, for any device nobody has: right-click its row and choose <strong>Mark broken...</strong> or
+<strong>Decommission...</strong>, or use the buttons at the bottom of the device window. When a broken device has been
+repaired (or something was marked by mistake), right-click it and choose <strong>Back in service as a spare...</strong>.</p>
+<p>A device a student still has can't be marked: check it in first. Type <code>broken</code>,
+<code>decommissioned</code>, <code>spare</code> or <code>not collected</code> in Find to list them. The counts are along
+the bottom (<strong>Spares</strong>, <strong>Not collected</strong>, <strong>Out of service</strong>) and in the
+assignment report.</p>
+<h3>Scanning a tagged device in Tag devices</h3>
+<p>Scanning the asset tag (or serial) of a device that's already tagged shows it, and puts buttons in the banner:</p>
+<ul>
+  <li>if a student has it: <span class="btn">Student label</span> prints their label again, and
+      <span class="btn">Check in...</span> switches to Check in with that device, ready for the student;</li>
+  <li>if nobody has it: <span class="btn">Hand out...</span> opens the Students window for that device.</li>
+</ul>
+<p>A student card scanned in Tag devices does nothing except say <strong>STUDENT CARD</strong>.</p>
+<h3>The Students window</h3>
+<p><strong>Setup &rarr; Students...</strong> (<kbd>Ctrl</kbd>+<kbd>T</kbd>) lets you type instead of scan.</p>
+<ul>
+  <li>Enter a student and a device (its asset tag or serial), then press <span class="btn">Hand out</span>. For the
+      student, scan their card or type their ID or the start of their name: names are suggested as you type, as in the
+      scan box.</li>
+  <li>If the student already has a device, the button says <span class="btn">Swap...</span>. It asks first, then checks
+      their current device in and hands out this one.</li>
+  <li>Enter just a device to see who has it. Then <span class="btn">Check in...</span> closes the window and asks
+      for the returning student, as in Check in, and <span class="btn">Student label</span> prints their label again.</li>
+  <li>Enter just a student to see which devices they have.</li>
+</ul>
+<h3 id="device-window">One device and its students</h3>
+<p><strong>Double-click</strong> a tagged row in the list (or right-click it and choose <strong>Device and its
+students...</strong>). A window shows:</p>
+<ul>
+  <li>the asset ID, serial number and when it was tagged;</li>
+  <li>who has it now and since when, or that it's available, a spare, broken or decommissioned (or flagged as an exception);</li>
+  <li>every student who has had it, newest first, with when it was <strong>handed out</strong> and <strong>checked
+      in</strong>. Exceptions are red; hover over a note to read it all.</li>
+</ul>
+<p>If nobody has it, type a student ID or the start of their name in <strong>Hand out to</strong> (names drop down as
+you type) and press <span class="btn">Hand out</span> or <kbd>Enter</kbd>. The line underneath says who it will go to
+before you press it. If a student has it, <span class="btn">Check in...</span> takes you to Check in to verify the
+returning student, and <span class="btn">Student label</span> reprints their label. <span class="btn">Mark broken...</span>,
+<span class="btn">Decommission...</span> and <span class="btn">Back in service as a spare...</span> take it out of service or
+put it back (see <a href="#condition">Broken and decommissioned devices</a>).</p>
+<p>You can also right-click a row in the list and choose <strong>Hand out to a student...</strong>,
+<strong>Check in (verify the student)...</strong> or <strong>Print student label</strong>.</p>
+<p>Every way of checking a device in asks for the student returning it, so it's always verified (or flagged as an
+exception).</p>
+<p>Untagging a device, or voiding the last scan, also checks it in.</p>
+<h3 id="studentlabel">The student label</h3>
+<p>Turn on <strong>Setup &rarr; Print a student label with every hand-out</strong> (or tick <strong>Print a student
+label when handing out</strong> in the Students window - it's the same setting) to print a second, separate label
+every time a student is given a device: in Hand out, in a bulk swap, in the Students and device windows, and with
+Hand back. It stays on until you turn it off, and the scan box shows <strong>LABELS PRINT</strong> in Hand out. It's about 2&frac14; inches long and shows, centred,
+the student's name, a barcode of their student ID, and the ID number, for the device's case or charger. In Hand out
+and Check in, scanning that barcode works the same as scanning their ID card. It prints on the Brother printer. Long names are made
+smaller to fit. To print one again later, use <span class="btn">Student label</span> (see above).</p>
+<h3 id="bulkswap">Bulk hand-out (a batch of new devices)</h3>
+<p>For handing out many new devices at once - for example a new set for a few grades - when you don't need to scan
+every old device back in:</p>
+<ol>
+  <li>Tag the new devices first, as usual. Hand out never prints asset labels again; it prints a
+      <a href="#studentlabel">student label</a> for each student when <strong>Setup &rarr; Print a student label with
+      every hand-out</strong> is on.</li>
+  <li>Print <a href="#sheets">student barcode sheets</a> for the grades or homerooms.</li>
+  <li>Tick the <strong>Bulk swap</strong> box at the top right of the main window (beside Find), or use <strong>Setup
+      &rarr; Bulk swap: check old devices in without asking</strong>. The box turns amber while it's on. If student labels are off,
+      it asks whether to print one for every device: <strong>Yes</strong> turns them on. The scan box says
+      <strong>BULK SWAP ON | LABELS PRINT</strong>, and the <a href="#livelist">live hand-out list</a> opens beside
+      the main window.</li>
+  <li>In <span class="btn">Hand out</span>, scan a student's barcode on the sheet, then the new device. A student who
+      already has a device gets the new one without the question: their old one comes off their record and is marked
+      <strong>Not collected</strong> (a teal row) - <strong>not</strong> a spare, so it can't be handed out by
+      mistake. Tick the box on the sheet. The new hand-out appears at the top of the live list, matching the
+      student label that just came out, so you can stick it on the right device.</li>
+  <li>When the old devices are collected, scan them all in <a href="#bulkreturn">Bulk return</a>. Each one becomes a
+      <strong>Spare</strong>.</li>
+</ol>
+<p>Bulk swap only skips that one question. A device that's checked out to a <strong>different</strong> student still
+asks, and everything else works as normal. It's never saved: it's off again every time the station starts, so
+everyday swaps always ask. Untick the box (or the menu item) to turn it off sooner.</p>
+<p>Without bulk swap, the station <strong>doesn't check the old device itself</strong> when swapping: it checks in
+whatever the records say the student has. Only <span class="btn">Check in</span> compares the device in your hand with
+the student it's checked out to.</p>
+<h3 id="livelist">Today's hand-outs (live list)</h3>
+<p>When student labels are printing one after another, <strong>Reports &rarr; Today's hand-outs (live)</strong>
+(<kbd>Ctrl</kbd>+<kbd>H</kbd>) shows which label goes with which device. It opens by itself when you turn on bulk swap.
+It's a separate window at the top right that stays on top of the station (untick <strong>Keep on top</strong> to stop
+that) and fills in as you scan. Your scanning still goes to the main window.</p>
+<ul>
+  <li>Every device handed out today is listed, <strong>newest at the top</strong>, so the first row matches the label
+      that just came out of the printer. That row is bold and blue.</li>
+  <li>Columns: <strong>#</strong> (the order of today's hand-outs), time, student, grade, homeroom, asset ID, serial,
+      <strong>Label</strong>, <strong>Replaced</strong> and <strong>Now</strong>.</li>
+  <li><strong>Label</strong> says <strong>printed</strong>, <strong>reprinted</strong> or <strong>FAILED</strong> (a
+      red row: reprint it). It's blank when no label was printed, and for hand-outs from before the station was last
+      started.</li>
+  <li><strong>Replaced</strong> shows the student's old device in a swap.</li>
+  <li><strong>Now</strong> says <strong>has it</strong>, <strong>checked in</strong>, or <strong>UNDONE</strong> (a
+      grey row) if you used <a href="#undohandout">Undo hand-out</a>.</li>
+  <li>The top line counts today's hand-outs and the labels printed since the station started.</li>
+  <li>Right-click a row and choose <strong>Print this student label again</strong> to reprint a lost or failed label.</li>
+</ul>
+<p>The list is rebuilt from the records, so closing it or restarting the station loses nothing except the Label
+column.</p>
+<h3 id="bulkreturn">Bulk return (a pile of old devices)</h3>
+<p>For checking in a stack of devices without scanning each student - usually the old devices after a
+<a href="#bulkswap">bulk hand-out</a>:</p>
+<ol>
+  <li>Tick the <strong>Bulk return</strong> box at the top right of the main window, or use <strong>Setup &rarr; Bulk
+      return: check devices in without the student</strong>. The box turns amber while it's on. The station switches to
+      <span class="btn">Check in</span> and the scan box says <strong>BULK RETURN</strong>.</li>
+  <li>Scan each device's asset tag (or serial). No student scan, no clicks:
+    <ul>
+      <li>a <strong>Not collected</strong> device: green <strong>COLLECTED</strong> - it's a <strong>Spare</strong> now;</li>
+      <li>a device still checked out to a student: <strong>CHECKED IN</strong> from that student, and the log notes the
+          student wasn't scanned;</li>
+      <li>a device handed out <strong>today</strong>: refused with <strong>HANDED OUT TODAY</strong> - it's probably a
+          new one in the wrong pile. To check it in, turn bulk return off and scan it with the student;</li>
+      <li>a spare, broken or decommissioned device, or one never handed out: nothing changes.</li>
+    </ul></li>
+  <li>If one is damaged, press <span class="btn">Broken...</span> or <span class="btn">Decommission...</span> on the
+      banner straight away. Scanned the wrong one? Press <span class="btn">Undo</span> (see
+      <a href="#undoreturn">Undo or void a check-in</a>).</li>
+  <li>Untick the box when the pile is done; the banner says how many were checked in.</li>
+</ol>
+<p>Like bulk swap, it's never saved: it's off every time the station starts. The <strong>Check-up report</strong> lists
+every device still <strong>Not collected</strong>, with the student's grade and homeroom, so you know whose to chase.
+To collect just one, right-click its row and choose <strong>Back in service as a spare...</strong>, or press
+<span class="btn">Collected...</span> on the banner when you scan it.</p>
+<h3 id="sheets">Student barcode sheets</h3>
+<p><strong>Reports &rarr; Student barcode sheets...</strong> makes letter-size pages to print from the browser: each
+student's name, grade, a barcode of their student ID, the device they have now, a tick box, and a blank for the new
+asset ID. Scanning a barcode on the sheet in Hand out works exactly like scanning their ID card. Pick the grades, one
+set of pages per <strong>homeroom</strong> or per <strong>grade</strong> (or one list), and everyone or only students
+with or without a device. Print at <strong>100% scale</strong> (not "fit to page") so the barcodes stay sharp. Grades
+and homerooms come from the roster - import it with those columns (below).</p>
+<h3>The student list (roster)</h3>
+<p>Names come from a list exported from the student information system. In the Students window, press
+<span class="btn">Import roster...</span> (or use <strong>File &rarr; Import student roster...</strong>), pick the CSV or Excel file, and check which columns hold the student ID and
+the name - and the <strong>grade</strong>, <strong>homeroom</strong> and <strong>email</strong> if the file has them
+(they're picked for you when the headings are clear). With grades, the barcode sheets sort by grade and homeroom, and
+the Hand out banner and the Students window show each student's grade and homeroom so you can check you have the
+right one. Each import replaces the previous list. Import a new one when students join. A student who is not on the
+list can't be scanned in.</p>
+<p>Before anything is saved, the station shows what it found and asks <strong>Import this roster?</strong> Read it
+first. It points out:</p>
+<ul>
+  <li>rows with no student ID, and values that don't look like a student ID (such as <code>#N/A</code> or an ID with a
+      space) - these are left out;</li>
+  <li>IDs that appear more than once, and especially ones listed with <strong>different names</strong>;</li>
+  <li>students with no name;</li>
+  <li>students who <strong>have a device now but are not in the new list</strong> (they may have left - collect the
+      device). Their devices stay checked out;</li>
+  <li>student IDs that are also asset IDs.</li>
+</ul>
+<p>Answer <strong>No</strong> to keep the current list unchanged.</p>
+
+<h3 id="oldlist">Devices from an older list</h3>
+<p>Chromebooks that were tagged and handed out before this station can be brought in once, so the station knows
+them: <strong>File &rarr; Import existing devices...</strong> Use a CSV (in Google Sheets: <strong>File &rarr;
+Download &rarr; Comma-separated values</strong>, which saves the tab you are on) or an Excel file.</p>
+<ol>
+  <li>Pick the file, then check which columns hold the <strong>asset ID</strong>, the <strong>serial number</strong>
+      and the <strong>student</strong> (their ID, school email or name). A row needs an asset ID or a serial; the
+      student is optional.</li>
+  <li>Read what will happen, then press <span class="btn">Import</span>. Nothing is saved before that.
+      <span class="btn">Copy</span> copies the whole list, to fix the sheet.</li>
+</ol>
+<p>What happens to each row:</p>
+<table>
+  <thead><tr><th scope="col">The row has</th><th scope="col">What the station does</th></tr></thead>
+  <tbody>
+    <tr><td>Asset ID and serial</td><td>Loaded as tagged, marked <strong>Old list</strong> in the list. Scanning it
+      says ALREADY TAGGED, so it never gets a second asset ID. If the student is on the roster, it is handed out to
+      them.</td></tr>
+    <tr><td>Serial only</td><td>Waits. When you scan that serial in Tag devices the station stops with
+      <strong>ON THE OLD LIST</strong>. Look at the device: if it already has an asset label, click
+      <span class="btn">It has a label...</span> and scan or type that asset ID - nothing prints. If it has no label,
+      scan the serial again and it is tagged as usual. Either way it then goes to the student on the list.</td></tr>
+    <tr><td>Asset ID only</td><td>Waits, shown as a lavender <strong>Check import</strong> row (<strong>Needs serial</strong> for one added by
+      hand), and that asset ID is never printed
+      for another device. In Tag devices, scan the asset label on the device (<strong>NOW SCAN ITS SERIAL</strong>),
+      then its serial number. They are linked - nothing prints. <kbd>Esc</kbd> cancels.</td></tr>
+  </tbody>
+</table>
+<p>Left out, and listed so you can fix the sheet: a serial or asset ID listed twice with <strong>different</strong>
+partners, serials that don't look like serials, and devices the station already has under another ID. A device listed
+for <strong>two students</strong> is loaded but handed to neither. A student who isn't on the roster, or who would get
+a second device, is noted and the device is loaded without them. Importing the same file again adds nothing new.</p>
+<p><strong>The station's own asset IDs are never used.</strong> A row whose asset ID is in the station's asset ID list
+(the IDs it prints for new devices) is left out and listed, whether or not that ID has been used yet. Importing never
+moves the <strong>Next ID</strong>.</p>
+<h4 id="undoimport">Undo last import</h4>
+<p><strong>File &rarr; Undo last import...</strong> takes the most recent import back. It first says what it will do:</p>
+<ul>
+  <li>the devices it loaded are untagged, and the ones it handed out are checked back in from those students;</li>
+  <li>the entries it left waiting for a scan are removed;</li>
+  <li>anything that has <strong>changed since the import</strong> - a device handed out or checked in, marked broken,
+      re-tagged, or an entry linked by scanning - is <strong>left as it is</strong> and listed, so no work done after the
+      import is lost.</li>
+</ul>
+<p>Press <span class="btn">Yes</span> to go ahead. A backup is made first, nothing prints, and no asset ID is used.
+Nothing is deleted from the records: the undo is written as new rows, so the history shows the import and the undo.
+Run it again to undo the import before that. After an undo, the same file can be imported again.</p>
+<h4 id="adddevice">Adding one existing device</h4>
+<p>For a one-off device that already has an asset tag and isn't in the station, there's no need for a file:
+<strong>File &rarr; Add an existing device...</strong></p>
+<ol>
+  <li>Scan (or type) its <strong>asset ID</strong>, then its <strong>serial number</strong>. Each scan moves you to the
+      next box.</li>
+  <li>To hand it out at the same time, scan or type the student's ID or name in the last box. Leave it empty to add
+      the device as available.</li>
+  <li>The line under the boxes says what will happen, in green, or why it can't, in red. Press
+      <span class="btn">Add</span> (or <kbd>Enter</kbd> in the last box).</li>
+</ol>
+<p>Nothing prints - the device already has its label. A typed serial has to be typed twice, as when tagging. The
+device then works like any other: it's in the list (Status <strong>Old list</strong>), it can be handed out, checked
+in, and so on. It's recorded the same way as an imported device, so <strong>File &rarr; Undo last import...</strong>
+takes it back if you got it wrong.</p>
+<p>It refuses, and says why, when: the serial or asset ID is already on another device here; the asset ID is one of
+this station's own unused IDs (use <strong>Fix &rarr; Reprint a label...</strong> with the serial instead - that
+records it on the device); or the student isn't on the roster or already has a device (fix it, or empty that box and
+hand it out later).</p>
+<h4 id="partly">Partly imported devices</h4>
+<p>Some rows of an import load the device but can't finish the job: the student isn't on the roster, the device is
+listed for two students, the student already has a device, or there's no serial yet. Each of these shows as a lavender <strong>Check import</strong> row
+in the list (the counter under it says how many), and is listed in the
+<strong>Check-up report</strong> (Reports menu) under <strong>Partly imported - still to sort out</strong>, with the
+student on the list, why, and what to do. A device drops off that list by itself once it is handed out, linked by
+scanning (when that is all it needed), marked broken or decommissioned, or untagged - or if the import is undone.</p>
+<p>The counter under the list (first line) shows <strong>Old list: 271 (+12 waiting)</strong>: devices loaded, and those still waiting
+for a scan. <strong>Export CSV for the asset system</strong> leaves out devices imported as they were, because the
+asset system has them already. Devices linked or tagged later are included.</p>
+
+<h2 id="label">7. Choosing the label and printer</h2>
+<p>The <strong>Label</strong> dropdown at the bottom left picks which kind of label prints, for example a small
+Brother tape label or a DYMO address label. A small picture of the chosen label is shown in the
+bottom-right corner, so you can check you have the right one before scanning. The picture shows the layout only.
+The real asset ID and serial are printed where the sample words are.</p>
+<p>Each label remembers its own printer, so switching labels switches the <strong>Printer</strong> too.
+If the banner says <strong>PRINTER NOT FOUND</strong>, the printer is unplugged, turned off, or
+named differently on this computer.</p>
+<h3 id="printstatus">Printer status and labels waiting</h3>
+<p>To the right of <span class="btn">Jump to next</span> the station shows what Windows says about the printer
+and how many labels are waiting in its queue. It checks every few seconds.</p>
+<table>
+  <thead><tr><th scope="col">It says</th><th scope="col">What it means</th></tr></thead>
+  <tbody>
+    <tr><td><span style="color:#1e783c">Printer: Ready<br>No labels waiting</span></td><td>All printed. Carry on.</td></tr>
+    <tr><td><span style="color:#145aaa">Printer: Printing<br>2 labels waiting</span></td><td>Labels are on their way.
+      A few waiting for a moment is normal when you scan quickly.</td></tr>
+    <tr><td><span style="color:#aa6400"><strong>Printer: not printing?</strong></span></td><td>Labels have been
+      waiting for over a minute and a half without any finishing. Check the printer is on, has tape and its
+      cover is shut.</td></tr>
+    <tr><td><span style="color:#be1e1e"><strong>Printer: OFFLINE</strong>, <strong>Out of tape</strong>,
+      <strong>Cover open</strong>, <strong>Error</strong>, <strong>Paused</strong>...</span></td>
+      <td>Fix what it says. The labels waiting print once it is fixed.</td></tr>
+    <tr><td><span style="color:#be1e1e"><strong>Printer: NOT INSTALLED</strong></span></td><td>The printer
+      chosen in the <strong>Printer</strong> list is not on this computer.</td></tr>
+  </tbody>
+</table>
+<p><strong>Click the status</strong> to open the Windows print queue for that printer, where you can see each
+label waiting and cancel any that are stuck.</p>
+<div class="tip">The count is the number of print jobs in the Windows queue. One scan is one job, even when the
+label prints two copies. When the <strong>Printer</strong> list says <em>(use the printer saved in the
+template)</em>, the station can't tell which printer that is, so it watches the Brother P-touch it finds and
+says <em>(template printer)</em>. Pick the printer in the list to be sure. The Brother printer doesn't
+always tell Windows when it is switched off or out of tape: if it says Ready but nothing comes out, check the
+printer itself.</div>
+<p>The dropdown only <em>picks</em> a label. Everything else about labels is in one place:
+<strong>Setup &rarr; Labels...</strong> shows them all side by side with a picture of each. That window is where
+you add, copy, rename or delete a label, and where <span class="btn">Edit design...</span> changes how the
+selected one prints.</p>
+<h3 id="svsu-label">The SVSU 24&nbsp;mm label</h3>
+<p><code>templates\Brother\SVSU-24mm.lbx</code> is a ready-made design for 24&nbsp;mm Brother tape, 4 inches long.
+It reads <strong>PROPERTY OF SVSU</strong> across the top, then the asset ID in large print with its barcode beside it,
+then the serial number's barcode and the serial printed under it. Long serials, such as the 22-character ones on Acer
+Chromebooks, shrink to fit rather than running off the end.</p>
+<p>To use it: <span class="btn">Labels...</span> &rarr; select a label (or <span class="btn">New label...</span>)
+&rarr; <span class="btn">Edit design...</span> &rarr; choose <em>Brother template file</em> &rarr; pick
+<code>SVSU-24mm.lbx</code>. The fields are matched up automatically. Load 24&nbsp;mm tape before printing.</p>
+
+<h2 id="avery">8. Avery sheet labels</h2>
+<p>When an Avery sheet label is selected, scanning does <strong>not</strong> print straight away. Each scan is
+added to a batch, and <span class="btn">Print sheet</span> prints the whole batch in one go. The button shows how many
+are waiting.</p>
+<ul>
+  <li><strong>Work in a fixed order</strong>, so you can match the labels to the devices afterwards.</li>
+  <li>Using a sheet that is already partly used? Click the <span class="btn">Slot 1</span> button first and click
+      the first empty label on your sheet. The button turns amber as a reminder, and goes back to slot 1 after
+      printing.</li>
+</ul>
+
+<h2 id="reports">9. Reports and exports</h2>
+<ul>
+  <li><strong>Reports &rarr; Assignment report</strong> opens a printable page listing every tagged device, with when it was
+      tagged, who tagged it, the batch / PO, and which student has it. It also lists anything voided, every
+      replacement label printed, and every device handed out or checked in.
+      Print it or save it as a PDF.</li>
+  <li><strong>Reports &rarr; Export CSV for the asset system</strong> saves a two-column file (serial, asset number) for importing into the
+      asset system.</li>
+</ul>
+<p>Both make a new dated file each time and never overwrite an old one. Both reflect what is current: a voided
+device is left out of the export and listed separately in the report.</p>
+<p>The <strong>Reports</strong> menu also has:</p>
+<ul>
+  <li><strong>Check-up report...</strong> - run it whenever you want. Pick the dates (today by default) and it opens a
+      page showing every device that is out now (with how many days), open exceptions (red rows), devices that were
+      <a href="#partly">only partly imported</a>, old devices still <a href="#bulkreturn">not collected</a> after a
+      bulk swap, devices out to students who are no longer on the roster, and any
+      record problems. For the dates you chose it also lists
+      reprints, voids and untags, and exceptions, each with its reason.</li>
+  <li><strong>Check the records...</strong> - see the record check below.</li>
+  <li><strong>Student barcode sheets...</strong> - see <a href="#sheets">Student barcode sheets</a>.</li>
+  <li><strong>Today's hand-outs (live)</strong> - see <a href="#livelist">Today's hand-outs (live list)</a>.</li>
+</ul>
+<h3 id="records">Checking the records</h3>
+<p>Every time the station starts, it reads through its two logs (<code>assignments.csv</code> and
+<code>issues.csv</code>) and checks that they add up: no asset ID on two serials or one serial on two asset IDs, no
+undo without the original record, no device handed out twice without being checked in, no student with two devices,
+and no lines that were broken by editing the file by hand. It never changes anything.</p>
+<p>If something doesn't add up, a yellow <strong>CHECK THE RECORDS</strong> banner appears. Press
+<span class="btn">Show problems</span> to see the list, with the file and line number. Fix a real mistake the normal
+way (Reassign, Untag, Check in). If it is something that's already been dealt with, press
+<span class="btn">Mark all reviewed</span> and it stops appearing at startup. It still shows in the check-up
+report.</p>
+
+<h2 id="faq">10. Common questions</h2>
+<dl class="faq">
+  <dt>It says "The station is already open".</dt>
+  <dd>Only one copy of the station can run at a time - two copies would hand out the same asset IDs. Use the window
+      that is already open (it is brought to the front if it's on this PC). If it says another PC, close the station
+      there first.</dd>
+  <dt>It asked me to type the serial number again.</dt>
+  <dd>The serial was typed by hand rather than scanned, and a typed serial is easy to get wrong (O and 0, I and 1). Type
+      it again, reading it from the device, not the screen. If the two don't match, nothing is printed or saved. A
+      scanned serial never asks.</dd>
+  <dt>The banner says SOMETHING WENT WRONG.</dt>
+  <dd>An action stopped part-way. Check the list to see whether it finished before you try again. The details are
+      saved in <strong>errors.log</strong> in the same folder as the logs - send that file to IT if it keeps happening.</dd>
+  <dt>It says a file is "open or locked by another program".</dt>
+  <dd>The station could not save to its log because something else had it open - usually <strong>assignments.csv</strong>
+      or <strong>issues.csv</strong> open in Excel, or a sync client copying it. The station waits a few seconds first,
+      then gives up and saves nothing. Close the file and try again. If a tag label printed but was not saved, throw it
+      away and scan the serial again - the same asset ID prints again.</dd>
+  <dt>The scan did nothing, or put text somewhere odd.</dt>
+  <dd>The cursor was not in the scan box (its frame was amber). Click into the big box right above the list and scan again.</dd>
+  <dt>It says the serial is not valid.</dt>
+  <dd>You probably scanned a different barcode, such as the model number or UPC. Look for the one labelled S/N or Serial.</dd>
+  <dt>It says WRONG BARCODE.</dt>
+  <dd>The scan doesn't contain the characters in <strong>Serial must contain</strong>, so it's probably a different
+      barcode on the box. Find the S/N barcode and scan that. If you've moved on to a different delivery, clear the
+      box (it's yellow while it's on) and press Enter.</dd>
+  <dt>Which mode am I in?</dt>
+  <dd>The highlighted button at the top left. The frame round the scan box is green in Tag devices, blue in Hand out
+      and purple in Check in (amber whenever the cursor isn't in the box). The station always starts in Tag devices.</dd>
+  <dt>It says STUDENT CARD.</dt>
+  <dd>You scanned a student card in Tag devices or Check in. Nothing was done. To hand them a device, click
+      <span class="btn">Hand out</span> first.</dd>
+  <dt>It says ALREADY HAS A DEVICE.</dt>
+  <dd>Each student can have one device. The banner shows the one they have. To swap it for another, scan the new
+      device and answer <strong>Yes</strong>: the old one is checked in and the new one handed out. To just take it
+      back, press <span class="btn">Check in...</span> on the banner.</dd>
+  <dt>It says ON THE OLD LIST.</dt>
+  <dd>That device came from your older device list without an asset ID. See
+      <a href="#oldlist">Devices from an older list</a>.</dd>
+  <dt>It says WRONG STUDENT.</dt>
+  <dd>In Check in, the device isn't checked out to the student you scanned. Nothing was checked in. Check you have the
+      right card. If it really is being returned by someone else, press <span class="btn">Exception: check in</span>:
+      it's checked in and its row turns red.</dd>
+  <dt>A row in the list is red.</dt>
+  <dd>That device was checked in as an exception. The Issued to column says who returned it and who had it. It turns
+      back to normal when it's handed out again.</dd>
+  <dt>It says WHICH STUDENT?</dt>
+  <dd>What you typed fits more than one student. The banner lists them. Keep typing, or pick one from the list under the
+      box.</dd>
+  <dt>It says NO SUCH STUDENT.</dt>
+  <dd>No student in the roster has a first or last name starting with what you typed. Check the spelling, scan their
+      card, or import a newer roster.</dd>
+  <dt>It says NOT A TAGGED DEVICE.</dt>
+  <dd>In Hand out or Check in, the scan wasn't the asset tag or serial of a device this station has tagged. A new box
+      has to be tagged in <span class="btn">Tag devices</span> first.</dd>
+  <dt>It says STUDENT HOLD EXPIRED.</dt>
+  <dd>A student ID was scanned more than two minutes ago. Nothing was done with the scan. Scan the student's ID again,
+      then the device.</dd>
+  <dt>It says UNKNOWN STUDENT.</dt>
+  <dd>The scan looks like a student ID, but that student isn't in the roster, so nothing was tagged. Import a newer
+      roster in <span class="btn">Students...</span>. If it really is a device's serial number, type a few of its
+      characters into <strong>Serial must contain</strong> and scan it again.</dd>
+  <dt>It says ASSET TAG, NOT A SERIAL.</dt>
+  <dd>You scanned an asset tag that hasn't been put on a device yet, probably a spare label. Nothing printed. Scan the
+      serial number on the device or its box instead.</dd>
+  <dt>How do I reprint a label from the device itself?</dt>
+  <dd>Scan either barcode on its label, the asset tag or the serial. Its row is selected, then press
+      <span class="btn">Reprint a label...</span> and <span class="btn">Print label</span>.</dd>
+  <dt>It says ALREADY TAGGED, but the device has no label.</dt>
+  <dd>The device was tagged before and its label was lost. The banner shows its asset ID and its row is selected, so
+      <span class="btn">Reprint a label...</span> opens with it filled in. Click <span class="btn">Print label</span>.</dd>
+  <dt>A device has no label, and the station has never heard of it.</dt>
+  <dd>Use <span class="btn">Reprint a label...</span>, scan its serial and type its asset ID from the asset system.
+      See <a href="#replace">A device's label is missing, worn or damaged</a>.</dd>
+  <dt>The list says there are no IDs left.</dt>
+  <dd>The pool has run out. Ask IT to load more (see below).</dd>
+  <dt>It says "Not printed - this label would not scan".</dt>
+  <dd>A barcode would have been cut off at the end of the tape, or run into the other barcode. That happens with
+      long serial numbers, because the barcode gets longer with every letter. Nothing was printed and no asset ID was
+      used. Switch the <strong>Label</strong> dropdown to a design with more room for long serials, then scan the
+      device again. If it happens with ordinary serials, ask IT to adjust the design.</dd>
+  <dt>The text under the counters says "off-PC copy FAILED".</dt>
+  <dd>The station couldn't copy its backup to Google Drive (or wherever IT set it up). Usually the Google Drive app
+      isn't running or isn't signed in. Tagging carries on normally and a copy is still kept on this PC. It tries again
+      every few minutes. Hover over the text for details.</dd>
+  <dt>The label picture in the corner says something instead of showing a picture.</dt>
+  <dd>It says why, for example that DYMO Connect is not running. That only affects the picture. Printing is
+      separate, and the banner tells you if a print fails.</dd>
+</dl>
+
+<h2 id="setup">11. Setting up (IT)</h2>
+<table>
+  <thead><tr><th scope="col">Menu item</th><th scope="col">What it is for</th></tr></thead>
+  <tbody>
+    <tr><td>File &rarr; Import asset IDs...</td><td>Load asset IDs from a spreadsheet or CSV. It never un-tags anything already used.</td></tr>
+    <tr><td>File &rarr; Generate asset IDs...</td><td>Create a numbered run, such as 33917, 33918, and so on, continuing from the end of the current list.</td></tr>
+    <tr><td>Setup &rarr; Labels...</td><td>Every label, with a picture of each. Add, copy, rename or delete labels, and
+      <span class="btn">Edit design...</span> to change the selected label: its design file, and which parts of the design get
+      the asset ID and the serial. Editing a label also makes it the one in use.</td></tr>
+    <tr><td>File &rarr; Open the station folder</td><td>Open the station's folder.</td></tr>
+  </tbody>
+</table>
+<h3 id="shortcut">A Start menu shortcut</h3>
+<p>To start the station from the Start menu or the taskbar, run this once in PowerShell from the station folder:</p>
+<pre><code>powershell -NoProfile -ExecutionPolicy Bypass -File tools\Install-Shortcut.ps1</code></pre>
+<p><strong>Asset Tagging Station</strong> then appears in the Start menu with the station's blue tag icon. Right-click it and choose
+<em>Pin to taskbar</em> if you want it there. Add <code>-Desktop</code> to put one on the desktop as well, or <code>-Remove</code>
+to take them away. It only changes your own Start menu, and doesn't need admin rights.</p>
+<p>However you start it, the station shows its own icon on the taskbar, not PowerShell's.</p>
+<h3>Where things are kept</h3>
+<table>
+  <tbody>
+    <tr><th scope="row"><code>templates\Brother\</code></th><td>Label designs from P-touch Editor (<code>.lbx</code>)</td></tr>
+    <tr><th scope="row"><code>templates\DYMO\</code></th><td>Label designs from DYMO Connect (<code>.dymo</code>)</td></tr>
+    <tr><th scope="row"><code>data\</code></th><td>All the records - everything below, plus <code>errors.log</code> and
+      <code>records-reviewed.txt</code>. This is the folder to protect.</td></tr>
+    <tr><th scope="row"><code>data\assignments.csv</code></th><td>The record of every serial and asset ID pairing. Add-only: nothing in it is ever changed or removed.</td></tr>
+    <tr><th scope="row"><code>data\asset_ids.csv</code></th><td>The pool of asset IDs</td></tr>
+    <tr><th scope="row"><code>data\issues.csv</code></th><td>Every device handed out to a student or checked in, with their name (the log calls these Issued and Returned). Add-only, like <code>assignments.csv</code>.</td></tr>
+    <tr><th scope="row"><code>data\students.csv</code></th><td>The student list from the last roster import</td></tr>
+    <tr><th scope="row"><code>data\imports.csv</code></th><td>Each import of existing devices (when, who, which file,
+      how many) and each undo. Add-only.</td></tr>
+    <tr><th scope="row"><code>data\import-followups.csv</code></th><td>Devices an import loaded only partly (not handed
+      out, or waiting for a scan), with why. The check-up report lists the ones still to sort out. Add-only.</td></tr>
+    <tr><th scope="row"><code>data\device-status.csv</code></th><td>Every time a device is marked broken or decommissioned,
+      or put back in service, with who did it and why. Add-only.</td></tr>
+    <tr><th scope="row"><code>data\old-list.csv</code></th><td>Devices from an older list that are waiting for a scan
+      (a serial with no asset ID, or an asset ID with no serial). Add-only.</td></tr>
+    <tr><th scope="row"><code>config.json</code></th><td>Labels, printers and settings (in the station folder itself)</td></tr>
+    <tr><th scope="row"><code>data\reports\</code>, <code>data\exports\</code></th><td>Output from the Reports menu</td></tr>
+    <tr><th scope="row"><code>data\backups\</code></th><td>Automatic copies of <code>assignments.csv</code>, <code>issues.csv</code>,
+      <code>asset_ids.csv</code>, <code>old-list.csv</code>, <code>device-status.csv</code>, <code>imports.csv</code>, <code>import-followups.csv</code> and <code>config.json</code>, one folder per copy, newest 30 kept. The roster is not
+      copied: it can be exported again.</td></tr>
+    <tr><th scope="row"><code>lib\</code>, <code>tools\</code></th><td>Parts of the program, and setup tools for IT (including the
+      <a href="#shortcut">Start menu shortcut</a>). The station itself is split into parts in
+      <code>lib\station\</code>; <code>Scan-And-Print.ps1</code> loads them, so copy the whole folder when moving
+      the station. Leave them where they are.</td></tr>
+    <tr><th scope="row"><code>station.ico</code></th><td>The station's icon, for the window and the shortcut</td></tr>
+    <tr><th scope="row"><code>archive\</code></th><td>Old copies of the settings from earlier setup changes. Nothing uses them; keep them in case.</td></tr>
+  </tbody>
+</table>
+<h3 id="backups">Backups</h3>
+<p>The station copies its record when it starts, every 10 minutes while it's open (only if something changed), and
+when it closes. Copies always go to <code>data\backups\</code> in the station's folder. If <code>BackupFolder</code> is set
+in <code>config.json</code>, they also go to that folder, in a subfolder named after this PC. Point it at a Google Drive or
+OneDrive folder, or a network share, so the record survives if this PC dies. The text right of the counters shows the
+time of the last copy, and turns amber if the off-PC copy is failing.</p>
+<p>To restore, close the station, copy <code>assignments.csv</code> from the newest backup folder over the one in the
+station's folder, and start the station again.</p>
+<p>Avery sheet labels have no design file. Their layout is saved in <code>config.json</code> and edited from
+<span class="btn">Labels...</span> &rarr; <span class="btn">Edit design...</span>. Full technical detail is in <code>README.md</code> in the same folder.</p>
+
+<footer>This guide is the file <code>Help.html</code> in the station's folder. Edit it with any text editor.</footer>
+</main>
+</body>
+</html>

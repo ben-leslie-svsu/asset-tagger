@@ -1,0 +1,1668 @@
+# Asset Tagging Station
+
+Scan the serial barcode on a device box, get a printed label carrying the asset
+ID and the serial, and have the pairing recorded — one scan per device, no
+spreadsheet locking, nothing to go hunting for afterwards.
+
+Built for a **Brother PT-E550W** driven through Brother's **b-PAC SDK**.
+
+---
+
+## Setup (once)
+
+### 1. Install the b-PAC SDK
+
+Download it from Brother's developer site (search "Brother b-PAC SDK"). It is
+free. It registers a COM component that lets scripts drive P-touch templates.
+
+Install **both** the 32-bit and 64-bit versions if offered. If only one
+registers, the launchers below cover either case.
+
+### 2. Design the label in P-touch Editor
+
+Make a template sized for your tape (24mm TZe-S251 recommended — the "S" is the
+strong adhesive version, which holds far better on textured device plastic).
+
+Place three objects:
+
+| Object | Purpose |
+| --- | --- |
+| Barcode | Code 128, holds the asset ID |
+| Text | The asset ID, human readable |
+| Text | The serial, smaller |
+
+P-touch drops an empty text object, so each text box **needs placeholder text**
+to survive in the saved template. That's fine — the placeholder is overwritten
+at print time. Two things to get right about it:
+
+- **Make it obviously fake.** Use `XXXXX` or `SAMPLE`, not `SVSU-000000`. If a
+  value ever fails to substitute, you want the label to look wrong at a glance
+  rather than like a real asset ID someone might stick on a device.
+- **Make it as wide as your longest real value.** The text box is sized around
+  its contents, so a short placeholder can leave the box too small — the real
+  value then wraps or auto-shrinks, and font size varies label to label.
+
+#### How the fields get linked
+
+This is the part that isn't obvious, so it's worth being precise about.
+
+There is **no data-source binding** here — you are not connecting the template
+to a spreadsheet the way P-touch Editor's own mail-merge does. Instead, every
+object on a label can carry an **Object Name**, and at print time the station:
+
+1. opens your `.lbx`
+2. looks up each object *by that name*
+3. replaces its text with the real asset ID or serial
+4. prints one copy
+
+A barcode object works the same way — you set its **text**, and it re-renders
+its own bars from whatever you give it. You never draw the barcode yourself.
+
+So the only thing you have to do in P-touch Editor is **name the objects**:
+select an object, open its properties, and set the *Object Name* field. Then
+tell the station which name means what — which is what the button below does.
+
+Save the template in `templates\Brother\` — for example
+`templates\Brother\label-template.lbx`.
+
+### Where design files live
+
+```
+asset-tagger\
+  templates\
+    Brother\   .lbx files from P-touch Editor
+    DYMO\      .dymo / .label files from DYMO Connect
+```
+
+One folder per maker, so seven labels never end up loose beside the script.
+Avery has no folder: an Avery label has no design file — its layout is kept in
+`config.json` — so an empty folder would only send someone looking for files
+that do not exist.
+
+- **Edit design...** opens its file picker in the folder for the maker
+  you chose, so a DYMO file is never picked from among the Brother ones.
+- The folders are created on first use, so a fresh copy of the station needs
+  no setup.
+- A design can still live anywhere — a shared drive, say. The station only
+  remembers the path you picked; the folders are where things go by default,
+  not a rule.
+- **Older configs keep working.** A `config.json` written before these folders
+  existed names its design by a bare file name such as `label-template.lbx`. If
+  that file is no longer beside the script but one of the same name is in the
+  maker's folder, the station uses it rather than reporting it missing, and the
+  corrected path is written back the next time the config is saved. A path that
+  points anywhere else is left exactly as it is: if it is missing, that is
+  what you are told.
+
+### Ready-made: the SVSU 24 mm label
+
+`templates\Brother\SVSU-24mm.lbx` is a finished design for 24 mm TZe tape on
+the PT-E550W, 4.000 in long:
+
+```
++--------------------------------------------------------------------+
+| PROPERTY OF SVSU              ||||||||||||||||||||||                 |
+| 33917                         ||||||||||||||||||||||  asset barcode  |
+| ||||||||||||||||||||||||||||||||||||||||||||||  serial barcode       |
+| S/N  5CG1234ABC                                                      |
++--------------------------------------------------------------------+
+```
+
+- Objects the station fills: `AssetID`, `AssetIDBarcode`, `Serial`,
+  `SerialBarcode`. Fixed text: `Header` ("PROPERTY OF SVSU") and `Caption`
+  ("S/N"). The caption is deliberately not called `SerialCaption` — see the
+  mapping note below.
+- Code 128, 2-dot (0.8 pt) narrow bars, with quiet zones left clear in the
+  layout. The two barcodes are 1.8 mm apart so a scanner aimed at one does not
+  clip the other.
+- Text is set to shrink rather than wrap: a 22-character Acer Chromebook serial
+  and a 10-character asset ID such as `SVSU-00098` both fit on one line.
+- Everything sits inside the PT-E550W's printable area (11.2 pt blank at each
+  end of the tape, 18 mm of the 24 mm height).
+- It opens and edits normally in P-touch Editor.
+
+To use it: **Labels...** → select or create a label → **Edit design...** →
+Brother template file → pick `SVSU-24mm.lbx`. The mapping is guessed correctly
+with no changes.
+
+### 2b. Point the station at it
+
+Click **Labels...**, select the label, click **Edit design...** and pick your
+`.lbx`.
+
+The station reads the object names out of the file and shows you a dropdown per
+role — Asset ID text, Asset ID barcode, Serial text, Serial barcode — with its
+best guess already selected. Confirm or change them and click **Use this
+template**. It writes `TemplatePath` and the four object names into
+`config.json` for you, so there is nothing to hand-edit.
+
+The guess prefers an **exact** name. An object called `Serial` wins over one
+called `SerialCaption` wherever each sits in the file; only when no name
+matches exactly does it fall back to the first name that contains the word.
+Without that, a fixed "S/N" caption named `SerialCaption` could be offered as
+the serial field — the serial would print over the caption while the real
+serial box kept its placeholder.
+
+Things it tells you:
+
+- **"4 named objects found"** — it could read the template; the dropdowns are
+  populated with the real names
+- **"No named objects could be read"** — your objects have no names set. Go back
+  to P-touch Editor, name them, re-save, and pick the file again
+- **"Not in this template: X"** — you typed or kept a name the template doesn't
+  contain; printing would fail with that mapping
+
+Leave a row blank if your label has no such object. At least one Asset ID row
+must be filled in, or the label would print with no asset ID on it.
+
+The current template is shown at the bottom right of the window, and turns red
+if the file is missing.
+
+### 3. Set the serial pattern
+
+Open `config.json` and set `SerialPattern` to match your actual serials. This is
+the single most valuable setting in the file: it is what stops you from
+assigning an asset ID to a UPC or a part number when you clip the wrong barcode
+on a crowded carton.
+
+Examples:
+
+| Serial looks like | Pattern |
+| --- | --- |
+| `5CG1234ABC` (10 alphanumeric) | `^[A-Z0-9]{10}$` |
+| Dell service tag (7 chars) | `^[A-Z0-9]{7}$` |
+| Anything 8–15, letters/digits/dashes | `^[A-Za-z0-9\-]{8,15}$` |
+
+Tighter is better. A pattern that rejects a real serial costs you one re-scan; a
+pattern that accepts a UPC costs you a corrupted asset record.
+
+#### Per delivery: Serial must contain
+
+`SerialPattern` is site-wide. For one delivery you can be much stricter without
+editing anything: type the characters every serial in it shares (`CND` for a
+run of HP laptops) into **Serial must contain**, right of the Find box, and
+press Enter. Several can be listed, comma-separated (`MPT, CND, QRZ`; the box
+tidies the spacing): a serial needs any one of them. A scan that contains none
+(case-insensitive, anywhere in the serial) gets a red **WRONG BARCODE**: nothing printed, no ID used. It is
+checked after `SerialPattern` and after the asset-tag and student checks, so
+scanning a student card or an asset tag still works.
+
+It is saved as `SerialMustContain` in `config.json`, so it survives a restart.
+The box is tinted yellow and its caption bold while it's set, as a reminder to
+clear it for the next delivery. It is applied on Enter or when the box loses
+focus, not on every keystroke. It is skipped by Tab, and the scanner's text goes
+to the scan box, so a stray scan only lands in it if it was clicked first; the
+yellow box and the status message show what was applied. The Reassign and Replace
+dialogs don't use it: those are corrections, often for older devices from
+another delivery.
+
+### 4. Configure the scanner
+
+Program your scanner to send **Enter (CR)** as a suffix. Every scan then submits
+itself and prints automatically — no keyboard, no mouse, all day.
+
+Use a handheld with a narrow aiming line, not a wide presentation scanner.
+You're picking one barcode out of a cluster an inch apart.
+
+### 5. Test, then go live
+
+Run `Self-Test.cmd` to confirm the config and serial pattern load.
+
+`DryRun` ships as `true`, so the station runs end to end without printing.
+Scan a few boxes, confirm the right field is being read, then set
+`"DryRun": false` in `config.json`.
+
+**Print one real label and scan it before you run a hundred.** The E550W is
+180 dpi, so barcode density matters — if the printed barcode doesn't read
+reliably, shorten the asset ID or widen the narrow-bar setting in the template.
+
+### 6. Start menu shortcut (optional)
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\Install-Shortcut.ps1
+```
+
+Adds **Asset Tagging Station** to your Start menu with the station's icon
+(`-Desktop` adds one to the desktop too, `-Remove` takes them away). Right-click
+it to pin it to the taskbar. It starts the station in 32-bit PowerShell
+(`-Use64Bit` for 64-bit), through the classic console host so no console
+window is left open. It only changes your own Start menu and desktop, and needs
+no admin rights.
+
+The station gives itself its own taskbar identity (`SVSU.AssetTaggingStation`)
+and icon (`station.ico`) however it is started, so it no longer shows up under
+PowerShell's icon. The shortcut carries the same identity, so a pinned shortcut
+and the running window share one taskbar button. Started from `Run-32bit.cmd`
+it still gets its own icon; it just won't merge with a pinned shortcut.
+
+---
+
+## Loading your asset IDs
+
+Two ways: generate a sequential run, or import a list you already have.
+
+### Generate a run (auto-increment)
+
+Click **Generate IDs...**, give it a prefix, a starting number, zero-padding and
+how many, and it builds the run. Each scan then takes the next one
+automatically.
+
+| Prefix | Start | Pad | Result |
+| --- | --- | --- | --- |
+| *(none)* | 33917 | 0 | `33917`, `33918`, `33919` … |
+| `SVSU-` | 98 | 5 | `SVSU-00098`, `SVSU-00099`, `SVSU-00100` … |
+
+It defaults to continuing from wherever your pool currently ends, so clicking it
+and accepting the defaults extends the run you're already on. The preview shows
+the first few and the last, and warns if any of the IDs are already tagged.
+
+You pick a count up front rather than it running forever — that way the window
+can show you the whole pool and tell you how many are left. Generate 10,000 if
+you want it effectively unbounded.
+
+Click **Import asset IDs...** in the window. No need to prepare anything first.
+
+**Supported files:** `.csv`, `.tsv`, `.txt`, `.xls`, `.xlsx`, `.xlsm`
+
+Delimiters (comma, tab, semicolon, pipe) are detected automatically. Excel files
+are read through Excel itself, **opened read-only** — so this works even if the
+workbook is already open in another window. That was the whole original problem
+and it does not apply here.
+
+Once you pick a file you get a dialog that:
+
+- lists every column in the file
+- pre-selects the one that looks like the asset IDs (`AssetID`, `Asset Tag`,
+  `Asset Number`, `Tag`, and similar — spacing and case don't matter)
+- previews the actual values so you can confirm before committing
+- tells you how many are unique, and how many are already tagged
+- lets you **add to** the existing pool or **replace** it
+
+If nothing is auto-detected, the dialog says so and waits for you to choose.
+
+Blanks are skipped and duplicates are collapsed automatically. The result is
+written to `asset_ids.csv` in this folder, so it persists across restarts.
+
+> Importing never un-tags anything. Assignments live in `assignments.csv`, and
+> an ID that's already been used stays used even if you re-import the list.
+
+---
+
+## Daily use
+
+Run `Run.cmd`.
+
+> If it reports that the b-PAC COM object could not be created, use
+> `Run-32bit.cmd` — that means only the 32-bit SDK is registered.
+
+The window lists your whole pool. The next ID up is highlighted in blue. Then,
+per device:
+
+1. Scan the serial barcode on the box
+2. The serial lands on the next row, the label prints automatically, the row
+   turns green
+3. Peel, apply to the **device** (not the box — cardboard gets recycled)
+4. Next
+
+The list scrolls itself to keep the next ID in view, and the scan box
+re-focuses after every action, so the scanner is the only input device you need
+to touch.
+
+### What the colours mean
+
+| Colour | Meaning |
+| --- | --- |
+| Blue row | Next ID up |
+| Green row | Tagged |
+| Green banner | Assigned and printed |
+| Amber banner | Already tagged — shows the existing asset ID, prints nothing, consumes nothing |
+| Amber banner | Asset tag scanned — a printed asset tag, not a serial: selects that device's row, prints nothing, consumes nothing |
+| Red banner | Rejected or print failed — **no asset ID was consumed** |
+
+A failed print never burns an ID. Fix the printer and scan the same box again.
+
+### Finding something in the list
+
+The **Find** box above the list filters it as you type, matching **either the
+asset ID or the serial**. So you can answer both "what serial is on
+`SVSU-000142`?" and "which asset ID did serial `5CG1234ABC` get?" from the same
+box.
+
+- The **#** column keeps each row's position in the full pool, so a filtered
+  view still tells you where you are.
+- **Enter** applies the filter and hands focus straight back to the scan box.
+- **Escape** or **Clear** drops the filter.
+- **Jump to next** also clears the filter, since the next ID up may not match it.
+
+> While you're typing in the Find box, the scanner's input goes there too — it
+> is just another keyboard. Press Enter when you're done searching and focus
+> returns to the scan box. Nothing can be mis-assigned this way; a stray scan
+> into the Find box only filters the list.
+
+### Choosing the printer
+
+The **Printer** dropdown at the bottom left lists every installed printer, with
+Brother units first. Pick one and it's saved to `config.json` immediately — no
+restart, no editing.
+
+- `(use the printer saved in the template)` leaves it to whatever the `.lbx`
+  was designed against
+- The list refreshes each time you open it, so a printer plugged in after launch
+  appears without restarting
+- If the configured printer isn't installed, it's still shown in the list and
+  the banner says **PRINTER NOT FOUND** rather than silently switching
+
+If you have two PT-E550W units, check the port in Printers & Scanners to tell
+which queue is which — they can have near-identical names.
+
+### Printer status and queue
+
+Right of the bottom buttons the window shows the printer's state and how many
+jobs are in its Windows queue — **Ready / No labels waiting**, **Printing / 3
+labels waiting**, or a red fault such as **OFFLINE**, **Out of tape**, **Cover
+open**, **Error**, **Paused** or **NOT INSTALLED**. If labels are waiting and
+the count hasn't changed for 90 seconds it turns amber: **not printing?**
+
+- Read from the Windows print spooler (`System.Printing`), never through b-PAC,
+  so it's safe to poll mid-print. Checked every 4 s, every 2 s while jobs are
+  waiting, every 15 s if Windows is slow to answer.
+- Faults come from both the queue status and the jobs themselves (a USB printer
+  that's off often only marks the job).
+- The count is print jobs, not copies.
+- With the Printer list on `(use the printer saved in the template)` it watches
+  the first installed PT-E550W / Brother PT / P-touch queue and says
+  *(template printer)*; the real printer is only known to b-PAC.
+- Click it to open the Windows queue (`printui.dll,PrintUIEntry /o`).
+
+### Choosing the label
+
+The **Label** dropdown beside Printer switches between labels. Two words get
+used around here and they are not the same thing:
+
+- A **label** is a whole named setup: how it prints, which design it uses,
+  which printer it goes to, how many copies, and which field lands where. The
+  dropdown switches between these. Switching label switches its printer too.
+  In `config.json` these are the entries in `Templates`, and older notes call
+  them *profiles* — same thing.
+- A **template** is one file inside a label: the `.lbx` somebody drew in
+  P-touch Editor, or the `.dymo` from DYMO Connect. It is the artwork, not the
+  setup. An Avery label has no template file at all — its design lives in
+  `config.json`.
+
+So two labels can share one template file and print to different printers, and
+that is what **Duplicate** is for.
+
+Three engines:
+
+| Engine | Designed in | Template |
+|---|---|---|
+| `bpac` | P-touch Editor | `.lbx` with named objects |
+| `dymo` | DYMO Connect | `.dymo` or `.label` with named objects |
+| `avery` | **here**, in config | no file; an entry from `avery-layouts.json` |
+
+**Edit design…** (in the **Labels…** window) opens a chooser listing those engines. Each one says what
+it is, what it does to your workflow, and whether it can actually run right
+now — a missing b-PAC SDK or a missing `Avery-Engine.ps1` greys the option out
+and says so on the card, instead of letting you pick it and fail two dialogs
+later. The engine already in use is marked *in use now*. Picking Brother opens
+the `.lbx` picker; picking Avery opens the Avery dialog.
+
+If only one engine is usable there is no choice to make, so the chooser is
+skipped and you go straight to it.
+
+### The Labels window
+
+Pick here, change there: the **Label** dropdown on the main window only picks
+which label prints. Everything about the labels themselves is in one window,
+opened by the one **Labels…** button. (There used to be a separate "Set up this
+label…" and "Add or remove labels…" beside the dropdown — three ways to touch
+labels with no obvious difference between them.)
+
+**Labels…** opens the list of every label the station knows,
+showing what each one prints with, which design it uses and which printer it
+goes to. The label currently in use is named underneath.
+
+- **Use this one** — switch to the selected label. Same as the dropdown.
+- **Edit design…** — change how the selected label prints: engine, design
+  file and field mapping, or the Avery layout. The setup flow always works on
+  the label in use, so the selected label becomes the one in use first.
+- **New label…** — name it, pick how it prints, and it goes straight on to the
+  design setup for that engine. The new label becomes the one in use.
+- **Duplicate** — copy the selected label under a new name. The quick way to
+  get a second label on the same design but a different printer or copy count.
+  The copy's Avery layout is independent: editing one does not touch the other.
+- **Rename…** — names have to be unique, and renaming the label in use keeps
+  `ActiveTemplate` in `config.json` pointing at it.
+- **Delete** — removes the setup only; the `.lbx` or `.dymo` file on disk is
+  left alone. The last label cannot be deleted, and deleting the one in use
+  switches to whichever is left.
+
+Until this existed the only way to get a second Brother or DYMO label was to
+hand-edit `Templates` in `config.json` — the setup button overwrote the label
+you were already on rather than making a new one.
+
+### Seeing what a label looks like
+
+Selecting a label in **Labels...** shows a picture of it under the
+list, so you can tell seven of them apart without opening each design file.
+
+The main window shows the same picture for the label that is active right now,
+in the bottom-right corner under its name, and it changes when you pick another
+from the **Label** dropdown. It is small, but it is there to tell "the wide
+Brother tape" from "the DYMO address label" at a glance, not to be read. Hover
+it for a reminder that it is layout only. To make room, both rows of buttons
+end short of that corner — the window could not grow taller instead, as it
+already nearly fills this station's screen. If the window is
+narrowed until the picture would cover a button, it hides itself, and comes
+back when the window widens.
+
+**It is the layout only** — no asset ID, no serial, no field mapping. Brother
+and DYMO show whatever placeholder text the designer typed; Avery has no design
+file, so our own renderer draws it with the words `ASSET` and `SERIAL` standing
+in (an Avery element with no value is skipped, so the label would otherwise be
+blank).
+
+That limit is what makes it cheap. The picture depends on nothing but the
+design file, so it is rendered once and cached in `.preview-cache` beside the
+app, keyed on the file's own path, timestamp and size. Redesign a template in
+P-touch Editor or DYMO Connect and the key changes, so the picture re-renders
+by itself. The folder is trimmed to the newest 60 images.
+
+Each engine draws its own preview, so it cannot drift from what that engine
+prints — b-PAC's `GetImageData`, DYMO's `RenderLabel`, our Avery renderer.
+Measured here: Brother ~700 ms the first time a label is seen (b-PAC is slow to
+open a document), DYMO ~145 ms, Avery instant; a cached one is a ~6 ms file
+read. That gap is the whole reason the cache exists.
+
+A cached picture needs neither b-PAC nor DYMO Connect, so the label list stays
+browsable on a machine where DYMO Connect is not running. When there is no
+picture and none can be made, the box says why — missing design file, service
+not running — rather than showing a blank frame.
+
+## DYMO label writers
+
+DYMO Connect registers no COM object and ships no SDK DLL, so this engine does
+not work the way the Brother one does. What DYMO Connect *does* install is a
+local web service — `DYMO.WebApi.Win.Host.exe`, listening on
+`https://127.0.0.1:41951` — which is the same thing DYMO's own browser
+integration drives. The station speaks HTTP to it.
+
+Two consequences worth knowing before you troubleshoot:
+
+* **DYMO Connect has to be running.** Not just installed. If it is closed, the
+  service is gone and the chooser says so rather than letting you pick an
+  engine that cannot print.
+* **The port is not fixed.** The service walks up from 41951 looking for a free
+  one, and records where it landed in
+  `%LOCALAPPDATA%\DYMO\DYMOConnect\DYMOWebApi.Json`. The station reads that
+  file first and only falls back to probing 41951–41960, so a service that
+  moved is still found.
+
+### Setting one up
+
+Design the label in DYMO Connect and **give each field a name** — the station
+finds objects by name, exactly as it does for Brother. Then **Labels… → Edit design…
+→ Dymo label**, pick the `.dymo` or `.label`, and map the four slots.
+
+Both of DYMO's file formats are read: the older `DieCutLabel` (`.label`) and
+DYMO Connect's own `DesktopLabel` (`.dymo`). Reading the names needs no
+service running, since a DYMO label is plain XML — so you can set a profile up
+before the hardware arrives.
+
+Printing substitutes your values into *your* file and sends it as-is. Fonts,
+sizes, positions and barcode symbology are never regenerated here, only the
+text is swapped — so what DYMO Connect shows you is what prints. If an object
+named in the mapping is not in the label, the rest still prints and a warning
+names the ones that did nothing; if *none* of them match, the print is refused
+rather than producing a blank label.
+
+### What is and is not proven
+
+The label XML the station builds was fed to DYMO's own renderer and came back
+as a correct PNG — asset ID, Code 128 barcode carrying the same value. So the
+file parsing, the substitution and the XML are verified against DYMO's code
+rather than against an assumption.
+
+**Labels have now printed**, on a LabelWriter 450 Twin Turbo — once with no
+roll set and once with `<TwinTurboRoll>Left</TwinTurboRoll>`, both accepted and
+printed. So `PrintLabel` is no longer the one untested call, and the roll
+parameter below is confirmed against the service's own validation rather than
+against documentation (which is thin here, and disagrees with itself about
+whether the value is a word or an integer).
+
+Both settings were checked at the printer, not just in the response: `Left`
+came off the left spool and `Right` off the right one. So DYMO's `Left`/`Right`
+mean the spools as you face the machine, and the whole chain — file,
+substitution, params, roll, paper — is verified end to end.
+
+Worth knowing *why* both were tested rather than one: a schema-valid element
+that the printer ignores would look identical in the response to one it obeys.
+Testing only `Left` while the left spool was already the default would have
+proved nothing. The two prints together rule that out.
+
+Two faults only showed up on a label DYMO Connect itself had saved, and both
+are worth knowing about if you hit something similar:
+
+- **A UTF-8 BOM** at the start of the file. `.dymo` is plain XML, but the three
+  bytes DYMO writes before the declaration make `LoadXml` reject the whole
+  document — it reads as a corrupt label rather than one invisible character.
+- **Barcodes were not being substituted.** A `DesktopLabel` barcode keeps its
+  value in `Data/DataString`, not in any of the text shapes. Without a rule for
+  it, a barcode silently kept whatever was typed at design time: every label
+  scannable, every label wrong. Both are fixed, and both now have tests built
+  on a real DYMO Connect file rather than a hand-written fixture — the old
+  fixture guessed the barcode shape, which is exactly how this got through.
+
+### Twin Turbo rolls
+
+A LabelWriter Twin Turbo holds two rolls, and the point of that is two stocks
+at once — asset tags on one, something else on the other. Which roll a label
+feeds from is therefore part of **the label**, not of the station: the label is
+what knows which stock it was designed for.
+
+Setting up a DYMO label asks for the roll, but only when a two-roll printer is
+actually attached — the service reports `IsTwinTurbo`, so there is no guessing
+from the model name. The choices are:
+
+| Choice | What it does |
+|---|---|
+| Let the printer decide | No roll element is sent; DYMO Connect behaves as it would on its own. |
+| Left roll / Right roll | Always that roll, even when it runs out. |
+| Either, whichever has paper | Switches rolls when one empties. Only sensible if **both** rolls hold the same stock. |
+
+The roll shows beside the file name in **Labels…**, e.g.
+`cart.dymo (left)`. It is stored per label as `DymoRoll` in `config.json`.
+
+If the label prints on the wrong-sized stock, check the `LabelName` inside the
+`.dymo` file — it names the stock it was designed for (`Address30251`, say),
+and DYMO will happily print that design onto whatever is loaded instead.
+
+Switching label is deliberately styled as a warning, and once you have more
+than one profile every successful scan names the one it used. A whole batch on
+the wrong design is the mistake this feature makes easy, and that banner is
+what stands between you and it.
+
+Profiles live in `config.json` under `Templates`, with `ActiveTemplate` naming
+the current one. The first save migrates an older flat config into that shape
+and keeps a copy as `config.pre-profiles.json`.
+
+## Avery sheet labels
+
+Brother and Dymo take a design you made in their software. Avery has no
+designer API, so the layout is built here.
+
+**Sheet labels are batched.** A scan on an Avery profile does *not* print — it
+queues the pairing, and the **Print sheet** button puts the batch on paper in
+one pass. That is a real workflow change: you no longer label a device the
+moment you scan it, so either work in a fixed order or expect to match labels
+to devices afterwards.
+
+Anything that doesn't fit on a sheet stays queued for the next one. If you
+print a sheet less than half full, it asks first — a laser sheet can't be
+safely fed through twice, so the unused labels are spent.
+
+### Starting part-way down a sheet
+
+The button to the left of **Print sheet** shows where the next sheet starts.
+Click it and you get the sheet itself, drawn to the real grid for that product:
+
+* Click the **first empty label** on the sheet in your hand. Everything above
+  it goes grey — those are treated as already peeled off and get skipped.
+* The blue labels are where your queued batch will actually land.
+* Arrow keys move the choice (up/down moves a whole row), and the sentence
+  underneath says in words what will print and what will be left over.
+* **Whole sheet** puts it back to the top.
+
+The button turns **amber** whenever the start is anything but slot 1, because
+that is the setting that quietly ruins a sheet if you forget it is on.
+
+Two things reset it back to slot 1, both deliberate:
+
+* **Printing a sheet.** That sheet has now been through the printer, so the
+  next one is fresh. A dry run does *not* reset it — nothing reached paper, so
+  the part-used sheet is still sitting on your desk.
+* **Switching label profile, or changing the Avery product.** A different
+  product is a different grid, and "slot 13" would mean somewhere else on it.
+
+It is deliberately *not* saved to `config.json`. A start position that survived
+a restart would silently skip labels on the next fresh sheet, which is a much
+more expensive mistake than setting it again.
+
+The half-full warning counts the slots still free from your start position
+onward, not the whole sheet — labels you skipped because they were already
+used are not waste, and warning about them would just train you to click
+through the dialog.
+
+### Before the first real run
+
+Dimensions in `avery-layouts.json` are tagged with where they came from.
+`avery-spec` matches Avery's published template; `inferred` means it was
+derived and has not been confirmed. Either way, calibrate:
+
+```powershell
+.\New-AveryCalibration.ps1 -Product 5160 -Printer 'Your LaserJet'
+```
+
+Print that on **plain paper** and hold it against a real sheet. The page carries
+a 1.000 in and a 100 mm reference line — if those don't measure true, the driver
+is scaling the page and no layout will ever line up until you turn off
+"Fit to page".
+
+Other commands:
+
+```powershell
+.\New-AveryCalibration.ps1 -List
+```
+
+```powershell
+.\New-AveryCalibration.ps1 -Validate
+```
+
+```powershell
+.\New-AveryCalibration.ps1 -Product 5366 -Preview
+```
+
+### Durability
+
+Paper Avery plus toner is not comparable to laminated TZe tape. For a barcode
+that still has to scan in year four on a device that gets handled, use the
+Brother. Avery earns its place on boxes, bins, carts and inventory sheets, and
+for large formats the 24 mm tape can't reach.
+
+### Designing the label
+
+Avery stock has no vendor design app to borrow, so the layout is edited here.
+Open **Labels... → Edit design...**, choose **Avery sheet labels**, then click
+**Design label...**.
+
+The canvas shows the label at the size it prints, rendered by the same code
+that drives the printer — it is not a lookalike preview. Zoom is literally the
+render DPI, so what you see is what the sheet gets.
+
+- **Drag** to move, **grips** to resize, **arrow keys** nudge 0.01in
+  (0.1in with Shift).
+- **Snap** pulls edges onto the label's edges and midlines, onto other
+  elements' edges, and onto a 1/16in grid. Untick it for free positioning.
+- **Add text** / **Add barcode** / **Delete**, and **Forward** / **Back** for
+  draw order. **Undo** is Ctrl+Z.
+- **Sample** sets the asset ID and serial used for the preview, so you can see
+  how a long serial behaves before a real one arrives.
+- **Reset** returns to the default layout for this label size.
+
+Three things the canvas tells you that the numbers do not:
+
+| Marker | Meaning |
+| --- | --- |
+| Green bracket under a barcode | What it *actually* occupies. A barcode rarely fills its box. |
+| Amber bracket | The module width was squeezed to make it fit. Check the warning strip. |
+| Red outline | The element hangs off the label and the printer will clip it. |
+
+The strip along the bottom reports squeezed barcodes, trimmed text, elements
+off the edge, and elements overlapping each other. Overlap is the one worth
+taking seriously: a barcode printed under other ink looks fine on the sheet
+and fails at the help desk.
+
+Small text looks worse on the canvas than it does on paper. That is screen
+hinting, not a fault in the layout — do not shrink a font to fix it.
+
+The designer lives in `Avery-Designer.ps1`. If that file is missing the rest of
+the Avery engine still works and the button is disabled; the layout is then
+editable by hand, as below.
+
+### Tuning the design by hand
+
+A profile with no `Design` array gets a default laid out from the label size.
+The designer writes this same array, so the two are interchangeable — add
+`Design` to that profile in `config.json` as a list of elements positioned in
+inches from the label's own top-left corner:
+
+```json
+"Design": [
+  { "Type": "Text", "Field": "AssetId", "X": 0.06, "Y": 0.06, "W": 2.5, "H": 0.2,
+    "Font": "Segoe UI", "Size": 12, "Bold": true, "Align": "Left" },
+  { "Type": "Barcode", "Field": "AssetId", "X": 0.06, "Y": 0.28, "W": 2.5, "H": 0.3,
+    "Symbology": "Code128", "Module": 0.010 }
+]
+```
+
+`Field` is `AssetId`, `Serial` or `Literal` (with `Text`). `Symbology` is
+`Code128` or `Code39`. `Module` is the narrow bar width in inches — below about
+0.007 most scanners struggle on laser output, and the engine warns if it has to
+shrink a barcode to fit its box. Elements are drawn in array order, so a later
+one paints over an earlier one.
+
+Changing the Avery product on a profile does not move the design. If the new
+stock is smaller, the dialog says the layout now falls outside the label — open
+**Design label...** and check it rather than printing a sheet to find out.
+
+### Menu bar and buttons
+
+The window has a menu bar along the top for setup and records, and one row of
+buttons along the bottom for what is used while scanning. The window is no
+taller than before: everything under the menu moved down by its height, the
+list kept its height, and the label preview in the bottom-right corner got that
+much shorter. The menu-only actions are still `Button` objects with their own
+Click handlers (`New-MenuButton`, never added to the form); each menu item
+raises that Click (`Invoke-MenuButton`). Closing the menu puts the cursor back
+in the scan box.
+
+| Menu | Items |
+| --- | --- |
+| File | Import asset IDs... (Ctrl+I), Generate asset IDs..., Import student roster..., Import existing devices..., Add an existing device..., Undo last import..., Open the station folder, Exit |
+| Reports | Assignment report (Ctrl+P), Check-up report... (Ctrl+K), Check the records..., Student barcode sheets..., Today's hand-outs (live) (Ctrl+H), Export CSV for the asset system (Ctrl+E) |
+| Fix | Reprint a label... (Ctrl+R), Void last, Undo last hand-out, Undo last check-in, Void a check-in..., Reassign or untag an asset ID... |
+| Setup | Labels... (Ctrl+L), Students... (Ctrl+T), Print a student label with every hand-out, Bulk swap: check old devices in without asking, Bulk return: check devices in without the student |
+| Help | Help guide (F1), About... (version, folders, PC) |
+
+- **Import asset IDs...** (File) — load or extend the pool from a file.
+- **Generate asset IDs...** (File) — build a sequential run from a starting number.
+- **Assignment report** (Reports) — printable HTML report of every pairing.
+- **Export CSV for the asset system** (Reports) — two-column serial/asset export.
+- **Labels...** (Setup) — the list of labels, with a picture of whichever one is
+  selected: use, new, duplicate, rename, delete, and **Edit design...** to
+  change how a label prints (engine, design, and which named object takes the
+  asset ID and which the serial). Writes to `config.json`.
+- **Reprint a label...** (also Fix menu, Ctrl+R) — one button for every
+  reprint. It used to be two: **Reprint selected** (printed the selected row at
+  once, not logged) and **Replace a label...** (scan any serial). It opens the
+  Reprint a label window with the selected tagged row's serial filled in; with
+  no tagged row selected, this session's last label; otherwise empty. The serial
+  is selected, so scanning a different device replaces it. Nothing prints until
+  **Print label** is pressed, and every reprint is now logged as a `Reprint`
+  row (`replacement label (tagged here)`). A scan or an ALREADY TAGGED or ASSET
+  TAG SCANNED re-scan selects that row, so scanning either barcode on an
+  existing label, then this, reprints it. The prefilled serial doesn't count as
+  typed, so it never asks for the typed-serial confirmation.
+  The same reprint is on the list's right-click menu as **Reprint asset tag
+  (ID / serial)** - enabled only on a row with a serial assigned. That one
+  always prints the row you clicked, and logs a `Reprint` row
+  (`reprinted from the list`) to `assignments.csv`.
+  Devices tagged before this station existed go through the same window. See
+  [Replacement labels](#replacement-labels).
+- **Reassign or untag an asset ID...** (Fix menu only) — move any tagged asset
+  ID to a different serial, or untag it. Also on the list's right-click menu.
+  It is not on the bottom row: asset IDs should not be reused, so it takes a
+  deliberate trip to the menu. See
+  [Reassigning and untagging](#reassigning-and-untagging).
+- **Void last** — returns the asset ID to the front of the pool and frees the
+  serial to be scanned again. Destroy the printed label.
+- **Jump to next** — scrolls back to the next ID up after you've been browsing.
+- **Students...** (Setup) — hand a tagged device out to a student, see who has a
+  device, check it in, reprint a student label, import the roster. See
+  [Students](#students).
+- **Open the station folder** (File) — opens this folder.
+- **Help** (top right, or **F1** anywhere in the window) — opens `Help.html`,
+  the operator's guide: what the station does, tagging, the colours, fixing a
+  mistake, Avery sheets, reports, and where things are kept. It is a plain HTML
+  file, so edit it in any text editor to suit your site.
+
+On an Avery profile the template caption is replaced by two buttons:
+
+- **Slot N** — where the next sheet starts printing. Click it to pick a start
+  position off a drawing of the sheet. Amber means it is not slot 1.
+- **Print sheet (n of cap)** — puts the queued batch on paper. While a start
+  slot is set it shows just the queued count, since the sheet's full capacity
+  is no longer what you have to work with.
+
+The **Batch / PO** box at the top right is written into the Notes column of
+every row, which makes reconciling against a purchase order easy later.
+**Serial must contain**, right of Find, is the per-delivery serial check; see
+[Per delivery: Serial must contain](#per-delivery-serial-must-contain).
+
+---
+
+## Reports and export
+
+The **Reports** menu has **Assignment report**, **Check-up report...**,
+**Check the records...** (see [Safeguards](#safeguards)) and **Export CSV for
+the asset system**. The assignment report is a printable HTML report written next to `assignments.csv` (in
+`reports\`) and opened. It carries a summary — tagged, pool size, remaining,
+voided — then every current pairing with its timestamp, operator and batch/PO,
+and a separate section listing anything voided. Print it or save it as PDF from
+the browser.
+
+**Export CSV** writes a plain two-column file to `exports\` and opens Explorer
+with it selected:
+
+```
+SerialNumber,AssetNumber
+"5CG1234ABC","33917"
+```
+
+That's the shape most asset systems want for a bulk import. Both reflect
+*current* state — a voided pairing is excluded from the CSV and shown
+separately in the report, not silently dropped.
+
+Each run writes a new timestamped file rather than overwriting, so you keep a
+history of what you handed over.
+
+## Replacement labels
+
+**Reprint a label...** (bottom row, or Fix > Reprint a label..., Ctrl+R) prints
+a label for any device without taking a new ID from the pool. The selected
+row's serial is filled in; otherwise scan the serial:
+
+| The station's answer | What happens |
+| --- | --- |
+| It tagged this serial | Prints its asset ID. Typing a *different* ID is refused. |
+| It has never seen it | Asks for the asset ID from the asset system. |
+| …and the ID typed is on another device | **Refused** — one asset ID, one device. |
+| …and the ID typed is still *unused* in the pool | **Record and print**: the ID is recorded against this serial (an ordinary `Assigned` row) and leaves the pool, or the pool would later hand the same ID to a second device. |
+| …and the ID typed is not in the pool at all | Prints. Nothing in the pool changes — normal for devices tagged before the station. |
+| A replacement was made for it before | Offers that ID again, with a reminder to check it — it is only what an operator typed last time. |
+
+Every replacement appends a `Reprint` row to `assignments.csv` (Notes say
+which case it was, plus the Batch / PO). Replay ignores those rows for
+assignments, so they change no pairing; they only feed the "offered again"
+memory above and the **Replacement labels** section of the report. As with a
+scan, the print comes first and nothing is written if it fails.
+
+Enter after a scan moves to the next box or to the Print button — it never
+prints — so a double scan cannot produce two labels. The dialog stays open
+after printing, for working through a pile. It deliberately does not change
+what **Void last** points at: voiding an ID from outside the pool would push
+an ID the station never owned into its list. On an Avery label the
+replacement joins the sheet batch instead of wasting a sheet.
+
+## Reassigning and untagging
+
+**Fix > Reassign or untag an asset ID...**, or right-clicking a tagged row and
+choosing **Reassign or untag this asset ID...**, fixes a wrong pairing on
+*any* row. Void last only reaches the most recent scan. The menu item starts on
+the selected row when that row is tagged, so straight after a scan it starts
+on the device just done.
+
+Enter the asset ID and the dialog shows its current serial. Scan the correct
+one:
+
+| Answer | What happens |
+| --- | --- |
+| The serial is free | **Reassign**: a `Void` row for the old pairing (Notes `reassigned to NEW`), then an `Assigned` row for the new one (Notes `reassigned from OLD`). The old serial becomes untagged. No ID is taken from the pool. |
+| It is already this ID's serial | Nothing to do. |
+| It is on another asset ID | **Refused**: one device, one asset ID. Reassign or untag the other ID first. |
+| The ID is not tagged, or not in the list | Nothing to change. Scan the device on the main screen instead. |
+
+- **Print a corrected label** is on by default, because the old label carries
+  the wrong serial barcode. As with a scan, the print comes first and nothing
+  is written if it fails. Untick it to fix the record without a printer. The
+  banner then warns that the label on the device still has the old barcode.
+- After a reassign the row stays tagged, so selecting it and clicking
+  **Reprint a label...** prints the corrected label at any time, which is useful
+  when the printer was not connected during the reassign.
+- **Untag...** (with a Yes/No confirmation) writes a single `Void` row (Notes
+  `untagged`). The ID goes back into the queue at its place in the pool's
+  order, and the serial can be scanned again.
+- On Avery labels, a pairing still waiting on the unprinted sheet is corrected
+  in place (reassign) or taken off the sheet (untag) rather than queued twice.
+- Batch / PO is appended to the Notes, as for a scan.
+
+The report lists the old pairing under voided and the new one as current, so
+the history of every correction is kept.
+
+## Barcode fit check
+
+A Code 128 barcode's length depends on its data. Digits pack two to a bar
+pattern and letters one each, so a real serial such as `CND62044Q3` can come out
+nearly twice as long as a `12345678` sample in P-touch. A design can look fine
+and still print a barcode that is cut off at the end of the tape or runs into
+the other barcode. Either way it won't scan.
+
+So after filling the label and **before** `StartPrint`, the station asks b-PAC
+where each barcode actually ended up and checks it against the printable area
+in the design's `label.xml` (paper size minus margins; for 24 mm TZe on the
+PT-E550W that is x 11.2-278.8 pt along a 290 pt label, y 8.4-59.6 pt). It
+refuses the print when a barcode would:
+
+- start before or run past the end of the printable area;
+- stick out of the top or bottom of the printable tape;
+- come within 10 narrow bars (the Code 128 quiet zone) of the other barcode,
+  when the two share a row.
+
+The banner says `Not printed - this label would not scan`, names the barcode,
+its value and length, and by how much it misses. As with any failed print, no
+asset ID is used and nothing is logged. An auto-length label has no end to run
+past, and a design whose `label.xml` can't be read is not checked rather than
+guessed at. It applies to Brother labels; DYMO and Avery lay out differently.
+
+Found by it on the first run: the original `asset_svsu.lbx` put the asset
+barcode's left edge at 218.6 pt for a 6-digit sample. The 5-digit `33917` encodes
+wider and would have ended at 282.6 pt, 1.3 mm past the printable end.
+
+## Safeguards
+
+**One station at a time.** At start-up the station opens `station.lock`
+(beside the logs) and holds it, write-locked, until it closes. A second copy,
+on this PC or on another PC pointed at the same folder, cannot open the file
+and stops with "The station is already open on PC (user, opened time)",
+bringing the open window to the front when it is on this PC. Windows releases
+the file when the process ends, including a crash, so the lock is never left
+behind. `-UiTest` skips it. A folder where the lock file cannot be created for
+another reason (read-only) does not stop the station.
+
+**Record check.** `Get-RecordProblems` replays `assignments.csv` and
+`issues.csv` read-only (opened with sharing, parsed with TextFieldParser so
+the field count of each line is kept) and reports:
+
+* a line that cannot be parsed, or with a different number of columns than
+  the header; an unknown Status/Action; a time that is not a date;
+* an Assigned row for an ID that is still assigned (no Void between), an
+  Assigned row with no ID or serial;
+* a Void for an ID that was not assigned at that point (the Assigned row is
+  missing) or that names a different serial;
+* now: a serial on more than one asset ID; tagged IDs not in the asset ID
+  list (one summary line);
+* an Issued row for a device still out; a Returned row for a device that was
+  not out; now: a student with more than one device; a device out but not
+  tagged.
+
+At start-up any problem not yet reviewed raises **CHECK THE RECORDS** with a
+**Show problems** button (only if the banner is not already showing an
+error). **Mark all reviewed** appends the problems' keys
+(`file|row|text`) to `records-reviewed.txt`; they stop raising the banner and
+show as *reviewed* in the check-up report. Nothing ever edits a log.
+
+**Typed serials.** The scan box and the serial boxes in Reprint a label and
+Reassign record the time of each key. If the median gap between keys is over
+`TypedKeyGapMs` (default 45 ms; scanners send a key every few ms, people take
+80 ms or more), or Backspace was used, the serial counts as typed. A typed
+serial that is new to the station must be typed a second time (from the
+device) before anything prints or is saved; if the two differ nothing
+happens. Pasted text and text put in by the program count as scanned. Turn
+it off with `"ConfirmTypedSerials": false`.
+
+**Reasons.** Void last, Untag and Exception: check in ask for a reason
+(required, at least 3 characters; common ones offered). It is written into
+Notes: `voided: <reason> - <batch>`, `untagged: <reason> - <batch>`, and
+`EXCEPTION: ...; reason: <reason>; <batch>`.
+
+**Roster import checks.** `Get-RosterImportPlan` works out the import without
+writing anything, and the operator confirms it (Yes/No; No is the default
+when there are warnings). It reports blank IDs, IDs that fail
+`StudentIdPattern` (default `^[A-Za-z0-9][A-Za-z0-9._-]{2,24}$`; these are
+skipped), repeated IDs and whether their names differ (the first is kept),
+students with no name, IDs that are also asset IDs, and students who hold a
+device now but are missing from the new list (their devices stay out).
+
+**Check-up report** (Report... > Check-up report..., on demand). Pick a date
+range (local dates, inclusive; default today). It writes
+`reports\checkup-report-<time>.html`: devices out now with days out and
+whether the student is on the roster; open exceptions; partly imported
+devices still to sort out (`Get-OpenImportFollowUps`); devices Not collected
+after a bulk swap, with the student from their last `Returned` row and the
+roster grade and homeroom; devices out to
+students not on the roster; and record problems. For the chosen dates it also
+lists exceptions recorded, reprints, and voids/untags. It changes nothing.
+
+## Errors and locked files
+
+If something goes wrong in the middle of an action, the station no longer shows
+the .NET "Unhandled exception" box. It shows a red **SOMETHING WENT WRONG**
+banner and appends the details (time, message, script line and stack) to
+`errors.log` beside `assignments.csv`.
+
+Writes to `assignments.csv` and `issues.csv` retry for about 3 seconds if the
+file is locked (Excel, a sync client, a backup copy), then fail with a plain
+message and save nothing. Each action is saved before the station changes its
+own state:
+
+* **Tagging** - the Assigned row is written before the asset ID is used up. If
+  the write fails the banner says **LABEL PRINTED BUT NOT SAVED**; throw that
+  label away and scan again, and the same asset ID prints.
+* **Reassign** - the Void and Assigned rows are written together in one write,
+  so a pairing is never half-changed. If the corrected label printed but the
+  save failed, the window says so; click Reassign again with printing unticked.
+
+## Duplicate protection
+
+Scanning a serial that is already tagged shows an amber **ALREADY TAGGED**
+banner naming the existing asset ID, and **nothing is printed and no asset ID is
+consumed**. It works whether the scanner sends the bare serial or a prefixed
+form like `S/N: 5CG1234ABC`.
+
+**Box QR codes.** HP boxes carry a QR code holding a GS1 Digital Link, e.g.
+`https://hpsmart.com/QRC/I0B/01/00199251611490/21/CND6201G0W?240=...`. The
+serial is the part after `/21/` (GS1 application identifier 21), and that is
+what the station uses; the GTIN after `/01/` is ignored. The plain element
+string form `(01)00199251611490(21)CND6201G0W(240)...` is read the same way. A
+link without `/21/` is left as it is and refused by `SerialPattern`. Because the
+QR code only ever yields the serial, it is the safest barcode on an HP box to
+scan.
+
+### Asset tags scanned as serials
+
+An asset ID such as `33917` also matches `SerialPattern`, so before the guard
+a printed asset tag scanned at the station was taken for a new device and got
+the next asset ID. Now every scan is first compared with the station's own asset
+IDs (the pool and anything tagged, case-insensitive), before any other check:
+
+- **on a device**: amber **ASSET TAG SCANNED** naming the serial it is on; that
+  row is selected, so **Reprint a label...** makes a new copy. Either barcode on
+  a label therefore leads to its record.
+- **still in the pool**: red **ASSET TAG, NOT A SERIAL**.
+- Neither prints, writes to the log, or consumes an ID.
+
+The serial boxes in **Reassign** and **Reprint a label** refuse an asset ID
+the same way. The trade-off: a real serial that exactly equals one of your asset
+IDs would be read as the asset tag, everywhere. To tag such a device, take that
+ID out of the asset ID list (it can't be used on two things anyway) and scan
+again.
+
+This is checked automatically by `-UiTest`, which scans a serial, re-scans it
+both ways, scans a tagged and an unused asset ID, and asserts the queue length
+and next ID are unchanged.
+
+## Students
+
+Which student has which device. Kept apart from `assignments.csv`: handing a
+device out or taking it back never touches the asset ID / serial record.
+
+**Scan modes.** Three buttons at the top left choose what a scan does, so bulk
+work needs no clicks per scan and the station never has to guess:
+
+| Mode | Scan box | A scan of... | Does |
+| --- | --- | --- | --- |
+| **Tag devices** | white | a new serial | Tags and prints (as always) |
+| | | a tagged device (asset tag or serial) | Shows it; banner buttons **Student label** + **Check in...** if a student has it, else **Hand out...** |
+| | | a student card | **STUDENT CARD** warning, nothing done |
+| **Hand out** | blue | a student card | Holds that student |
+| | | a card of a student who has a device | **ALREADY HAS A DEVICE**: held for a swap; banner buttons for that device |
+| | | a different device, held student has one | Yes/No: check theirs in and hand out this one (`returned: swapped for 33950`) |
+| | | a tagged device, student held | Hands it out (**HANDED OUT**); the hold ends |
+| | | a tagged device, nobody held | **SCAN THE STUDENT FIRST**, with the banner buttons |
+| | | a new box / anything untagged | **NOT A TAGGED DEVICE** / **NOT TAGGED YET**: refused, nothing printed, still holding |
+| **Check in** | purple | a device a student has | Holds the device (**RETURNING 33917**); the holder is not named |
+| | | then a student card / typed ID or name | The holder: checked in (**CHECKED IN**, "Verified: ..."). Anyone else: **WRONG STUDENT**, nothing changed, still holding, banner buttons **Exception: check in** / **Cancel** |
+| | | then something not in the roster | **STUDENT NOT FOUND** / **NO SUCH STUDENT**, with the same two buttons |
+| | | a student card with no device held | **SCAN THE DEVICE FIRST** |
+| | | a device nobody has | **NOT CHECKED OUT**, nothing changed |
+
+Devices can be scanned or typed by asset tag or serial in every mode. The held
+device is let go after `StudentHoldSeconds` (**CHECK-IN EXPIRED**) or on
+**Esc**.
+
+**Exceptions.** **Exception: check in** writes a `Returned` row whose Notes is
+`EXCEPTION: returned by <who>; checked out to <name> (<id>)` (plus the batch /
+PO). Any asset whose latest `Returned` row is an exception is flagged
+(`$script:FlaggedAssets`, rebuilt from `issues.csv` at start-up): its row is
+red and bold, Issued to shows the note, Find matches it, and Hand out's next
+free device skips it. The flag clears when the device is handed out again.
+Every other way in - the **Check in...** banner button, the right-click
+**Check in (verify the student)...** and **Check in...** in Students... -
+calls `Start-VerifiedCheckIn`: it switches to Check in mode with that device
+held, so the student is verified (or an exception recorded) the same way.
+Only **Untag**, **Void last** and Hand out's swap prompt check in without a
+student.
+
+**Spare, broken, decommissioned.** A checked-in device is a **Spare** by
+default: any tagged device whose latest `issues.csv` row is `Returned`
+(`$script:ReturnedAssets`). The Status column says Spare, Find matches
+`spare`, and the counters show `Spares: N`. The **CHECKED IN** banner (and an
+**EXCEPTION** check-in) offers **Broken...** and **Decommission...**; the same
+are on the row's right-click menu and in the device window, with **Back in
+service as a spare...** to undo. Each asks for a note (`Read-Reason`) and
+appends a row to `data\device-status.csv`:
+
+| Column | |
+| --- | --- |
+| `AssetID`, `Serial` | The device. A status only applies while that asset ID is on that serial |
+| `Status` | `Broken`, `Decommissioned`, `NotCollected` (bulk swap), or `Spare` (back in service / collected) |
+| `TimestampUtc`, `Operator`, `Notes` | As above |
+
+The last row per device wins (`$script:ConditionByAsset`). Broken rows are
+amber, decommissioned grey; Issued to shows `Broken: <note>`. An out-of-service
+device is refused by `Get-IssuePlan` (`out-of-service`, checked before the
+student, so it's never offered as a swap either), skipped as the next free
+device, and counted as **Out of service** in the counters and the assignment
+report. Only a device nobody has can be marked. The file is backed up with the
+others. **Export CSV** is unchanged.
+
+`NotCollected` is kept in `$script:ConditionByAsset` too (`$script:ConditionStatuses`;
+`$script:OutOfService` is still just Broken and Decommissioned), so it is never
+a spare or the next free device and `Get-IssuePlan` refuses it. It shows as
+*Not collected* (`Get-ConditionLabel`) on a teal row and is counted
+separately as **Not collected** in the counters and the assignment report.
+`Test-NotCollected` tests for it. Setting `Spare` on it reports **COLLECTED**.
+
+The mode is not saved: the station always starts in **Tag devices**, so it can
+never wake up checking devices in. Switching mode drops a held student.
+
+**Typing a student.** In Hand out the scan box also takes a typed student ID
+or the start of a name. As you type, roster entries drop down (WinForms
+autocomplete, `Suggest` mode only, never `Append`, so a fast scanner's text is
+never extended): each student appears as `Jane Doe (100234)`, once for each
+later name as `Doe, Jane (100234)`, and as `100234  Jane Doe`, so first name,
+last name and ID all match from the start. On Enter, `Resolve-StudentText`
+takes the ID out of a picked suggestion, or matches the start of a first or
+last name (case-insensitive, at least 2 letters). One fit holds that student;
+several give **WHICH STUDENT?** with the text left in the box; none gives
+**NO SUCH STUDENT**. Text containing a digit is never matched by name, so
+asset tags and serials can't be mistaken for one. Check in suggests the same
+names, for the student returning a device. Tag devices has no suggestions.
+
+**One device per student**, everywhere (scan box, Students..., right-click):
+`Get-IssuePlan` returns `has-device` when the student has any device, checked
+before `held`. In the scan box and the Students window that becomes a swap:
+`Invoke-HandOutDevice` (and the Students window's **Swap...** button) asks
+(`Read-SwapAnswer`, title "Student already has a device"), checks their
+device(s) in with the note `returned: swapped for <new>`, then re-plans - so a
+new device that another student holds still asks its own question. The
+Students window's student box suggests names like the scan box
+(`Get-StudentSuggestions`) and resolves typed names with `Resolve-StudentText`.
+
+**Next free device.** In Hand out the list's blue row (bold, and selected) is
+the first device in list order that is tagged and not handed out, instead of
+the next asset ID; the banner names it ("Next free device: 33930") on entering
+Hand out and after each hand-out, and **Jump to next** goes to it. It moves on
+as devices go out and come back.
+
+If another student has the scanned device: a Yes/No prompt
+(default No) to check it in from them and hand it to the held student; the log
+gets a Returned row then an Issued row. The hold also ends on **Esc** or after
+`StudentHoldSeconds` (default 120). A scan after it ran out does nothing and
+says **STUDENT HOLD EXPIRED**, because the device in hand is probably not that
+student's.
+
+Order of checks in Tag devices: asset tag → student ID → unknown student →
+`SerialPattern` → Serial must contain → already tagged → new tag.
+
+*Unknown student*: a card for a student the roster lacks would otherwise pass
+`SerialPattern` (six digits do) and be **tagged as a device**. So at import the
+station learns the roster's ID shape: when at least 90% of IDs (and at least
+5) are digits of one length, a scan of exactly that shape that is not in the
+roster and not a known serial gets a red **UNKNOWN STUDENT**: nothing printed,
+no ID used. A scan containing the Serial must contain characters is exempt, so
+a delivery whose serials happen to look like student IDs can still be tagged. A student ID
+that is also an asset ID therefore scans as the asset tag. The roster import
+lists any such clashes; hand out to those students through **Students...**.
+
+**Students...** hands out by typed or scanned student ID plus asset tag or
+serial, shows who has a device (device only) or what a student has (student
+only), starts a verified check-in (**Check in...** closes it and hands over to
+Check in mode), and reprints the student label (**Student label**). The list's
+right-click menu has **Hand out to a student...**, **Check in (verify the
+student)...** and **Print student label**. In this window a device another student has
+must be checked in first. **Untag** and **Void last** check the device in first.
+
+**Device window.** Double-clicking a tagged row (or right-click → **Device
+and its students...**) opens `Show-DeviceDialog`: the record (serial, tagged
+time), who has it now, and `Get-DeviceHistory` - one row per hand-out from
+`issues.csv`, newest first, with handed-out and checked-in times in local time
+(`Format-LocalTime`), the operator's notes, and exceptions in red. If the
+device is free, **Hand out to** takes a student ID or name start with the
+same suggestions as the scan box; `Invoke-DeviceHandOut` previews (`-WhatIf`)
+on every keystroke and hands out through `Get-IssuePlan` / `Invoke-Issue`, so
+one-device-per-student applies. If it is out, **Check in...** goes to the
+verified check-in and **Student label** reprints.
+
+The mode buttons ignore a click on the mode already selected: WinForms raises
+Click when a RadioButton gets focus without the mouse (the window coming back
+to the front), which used to re-enter the mode and drop a held student.
+
+**Roster.** **Import roster...** reads CSV or Excel. It guesses the columns
+(`Student ID`/`Student Number`/`ID`…, and either a full-name column or
+`First Name` + `Last Name`), shows them for confirmation with a preview of the
+first row, and writes `students.csv` (`StudentID,Name,Grade,Homeroom,Email`),
+replacing the old roster. Grade, homeroom and email are optional columns
+(guessed from `Grade`, `Homeroom Teacher`, `Email` and the like); an older
+two-column `students.csv` still loads. They are held in `$script:RosterInfo`
+(`Get-StudentInfo`, `Format-StudentInfo`, `Get-GradeSortKey`: IT, PK3/EE3,
+PK4/EE4, K, 1-12) and shown in the Hand out banners and the Students window.
+Repeated IDs keep the first; rows without an ID are skipped. Before
+writing, it shows what it found and asks to confirm (see
+[Safeguards](#safeguards)).
+
+**Student barcode sheets** (Reports menu, `Export-StudentSheets`). Writes
+`reports\student-sheets-<time>.html`: per homeroom (youngest grade first) or
+per grade or one list (`Get-StudentSheetGroups`), sorted by last name, filtered
+by grade and by everyone / without a device / with a device. Each row has a
+tick box, name, grade, a Code 128 barcode of the student ID as inline SVG
+sized in inches (`Get-BarcodeSvg`, 0.015 in modules, 10-module quiet zones,
+using `Get-Code128Modules` from the Avery engine), the device the student has,
+and a blank for the new asset ID. Print at 100%.
+
+**Bulk swap** (Setup menu or the *Bulk swap* box beside Find, `$script:BulkSwap`, never saved). In Hand out, a
+student who already has a device gets the scanned one without the
+`Read-SwapAnswer` question: their old device gets a `Returned` row noted
+`returned on the record: replaced by <new> in a bulk hand-out (old device not
+collected yet)` and a `device-status.csv` row `NotCollected` noted
+`from <name> (<id>), replaced by <new>` - not a Spare. The blue STUDENT banner
+replaces ALREADY HAS A DEVICE and the prompt shows `BULK SWAP ON`. A device
+held by another student still asks. A normal swap also checks in by record,
+not by scanning the old device; only Check in compares the device with its
+student. Turning bulk swap on also opens the live hand-out list.
+
+**Bulk boxes.** `chkBulkSwap` and `chkBulkReturn` (`New-BulkBox`, `16-Menus.ps1`)
+sit right of Find (`lblMatch` is narrower to make room). `AutoCheck` is off:
+a click flips the menu item, whose `CheckedChanged` does the work, and
+`Sync-BulkBox` keeps the box ticked and amber while on.
+
+**Today's hand-outs (live)** (Reports menu, Ctrl+H; `Show-LiveHandOuts`,
+`15-StudentWindows.ps1`). A modeless, TopMost window docked top-right
+(`$script:LiveForm`, *Keep on top* box) that lists every `Issued` row from
+today's local date, newest first, so the top row matches the student label
+that just printed: #, time, student, grade, homeroom, asset ID, serial,
+Label, Replaced, Now. `Get-TodayHandOuts` (`04-Devices.ps1`) rebuilds it from
+`issues.csv`: Replaced comes from `Returned` notes `replaced by <new> in a bulk
+hand-out` / `returned: swapped for <new>`; Now is `has it`, `checked in`, or
+`UNDONE` (note `hand-out undone*`). Label (`printed` / `DRY RUN` / `FAILED` /
+`reprinted`) is only known for this session (`$script:LabelLog`, set by
+`Invoke-Issue` and `Invoke-StudentLabelReprint`). `Invoke-Issue`,
+`Invoke-Return` and reprints call `Update-LiveHandOuts`. Right-click: *Print
+this student label again*. Clicking it hands focus back to the scan box.
+
+**Bulk return** (Setup menu or the *Bulk return* box, `$script:BulkReturn`, never saved). Turning it on
+switches to Check in; the prompt shows `BULK RETURN`, and
+`Invoke-CheckInScan` hands every scan to `Invoke-BulkReturnScan`, which needs
+no student: NotCollected -> `Set-DeviceCondition Spare` noted `collected in
+bulk return` (**COLLECTED**); still issued -> `Invoke-Return` noted `bulk
+return: student not scanned`, unless it was issued today (local date), which is
+refused (**HANDED OUT TODAY**) as probably a new device in the wrong pile;
+anything else changes nothing. Both successes offer Broken... /
+Decommission.... `$script:BulkReturnCount` counts the session's check-ins for
+the banners.
+
+**Undo a hand-out** (`Get-HandOutUndo`, `Invoke-UndoHandOut` in
+`04-Devices.ps1`; `Show-HandOutActions`, `Invoke-HandOutUndoAction`,
+`Invoke-UndoLastHandOut` in `12-Scanning.ps1`). Only a device that is out now,
+and not if its Issued row is an import's (Undo last import does those). It
+writes a Returned row (`hand-out undone[: <reason>]`), then reverses what the
+hand-out did, found from issues.csv: the student's devices whose last row is a
+Returned noted `returned: swapped for <asset>` or `...replaced by <asset> in a
+bulk hand-out...` are handed back (a NotCollected one gets a Spare row `swap
+undone` first; Issued rows noted `swap undone`), and if the row before its
+Issued is a Returned noted `handed to <name> (<id>)` the device goes back to
+that student when they have no other device. Banner **Undo** after HANDED OUT
+in Hand out (`$script:HandOutUndoStack` for **Fix > Undo last hand-out**), and
+*Undo this hand-out...* (asks a reason) on the device window's history
+right-click for the current holder.
+
+**Hand back** (`Get-HandBackPlan`, `Invoke-HandBack` in `04-Devices.ps1`;
+device window history right-click, `$syncHistMenu`). Gives a device back to a
+student in its history: refused while it is out, Broken/Decommissioned, Not
+collected from someone else, or the student is off the roster. Checks in
+whatever the student has now (`returned: <asset> handed back instead`), clears
+NotCollected with a Spare row `handed back to <name> (<id>)` when it is from
+that student, then `Invoke-Issue` noted `handed back` (student label per
+`PrintStudentLabel`). Asks first (`Read-SwapAnswer`).
+
+**Undo / void a check-in** (`Get-ReturnUndo`, `Invoke-UndoReturn` in
+`04-Devices.ps1`; `Invoke-ReturnUndoAction`, `Request-VoidReturn`,
+`Invoke-UndoLastReturn` in `12-Scanning.ps1`). Logs stay add-only, so a
+check-in is undone by writing the opposite row: an `Issued` row back to the
+student from the last `Returned` row (notes `check-in undone: <reason>; it was
+checked in <time>`), or, for a NotCollected device collected (last two
+`device-status.csv` rows NotCollected then Spare, newer than its last issues
+row), a `NotCollected` row with the original note. Only the device's last
+check-in, and refused (`Why`) when it is out again, the student has another
+device, it is in a condition since, or the Returned row came from Undo last
+import. `Show-ReturnActions -Just` (every check-in path) puts **Undo** first
+on the banner and pushes the asset on `$script:ReturnUndoStack` for **Fix >
+Undo last check-in**; without `-Just` (NOT CHECKED OUT / ALREADY IN) it offers
+**Void check-in...** when possible, which asks a reason (`Read-Reason`). Also on
+the row's right-click menu (*Void its last check-in...*) and **Fix > Void a
+check-in...** (selected row). The banner holds up to three buttons
+(`Set-BannerActions` packs three tighter). The record check sees an ordinary
+Returned -> Issued pair.
+
+**Student label.** With *Print a student label when handing out* ticked (in
+Students..., or **Setup > Print a student label with every hand-out**; both go
+through `Set-StudentLabelPrinting`, saved as `PrintStudentLabel`), each
+hand-out - Hand out mode, bulk swap, the Students and device windows, Hand
+back - also prints (the Hand out prompt shows `LABELS PRINT` on its second
+line). Turning on bulk swap while it is off asks whether to turn it on
+(`Read-SwapAnswer`). It prints
+`StudentLabelTemplate`, by default `templates\Brother\student-label.lbx`:
+2.25 in (57 mm) long, everything centred: the name in bold (made smaller to
+fit, never cropped), the student ID as a Code 128 barcode (bare value), and
+the number (`1000234`) underneath. No asset ID. A barcode's width depends on its data,
+so `Set-BarcodeCentred` re-centres `StudentIDBarcode` under `StudentName` at
+print time. Scanning that barcode in Hand out or Check in works like their
+card. Objects the station fills, if the
+design has them: `StudentName`, `StudentID` (the bare number), `AssetID`
+(as `Asset …`), and `StudentIDBarcode` / `AssetIDBarcode` (bare values).
+Brother only, on the active label's printer. A student label that fails to
+print doesn't undo the hand-out; the banner turns amber and says so. Reprint
+it any time from the banner button, the right-click menu or Students...
+
+**Reports.** The report has an *Issued to* column, a *With students* count, and
+a *Handed out and checked in* history, newest first. **Export CSV** is unchanged:
+two columns, serial and asset number.
+
+**Privacy.** `issues.csv` holds student names and IDs, and it is backed up like
+`assignments.csv`, including to `BackupFolder`. If that is a personal Google
+Drive, check that your district allows student records there; a district
+shared drive is the safer home. The roster itself is deliberately not backed up.
+
+## Existing devices (old list)
+
+**File > Import existing devices...** (`Invoke-ImportOldList`) brings in a list
+kept before the station - a Google Sheet downloaded as CSV, or Excel. A CSV is
+read field by field (`Read-OldListFile`), so blank or repeated headings load as
+`Column5`, `Name (2)`. Columns are guessed (`Find-OldListColumns`; Google
+Admin's `serialNumber` / `annotatedAssetId` / `annotatedUser` included) and
+confirmed. `Get-OldListPlan` changes nothing; its summary is shown with
+**Import** / **Copy** / **Cancel**.
+
+| Row has | Result |
+| --- | --- |
+| asset ID + serial | `Assigned` row, note `imported from <file> (row n) [import yyyyMMdd-HHmmss]`; the student gets an `Issued` row with the same note |
+| serial only | `data\old-list.csv`. First Tag scan: **ON THE OLD LIST**, hold 120 s; scan again = normal tag; **It has a label...** = link to the typed asset ID (`old list: existing label typed in`), no print |
+| asset ID only | `data\old-list.csv`, kept off the queue. Scan the label: **NOW SCAN ITS SERIAL**; the next scan links (`old list: serial scanned for its existing label`), no print |
+
+Students are matched by roster ID, an email's first part as an ID, then by
+name (`Doe, Jane`, `Jane Doe`, `jane.doe`; one match only). A repeated row
+keeps the first; rows that disagree (one serial, two asset IDs) are all left
+out. A device listed for two students is loaded with no hand-out. One device
+per student applies. Rows already in the station count as "already" - running
+the same file twice adds nothing. **A row whose asset ID is in the station's own
+pool (`asset_ids.csv`, used or not) is skipped** - the pool is for new devices,
+so an import never takes an ID from it or moves Next ID. Linking never sets
+`LastAssetId`, so Void last can't push an outside ID into the pool.
+
+**Add an existing device** (File menu, `Show-AddExistingDeviceDialog` in
+`13-OldListWindows.ps1`; `Get-ExistingDevicePlan` and `Add-ExistingDevice` in
+`03-OldList.ps1`). One device that already has an asset tag, without a file:
+asset ID, serial and an optional student. It runs `Get-OldListPlan` on a
+single synthetic row and `Invoke-OldListImport` with Source `hand entry <id>`,
+so the records are those of an import (Assigned row `imported from hand entry
+<id> (row 2) [import <id>]`, an Issued row if handed out, an imports.csv row)
+and Undo last import takes it back. Unlike a file import it refuses instead of
+half-loading: skipped rows, an unknown student or one who already has a
+device stop it, so it never leaves a follow-up. The station's own unused IDs
+are refused (Fix > Reprint a label... records those). Never prints. A typed
+serial goes through `Confirm-TypedSerial`.
+
+**Undo last import** (File menu, `Invoke-UndoLastImport`). Each import gets an
+ID and a row in `data\imports.csv`
+(`ImportId,Action,TimestampUtc,Operator,Source,Tagged,HandedOut,Waiting,Notes`,
+add-only, backed up). `Get-LastImport` is the newest `Imported` row without an
+`Undone` row. `Get-UndoImportPlan` (reads only) finds that import's `Assigned`
+rows by the `[import ID]` mark and keeps any device that changed afterwards: a
+later Assigned/Void for it, an `issues.csv` row at or after the import time that
+isn't the import's own, or a `device-status.csv` row since. Its `old-list.csv`
+entries (same Source and ImportedUtc) are removed only if still waiting.
+`Invoke-UndoImport` backs up, then appends `Returned` rows (for the import's
+hand-outs still out), `Void` rows (note `import undone [import ID]`), and
+`undone: <ID>` rows in `old-list.csv`, which `Initialize-OldList` treats as
+cancelling that entry; then an `Undone` row in `imports.csv`. Undo again to step
+back one more import.
+
+**Partly imported devices.** `Get-OldListPlan` gives each entry a `Problem`
+(off the roster, listed for two students, student already has a device, or
+waiting for a scan) and `NeedsHandOut`. The import writes those entries to
+`data\import-followups.csv`
+(`ImportId,Row,AssetID,Serial,StudentText,Kind,NeedsHandOut,Problem,Source,TimestampUtc`,
+add-only, backed up; Kind `hand-out` or `link`). `Get-OpenImportFollowUps`
+works out which still need a look: not if the import was undone, the device is
+handed out, out of service, or untagged, or (for `link` with NeedsHandOut `no`)
+linked. The check-up report lists them under *Partly imported - still to sort
+out*, with a red card. In the list (`Get-DeviceFollowUp`, from the entries
+`Initialize-ImportFollowUps` reads at load) they are lavender rows with status
+**Check import** and `Import: <why>` in Issued to; they are skipped as the next
+free device and counted as **Check import** in the counters.
+
+The list shows the pool, then outside IDs sorted (`Get-ListIds`): status
+**Old list** (imported pairing), **Needs serial**, or **Check import** for an
+imported device still to sort out (which includes every imported asset ID still
+waiting for its serial). The counter adds
+`Old list: N (+M waiting)`. **Export CSV** leaves out live pairings whose note
+starts `imported from` (the asset system has them); `Count`/`Imported` in its
+result. The record check doesn't flag imported or linked IDs as outside the
+asset list. `old-list.csv` (`AssetID,Serial,StudentID,StudentName,StudentText,Source,Row,ImportedUtc`)
+is add-only and backed up; whether an entry still waits is worked out from
+`assignments.csv`.
+
+## Folder layout
+
+```
+asset-tagger\
+  Run-32bit.cmd, Run.cmd, Self-Test.cmd   launchers
+  Scan-And-Print.ps1                      the station: start-up, then loads lib\station\
+  config.json, Help.html, README.md
+  station.ico                             the window and shortcut icon
+  data\       asset_ids.csv, assignments.csv, students.csv, issues.csv, old-list.csv,
+              device-status.csv, imports.csv, import-followups.csv,
+              records-reviewed.txt, errors.log, station.lock,
+              backups\, reports\, exports\
+  lib\        Avery-Engine.ps1, Dymo-Engine.ps1, Avery-Designer.ps1,
+              Label-Preview.ps1, avery-layouts.json (dot-sourced by the station)
+  lib\station\  the station's own code, in parts (see Code layout)
+  tools\      List-TemplateObjects.ps1, New-AveryCalibration.ps1,
+              Install-Shortcut.ps1 (run by hand)
+  templates\  Brother\, DYMO\ design files
+  archive\    old config.json copies and test leftovers; nothing reads them
+```
+
+The record paths come from `config.json` (`AssetIdCsv`, `AssignmentsCsv`,
+`StudentsCsv`, `IssuesCsv`, all `data\...` by default). Everything kept beside
+the log - `backups\`, `reports\`, `exports\`, `errors.log`, `station.lock`,
+`records-reviewed.txt` - follows `AssignmentsCsv`'s folder. If a configured
+record file is missing but one of the same name is in the station folder or in
+`data\`, that one is used, so an older `config.json` can never make the
+station start an empty log beside the real one. `lib\` scripts and the tools
+resolve station paths from the folder above their own. `.preview-cache\` (label
+pictures) stays in the station folder.
+
+## Code layout
+
+`Scan-And-Print.ps1` holds the parameters, the start-up steps and the test and
+command-line modes. Everything else is in `lib\station\`, in numbered parts
+that it dot-sources in order, so they share its variables exactly as one file
+would:
+
+| Part | What is in it |
+|---|---|
+| `01-Config.ps1` | Settings, file locations, the `-UiTest` sandbox, design-file folders, label profiles |
+| `02-Records.ps1` | Reading and writing the logs and the pool; the record check |
+| `03-OldList.ps1` | Importing existing devices, partly-imported follow-ups, Undo last import |
+| `04-Devices.ps1` | Replacement labels, reassigning, students (hand out, check in), device condition |
+| `05-Backup.ps1` | Local and off-machine backups |
+| `06-AssetImport.ps1` | Reading asset-ID lists (CSV, TSV, XLS, XLSX) |
+| `07-Printing.ps1` | b-PAC (Brother), DYMO and Avery printing; the barcode fit check |
+| `08-WindowBase.ps1` | WinForms set-up, app icon, crash banner, the station lock function |
+| `09-Dialogs.ps1` | Typed serials, record check windows, check-up report |
+| `10-MainWindow.ps1` | The main window and the device list |
+| `11-LabelSetup.ps1` | Asset-ID import and generate windows, templates, printers, label manager |
+| `12-Scanning.ps1` | Scan modes, banner buttons, hand-out and check-in scans, old-list link scans |
+| `13-OldListWindows.ps1` | The existing-devices import windows |
+| `14-Tagging.ps1` | Tagging scans, reprints, replacement labels, the reassign window |
+| `15-StudentWindows.ps1` | Roster import, Students window, device window |
+| `16-Menus.ps1` | Help, backup status, print status, start-up, the menu bar |
+
+Rules for editing:
+
+- **Anything that must stop the whole script stays in `Scan-And-Print.ps1`.**
+  A top-level `return` in a dot-sourced part only leaves that part, and the
+  station would carry on. The headless modes, the 32-bit relaunch, the
+  station-lock check, the start-up data load and the `-UiTest` and
+  `-ImportExisting` blocks are kept there for that reason.
+- In a part, `$PSScriptRoot` is `lib\station`. Use `$script:AppRoot` (the
+  station folder) and `$script:AppScript` (`Scan-And-Print.ps1`) instead.
+- The order matters: a part can use functions and controls from the parts
+  before it at load time, and from any part inside a function that runs later.
+- Tests that lift functions out of the source read `Scan-And-Print.ps1` and
+  every `lib\station\*.ps1`, joined in name order.
+
+## The data
+
+`assignments.csv` is the system of record. It is **append-only** — nothing is
+ever rewritten in place, and current state is rebuilt by replaying the file at
+startup. Pull the power mid-run and you lose nothing but the label in the
+cutter.
+
+| Column | |
+| --- | --- |
+| `AssetID` | |
+| `Serial` | |
+| `Status` | `Assigned`, `Void`, or `Reprint` (a replacement label; changes no pairing) |
+| `TimestampUtc` | |
+| `Operator` | Windows username |
+| `Notes` | Whatever was in the Batch / PO box |
+
+To get this back into your spreadsheet, import it when you're done. A void
+or a reassign adds rows for the same ID rather than changing the old ones, so
+an ID can have several `Assigned` rows over time. For the live picture, use
+**Export CSV**, which is current state only, or take the *last* `Assigned` or
+`Void` row per asset ID.
+
+`issues.csv` works the same way for students:
+
+| Column | |
+| --- | --- |
+| `AssetID`, `Serial` | The device |
+| `StudentID`, `StudentName` | Written into every row, so the history reads after a student leaves the roster |
+| `Action` | `Issued` (handed out) or `Returned` (checked in) |
+| `TimestampUtc`, `Operator`, `Notes` | As above |
+
+**Back this file up before you recycle any boxes.** Once the cartons are gone,
+this file is the only link between your asset IDs and the serials, since the
+serial isn't printed on the devices themselves. The station does this itself;
+see [Backups](#backups).
+
+## Backups
+
+The station copies `assignments.csv`, the pool and `config.json` into a
+timestamped folder (`yyyyMMdd-HHmmss`):
+
+- **when it starts**, **every `BackupEveryMinutes`** (default 10) while it is
+  open, and **when it closes**;
+- only if `assignments.csv` changed since the last copy (compared by hash, so
+  restarting the station does not pile up identical copies);
+- always to `backups\` beside `assignments.csv`;
+- and, when `BackupFolder` is set, also to `<BackupFolder>\<computer name>\`.
+  Point it at a folder that leaves the machine: Google Drive for desktop,
+  OneDrive, or a share. With Google Drive in **mirror** mode (this station),
+  My Drive is a real local folder that Drive keeps synced:
+  `%USERPROFILE%\My Drive\asset-tagger-backups`. In **streaming** mode it is
+  `G:\My Drive\asset-tagger-backups`.
+  Environment variables work (`%USERPROFILE%\...`). The computer-name subfolder
+  keeps stations apart if there is ever more than one.
+
+The newest `BackupKeep` (default 30) copies are kept in each place.
+
+```json
+"BackupFolder": "%USERPROFILE%\\My Drive\\asset-tagger-backups",
+"BackupKeep": 30,
+"BackupEveryMinutes": 10
+```
+
+In mirror mode the folder is always on the local disk, so the copy succeeds
+even when the Drive app is closed. It then waits there until Drive runs again.
+The amber warning only covers a folder that can't be reached (streaming mode, a
+share), so check that the Drive icon is in the system tray now and then.
+
+The off-machine copy runs in the background, so a slow or missing share never
+holds up a scan. If the folder can't be reached, the copy is **not** written
+anywhere else. If, say, Google Drive isn't running, `G:` doesn't exist, and a
+fallback onto the local disk would only hide that. `BackupFolder` itself is
+created if needed, but whatever holds it (`G:\My Drive`, the share) must be
+there. The text right of the counters shows `Backed up 14:22 - off-PC 14:22`,
+turns amber with `off-PC copy FAILED` when it isn't working (hover for the
+reason), and the copy is retried at every check until it succeeds. Closing the
+station waits up to 15 seconds for a last off-machine copy.
+
+**Restoring:** close the station, copy `assignments.csv` (and `asset_ids.csv`
+if needed) from the newest backup folder into the station folder, start it again.
+
+---
+
+## Diagnostics
+
+Run these from PowerShell in this folder when something's off:
+
+```powershell
+.\Scan-And-Print.ps1 -SelfTest
+```
+
+```powershell
+.\Scan-And-Print.ps1 -TestImport "C:\path\to\your\list.xlsx"
+```
+
+`-TestImport` reads a file and reports the columns it found, which one it would
+auto-select, and the first few values — useful for checking a spreadsheet
+without opening the window.
+
+```powershell
+.\Scan-And-Print.ps1 -TestTemplate "C:\path\to\label-template.lbx"
+```
+
+`-TestTemplate` lists the named objects in a template, shows how the station
+would map them, and reports each barcode's protocol, narrow bar width, bar
+height and **whether it will fit** in the space to its right. It reads through
+b-PAC if the SDK is installed, and otherwise reads the `.lbx` directly (it is a
+zip holding `label.xml`), so it works on a machine with no SDK. A template still
+open in P-touch Editor is handled — it reads a copy.
+
+Add `-SampleSerial "YOURSERIAL"` to size the serial barcode against a realistic
+value instead of the default placeholder.
+
+The width figures are symbology arithmetic, not a render. They catch a barcode
+that is plainly too wide; they are not a substitute for one test print.
+
+```powershell
+.\Scan-And-Print.ps1 -UiTest
+```
+
+`-UiTest` builds the whole window, populates it and simulates a scan without
+ever displaying it. It always works on a **throwaway copy** of the asset pool,
+the assignments log and `config.json`, in a temp folder it names on its first
+line, with DryRun forced on — so it is safe to run on the live station. It
+used not to be: earlier runs wrote their `UITEST...` scans into the real log
+and used up six real asset IDs (since voided, with the note "self-test row").
+Design files are only read, so they are used where they are.
+
+It also runs every scan mode against a made-up two-student roster (hand out,
+same student, swap declined and accepted, check in, expired hold, a box QR
+code). Set `ASSET_TAGGER_UITEST_SHOTS` to a folder to have it save
+screenshots of the window in each mode there.
+
+It also checks the window itself: that no two controls overlap at the normal
+size, that every button caption fits, and that the label picture steps aside
+rather than cover a button when the window is narrowed.
+
+---
+
+## Troubleshooting
+
+**"Could not create the b-PAC COM object"**
+The SDK isn't installed, or it's registered for the other bitness. Try
+`Run-32bit.cmd`.
+
+**"The template has no object named 'AssetID'"**
+The objects in your `.lbx` aren't named, or are named differently. Run
+`List-TemplateObjects.ps1` and update `config.json` to match.
+
+**`Run.cmd` does nothing — no window, no error (fixed 2026-12-04)**
+If b-PAC is registered only for 32-bit, `Run.cmd` starts in 64-bit, finds it
+cannot load b-PAC, and relaunches itself in 32-bit. That relaunch used to pass
+`-WindowStyle Hidden` as a `Start-Process` switch, which writes the hidden
+show-state into the new process's `STARTUPINFO` — and Windows applies it to
+the **first top-level window the process creates**, which is the station's main
+form. The app ran correctly and completely invisibly, leaving one orphaned
+process behind per attempt. `Run-32bit.cmd` was unaffected, because passing
+`-WindowStyle Hidden` on PowerShell's own command line only hides its console.
+
+If you were hitting this, check Task Manager for leftover invisible
+`powershell.exe` instances and end them. The fix passes the switch as a
+PowerShell argument instead, so keep it that way.
+
+**"b-PAC StartPrint failed"**
+Printer offline, cover open, out of tape, or the name in `PrinterName` doesn't
+match Windows. Check the exact name in Printers & Scanners, or clear
+`PrinterName` to `""` to use the template's own saved printer.
+
+**"This looks like an Excel file, but Excel is not available"**
+No Excel on this machine. Save the sheet as CSV and import that instead.
+
+**Scans land as a jumble, or two scans merge into one**
+The scanner's suffix isn't set to Enter, or inter-character delay is too low.
+Re-run the scanner's configuration barcodes.
+
+**Every scan is rejected**
+`SerialPattern` is too tight. Run `Self-Test.cmd` to see how a sample scan is
+parsed after prefix stripping.
+
+**Excel IDs import as `1.00101E+05`**
+They shouldn't — numeric cells are converted to plain integers on import. If you
+see this, the IDs are stored as text with stray formatting; check the preview in
+the import dialog before committing.

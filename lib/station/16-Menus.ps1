@@ -1,0 +1,601 @@
+# Part of the Asset Tagging Station - dot-sourced by Scan-And-Print.ps1, in order.
+# Help, backup status, print status, start-up and the menu bar.
+# Not run on its own. (Lines 8542-9018 of the single-file version.)
+
+function Get-SelectedTaggedId {
+    # The asset ID of the selected list row, if that row is tagged; else ''.
+    if ($lvPool.SelectedItems.Count -lt 1) { return '' }
+    return (Find-TaggedAssetId ([string]$lvPool.SelectedItems[0].SubItems[1].Text))
+}
+
+function Open-HelpGuide {
+    $path = Join-Path $script:AppRoot 'Help.html'
+    if (-not (Test-Path -LiteralPath $path)) {
+        Set-Status 'HELP NOT FOUND' "Help.html is not in $script:AppRoot." 'error'
+    } else {
+        try { Start-Process -FilePath $path }
+        catch { Set-Status 'COULD NOT OPEN HELP' "$($_.Exception.Message)" 'error' }
+    }
+    Reset-Input
+}
+$btnHelp.Add_Click({ Open-HelpGuide })
+# Starts on the selected row when it is tagged - after a scan that is the
+# device just done, which is when a wrong pairing is usually noticed.
+$btnReassign.Add_Click({
+    Show-ReassignDialog -Owner $form -AssetId (Get-SelectedTaggedId)
+    Reset-Input
+})
+$btnStudents.Add_Click({
+    Show-StudentsDialog -Owner $form -Device (Get-SelectedTaggedId)
+    Reset-Input
+})
+# Right-click a row: the way to fix one particular pairing without typing it.
+$cmPool = New-Object System.Windows.Forms.ContextMenuStrip
+$miDevice = New-Object System.Windows.Forms.ToolStripMenuItem 'Device and its students...'
+$miDevice.Font = New-Object System.Drawing.Font($miDevice.Font, [System.Drawing.FontStyle]::Bold)
+[void]$cmPool.Items.Add($miDevice)
+$miReprint = New-Object System.Windows.Forms.ToolStripMenuItem 'Reprint asset tag'
+[void]$cmPool.Items.Add($miReprint)
+$miReprint.Add_Click({
+    # Only a row with a serial paired to it; the same ID and serial print again.
+    $id = Get-SelectedTaggedId
+    if ($id) { Invoke-TagReprint $id }
+    Reset-Input
+})
+$miReassign = New-Object System.Windows.Forms.ToolStripMenuItem 'Reassign or untag this asset ID...'
+[void]$cmPool.Items.Add($miReassign)
+$miDevice.Add_Click({
+    Show-DeviceDialog -Owner $form -AssetId (Get-SelectedTaggedId)
+    Reset-Input
+})
+# Double-click a tagged row: the same window.
+$lvPool.Add_DoubleClick({
+    $id = Get-SelectedTaggedId
+    if ($id) { Show-DeviceDialog -Owner $form -AssetId $id }
+    Reset-Input
+})
+$miIssue  = New-Object System.Windows.Forms.ToolStripMenuItem 'Hand out to a student...'
+$miReturn = New-Object System.Windows.Forms.ToolStripMenuItem 'Check in'
+$miLabel  = New-Object System.Windows.Forms.ToolStripMenuItem 'Print student label'
+[void]$cmPool.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
+[void]$cmPool.Items.Add($miIssue)
+[void]$cmPool.Items.Add($miReturn)
+[void]$cmPool.Items.Add($miLabel)
+$miBroken  = New-Object System.Windows.Forms.ToolStripMenuItem 'Mark broken...'
+$miRetire  = New-Object System.Windows.Forms.ToolStripMenuItem 'Decommission...'
+$miService = New-Object System.Windows.Forms.ToolStripMenuItem 'Back in service as a spare...'
+[void]$cmPool.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
+[void]$cmPool.Items.Add($miBroken)
+[void]$cmPool.Items.Add($miRetire)
+[void]$cmPool.Items.Add($miService)
+$miVoidReturn = New-Object System.Windows.Forms.ToolStripMenuItem 'Void its last check-in...'
+[void]$cmPool.Items.Add($miVoidReturn)
+$miVoidReturn.Add_Click({
+    $id = Get-SelectedTaggedId
+    if ($id) { Request-VoidReturn $id }
+    Reset-Input
+})
+$miBroken.Add_Click({
+    $id = Get-SelectedTaggedId
+    if ($id) { $null = Request-DeviceCondition -Owner $form -AssetId $id -Status 'Broken' }
+    Reset-Input
+})
+$miRetire.Add_Click({
+    $id = Get-SelectedTaggedId
+    if ($id) { $null = Request-DeviceCondition -Owner $form -AssetId $id -Status 'Decommissioned' }
+    Reset-Input
+})
+$miService.Add_Click({
+    $id = Get-SelectedTaggedId
+    if ($id) { $null = Request-DeviceCondition -Owner $form -AssetId $id -Status 'Spare' }
+    Reset-Input
+})
+$miLabel.Add_Click({
+    $id = Get-SelectedTaggedId
+    if ($id) { Invoke-StudentLabelReprint $id }
+    Reset-Input
+})
+$miIssue.Add_Click({
+    Show-StudentsDialog -Owner $form -Device (Get-SelectedTaggedId)
+    Reset-Input
+})
+$miReturn.Add_Click({
+    $id = Get-SelectedTaggedId
+    if ($id -and $script:IssuedByAsset.ContainsKey($id)) { Start-VerifiedCheckIn $id }
+    Reset-Input
+})
+$cmPool.Add_Opening({
+    $tid = Get-SelectedTaggedId
+    $held = if ($tid -and $script:IssuedByAsset.ContainsKey($tid)) { $script:IssuedByAsset[$tid] } else { $null }
+    $cond = if ($tid) { Get-DeviceCondition $tid } else { $null }
+    $miIssue.Enabled = [bool]$tid -and -not $held -and -not $cond
+    $miIssue.Text = if (-not $tid) { 'Hand out to a student... (this row is not tagged)' } elseif ($held) { 'Hand out to a student... (check it in first)' }
+                    elseif ($cond) { "Hand out to a student... ($((Get-ConditionLabel $cond.Status).ToLowerInvariant()))" } else { 'Hand out to a student...' }
+    $free = [bool]$tid -and -not $held
+    $miBroken.Enabled = $free -and -not $cond
+    $miRetire.Enabled = $free -and -not ($cond -and $cond.Status -eq 'Decommissioned')
+    $miService.Enabled = $free -and [bool]$cond
+    $miBroken.Text = if ($held) { 'Mark broken... (check it in first)' } else { 'Mark broken...' }
+    $miRetire.Text = if ($held) { 'Decommission... (check it in first)' } else { 'Decommission...' }
+    $vu = if ($tid -and -not $held) { Get-ReturnUndo $tid } else { $null }
+    $miVoidReturn.Enabled = [bool]($vu -and -not $vu.Why)
+    $miVoidReturn.Text = if ($vu -and $vu.Why) { "Void its last check-in... (can't: $($vu.Why.TrimEnd('.')))" } else { 'Void its last check-in...' }
+    $miReturn.Enabled = [bool]$held
+    $miReturn.Text = if ($held) { 'Check in (verify the student)...' } else { 'Check in (not handed out)' }
+    $miLabel.Enabled = [bool]$held
+    $miReassign.Enabled = [bool](Get-SelectedTaggedId)
+    $miDevice.Enabled = $miReassign.Enabled
+    $miReprint.Enabled = $miReassign.Enabled
+    $miReprint.Text = if ($miReprint.Enabled) { "Reprint asset tag ($tid / $($script:AssignedById[$tid]))" } else { 'Reprint asset tag (no serial assigned)' }
+    $miReassign.Text = if ($miReassign.Enabled) { 'Reassign or untag this asset ID...' } else { 'Reassign... (this row is not tagged)' }
+})
+$miReassign.Add_Click({
+    Show-ReassignDialog -Owner $form -AssetId (Get-SelectedTaggedId)
+    Reset-Input
+})
+$lvPool.ContextMenuStrip = $cmPool
+# F1 raises HelpRequested on the focused control, and it bubbles up to the form
+# when nothing below handles it - so this covers the scan box, the list, all of it.
+$form.Add_HelpRequested({ param($s, $e) $e.Handled = $true; Open-HelpGuide })
+
+$btnFolder.Add_Click({
+    Start-Process explorer.exe $script:AppRoot
+    Reset-Input
+})
+
+function Update-BackupLabel {
+    $s = Get-BackupStatusText
+    $lblBackup.Text = $s.Text
+    $lblBackup.ForeColor = if ($s.Warn) { [System.Drawing.Color]::FromArgb(176, 106, 0) } else { [System.Drawing.Color]::FromArgb(110, 114, 120) }
+    $remote = Get-BackupRemoteRoot
+    $tip = "Copies of assignments.csv, the asset ID list and config.json.`r`nOn this PC: $(Get-BackupLocalRoot)"
+    $tip += if ($remote) { "`r`nOff this PC: $remote" } else { "`r`nOff this PC: not set up (BackupFolder in config.json)" }
+    if ($script:Backup.RemoteError) { $tip += "`r`n`r`nLast off-PC copy failed: $($script:Backup.RemoteError)`r`nIs the Google Drive / OneDrive app running and signed in, or the share reachable? It is retried every few minutes." }
+    if ($script:Backup.LocalError) { $tip += "`r`n`r`nLocal backup failed: $($script:Backup.LocalError)" }
+    $ttBackup.SetToolTip($lblBackup, $tip)
+}
+
+function Invoke-BackupNow {
+    param([switch]$Wait)
+    try { $null = Invoke-Backup -Wait:$Wait; $script:Backup.LocalError = '' }
+    catch { $script:Backup.LocalError = $_.Exception.Message }
+    Update-BackupLabel
+}
+
+$script:BackupTimer = New-Object System.Windows.Forms.Timer
+$script:BackupTimer.Interval = 2000
+$script:BackupTimer.Add_Tick({
+    if ($script:Backup.Pending) { if (Complete-RemoteBackup) { Update-BackupLabel } }
+    $every = [Math]::Max(1, [int]$cfg.BackupEveryMinutes)
+    if (((Get-Date) - $script:Backup.LastCheck).TotalMinutes -ge $every) {
+        $script:Backup.LastCheck = Get-Date
+        Invoke-BackupNow
+    }
+})
+
+# ---------------------------------------------------------------- print status
+$script:PrintingLoaded = $null
+$script:PrintServer = $null
+$script:PrintQueue = $null
+$script:PrintQueueName = ''
+$script:PrintWatch = @{ Name = ''; Count = -1; Since = Get-Date }
+$script:PrintStateText = ''
+$script:PrintStateName = ''
+$script:PrintStuckSeconds = 90
+
+function Get-WatchedPrinterName {
+    $n = "$($cfg.PrinterName)".Trim()
+    if ($n) { return @{ Name = $n; Guessed = $false } }
+    # Blank means "the printer saved in the template", which only b-PAC can
+    # read. Watch the installed P-touch instead, and say it is a guess.
+    $all = @()
+    try { $all = @([System.Drawing.Printing.PrinterSettings]::InstalledPrinters) } catch { }
+    foreach ($pat in '*PT-E550W*', '*Brother PT*', '*P-touch*') {
+        $hit = @($all | Where-Object { $_ -like $pat } | Sort-Object)
+        if ($hit.Count -gt 0) { return @{ Name = [string]$hit[0]; Guessed = $true } }
+    }
+    return @{ Name = ''; Guessed = $true }
+}
+
+function Get-PrinterState([string]$Name) {
+    # Problem is a short word for the operator, or '' when nothing is wrong.
+    $st = [PSCustomObject]@{ Name = $Name; Available = $true; Found = $false; Jobs = 0; Problem = ''; Busy = $false }
+    if (-not $Name) { return $st }
+    if ($null -eq $script:PrintingLoaded) {
+        try { Add-Type -AssemblyName System.Printing -ErrorAction Stop; $script:PrintingLoaded = $true }
+        catch { $script:PrintingLoaded = $false }
+    }
+    if (-not $script:PrintingLoaded) { $st.Available = $false; return $st }
+
+    if (-not $script:PrintServer) { $script:PrintServer = New-Object System.Printing.LocalPrintServer }
+    if ($script:PrintQueue -and $script:PrintQueueName -eq $Name) {
+        $script:PrintQueue.Refresh()
+    } else {
+        $script:PrintQueue = $null
+        $script:PrintQueueName = $Name
+        $types = [System.Printing.EnumeratedPrintQueueTypes[]]@('Local', 'Connections')
+        foreach ($cand in $script:PrintServer.GetPrintQueues($types)) {
+            if ($cand.FullName -eq $Name -or $cand.Name -eq $Name) { $script:PrintQueue = $cand; break }
+        }
+    }
+    $q = $script:PrintQueue
+    if (-not $q) { return $st }
+    $st.Found = $true
+    $st.Jobs = [int]$q.NumberOfJobs
+
+    $flags = @("$($q.QueueStatus)" -split ',\s*')
+    $map = [ordered]@{
+        'Offline' = 'OFFLINE'; 'NotAvailable' = 'OFFLINE'; 'ServerUnknown' = 'OFFLINE'
+        'PaperOut' = 'Out of tape'; 'PaperJam' = 'Tape jam'; 'PaperProblem' = 'Tape problem'
+        'DoorOpen' = 'Cover open'; 'UserIntervention' = 'Needs attention'
+        'OutOfMemory' = 'Out of memory'; 'Error' = 'Error'; 'Paused' = 'Paused'
+        'PendingDeletion' = 'Clearing the queue'
+    }
+    foreach ($k in $map.Keys) { if ($flags -contains $k) { $st.Problem = $map[$k]; break } }
+    if (-not $st.Problem -and $q.IsOffline) { $st.Problem = 'OFFLINE' }
+    foreach ($b in 'Printing', 'Processing', 'Busy', 'IOActive', 'WarmingUp', 'Initializing') {
+        if ($flags -contains $b) { $st.Busy = $true }
+    }
+
+    # A USB printer that is switched off or out of tape often leaves the queue
+    # looking fine and marks only the job, so look at the jobs too.
+    if ($st.Jobs -gt 0 -and -not $st.Problem) {
+        $jobs = $q.GetPrintJobInfoCollection()
+        try {
+            $seen = 0
+            foreach ($j in $jobs) {
+                if (++$seen -gt 20) { break }
+                if ($j.IsPaperOut) { $st.Problem = 'Out of tape' }
+                elseif ($j.IsOffline) { $st.Problem = 'OFFLINE' }
+                elseif ($j.IsUserInterventionRequired) { $st.Problem = 'Needs attention' }
+                elseif ($j.IsInError) { $st.Problem = 'Error' }
+                elseif ($j.IsBlocked) { $st.Problem = 'Blocked' }
+                elseif ($j.IsPaused) { $st.Problem = 'Job paused' }
+                if ($j.IsPrinting -or $j.IsSpooling) { $st.Busy = $true }
+                if ($st.Problem) { break }
+            }
+        } finally { $jobs.Dispose() }
+    }
+    return $st
+}
+
+function Format-PrintState {
+    param($State, [bool]$Guessed = $false, [int]$StuckSeconds = 0)
+    $n = [int]$State.Jobs
+    $waiting = if ($n -eq 1) { '1 label waiting' } else { "$n labels waiting" }
+    $name = "$($State.Name)"
+    $tip = if ($name) { "$name" + $(if ($Guessed) { ' (a guess: the Printer list says to use the printer saved in the template)' } else { '' }) } else { '' }
+    $tip = ($tip + "`nClick to open the Windows print queue. The count is print jobs in that queue.").Trim()
+    if (-not $State.Available) {
+        return @{ Text = "Printer status: not available`non this PC"; Tone = 'idle'; Tip = 'Windows could not be asked about the printer.' }
+    }
+    if (-not $name) {
+        return @{ Text = "Printer: set in the template`nPick one in the Printer list to watch it"; Tone = 'idle'; Tip = 'No printer to watch: the template chooses it, and no Brother P-touch is installed.' }
+    }
+    if (-not $State.Found) {
+        return @{ Text = "Printer: NOT INSTALLED`n$name"; Tone = 'error'; Tip = "$name is not installed on this PC." }
+    }
+    if ($State.Problem) {
+        $second = if ($n -gt 0) { "$waiting - click to see the queue" } else { 'Nothing waiting' }
+        return @{ Text = "Printer: $($State.Problem)`n$second"; Tone = 'error'; Tip = $tip }
+    }
+    if ($n -gt 0 -and $StuckSeconds -ge $script:PrintStuckSeconds) {
+        $mins = [Math]::Max(1, [int][Math]::Floor($StuckSeconds / 60))
+        return @{ Text = "Printer: not printing?`n$waiting, none done for $mins min"; Tone = 'warn'; Tip = $tip }
+    }
+    if ($n -gt 0) {
+        return @{ Text = "Printer: Printing`n$waiting"; Tone = 'busy'; Tip = $tip }
+    }
+    $first = if ($Guessed) { 'Printer: Ready (template printer)' } else { 'Printer: Ready' }
+    return @{ Text = "$first`nNo labels waiting"; Tone = 'ok'; Tip = $tip }
+}
+
+function Update-PrintState {
+    $sw = [System.Diagnostics.Stopwatch]::StartNew()
+    $jobs = 0; $problem = $false
+    try {
+        $who = Get-WatchedPrinterName
+        $st = Get-PrinterState $who.Name
+        $jobs = [int]$st.Jobs; $problem = [bool]$st.Problem
+        # "Stuck" is measured here, not from the job's own time stamp: the
+        # count has not changed for a while although labels are waiting.
+        $w = $script:PrintWatch
+        if ($w.Name -ne $st.Name -or $w.Count -ne $jobs) { $w.Name = $st.Name; $w.Count = $jobs; $w.Since = Get-Date }
+        $stuck = if ($jobs -gt 0) { [int]((Get-Date) - $w.Since).TotalSeconds } else { 0 }
+        $f = Format-PrintState -State $st -Guessed $who.Guessed -StuckSeconds $stuck
+        $script:PrintStateName = if ($st.Found) { $who.Name } else { '' }
+    } catch {
+        # Forget the cached queue so the next tick starts over.
+        $script:PrintQueue = $null; $script:PrintServer = $null
+        $f = @{ Text = "Printer status: could not read`n(trying again)"; Tone = 'idle'; Tip = "$($_.Exception.Message)" }
+        $script:PrintStateName = ''
+    }
+    $color = switch ($f.Tone) {
+        'ok'    { [System.Drawing.Color]::FromArgb(30, 120, 60) }
+        'busy'  { [System.Drawing.Color]::FromArgb(20, 90, 170) }
+        'warn'  { [System.Drawing.Color]::FromArgb(170, 100, 0) }
+        'error' { [System.Drawing.Color]::FromArgb(190, 30, 30) }
+        default { [System.Drawing.Color]::FromArgb(110, 114, 120) }
+    }
+    $lblPrintState.Text = $f.Text
+    $lblPrintState.ForeColor = $color
+    $lblPrintState.Font = New-Object System.Drawing.Font('Segoe UI', 9, $(if ($f.Tone -in 'error', 'warn') { [System.Drawing.FontStyle]::Bold } else { [System.Drawing.FontStyle]::Regular }))
+    $ttPrintState.SetToolTip($lblPrintState, $f.Tip)
+    $script:PrintStateText = ($f.Text -replace "`n", ' | ')
+    $script:PrintStateTone = $f.Tone
+    $sw.Stop()
+    # Quicker while something is waiting; back off if Windows is slow to answer.
+    $iv = if ($sw.ElapsedMilliseconds -gt 1000) { 15000 } elseif ($jobs -gt 0 -or $problem) { 2000 } else { 4000 }
+    if ($script:PrintTimer.Interval -ne $iv) { $script:PrintTimer.Interval = $iv }
+}
+
+$script:PrintTimer = New-Object System.Windows.Forms.Timer
+$script:PrintTimer.Interval = 4000
+$script:PrintTimer.Add_Tick({
+    $script:PrintTimer.Stop()
+    try { Update-PrintState } finally { $script:PrintTimer.Start() }
+})
+
+$lblPrintState.Add_Click({
+    $n = $script:PrintStateName
+    if ($n) {
+        try {
+            Start-Process -FilePath 'rundll32.exe' -ArgumentList ('printui.dll,PrintUIEntry /o /n "' + $n + '"')
+        } catch {
+            Set-Status 'COULD NOT OPEN THE QUEUE' "$($_.Exception.Message)" 'error'
+        }
+    }
+    Reset-Input
+})
+
+function Initialize-Ui {
+    Update-QualifierLook
+    Set-ScanMode 'Tag' -Quiet
+    Build-PoolView
+    Update-Counters
+    Update-TemplateLabel
+    Update-ProfileList
+    Update-PrinterList
+    Update-AveryUi
+    Show-NextRow
+    if ($script:Pool.Count -eq 0) {
+        Set-Status 'NO ASSET IDS LOADED' 'Click "Import asset IDs..." to load your list from a CSV or Excel file.' 'warn'
+    } elseif ($cfg.DryRun) {
+        Set-Status 'DRY RUN MODE' 'No labels will print. Scan a box to test the flow, then set DryRun to false in config.json.' 'warn'
+    } elseif (-not (Test-SelectedPrinter)) {
+        Set-Status 'PRINTER NOT FOUND' "'$($cfg.PrinterName)' is not installed on this PC. Pick one from the Printer list at the bottom." 'error'
+    } else {
+        $where = if ([string]::IsNullOrWhiteSpace($cfg.PrinterName)) { "the template's own printer" } else { $cfg.PrinterName }
+        Set-Status 'Ready' "Scan the serial barcode on the box. Printing to $where." 'idle'
+    }
+    # A copy at every start, so even a station that is only ever switched on
+    # and off again gets backed up.
+    Invoke-BackupNow
+    $script:Backup.LastCheck = Get-Date
+    # Read-only check of the logs; a banner only if something needs a look.
+    if ($pnlStatus.BackColor -ne $clrErr) { $null = Update-RecordCheck }
+    if (-not $UiTest) { $script:BackupTimer.Start() }
+    Update-PrintState
+    if (-not $UiTest) { $script:PrintTimer.Start() }
+    Reset-Input
+}
+
+# ---------------------------------------------------------------- menu bar
+#
+# A traditional menu bar along the top. The window is no taller than before
+# (it nearly fills this station's 816px screen), so everything under the menu
+# moves down by its height, the list keeps its height, and the label preview
+# gives up the difference - the bottom row of buttons it shared with is gone.
+
+function Invoke-MenuButton($Button) {
+    # Raises a menu-only button's Click (PerformClick won't: it is not on the form).
+    $m = [System.Windows.Forms.Button].GetMethod('OnClick', [System.Reflection.BindingFlags]'NonPublic,Instance')
+    [void]$m.Invoke($Button, @([EventArgs]::Empty))
+}
+
+function New-MenuItem([string]$Text, [scriptblock]$OnClick, [System.Windows.Forms.Keys]$Keys = [System.Windows.Forms.Keys]::None, [string]$KeyText = '') {
+    $mi = New-Object System.Windows.Forms.ToolStripMenuItem $Text
+    if ($Keys -ne [System.Windows.Forms.Keys]::None) { $mi.ShortcutKeys = $Keys }
+    if ($KeyText) { $mi.ShortcutKeyDisplayString = $KeyText }
+    if ($OnClick) { $mi.Add_Click($OnClick) }
+    return $mi
+}
+
+$script:AppVersion = [regex]::Match(((Get-Content -LiteralPath $script:AppScript -TotalCount 5) -join ' '), '\(v[\d.]+\)').Value.Trim('()')
+$mnuMain = New-Object System.Windows.Forms.MenuStrip
+$mnuMain.Name = 'mnuMain'
+$mnuMain.Font = New-Object System.Drawing.Font('Segoe UI', 9)
+$mnuMain.BackColor = [System.Drawing.Color]::FromArgb(236, 238, 241)
+$ctrl = [System.Windows.Forms.Keys]::Control
+
+$mnuFile = New-Object System.Windows.Forms.ToolStripMenuItem '&File'
+[void]$mnuFile.DropDownItems.Add((New-MenuItem 'Import asset IDs...' { Invoke-MenuButton $btnImport } ($ctrl -bor [System.Windows.Forms.Keys]::I)))
+[void]$mnuFile.DropDownItems.Add((New-MenuItem 'Generate asset IDs...' { Invoke-MenuButton $btnGenerate }))
+[void]$mnuFile.DropDownItems.Add((New-MenuItem 'Import student roster...' {
+    Invoke-ImportRoster $form
+    Set-ScanSuggestions ($script:ScanMode -in 'HandOut', 'CheckIn')
+    Reset-Input
+}))
+[void]$mnuFile.DropDownItems.Add((New-MenuItem 'Import existing devices...' {
+    $null = Invoke-ImportOldList $form
+    Reset-Input
+}))
+[void]$mnuFile.DropDownItems.Add((New-MenuItem 'Add an existing device...' {
+    $null = Show-AddExistingDeviceDialog $form
+    Reset-Input
+}))
+[void]$mnuFile.DropDownItems.Add((New-MenuItem 'Undo last import...' {
+    $null = Invoke-UndoLastImport $form
+    Reset-Input
+}))
+[void]$mnuFile.DropDownItems.Add((New-Object System.Windows.Forms.ToolStripSeparator))
+[void]$mnuFile.DropDownItems.Add((New-MenuItem 'Open the station folder' { Invoke-MenuButton $btnFolder }))
+[void]$mnuFile.DropDownItems.Add((New-Object System.Windows.Forms.ToolStripSeparator))
+[void]$mnuFile.DropDownItems.Add((New-MenuItem 'Exit' { $form.Close() }))
+
+$mnuReports = New-Object System.Windows.Forms.ToolStripMenuItem '&Reports'
+$miRptAssign.ShortcutKeys = $ctrl -bor [System.Windows.Forms.Keys]::P
+$miRptCheckup.ShortcutKeys = $ctrl -bor [System.Windows.Forms.Keys]::K
+[void]$mnuReports.DropDownItems.Add($miRptAssign)
+[void]$mnuReports.DropDownItems.Add($miRptCheckup)
+[void]$mnuReports.DropDownItems.Add($miRptRecords)
+[void]$mnuReports.DropDownItems.Add((New-MenuItem 'Student barcode sheets...' { Show-StudentSheetsDialog -Owner $form; Reset-Input }))
+[void]$mnuReports.DropDownItems.Add((New-MenuItem "Today's hand-outs (live)" { $null = Show-LiveHandOuts; Reset-Input } ($ctrl -bor [System.Windows.Forms.Keys]::H)))
+[void]$mnuReports.DropDownItems.Add((New-Object System.Windows.Forms.ToolStripSeparator))
+[void]$mnuReports.DropDownItems.Add((New-MenuItem 'Export CSV for the asset system' { Invoke-MenuButton $btnExport } ($ctrl -bor [System.Windows.Forms.Keys]::E)))
+
+# Fixing a label or a pairing. Reassign lives only here: asset IDs are not
+# meant to be reused, so it is a deliberate trip to the menu.
+$mnuFix = New-Object System.Windows.Forms.ToolStripMenuItem 'F&ix'
+[void]$mnuFix.DropDownItems.Add((New-MenuItem 'Reprint a label...' { $btnReprint.PerformClick() } ($ctrl -bor [System.Windows.Forms.Keys]::R)))
+[void]$mnuFix.DropDownItems.Add((New-MenuItem 'Void last' { $btnVoid.PerformClick() }))
+[void]$mnuFix.DropDownItems.Add((New-Object System.Windows.Forms.ToolStripSeparator))
+[void]$mnuFix.DropDownItems.Add((New-MenuItem 'Undo last hand-out' { Invoke-UndoLastHandOut; Reset-Input }))
+[void]$mnuFix.DropDownItems.Add((New-MenuItem 'Undo last check-in' { Invoke-UndoLastReturn; Reset-Input }))
+[void]$mnuFix.DropDownItems.Add((New-MenuItem 'Void a check-in...' {
+    $id = Get-SelectedTaggedId
+    if ($id) { Request-VoidReturn $id }
+    else { Set-Status 'VOID A CHECK-IN' 'Select the device in the list first (type its asset ID in Find), then choose Fix > Void a check-in... again. In Check in you can also scan it: the banner offers Void check-in....' 'info' }
+    Reset-Input
+}))
+[void]$mnuFix.DropDownItems.Add((New-Object System.Windows.Forms.ToolStripSeparator))
+[void]$mnuFix.DropDownItems.Add((New-MenuItem 'Reassign or untag an asset ID...' { Invoke-MenuButton $btnReassign }))
+
+$mnuSetup = New-Object System.Windows.Forms.ToolStripMenuItem '&Setup'
+[void]$mnuSetup.DropDownItems.Add((New-MenuItem 'Labels...' { Invoke-MenuButton $btnLabels } ($ctrl -bor [System.Windows.Forms.Keys]::L)))
+[void]$mnuSetup.DropDownItems.Add((New-MenuItem 'Students...' { Invoke-MenuButton $btnStudents } ($ctrl -bor [System.Windows.Forms.Keys]::T)))
+# Bulk swap: for handing out a batch of new devices to students who have one.
+# Hand out then checks their old device in without asking. Never saved: it is
+# off every time the station starts, so one-off swaps always ask.
+$script:BulkSwap = $false
+$miBulkSwap = New-Object System.Windows.Forms.ToolStripMenuItem 'Bulk swap: check old devices in without asking'
+$miBulkSwap.CheckOnClick = $true
+$miBulkSwap.Add_CheckedChanged({
+    $script:BulkSwap = [bool]$miBulkSwap.Checked
+    if ($script:BulkSwap -and -not $cfg.PrintStudentLabel) {
+        # Each student in a bulk hand-out usually needs a label for the new device.
+        if (Read-SwapAnswer "Print a student label for every device handed out?`r`n`r`nYes turns on Setup > Print a student label with every hand-out (it stays on until you turn it off). No hands out without labels." 'Student labels') {
+            Set-StudentLabelPrinting $true
+        }
+    }
+    if ($script:BulkSwap) {
+        $lbl = if ($cfg.PrintStudentLabel) { ' A student label prints for each one.' } else { ' No student labels print (Setup > Print a student label with every hand-out).' }
+        # The live list, to match each printed label to its device.
+        if (-not $UiTest) { $null = Show-LiveHandOuts }
+        Set-Status 'BULK SWAP ON' "In Hand out, a student who already has a device gets the new one without the question: their old device is marked Not collected (not a spare) until it's scanned in Bulk return.$lbl Untick Bulk swap when done." 'warn'
+    } else {
+        Set-Status 'BULK SWAP OFF' 'Hand out asks again before checking in a student''s old device.' 'ok'
+    }
+    Update-StudentPrompt
+    Reset-Input
+})
+[void]$mnuSetup.DropDownItems.Add((New-Object System.Windows.Forms.ToolStripSeparator))
+# Print a student label with every hand-out: saved, the same setting as the box
+# in Students....
+$script:LabelMenuSync = $false
+$miStudentLabels = New-Object System.Windows.Forms.ToolStripMenuItem 'Print a student label with every hand-out'
+$miStudentLabels.CheckOnClick = $true
+$miStudentLabels.Checked = [bool]$cfg.PrintStudentLabel
+$miStudentLabels.Add_CheckedChanged({
+    if ($script:LabelMenuSync) { return }
+    Set-StudentLabelPrinting ([bool]$miStudentLabels.Checked)
+    if ($miStudentLabels.Checked) { Set-Status 'STUDENT LABELS ON' 'Every hand-out prints a student label on the Brother printer: Hand out, bulk swap, the Students and device windows, and Hand back. It stays on until you turn it off here.' 'ok' }
+    else { Set-Status 'STUDENT LABELS OFF' 'Hand-outs no longer print a student label. Print one when needed with Student label on the banner or in the device window.' 'ok' }
+    Reset-Input
+})
+$mnuSetup.Add_DropDownOpening({ $script:LabelMenuSync = $true; $miStudentLabels.Checked = [bool]$cfg.PrintStudentLabel; $script:LabelMenuSync = $false })
+[void]$mnuSetup.DropDownItems.Add($miStudentLabels)
+[void]$mnuSetup.DropDownItems.Add($miBulkSwap)
+# Bulk return: for the pile of old devices after a bulk swap. Check in then takes
+# the device alone. Never saved, like bulk swap.
+$script:BulkReturn = $false
+$script:BulkReturnCount = 0
+$miBulkReturn = New-Object System.Windows.Forms.ToolStripMenuItem 'Bulk return: check devices in without the student'
+$miBulkReturn.CheckOnClick = $true
+$miBulkReturn.Add_CheckedChanged({
+    $script:BulkReturn = [bool]$miBulkReturn.Checked
+    if ($script:BulkReturn) {
+        $script:BulkReturnCount = 0
+        Set-ScanMode 'CheckIn' -Quiet
+        Set-Status 'BULK RETURN ON' (Get-BulkReturnText) 'warn'
+    } else {
+        $n = if ($script:BulkReturnCount) { " $($script:BulkReturnCount) checked in." } else { '' }
+        Set-ScanMode $script:ScanMode -Quiet
+        Set-Status 'BULK RETURN OFF' "Check in needs the student again.$n" 'ok'
+    }
+    Update-StudentPrompt
+    Reset-Input
+})
+[void]$mnuSetup.DropDownItems.Add($miBulkReturn)
+
+# The same two switches as boxes on the main window (right of Find), so it is
+# obvious when one is on: amber while on. A click flips the menu item, which
+# does the work; the menu item keeps the box in step.
+$script:BulkBoxTips = New-Object System.Windows.Forms.ToolTip
+function New-BulkBox([string]$Name, [string]$Text, [int]$X, [int]$W, $Item, [string]$Tip) {
+    $c = New-Object System.Windows.Forms.CheckBox
+    $c.Name = $Name
+    $c.Text = $Text
+    $c.Font = New-Object System.Drawing.Font('Segoe UI', 9, [System.Drawing.FontStyle]::Bold)
+    $c.Location = New-Object System.Drawing.Point($X, 44)
+    $c.Size = New-Object System.Drawing.Size($W, 26)
+    $c.Padding = New-Object System.Windows.Forms.Padding(6, 0, 0, 0)
+    $c.Anchor = 'Top,Right'
+    $c.AutoCheck = $false
+    $c.TabStop = $false
+    $c.Tag = $Item
+    $c.Add_Click({ $this.Tag.Checked = -not $this.Tag.Checked })
+    $script:BulkBoxTips.SetToolTip($c, $Tip)
+    $form.Controls.Add($c)
+    $c.BringToFront()
+    return $c
+}
+function Sync-BulkBox($Box, [bool]$On) {
+    $Box.Checked = $On
+    if ($On) { $Box.BackColor = $clrWarn; $Box.ForeColor = [System.Drawing.Color]::White }
+    else { $Box.BackColor = [System.Drawing.Color]::Transparent; $Box.ForeColor = $clrInk }
+}
+$chkBulkSwap = New-BulkBox 'chkBulkSwap' 'Bulk swap' 636 112 $miBulkSwap 'Setup > Bulk swap: in Hand out, a student who already has a device gets the new one without the question; the old one is marked Not collected. Off every time the station starts.'
+$chkBulkReturn = New-BulkBox 'chkBulkReturn' 'Bulk return' 754 126 $miBulkReturn 'Setup > Bulk return: Check in takes the device alone, no student scan. Off every time the station starts.'
+$miBulkSwap.Add_CheckedChanged({ Sync-BulkBox $chkBulkSwap ([bool]$miBulkSwap.Checked) })
+$miBulkReturn.Add_CheckedChanged({ Sync-BulkBox $chkBulkReturn ([bool]$miBulkReturn.Checked) })
+Sync-BulkBox $chkBulkSwap $false; Sync-BulkBox $chkBulkReturn $false
+
+$mnuHelpTop = New-Object System.Windows.Forms.ToolStripMenuItem '&Help'
+# F1 is already handled by the form (HelpRequested); the menu only shows it.
+[void]$mnuHelpTop.DropDownItems.Add((New-MenuItem 'Help guide' { Open-HelpGuide; Reset-Input } -KeyText 'F1'))
+[void]$mnuHelpTop.DropDownItems.Add((New-MenuItem 'About...' {
+    $ver = $script:AppVersion
+    [void][System.Windows.Forms.MessageBox]::Show($form,
+        "Asset Tagging Station $ver`r`n`r`nStation folder: $script:AppRoot`r`nLogs: $(Split-Path -Parent $script:AssignPath)`r`nThis PC: $env:COMPUTERNAME ($env:USERNAME)",
+        'About', [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Information)
+    Reset-Input
+}))
+
+[void]$mnuMain.Items.AddRange([System.Windows.Forms.ToolStripItem[]]@($mnuFile, $mnuReports, $mnuFix, $mnuSetup, $mnuHelpTop))
+# Every way out of the menu puts the cursor back in the scan box.
+$mnuMain.Add_MenuDeactivate({ $txtScan.Focus() | Out-Null })
+
+# Room for it: everything moves down by the menu's height except the row of
+# buttons; the label preview keeps its bottom edge and gets that much shorter.
+$menuH = $mnuMain.GetPreferredSize([System.Drawing.Size]::Empty).Height
+foreach ($c in @($form.Controls)) {
+    if ($script:ActionButtons -contains $c) { continue }
+    if ($c -eq $lblPrintState) { continue }
+    $c.Top += $menuH
+}
+$pvMain.Height -= $menuH
+$form.Controls.Add($mnuMain)
+$form.MainMenuStrip = $mnuMain
+
+$form.Add_Activated({ Reset-Input })
+$form.Add_Shown({ if (-not $UiTest) { Initialize-Ui } })
+$form.Add_Resize({ Sync-MainPreviewVisible })
+$form.Add_FormClosed({ if ($pvMainPic.Image) { $i = $pvMainPic.Image; $pvMainPic.Image = $null; $i.Dispose() } })
+# A last copy on the way out, off-machine one included (up to 15 seconds).
+$form.Add_FormClosing({
+    $script:BackupTimer.Stop()
+    $script:PrintTimer.Stop()
+    Invoke-BackupNow -Wait
+    $null = Complete-RemoteBackup -WaitMs 15000
+})
