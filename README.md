@@ -1428,7 +1428,12 @@ handed out, out of service, or untagged, or (for `link` with NeedsHandOut `no`)
 linked. The check-up report lists them under *Partly imported - still to sort
 out*, with a red card. In the list (`Get-DeviceFollowUp`, from the entries
 `Initialize-ImportFollowUps` reads at load) they are lavender rows with status
-**Check import** and `Import: <why>` in Issued to; they are skipped as the next
+**Check import** and `Import: <why>` in Issued to; an asset ID still waiting
+for its serial shows the student the old list has it with first
+(`Get-OldStudentText`: `Name (ID) - Import: <why>`, or `'<text>' (not on the
+roster)`), and the search box matches that student. The student is looked up on
+the roster again when the device is linked (`Get-OldStudent`), so one added to
+the roster after the import is still handed the device. They are skipped as the next
 free device and counted as **Check import** in the counters.
 
 The list shows the pool, then outside IDs sorted (`Get-ListIds`): status

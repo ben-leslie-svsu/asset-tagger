@@ -834,15 +834,17 @@ function Invoke-OldHandOut([string]$AssetId, $Old) {
     # After an old-list device is tagged or linked: hand it to the student the
     # old list has it with. Returns a sentence for the banner.
     if (-not $Old) { return '' }
-    if ($Old.StudentId) {
-        $plan = Get-IssuePlan -StudentId $Old.StudentId -Device $AssetId
+    # Looked up on the roster now, so a student added since the import counts.
+    $st = Get-OldStudent $Old
+    if ($st) {
+        $plan = Get-IssuePlan -StudentId $st.Id -Device $AssetId
         if ($plan.Action -eq 'issue') {
             try {
                 $null = Invoke-Issue -Plan $plan -PrintLabel $false -Batch 'from the old list'
                 return " Handed out to $(Format-Student $plan.Student), as on the old list."
             } catch { return " Not handed out to $(Format-Student $plan.Student): $($_.Exception.Message)" }
         }
-        return " The old list has it with $($Old.StudentName) ($($Old.StudentId)), but it was not handed out: $($plan.Message)"
+        return " The old list has it with $(Format-Student $st), but it was not handed out: $($plan.Message)"
     }
     if ($Old.StudentText) { return " The old list has it with '$($Old.StudentText)', who is not on the roster - hand it out yourself if they still have it." }
     return ''

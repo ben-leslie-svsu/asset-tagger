@@ -497,7 +497,12 @@ function Update-RowContent([string]$Id) {
         $item.SubItems[5].Text = if ($iss) { "$($iss.Name) ($($iss.StudentId))" }
                                  elseif ($cond) { Format-DeviceCondition $cond }
                                  elseif ($script:FlaggedAssets -and $script:FlaggedAssets.ContainsKey($Id)) { "$($script:FlaggedAssets[$Id])" }
-                                 elseif ($fu) { "Import: $($fu.Problem)" }
+                                 elseif ($fu -or (Get-OldAssetWaiting $Id)) {
+                                     # Waiting for its serial: who the old list has it with, first.
+                                     $who = Get-OldStudentText $Id
+                                     $why = if ($fu) { "Import: $($fu.Problem)" } else { '' }
+                                     (@(@("$who", $why) | Where-Object { $_ })) -join ' - '
+                                 }
                                  else { '' }
     }
     Set-RowStyle $item $Id
@@ -517,6 +522,10 @@ function Test-RowMatch([string]$Id) {
     $iss = if ($script:IssuedByAsset -and $script:IssuedByAsset.ContainsKey($Id)) { $script:IssuedByAsset[$Id] } else { $null }
     $hay = if ($iss) { "$Id $serial $($iss.StudentId) $($iss.Name)" } else { "$Id $serial" }
     if ($script:FlaggedAssets -and $script:FlaggedAssets.ContainsKey($Id)) { $hay += " $($script:FlaggedAssets[$Id])" }
+    if (-not $serial -and $script:OldByAsset -and $script:OldByAsset.ContainsKey($Id)) {
+        # A waiting asset ID can be found by the student the old list has it with.
+        $o = $script:OldByAsset[$Id]; $hay += " $($o.StudentName) $($o.StudentText) $(Get-OldStudentText $Id)"
+    }
     if ($serial) {
         $cond = Get-DeviceCondition $Id
         if ($cond) { $hay += " $(Format-DeviceCondition $cond)" } elseif (Test-SpareDevice $Id) { $hay += ' Spare' }

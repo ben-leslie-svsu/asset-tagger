@@ -47,6 +47,28 @@ function Get-OldSerialWaiting([string]$Serial) {
     return $script:OldBySerial[$Serial]
 }
 
+function Get-OldStudent($Old) {
+    # The roster student an old-list entry is with, looked up now - the roster
+    # may have been fixed since the import - or $null. By student ID only: the
+    # import already turned names into IDs where it could.
+    if (-not $Old) { return $null }
+    foreach ($k in @($Old.StudentId, $Old.StudentText)) {
+        if ($k) { $s = Find-Student $k; if ($s) { return $s } }
+    }
+    return $null
+}
+
+function Get-OldStudentText([string]$AssetId) {
+    # Who a waiting asset ID is for, as the old list has it, for the list row:
+    # 'Willa Gabriel (1320134)', "'1317115' (not on the roster)", or ''.
+    $old = Get-OldAssetWaiting $AssetId
+    if (-not $old) { return '' }
+    $s = Get-OldStudent $old
+    if ($s) { return (Format-Student $s) }
+    if ($old.StudentText) { return "'$($old.StudentText)' (not on the roster)" }
+    return ''
+}
+
 function Get-OldAssetWaiting([string]$AssetId) {
     # The old-list entry for an asset ID whose serial is not known yet, or $null.
     if (-not $AssetId -or -not $script:OldByAsset -or -not $script:OldByAsset.ContainsKey($AssetId)) { return $null }

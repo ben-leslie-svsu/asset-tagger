@@ -107,6 +107,20 @@ XCheck 'It has a label: linked, nothing used'      ($script:AssignedById['LBL-55
 XCheck '  handed to Di'                            ($script:IssuedByAsset['LBL-5555'].StudentId -eq 'OS100005')
 XCheck '  Void last can''t reach it'               ($script:LastAssetId -eq $last)
 XCheck '  its row is in the list'                  ($script:ItemById.ContainsKey('LBL-5555'))
+# A waiting row says who the old list has it with; a student added to the
+# roster after the import still gets the device when it is linked.
+$script:OldByAsset['OLD-1004'].StudentText = 'OS100099'
+Update-RowContent 'OLD-1004'
+$who = $script:ItemById['OLD-1004'].SubItems[5].Text
+XCheck 'waiting row: student not on the roster'    ($who -like "'OS100099' (not on the roster) - Import: *") $who
+Add-Content -LiteralPath $script:StudentsPath -Value 'OS100099,Zed Roe' -Encoding UTF8
+Initialize-Students
+Update-RowContent 'OLD-1004'
+$who = $script:ItemById['OLD-1004'].SubItems[5].Text
+XCheck '  added to the roster: shows the name'     ($who -like 'Zed Roe (OS100099) - Import: *') $who
+$script:Filter = 'zed roe'
+XCheck '  search finds it by student'              (Test-RowMatch 'OLD-1004')
+$script:Filter = ''
 Invoke-Scan 'OLD-1004'
 XCheck 'asset only: asks for the serial'           ($lblStatus.Text -eq 'NOW SCAN ITS SERIAL' -and $lblPrompt.Text -match 'OLD-1004') $lblPrompt.Text
 Save-UiTestShot 'oldlist-link'
@@ -114,6 +128,7 @@ Invoke-Scan 'not ok!'
 XCheck '  a bad scan keeps waiting'                ($lblStatus.Text -eq 'NOT A SERIAL NUMBER' -and $script:LinkAsset)
 Invoke-Scan 'NEWSER1004'
 XCheck '  its serial links them'                   ($script:AssignedById['OLD-1004'] -eq 'NEWSER1004' -and $lblStatus.Text -eq 'LINKED OLD-1004' -and -not $script:LinkAsset) $lblStatus.Text
+XCheck '  and handed out to the student added since' ($script:IssuedByAsset['OLD-1004'].StudentId -eq 'OS100099' -and $lblStatusSub.Text -match 'Handed out to Zed Roe') $lblStatusSub.Text
 Invoke-Scan $reserve
 XCheck 'a pool ID on the old list is not held for it' ($lblStatus.Text -ne 'NOW SCAN ITS SERIAL' -and -not $script:LinkAsset) $lblStatus.Text
 Clear-OldListWait
