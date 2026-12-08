@@ -120,6 +120,9 @@ function Invoke-LabelReplacement {
         throw "Nothing to print: $($Plan.Message)"
     }
     $a = [string]$Plan.AssetId; $s = [string]$Plan.Serial
+    if ($Plan.Action -eq 'record' -and $cfg.DryRun -and -not $UiTest) {
+        return @{ Main = 'DRY RUN'; Sub = "Would print $a for $s and record the pairing. Nothing printed and nothing recorded (DryRun is on in config.json)."; Kind = 'warn' }
+    }
     $result = Invoke-PrintLabel $a $s
     $now = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')
     $suffix = if ("$Batch".Trim() -ne '') { " - $("$Batch".Trim())" } else { '' }
@@ -357,6 +360,7 @@ function Invoke-Untag {
         $script:Queue.Insert($at, $a)
     }
     if ($script:LastAssetId -eq $a) { $script:LastAssetId = $null; $script:LastSerial = $null }
+    if ($script:LastTaggedId -eq $a) { $script:LastTaggedId = $null; $script:LastTaggedSerial = $null }
 
     Update-RowContent $a
     Update-NextPointer
@@ -781,6 +785,7 @@ function Invoke-PrintStudentLabel {
         throw 'Student labels print on the Brother printer only. Switch the Label box to a Brother label.'
     }
     if ($cfg.DryRun) { return }
+    Assert-PrinterReady $(if ($p) { [string]$p.PrinterName } else { '' })
     $doc = New-Object -ComObject 'bpac.Document'
     try {
         if (-not $doc.Open($path)) { throw "b-PAC could not open the student label: $path" }
@@ -795,8 +800,8 @@ function Invoke-PrintStudentLabel {
         if ($set -eq 0) { throw 'The student label has no objects named StudentName, StudentID or AssetID.' }
         Set-BarcodeCentred $doc 'StudentIDBarcode' 'StudentName'
         if (-not $doc.StartPrint('', 0)) { throw 'b-PAC StartPrint failed. Printer offline, cover open, or out of tape?' }
-        [void]$doc.PrintOut(1, 0)
-        [void]$doc.EndPrint()
+        if (-not (Test-BpacOk ($doc.PrintOut(1, 0)))) { throw 'b-PAC could not send the student label to the printer (PrintOut failed).' }
+        if (-not (Test-BpacOk ($doc.EndPrint()))) { throw 'b-PAC could not finish the student label (EndPrint failed).' }
     } finally {
         try { [void]$doc.Close() } catch { }
         try { [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($doc) } catch { }

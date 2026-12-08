@@ -208,9 +208,13 @@ You're picking one barcode out of a cluster an inch apart.
 
 Run `Self-Test.cmd` to confirm the config and serial pattern load.
 
-`DryRun` ships as `true`, so the station runs end to end without printing.
+`DryRun` defaults to `true`, so the station runs end to end without printing.
+In a dry run a box scan goes through every check and then says **DRY RUN**:
+nothing prints, nothing is recorded and no asset ID is used, so the boxes you
+try it on are not left tagged. (Hand-outs and check-ins are still recorded.)
 Scan a few boxes, confirm the right field is being read, then set
-`"DryRun": false` in `config.json`.
+`"DryRun": false` in `config.json`. The `-UiTest` self-test records as usual,
+in its own sandbox.
 
 **Print one real label and scan it before you run a hundred.** The E550W is
 180 dpi, so barcode density matters — if the printed barcode doesn't read
@@ -784,8 +788,13 @@ in the scan box.
   It is not on the bottom row: asset IDs should not be reused, so it takes a
   deliberate trip to the menu. See
   [Reassigning and untagging](#reassigning-and-untagging).
-- **Void last** — returns the asset ID to the front of the pool and frees the
-  serial to be scanned again. Destroy the printed label.
+- **Void last** — undoes the last **tag** of this session
+  (`$script:LastTaggedId`, set only by a Tag devices scan): returns the asset
+  ID to the front of the pool and frees the serial. Destroy the printed label.
+  It refuses (**NOT VOIDED**) if the device was handed out since, and
+  **NOTHING TO VOID** if it was reassigned, untagged or voided since. An ID
+  that isn't in the pool is untagged but never queued again. Hand-outs and
+  check-ins have their own Undo.
 - **Jump to next** — scrolls back to the next ID up after you've been browsing.
 - **Students...** (Setup) — hand a tagged device out to a student, see who has a
   device, check it in, reprint a student label, import the roster. See
@@ -971,7 +980,26 @@ happens. Pasted text and text put in by the program count as scanned. Turn
 it off with `"ConfirmTypedSerials": false`.
 
 **Reasons.** Void last, Untag and Exception: check in ask for a reason
-(required, at least 3 characters; common ones offered). It is written into
+(required, at least 3 characters; common ones offered). `Read-Reason` has no
+default button, and text that came in at scanner speed (4+ keys, no Backspace,
+median gap under `TypedKeyGapMs`) is cleared instead of saved, by Enter or OK.
+
+**Yes/No questions.** `Read-SwapAnswer` (the swap, another student's device,
+Hand back, bulk swap's label question) is its own window, not a MessageBox:
+the cursor sits in the read-only question, the buttons have no letter keys and
+can't be reached with Tab, there is no default button, and keys or scans are
+thrown away with a note. Yes is a mouse click; No is a click or Esc. In Hand
+out, a swap asks about the new device's current holder **before** checking the
+student's own device in, so a No to either question changes nothing.
+
+**Printer check.** `Assert-PrinterReady` (`07-Printing.ps1`) runs before every
+Brother print, asset or student label: it asks `Get-PrinterState` (the
+printer status line's check) and throws when Windows reports a fault (out of
+tape, cover open, offline, error, paused...) or `$script:MaxWaitingLabels` (3)
+or more jobs are already queued. Nothing prints and no ID is used. If Windows
+can't be asked, or the printer isn't found, it is left to b-PAC. `PrintOut`
+and `EndPrint` results are checked too (`Test-BpacOk`: only an explicit False
+fails). It is written into
 Notes: `voided: <reason> - <batch>`, `untagged: <reason> - <batch>`, and
 `EXCEPTION: ...; reason: <reason>; <batch>`.
 
@@ -1090,8 +1118,8 @@ Every other way in - the **Check in...** banner button, the right-click
 **Check in (verify the student)...** and **Check in...** in Students... -
 calls `Start-VerifiedCheckIn`: it switches to Check in mode with that device
 held, so the student is verified (or an exception recorded) the same way.
-Only **Untag**, **Void last** and Hand out's swap prompt check in without a
-student.
+Only **Untag**, **Void last** (an untouched tag, so never a device a student
+has) and Hand out's swap prompt check in without a student.
 
 **Spare, broken, decommissioned.** A checked-in device is a **Spare** by
 default: any tagged device whose latest `issues.csv` row is `Returned`
@@ -1442,6 +1470,23 @@ record file is missing but one of the same name is in the station folder or in
 station start an empty log beside the real one. `lib\` scripts and the tools
 resolve station paths from the folder above their own. `.preview-cache\` (label
 pictures) stays in the station folder.
+
+## Tests
+
+`tests\Run-Tests.ps1` runs every suite against a temporary copy of the
+station in `%TEMP%` and deletes it afterwards; it never touches the station's
+own files and never prints. Run it before putting a change on the station:
+
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File tests\Run-Tests.ps1
+```
+
+`-Only BulkBox,PreDeploy` runs some suites; `-Keep` leaves the copy (it holds
+student data); `-DataFrom <folder>` copies records from elsewhere (for a git
+worktree, which has no `data\`). `tests\regression\` holds stand-alone
+scripts; `tests\ui\` holds scripts dot-sourced into `Scan-And-Print.ps1
+-UiTest` through `ASSET_TAGGER_UITEST_EXTRA`. Exit code 0 means everything
+passed.
 
 ## Code layout
 

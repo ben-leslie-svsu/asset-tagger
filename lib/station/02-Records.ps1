@@ -21,6 +21,11 @@ $script:LinkAsset        = $null   # @{ AssetId; At }: an old-list label scanned
 $script:Queue            = New-Object System.Collections.ArrayList
 $script:LastAssetId      = $null
 $script:LastSerial       = $null
+# The last device TAGGED in this session (a scan in Tag devices): the only thing
+# Void last undoes. LastAssetId above also follows hand-outs, check-ins and
+# reassigns, for Reprint a label....
+$script:LastTaggedId     = $null
+$script:LastTaggedSerial = $null
 $script:NextId           = $null
 $script:ItemById         = @{}
 $script:Filter           = ''

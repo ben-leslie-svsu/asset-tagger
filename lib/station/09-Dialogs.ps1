@@ -100,8 +100,12 @@ function Read-Reason {
         happened. Returns the reason, or $null when cancelled.
     #>
     param($Owner, [string]$Title, [string]$Message, [string]$Button = 'OK', [string[]]$Suggestions = @(),
-          [string]$Prompt = 'Reason (required) - pick one or type your own', [int]$MinLength = 3)
-    if ($script:DialogAnswers.Count) {
+          [string]$Prompt = 'Reason (required) - pick one or type your own', [int]$MinLength = 3,
+          [scriptblock]$Test = $null)
+    # A scan must never become the reason: there is no default button, and text
+    # that arrives at scanner speed is cleared instead of saved (Enter or OK).
+    # -Test (self-test only) gets the built window, never shown.
+    if ($script:DialogAnswers.Count -and -not $Test) {
         $a = [string]$script:DialogAnswers.Dequeue()
         if ([string]::IsNullOrWhiteSpace($a)) { return $null }
         return $a.Trim()
@@ -136,12 +140,57 @@ function Read-Reason {
     $cancel.Location = New-Object System.Drawing.Point(372, 184); $cancel.Size = New-Object System.Drawing.Size(92, 32); $cancel.Text = 'Cancel'
     $cancel.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
     $dlg.Controls.Add($cancel)
-    $dlg.AcceptButton = $ok; $dlg.CancelButton = $cancel
-    $st = @{ Value = $null }
-    $cbo.Add_TextChanged({ $ok.Enabled = ("$($cbo.Text)".Trim().Length -ge $MinLength) })
-    $cbo.Add_SelectedIndexChanged({ $ok.Enabled = ("$($cbo.Text)".Trim().Length -ge $MinLength) })
-    $ok.Add_Click({ if ("$($cbo.Text)".Trim().Length -ge $MinLength) { $st.Value = "$($cbo.Text)".Trim(); $dlg.Close() } })
+    $dlg.CancelButton = $cancel
+    $note = New-Object System.Windows.Forms.Label
+    $note.Name = 'lblScanNote'
+    $note.Location = New-Object System.Drawing.Point(16, 154); $note.Size = New-Object System.Drawing.Size(448, 26)
+    $note.Font = New-Object System.Drawing.Font('Segoe UI', 8.5)
+    $note.ForeColor = [System.Drawing.Color]::FromArgb(178, 42, 42)
+    $dlg.Controls.Add($note)
+    $st = @{ Value = $null; Keys = (New-Object System.Collections.ArrayList); Edited = $false }
+    $limit = if ([int]$cfg.TypedKeyGapMs -gt 0) { [int]$cfg.TypedKeyGapMs } else { 45 }
+    # True when the text in the box came in at scanner speed: 4+ keys, no
+    # Backspace, and the median gap between them under TypedKeyGapMs.
+    $isScan = {
+        if ($st.Edited -or $st.Keys.Count -lt 4) { return $false }
+        $freq = [double][System.Diagnostics.Stopwatch]::Frequency
+        $g = @(for ($i = 1; $i -lt $st.Keys.Count; $i++) { ($st.Keys[$i] - $st.Keys[$i - 1]) * 1000.0 / $freq }) | Sort-Object
+        return ([double]@($g)[[int][Math]::Floor(@($g).Count / 2)] -lt $limit)
+    }
+    $refuse = {
+        $cbo.Text = ''; $st.Keys.Clear(); $st.Edited = $false
+        $note.Text = 'That looked like a barcode scan, so it was cleared. Type the reason or pick one, then click ' + $Button + '.'
+        $cbo.Focus() | Out-Null
+    }
+    $accept = {
+        if ("$($cbo.Text)".Trim().Length -lt $MinLength) { return }
+        if (& $isScan) { & $refuse; return }
+        $st.Value = "$($cbo.Text)".Trim(); $dlg.Close()
+    }
+    $cbo.Add_KeyPress({
+        if ([int]$_.KeyChar -eq 8) { $st.Edited = $true }
+        elseif ([int]$_.KeyChar -ge 32) { [void]$st.Keys.Add([System.Diagnostics.Stopwatch]::GetTimestamp()) }
+    })
+    $cbo.Add_KeyDown({
+        if ($_.KeyCode -eq [System.Windows.Forms.Keys]::Enter) {
+            $_.SuppressKeyPress = $true; $_.Handled = $true
+            & $accept
+        }
+    })
+    $cbo.Add_TextChanged({
+        if ("$($cbo.Text)" -eq '') { $st.Keys.Clear(); $st.Edited = $false }
+        $ok.Enabled = ("$($cbo.Text)".Trim().Length -ge $MinLength)
+    })
+    # A suggestion picked from the list is the operator's own choice.
+    $cbo.Add_SelectedIndexChanged({ $st.Keys.Clear(); $st.Edited = $true; $ok.Enabled = ("$($cbo.Text)".Trim().Length -ge $MinLength) })
+    $ok.Add_Click({ & $accept })
     $dlg.Add_Shown({ $cbo.Focus() | Out-Null })
+    if ($Test) {
+        # Self-test: built but never shown; the test drives the handlers.
+        $null = $dlg.Handle
+        try { & $Test $dlg $st } finally { $dlg.Dispose() }
+        return $st.Value
+    }
     [void]$dlg.ShowDialog($Owner)
     $dlg.Dispose()
     return $st.Value

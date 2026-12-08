@@ -200,8 +200,12 @@ the front of the list, ready for the next device. <strong>Destroy the printed la
 will be printed again for the next device.</p>
 <p>It asks for a <strong>reason</strong> first (pick one or type your own). The reason is saved with the record, so
 anyone reading it later can see why. <span class="btn">Untag...</span> and <span class="btn">Exception: check in</span>
-ask for one too.</p>
-<div class="warn"><span class="btn">Void last</span> only works on the <strong>most recent</strong> scan. For an
+ask for one too. A barcode scanned into the reason box by mistake is cleared, not saved, and the box says so.</p>
+<div class="warn"><span class="btn">Void last</span> only undoes the <strong>most recent tag</strong> (a scan in
+<span class="btn">Tag devices</span>). It never undoes a hand-out or check-in: for those use
+<a href="#mistakes">Undo</a> on the banner or <strong>Fix &gt; Undo last hand-out / Undo last check-in</strong>. If
+the device has been handed out since it was tagged, Void last says <strong>NOT VOIDED</strong> and changes nothing:
+undo the hand-out first. For an
 older device, use <strong>Fix &gt; Reassign or untag an asset ID...</strong> to fix a wrong pairing or untag it (below). Nothing is ever deleted
 from the record, so it can always be corrected.</div>
 <h3 id="reassign">An asset ID is paired with the wrong serial number</h3>
@@ -261,6 +265,11 @@ station existed. If a row is selected its serial is already filled in; scanning 
 two labels. Every replacement is listed under <em>Replacement labels</em> in the report, showing who printed it and when.</p>
 <h3>The printer jammed or ran out of tape</h3>
 <p>You get a red banner and no asset ID is used. Fix the printer, then scan the same device again.</p>
+<p>Before every label the station checks the printer. If Windows says it's <strong>out of tape</strong>, has its
+<strong>cover open</strong>, is <strong>OFFLINE</strong> or has another fault, or <strong>3 or more labels</strong> are
+already waiting in its queue, it doesn't print: the banner says <strong>PRINT FAILED</strong> with the reason, and no
+asset ID is used. That stops a whole cart being recorded as tagged while the labels sit in the queue. Student labels
+are checked the same way (a student label that can't print never undoes the hand-out).</p>
 <p>The <a href="#printstatus">printer status</a> beside the bottom buttons often shows the problem too,
 for example <strong>Printer: OFFLINE</strong> or <strong>Out of tape</strong>. Labels already sent wait in
 the queue and print once the printer is fixed, so check the count before you reprint anything, or you may
@@ -310,13 +319,19 @@ that stack does the same job:</p>
   <li><strong>One device per student.</strong> When a student already has one, the banner says
       <strong>ALREADY HAS A DEVICE</strong> and shows it. To <strong>swap</strong> it, just scan the new device: the
       station asks whether to check their current one in (returned and unassigned from them) and hand out the new one.
-      Answer <strong>No</strong> and they keep the one they have. Handing out a whole batch of new devices? See
+      Answer <strong>No</strong> and they keep the one they have. If the new device belongs to
+      <strong>another</strong> student, that question comes too, <strong>before</strong> anything is checked in, so
+      a No to either one leaves everyone as they were. Handing out a whole batch of new devices? See
       <a href="#bulkswap">Bulk hand-out</a> below.</li>
   <li>Hand out only takes devices that are already tagged. A new box is refused with <strong>NOT A TAGGED
       DEVICE</strong> and nothing prints: tag it in <span class="btn">Tag devices</span> first.</li>
   <li>If the student already has that device, the station just says <strong>ALREADY HAS IT</strong>.</li>
   <li>If <strong>another</strong> student has it, the station asks whether to check it in from them and hand it out to
       the new student. <strong>No</strong> leaves it where it is.</li>
+  <li><strong>Answer these questions with the mouse.</strong> Click <span class="btn">Yes</span> or
+      <span class="btn">No</span> (<kbd>Esc</kbd> also means No). The keyboard and the scanner can't answer them: a
+      scan while one is open is ignored, the question says so, and you scan again after answering. That way a serial
+      number with a Y in it can never say Yes by accident.</li>
   <li>Press <kbd>Esc</kbd> to let go of a student you scanned by mistake. If nothing is scanned for two minutes, the
       station lets go by itself. The next scan then does nothing and says <strong>STUDENT HOLD EXPIRED</strong>, so a
       device is never given to a student who walked away.</li>

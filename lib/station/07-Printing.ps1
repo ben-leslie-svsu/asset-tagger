@@ -382,6 +382,8 @@ function Invoke-PrintLabelBpac {
         throw "Label template not found for profile '$($Profile.Name)': $path"
     }
 
+    Assert-PrinterReady ([string]$Profile.PrinterName)
+
     try {
         $doc = New-Object -ComObject 'bpac.Document'
     } catch {
@@ -409,8 +411,8 @@ function Invoke-PrintLabelBpac {
         }
         $copies = [int]$Profile.Copies
         if ($copies -lt 1) { $copies = 1 }
-        [void]$doc.PrintOut($copies, 0)
-        [void]$doc.EndPrint()
+        if (-not (Test-BpacOk ($doc.PrintOut($copies, 0)))) { throw 'b-PAC could not send the label to the printer (PrintOut failed). If a label came out anyway, throw it away.' }
+        if (-not (Test-BpacOk ($doc.EndPrint()))) { throw 'b-PAC could not finish the print (EndPrint failed). If a label came out anyway, throw it away.' }
     } finally {
         try { [void]$doc.Close() } catch { }
         try { [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($doc) } catch { }
@@ -456,3 +458,35 @@ function Invoke-PrintLabel {
         }
     }
 }
+
+# ---- printer check before every Brother print
+#
+# b-PAC hands a label to the Windows queue and reports success even when the
+# printer is out of tape, has its cover open or is switched off: the device
+# would be recorded as tagged while its label sat in the queue. So before each
+# print, ask Windows about the printer (the same check as the printer status
+# line) and refuse when it reports a problem, or when labels are already piling
+# up in its queue. Refusing prints nothing and uses no ID.
+$script:MaxWaitingLabels = 3
+
+function Assert-PrinterReady([string]$PrinterName = '') {
+    if ($cfg.DryRun) { return }
+    if (-not (Get-Command Get-PrinterState -ErrorAction SilentlyContinue)) { return }
+    $name = "$PrinterName".Trim()
+    if (-not $name -and (Get-Command Get-WatchedPrinterName -ErrorAction SilentlyContinue)) { $name = [string](Get-WatchedPrinterName).Name }
+    if (-not $name) { return }
+    # If Windows can't be asked, don't stand in the way: b-PAC still reports
+    # the failures it can see.
+    try { $st = Get-PrinterState $name } catch { return }
+    if (-not $st -or -not $st.Available -or -not $st.Found) { return }
+    if ($st.Problem) {
+        throw "The printer reports: $($st.Problem). Nothing printed and no ID used. Fix the printer (tape, cover, power, Wi-Fi), wait for the status line to say Ready, then scan again."
+    }
+    if ([int]$st.Jobs -ge $script:MaxWaitingLabels) {
+        throw "$($st.Jobs) labels are already waiting in the printer queue, so the printer may be stuck. Nothing printed and no ID used. Check the printer (click the printer status line to see the queue), then scan again."
+    }
+}
+
+# True unless a b-PAC call said it failed. Some b-PAC calls return nothing;
+# only an explicit False counts as a failure.
+function Test-BpacOk($Result) { return -not ($Result -is [bool] -and -not $Result) }

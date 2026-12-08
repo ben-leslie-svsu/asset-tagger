@@ -361,7 +361,7 @@ function Initialize-Ui {
     if ($script:Pool.Count -eq 0) {
         Set-Status 'NO ASSET IDS LOADED' 'Click "Import asset IDs..." to load your list from a CSV or Excel file.' 'warn'
     } elseif ($cfg.DryRun) {
-        Set-Status 'DRY RUN MODE' 'No labels will print. Scan a box to test the flow, then set DryRun to false in config.json.' 'warn'
+        Set-Status 'DRY RUN MODE' 'No labels print and nothing is recorded, so scanning boxes to try the flow uses no IDs. To tag for real, set DryRun to false in config.json and restart.' 'warn'
     } elseif (-not (Test-SelectedPrinter)) {
         Set-Status 'PRINTER NOT FOUND' "'$($cfg.PrinterName)' is not installed on this PC. Pick one from the Printer list at the bottom." 'error'
     } else {

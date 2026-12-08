@@ -31,6 +31,7 @@ $script:ModeColours = @{
     CheckIn = @{ Button = [System.Drawing.Color]::FromArgb(109, 40, 217); Box = [System.Drawing.Color]::FromArgb(243, 236, 253) }
 }
 $script:SwapAnswerOverride = $null
+$script:SwapAnswers = New-Object System.Collections.Queue   # self-test answers, in order
 $script:BannerActions = @()
 
 function Update-StudentPrompt {
@@ -337,15 +338,73 @@ function Invoke-UndoLastReturn {
     $null = Invoke-ReturnUndoAction -AssetId $a -Reason 'Undo last check-in'
 }
 
-function Read-SwapAnswer([string]$Text, [string]$Title = 'Device is checked out') {
+function Read-SwapAnswer([string]$Text, [string]$Title = 'Device is checked out', [scriptblock]$Test = $null) {
     # Yes/No before a swap: a device from one student to another, or a student's
     # device for a new one. The self-test answers through SwapAnswerOverride,
     # since it never shows a window.
-    if ($null -ne $script:SwapAnswerOverride) { return [bool]$script:SwapAnswerOverride }
-    $ans = [System.Windows.Forms.MessageBox]::Show($form, $Text, $Title,
-        [System.Windows.Forms.MessageBoxButtons]::YesNo, [System.Windows.Forms.MessageBoxIcon]::Question,
-        [System.Windows.Forms.MessageBoxDefaultButton]::Button2)
-    return ($ans -eq [System.Windows.Forms.DialogResult]::Yes)
+    #
+    # Not a MessageBox: there, Y and N answer the question and Enter presses the
+    # default button, so the next scan (a serial with a Y in it, then Enter)
+    # could take a device from another student. Here the keyboard never answers:
+    # the cursor sits in the question text, the buttons can't be reached with
+    # Tab and have no letter keys, and anything scanned is thrown away with a
+    # note to answer first. Yes needs a mouse click; No is a click or Esc.
+    # -Test (self-test only) gets the built window, never shown. SwapAnswers
+    # (a queue of $true/$false) answers several questions in turn.
+    if (-not $Test -and $script:SwapAnswers -and $script:SwapAnswers.Count) { return [bool]$script:SwapAnswers.Dequeue() }
+    if ($null -ne $script:SwapAnswerOverride -and -not $Test) { return [bool]$script:SwapAnswerOverride }
+    $dlg = New-Object System.Windows.Forms.Form
+    $dlg.Text = $Title
+    $dlg.FormBorderStyle = 'FixedDialog'; $dlg.MaximizeBox = $false; $dlg.MinimizeBox = $false
+    $dlg.StartPosition = 'CenterParent'; $dlg.ShowInTaskbar = $false
+    $dlg.ClientSize = New-Object System.Drawing.Size(500, 214)
+    $dlg.Font = New-Object System.Drawing.Font('Segoe UI', 10)
+    $dlg.BackColor = [System.Drawing.Color]::White
+    $txt = New-Object System.Windows.Forms.TextBox
+    $txt.Name = 'txtQuestion'
+    $txt.Multiline = $true; $txt.ReadOnly = $true; $txt.BorderStyle = 'None'; $txt.TabStop = $true
+    $txt.BackColor = [System.Drawing.Color]::White
+    $txt.Location = New-Object System.Drawing.Point(18, 16); $txt.Size = New-Object System.Drawing.Size(464, 112)
+    $txt.Text = $Text
+    $dlg.Controls.Add($txt)
+    $hint = New-Object System.Windows.Forms.Label
+    $hint.Name = 'lblHint'
+    $hint.Location = New-Object System.Drawing.Point(18, 132); $hint.Size = New-Object System.Drawing.Size(464, 22)
+    $hint.Font = New-Object System.Drawing.Font('Segoe UI', 9)
+    $hint.ForeColor = [System.Drawing.Color]::FromArgb(90, 94, 100)
+    $hint.Text = 'Click Yes or No. Scans are ignored until you answer.'
+    $dlg.Controls.Add($hint)
+    $yes = New-Object System.Windows.Forms.Button
+    $yes.Name = 'btnYes'; $yes.Text = 'Yes'; $yes.TabStop = $false; $yes.UseMnemonic = $false
+    $yes.Location = New-Object System.Drawing.Point(286, 164); $yes.Size = New-Object System.Drawing.Size(96, 34)
+    $dlg.Controls.Add($yes)
+    $no = New-Object System.Windows.Forms.Button
+    $no.Name = 'btnNo'; $no.Text = 'No'; $no.TabStop = $false; $no.UseMnemonic = $false
+    $no.Location = New-Object System.Drawing.Point(388, 164); $no.Size = New-Object System.Drawing.Size(96, 34)
+    $no.DialogResult = [System.Windows.Forms.DialogResult]::No
+    $dlg.Controls.Add($no)
+    $dlg.CancelButton = $no
+    $st = @{ Yes = $false; Ignored = 0 }
+    $yes.Add_Click({ $st.Yes = $true; $dlg.Close() })
+    $txt.Add_KeyPress({
+        if ([int]$_.KeyChar -ge 32) {
+            $st.Ignored++
+            $hint.ForeColor = [System.Drawing.Color]::FromArgb(178, 42, 42)
+            $hint.Text = 'A scan or key press was ignored. Answer this first (click Yes or No), then scan again.'
+        }
+        $_.Handled = $true
+    })
+    $dlg.Add_Shown({ $txt.Focus() | Out-Null; $txt.SelectionLength = 0 })
+    if ($Test) {
+        # Self-test: the window is built but never shown (it would take the
+        # keyboard), and the test drives its handlers directly.
+        $null = $dlg.Handle
+        try { & $Test $dlg $st } finally { $dlg.Dispose() }
+        return [bool]$st.Yes
+    }
+    [void]$dlg.ShowDialog($form)
+    $dlg.Dispose()
+    return [bool]$st.Yes
 }
 
 function Select-DeviceRow([string]$AssetId) {
@@ -357,11 +416,18 @@ function Select-DeviceRow([string]$AssetId) {
     }
 }
 
+function Get-HeldQuestion([string]$AssetId, $Holder, $Student) {
+    # The question when the scanned device is checked out to someone else.
+    $since = if ("$($Holder.At)".Length -ge 10) { " since $("$($Holder.At)".Substring(0, 10))" } else { '' }
+    return "$AssetId is checked out to $(Format-Student $Holder)$since.`r`n`r`nCheck it in from $($Holder.Name) and hand it out to $(Format-Student $Student)?"
+}
+
 function Invoke-HandOutDevice([string]$AssetId) {
     # The held student gets this tagged device.
     $s = $script:PendingStudent
     $plan = Get-IssuePlan -StudentId $s.Id -Device $AssetId
     $prefix = ''
+    $heldAsked = $false
     if ($plan.Action -eq 'has-device') {
         # The student has another device: a swap, if the operator says so.
         $owned = @(Get-StudentDevices $s.Id)
@@ -374,10 +440,29 @@ function Invoke-HandOutDevice([string]$AssetId) {
             Set-Status 'NOT HANDED OUT' "$(Format-Student $s) keeps $($owned -join ', '). $AssetId was not handed out." 'warn'
             return
         }
+        # The new device may be with another student. Ask about that BEFORE
+        # checking anything in, so a No leaves everyone as they were.
+        if ($plan.Holder) {
+            $h = $plan.Holder
+            if (-not (Read-SwapAnswer (Get-HeldQuestion $AssetId $h $s))) {
+                Set-Status 'NOT HANDED OUT' "$AssetId stays with $(Format-Student $h), and $(Format-Student $s) keeps $($owned -join ', '): nothing was checked in. Still holding $(Format-Student $s) for their device." 'warn'
+                return
+            }
+            $heldAsked = $true
+        }
         $why = if ($script:BulkSwap) { "returned on the record: replaced by $AssetId in a bulk hand-out (old device not collected yet)" } else { "returned: swapped for $AssetId" }
-        foreach ($o in $owned) {
-            $null = Invoke-Return -AssetId $o -Note $why
-            if ($script:BulkSwap) { $null = Set-DeviceCondition -AssetId $o -Status 'NotCollected' -Note "from $($s.Name) ($($s.Id)), replaced by $AssetId" }
+        $done = @()
+        try {
+            foreach ($o in $owned) {
+                $null = Invoke-Return -AssetId $o -Note $why
+                $done += $o
+                if ($script:BulkSwap) { $null = Set-DeviceCondition -AssetId $o -Status 'NotCollected' -Note "from $($s.Name) ($($s.Id)), replaced by $AssetId" }
+            }
+        } catch {
+            $part = if ($done.Count) { " $($done -join ', ') WAS checked in from $($s.Name) first; check its status in the list." } else { ' Nothing was changed.' }
+            Set-Status 'NOT HANDED OUT' "$AssetId was not handed out: $($_.Exception.Message)$part" 'error'
+            Reset-Input
+            return
         }
         $prefix = if ($script:BulkSwap) { "$($owned -join ', ') is checked off $($s.Name) and marked not collected. " }
                   else { "Checked in $($owned -join ', ') from $($s.Name). " }
@@ -385,9 +470,7 @@ function Invoke-HandOutDevice([string]$AssetId) {
     }
     if ($plan.Action -eq 'held') {
         $h = $plan.Holder
-        $since = if ("$($h.At)".Length -ge 10) { " since $("$($h.At)".Substring(0, 10))" } else { '' }
-        $q = "$AssetId is checked out to $(Format-Student $h)$since.`r`n`r`nCheck it in from $($h.Name) and hand it out to $(Format-Student $s)?"
-        if (-not (Read-SwapAnswer $q)) {
+        if (-not $heldAsked -and -not (Read-SwapAnswer (Get-HeldQuestion $AssetId $h $s))) {
             Set-Status 'NOT HANDED OUT' "$AssetId stays with $(Format-Student $h). Still holding $(Format-Student $s) for their device." 'warn'
             return
         }

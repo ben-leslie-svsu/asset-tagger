@@ -104,6 +104,21 @@ function Invoke-TagScan([string]$serial) {
 
     $assetId = $script:Queue[0]
 
+    # Dry run is for trying the station out: every check runs, but no ID is
+    # used and nothing is recorded, so the boxes scanned while testing are not
+    # left tagged with labels that never printed. (The self-test, -UiTest, does
+    # record: it works on a throwaway copy of the files.)
+    if ($cfg.DryRun -and -not $UiTest) {
+        if (-not (Test-ActiveIsAvery)) {
+            try { $null = Invoke-PrintLabel $assetId $serial } catch {
+                Set-Status 'PRINT FAILED' "$($_.Exception.Message)" 'error'
+                return
+            }
+        }
+        Set-Status 'DRY RUN' "Would print $assetId for $serial. Nothing printed and nothing recorded: $assetId is still the next ID. To tag for real, set DryRun to false in config.json and restart." 'warn'
+        return
+    }
+
     try {
         $printResult = Invoke-PrintLabel $assetId $serial
     } catch {
@@ -125,6 +140,8 @@ function Invoke-TagScan([string]$serial) {
     $script:AssignedAt[$assetId]      = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')
     $script:LastAssetId = $assetId
     $script:LastSerial  = $serial
+    $script:LastTaggedId     = $assetId
+    $script:LastTaggedSerial = $serial
 
     Update-RowContent $assetId
     Update-NextPointer
@@ -499,14 +516,31 @@ $btnReprint.Add_Click({
     Reset-Input
 })
 
+# Void last undoes the last TAG only - never a hand-out or check-in (those have
+# Undo on the banner and in the Fix menu). It refuses when the device has
+# changed since it was tagged, and only puts pool IDs back in the queue: an ID
+# from outside the pool would be printed again on another device.
 $btnVoid.Add_Click({
-    if (-not $script:LastAssetId) {
-        Set-Status 'NOTHING TO VOID' 'No assignment has been made in this session yet.' 'warn'
+    $other = 'To undo a hand-out or check-in, use Fix > Undo last hand-out or Undo last check-in.'
+    if (-not $script:LastTaggedId) {
+        Set-Status 'NOTHING TO VOID' "Void last only undoes tagging, and no device has been tagged in this session yet. $other" 'warn'
         Reset-Input
         return
     }
-    $id = $script:LastAssetId
-    $sn = $script:LastSerial
+    $id = $script:LastTaggedId
+    $sn = $script:LastTaggedSerial
+    if ([string]$script:AssignedById[$id] -ne $sn) {
+        $script:LastTaggedId = $null; $script:LastTaggedSerial = $null
+        Set-Status 'NOTHING TO VOID' "$id is no longer paired to $sn (it was reassigned, untagged or voided since). Nothing changed." 'warn'
+        Reset-Input
+        return
+    }
+    if ($script:IssuedByAsset.ContainsKey($id)) {
+        $h = $script:IssuedByAsset[$id]
+        Set-Status 'NOT VOIDED' "$id was handed out to $($h.Name) ($($h.StudentId)) after it was tagged, so Void last won't untag it. $other" 'warn'
+        Reset-Input
+        return
+    }
     $why = Read-Reason -Owner $form -Title 'Void last assignment' -Button 'Void' `
         -Message "Void $id (currently paired to $sn)?`r`n`r`nThe ID returns to the front of the pool and the serial can be scanned again. Destroy the printed label." `
         -Suggestions @('Scanned the wrong barcode', 'Label printed badly', 'Wrong device', 'Scanned twice')
@@ -514,19 +548,21 @@ $btnVoid.Add_Click({
 
     $note = "voided: $why"
     if ("$($txtBatch.Text)".Trim()) { $note += " - $("$($txtBatch.Text)".Trim())" }
-    if ($script:IssuedByAsset.ContainsKey($id)) { $null = Invoke-Return -AssetId $id -Note $note }
     Add-AssignmentRow $id $sn 'Void' $note
     $script:AssignedById.Remove($id)     | Out-Null
     $script:AssignedBySerial.Remove($sn) | Out-Null
     $script:AssignedAt.Remove($id)       | Out-Null
-    $script:Queue.Insert(0, $id)
-    $script:LastAssetId = $null
-    $script:LastSerial  = $null
+    $inPool = @($script:Pool) -contains $id
+    if ($inPool -and -not $script:Queue.Contains($id)) { $script:Queue.Insert(0, $id) }
+    if ($script:LastAssetId -eq $id) { $script:LastAssetId = $null; $script:LastSerial = $null }
+    $script:LastTaggedId     = $null
+    $script:LastTaggedSerial = $null
     Update-RowContent $id
     Update-NextPointer
     if ($script:Filter -ne '') { Build-PoolView; Update-MatchLabel }
     Show-NextRow
-    Set-Status 'VOIDED' "$id returned to the pool. Destroy the printed label." 'warn'
+    $where = if ($inPool) { 'returned to the front of the pool' } else { 'untagged (it is not one of this station''s IDs, so it is not reused)' }
+    Set-Status 'VOIDED' "$id $where. Destroy the printed label." 'warn'
     Update-Counters
     Reset-Input
 })

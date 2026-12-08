@@ -4,6 +4,7 @@
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tests\Run-Tests.ps1
 #   ... -Only BulkBox,Student     (just those suites)
 #   ... -Keep                     (leave the temp copy for a look afterwards)
+#   ... -DataFrom <folder>        (records to copy; default: this folder's data)
 #
 # The copy takes the station's data\ folder, so the UI suites run on real-shaped
 # records. That copy holds student data: it lives under %TEMP% and is deleted
@@ -14,7 +15,7 @@
 # ui\          dot-sourced into Scan-And-Print.ps1 -UiTest through
 #              ASSET_TAGGER_UITEST_EXTRA; each prints "N passed, M failed".
 # Exit code: 0 when every suite ran and nothing failed.
-param([string[]]$Only = @(), [switch]$Keep)
+param([string[]]$Only = @(), [switch]$Keep, [string]$DataFrom = '')
 
 $ErrorActionPreference = 'Stop'
 # -File passes "A,B" as one string.
@@ -40,7 +41,7 @@ try {
     #             the roster, with no hand-outs, old list or imports yet.
     # data-full\  every record as the station has it now; the ui suites that
     #             want real-shaped data copy it into their sandbox themselves.
-    $src = Join-Path $root 'data'
+    $src = if ($DataFrom) { $DataFrom } else { Join-Path $root 'data' }
     foreach ($d in 'data', 'data-full') { New-Item -ItemType Directory -Path (Join-Path $tmp $d) | Out-Null }
     foreach ($n in 'asset_ids.csv', 'assignments.csv', 'students.csv') {
         $p = Join-Path $src $n
@@ -58,11 +59,16 @@ try {
     }
 
     $env:ASSET_TAGGER_TEST_APP = $tmp
+    # A suite that writes errors must not stop the run: it is reported as failed.
+    $ErrorActionPreference = 'Continue'
     $results = New-Object System.Collections.ArrayList
     function Add-Result([string]$Name, [string]$Out) {
         $m = [regex]::Matches($Out, '(\d+) passed, (\d+) failed')
         $fails = @([regex]::Matches($Out, '(?m)^\s*FAIL .*$') | ForEach-Object { $_.Value.Trim() })
-        if (-not $m.Count) { $r = [pscustomobject]@{ Suite = $Name; Passed = 0; Failed = 1; Note = 'did not finish (no result line)' } }
+        if (-not $m.Count) {
+            $err = @([regex]::Matches($Out, '(?m)^.*(Exception|error).*$') | Select-Object -First 3 | ForEach-Object { $_.Value.Trim() }) -join ' | '
+            $r = [pscustomobject]@{ Suite = $Name; Passed = 0; Failed = 1; Note = "did not finish: $err" }
+        }
         else {
             $last = $m[$m.Count - 1]
             $r = [pscustomobject]@{ Suite = $Name; Passed = [int]$last.Groups[1].Value; Failed = [int]$last.Groups[2].Value; Note = ($fails -join ' | ') }
