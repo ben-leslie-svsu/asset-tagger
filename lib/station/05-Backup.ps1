@@ -5,22 +5,28 @@
 # ------------------------------------------------------------------ backups
 #
 # assignments.csv is the only link between asset IDs and serials once the boxes
-# are gone. So the station copies it - with the pool and config, which are what
-# it is read against - into a timestamped folder:
+# are gone, and issues.csv the only record of which student has which device.
+# So the station copies every record it keeps - the logs, the pool, the
+# roster and config - into a timestamped folder:
 #
 #   * always to backups\ beside the log (a bad edit, a corrupted file);
 #   * and, when BackupFolder is set in config.json, to <BackupFolder>\<PC name>\
 #     as well - a folder that Google Drive, OneDrive or a network share keeps
 #     off this machine (the PC dying).
 #
-# At startup, every BackupEveryMinutes while the station is open, and on close;
-# each time only if the log has changed since the last copy. The off-machine
-# copy runs in the background so a slow or missing share never freezes
-# scanning. The newest BackupKeep copies are kept in each place.
+# At startup, every BackupEveryMinutes while the station is open, on close, and
+# from File > Back up now; each time only if one of those files changed since
+# the last copy (Back up now copies anyway). The off-machine copy runs in the
+# background so a slow or missing share never freezes scanning.
+#
+# Kept in each place: the newest BackupKeep copies, plus the last copy of each
+# day for BackupKeepDays days - so a mistake found a week later can still be
+# undone from a copy made before it.
 
 $script:Backup = @{
     LastHash = ''; LastLocal = $null; LastRemote = $null; RemoteError = ''
     Pending = $null; LastCheck = [DateTime]::MinValue; LastLocalDir = ''; LocalError = ''
+    LastLabel = [DateTime]::MinValue
 }
 
 function Get-BackupLocalRoot { return (Join-Path (Split-Path -Parent $script:AssignPath) 'backups') }
@@ -35,19 +41,49 @@ function Get-BackupRemoteRoot {
     return [IO.Path]::Combine($f, $env:COMPUTERNAME)
 }
 
-function Remove-OldBackups([string]$Root, [int]$Keep) {
+function Get-BackupFiles {
+    # Everything a backup holds. The roster is included: it can be exported
+    # again from the student system, but not quickly with a line of students
+    # waiting. The copies stay on this PC and in the station's own backup folder.
+    return @(@($script:AssignPath, $script:IssuePath, $script:AssetCsvPath, $script:StudentsPath,
+               $script:OldListPath, $script:ConditionPath, $script:ImportLogPath, $script:ImportFollowUpPath,
+               $ConfigPath) | Where-Object { $_ })
+}
+
+function Get-ExpiredBackups {
+    # Which backup folder names to delete: everything except the newest $Keep
+    # and the newest folder of each of the last $Days days. No outside state,
+    # because the off-machine copy runs it in a runspace of its own too.
+    param([string[]]$Names, [int]$Keep, [int]$Days, [datetime]$Now)
     if ($Keep -lt 1) { $Keep = 1 }
+    $sorted = @($Names | Where-Object { $_ -match '^\d{8}-\d{6}$' } | Sort-Object -Descending)
+    $cutoff = $Now.Date.AddDays(-[Math]::Max(0, $Days)).ToString('yyyyMMdd')
+    $seen = @{}
+    $out = @()
+    for ($i = 0; $i -lt $sorted.Count; $i++) {
+        $n = $sorted[$i]
+        $day = $n.Substring(0, 8)
+        $keepIt = $i -lt $Keep
+        if ($Days -gt 0 -and $day -gt $cutoff -and -not $seen.ContainsKey($day)) { $keepIt = $true }
+        $seen[$day] = $true
+        if (-not $keepIt) { $out += $n }
+    }
+    return $out
+}
+
+function Remove-OldBackups([string]$Root, [int]$Keep, [int]$Days = [int]$cfg.BackupKeepDays) {
     if (-not (Test-Path -LiteralPath $Root)) { return }
-    $old = @(Get-ChildItem -LiteralPath $Root -Directory | Where-Object { $_.Name -match '^\d{8}-\d{6}$' } |
-             Sort-Object Name -Descending | Select-Object -Skip $Keep)
-    foreach ($d in $old) { Remove-Item -LiteralPath $d.FullName -Recurse -Force -ErrorAction SilentlyContinue }
+    $names = @(Get-ChildItem -LiteralPath $Root -Directory | ForEach-Object { $_.Name })
+    foreach ($n in @(Get-ExpiredBackups -Names $names -Keep $Keep -Days $Days -Now (Get-Date))) {
+        Remove-Item -LiteralPath (Join-Path $Root $n) -Recurse -Force -ErrorAction SilentlyContinue
+    }
 }
 
 function Get-RecordHash([string]$Folder = '') {
-    # The log and the student issue log together: a change to either is worth a
-    # copy. -Folder: the same files inside a backup folder.
-    $parts = foreach ($f in @($script:AssignPath, $script:IssuePath)) {
-        if (-not $f) { continue }
+    # Every record file except config.json (the station rewrites that for small
+    # things like the printer picked): a change to any of them is worth a copy.
+    # -Folder: the same files inside a backup folder.
+    $parts = foreach ($f in @(Get-BackupFiles | Where-Object { $_ -ne $ConfigPath })) {
         $path = if ($Folder) { Join-Path $Folder ([IO.Path]::GetFileName($f)) } else { $f }
         if (Test-Path -LiteralPath $path) { (Get-FileHash -LiteralPath $path -Algorithm SHA1).Hash } else { '-' }
     }
@@ -56,11 +92,12 @@ function Get-RecordHash([string]$Folder = '') {
 
 function Invoke-Backup {
     <#
-        Copies the log, pool and config if the log changed since the last copy.
+        Copies the records if any of them changed since the last copy.
         Returns the new local backup folder, or '' if nothing needed doing.
         -Wait: finish the off-machine copy before returning (used on close).
+        -Force: copy even if nothing changed (File > Back up now).
     #>
-    param([switch]$Wait)
+    param([switch]$Wait, [switch]$Force)
     if (-not (Test-Path -LiteralPath $script:AssignPath)) { return '' }
     $hash = Get-RecordHash
     $root = Get-BackupLocalRoot
@@ -77,7 +114,7 @@ function Invoke-Backup {
             }
         }
     }
-    if ($hash -eq $script:Backup.LastHash) {
+    if ($hash -eq $script:Backup.LastHash -and -not $Force) {
         # Nothing new here - but an off-machine copy may still be owed: one
         # that failed, or none yet since starting (a folder just set up in
         # config.json would otherwise wait for the next scan). Copying the same
@@ -89,11 +126,10 @@ function Invoke-Backup {
 
     $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
     $dir = Join-Path $root $stamp
+    # Two copies in the same second just refresh the one folder.
     $null = New-Item -ItemType Directory -Path $dir -Force
-    # The roster is not copied: it can be exported again from the student system,
-    # and every copy of it is one more place with student names in it.
-    foreach ($f in @($script:AssignPath, $script:IssuePath, $script:AssetCsvPath, $ConfigPath, $script:OldListPath, $script:ConditionPath, $script:ImportLogPath, $script:ImportFollowUpPath)) {
-        if ($f -and (Test-Path -LiteralPath $f)) { Copy-Item -LiteralPath $f -Destination $dir -Force }
+    foreach ($f in @(Get-BackupFiles)) {
+        if (Test-Path -LiteralPath $f) { Copy-Item -LiteralPath $f -Destination $dir -Force }
     }
     Remove-OldBackups $root ([int]$cfg.BackupKeep)
     $script:Backup.LastHash = $hash
@@ -109,11 +145,11 @@ function Start-RemoteBackup {
     if (-not $target) { $script:Backup.RemoteError = ''; return }
     if ($script:Backup.Pending) {
         if (-not $Wait) { return }          # the next check copies the latest
-        Complete-RemoteBackup -WaitMs 15000
+        $null = Complete-RemoteBackup -WaitMs 15000
     }
     $ps = [PowerShell]::Create()
     [void]$ps.AddScript({
-        param($Dir, $Target, $Keep)
+        param($Dir, $Target, $Keep, $Days, $ExpiredSrc)
         $ErrorActionPreference = 'Stop'
         # $Target is <BackupFolder>\<PC>. BackupFolder itself may be created,
         # but whatever holds it (G:\My Drive, the share) has to be there: if it
@@ -127,14 +163,16 @@ function Start-RemoteBackup {
         $dest = [IO.Path]::Combine($Target, (Split-Path -Leaf $Dir))
         $null = New-Item -ItemType Directory -Path $dest -Force
         Get-ChildItem -LiteralPath $Dir -File | Copy-Item -Destination $dest -Force
-        if ($Keep -lt 1) { $Keep = 1 }
-        Get-ChildItem -LiteralPath $Target -Directory | Where-Object { $_.Name -match '^\d{8}-\d{6}$' } |
-            Sort-Object Name -Descending | Select-Object -Skip $Keep |
-            ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue }
+        # The same keep rule as on this PC (Get-ExpiredBackups, passed in as text).
+        $expired = [scriptblock]::Create($ExpiredSrc)
+        $names = @(Get-ChildItem -LiteralPath $Target -Directory | ForEach-Object { $_.Name })
+        foreach ($n in @(& $expired -Names $names -Keep $Keep -Days $Days -Now (Get-Date))) {
+            Remove-Item -LiteralPath ([IO.Path]::Combine($Target, $n)) -Recurse -Force -ErrorAction SilentlyContinue
+        }
         'ok'
-    }).AddArgument($Dir).AddArgument($target).AddArgument([int]$cfg.BackupKeep)
+    }).AddArgument($Dir).AddArgument($target).AddArgument([int]$cfg.BackupKeep).AddArgument([int]$cfg.BackupKeepDays).AddArgument(${function:Get-ExpiredBackups}.ToString())
     $script:Backup.Pending = @{ PS = $ps; Handle = $ps.BeginInvoke(); Target = $target; Dir = $Dir }
-    if ($Wait) { Complete-RemoteBackup -WaitMs 15000 }
+    if ($Wait) { $null = Complete-RemoteBackup -WaitMs 15000 }
 }
 
 function Complete-RemoteBackup {
@@ -164,6 +202,28 @@ function Complete-RemoteBackup {
     return $true
 }
 
+function Get-SyncClientProblem {
+    <#
+        A copy into a synced folder only leaves this PC if the sync app is
+        running. With Google Drive in mirror mode My Drive is an ordinary local
+        folder, so the copy succeeds either way - this is the only sign that it
+        is not going anywhere. Returns '' when all is well, or when the folder
+        is not one of the synced folders recognised here.
+        -Running: process names to check against (tests); default: this PC's.
+    #>
+    param([string]$Path = (Get-BackupRemoteRoot), [string[]]$Running = $null)
+    if (-not $Path) { return '' }
+    $client = $null
+    if ($Path -match '(?i)\\My Drive(\\|$)|\\Google Drive(\\|$)|\\GoogleDrive') { $client = @{ Name = 'Google Drive'; Process = 'GoogleDriveFS' } }
+    elseif ($Path -match '(?i)\\OneDrive( - [^\\]+)?(\\|$)') { $client = @{ Name = 'OneDrive'; Process = 'OneDrive' } }
+    if (-not $client) { return '' }
+    if ($null -eq $Running) {
+        $Running = @(Get-Process -Name $client.Process -ErrorAction SilentlyContinue | ForEach-Object { $_.ProcessName })
+    }
+    if (@($Running) -contains $client.Process) { return '' }
+    return "$($client.Name) is not running"
+}
+
 function Get-BackupStatusText {
     # One line for the main window, and whether it needs attention.
     $parts = @()
@@ -172,7 +232,9 @@ function Get-BackupStatusText {
     $warn = $false
     if ($script:Backup.LocalError) { return @{ Text = 'Backup FAILED - hover for details'; Warn = $true } }
     if (Get-BackupRemoteRoot) {
+        $sync = Get-SyncClientProblem
         if ($script:Backup.RemoteError) { $parts += 'off-PC copy FAILED'; $warn = $true }
+        elseif ($sync) { $parts += "NOT SYNCING: $sync"; $warn = $true }
         elseif ($script:Backup.Pending) { $parts += 'copying off-PC...' }
         elseif ($script:Backup.LastRemote) { $parts += 'off-PC ' + $script:Backup.LastRemote.ToString('HH:mm') }
     } else {

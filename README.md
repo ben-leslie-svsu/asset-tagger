@@ -752,7 +752,7 @@ in the scan box.
 
 | Menu | Items |
 | --- | --- |
-| File | Import asset IDs... (Ctrl+I), Generate asset IDs..., Import student roster..., Import existing devices..., Add an existing device..., Undo last import..., Open the station folder, Exit |
+| File | Import asset IDs... (Ctrl+I), Generate asset IDs..., Import student roster..., Import existing devices..., Add an existing device..., Undo last import..., Open the station folder, Back up now, Exit |
 | Reports | Assignment report (Ctrl+P), Check-up report... (Ctrl+K), Check the records..., Student barcode sheets..., Today's hand-outs (live) (Ctrl+H), Export CSV for the asset system (Ctrl+E) |
 | Fix | Reprint a label... (Ctrl+R), Void last, Undo last hand-out, Undo last check-in, Void a check-in..., Reassign or untag an asset ID... |
 | Setup | Labels... (Ctrl+L), Students... (Ctrl+T), Print a student label with every hand-out, Bulk swap: check old devices in without asking, Bulk return: check devices in without the student |
@@ -800,6 +800,8 @@ in the scan box.
   device, check it in, reprint a student label, import the roster. See
   [Students](#students).
 - **Open the station folder** (File) — opens this folder.
+- **Back up now** (File) — makes a backup at once, even if nothing changed,
+  waits for the off-PC copy and says in the banner where it went.
 - **Help** (top right, or **F1** anywhere in the window) — opens `Help.html`,
   the operator's guide: what the station does, tagging, the colours, fixing a
   mistake, Avery sheets, reports, and where things are kept. It is a plain HTML
@@ -1566,13 +1568,18 @@ see [Backups](#backups).
 
 ## Backups
 
-The station copies `assignments.csv`, the pool and `config.json` into a
-timestamped folder (`yyyyMMdd-HHmmss`):
+The station copies every record it keeps into a timestamped folder
+(`yyyyMMdd-HHmmss`): `assignments.csv`, `issues.csv`, `asset_ids.csv`,
+`students.csv` (the roster), `old-list.csv`, `device-status.csv`,
+`imports.csv`, `import-followups.csv` and `config.json`.
 
 - **when it starts**, **every `BackupEveryMinutes`** (default 10) while it is
   open, and **when it closes**;
-- only if `assignments.csv` changed since the last copy (compared by hash, so
-  restarting the station does not pile up identical copies);
+- only if one of the record files (all of the above except `config.json`)
+  changed since the last copy, compared by hash, so restarting the station
+  does not pile up identical copies;
+- **File > Back up now** makes a copy anyway, waits for the off-PC copy and
+  reports where it went in the banner;
 - always to `backups\` beside `assignments.csv`;
 - and, when `BackupFolder` is set, also to `<BackupFolder>\<computer name>\`.
   Point it at a folder that leaves the machine: Google Drive for desktop,
@@ -1583,31 +1590,48 @@ timestamped folder (`yyyyMMdd-HHmmss`):
   Environment variables work (`%USERPROFILE%\...`). The computer-name subfolder
   keeps stations apart if there is ever more than one.
 
-The newest `BackupKeep` (default 30) copies are kept in each place.
+Each place keeps the newest `BackupKeep` (default 30) copies **plus the last
+copy of each day** for `BackupKeepDays` (default 90; `0` turns the daily
+history off). Folders with other names are never touched.
 
 ```json
 "BackupFolder": "%USERPROFILE%\\My Drive\\asset-tagger-backups",
 "BackupKeep": 30,
+"BackupKeepDays": 90,
 "BackupEveryMinutes": 10
 ```
 
-In mirror mode the folder is always on the local disk, so the copy succeeds
-even when the Drive app is closed. It then waits there until Drive runs again.
-The amber warning only covers a folder that can't be reached (streaming mode, a
-share), so check that the Drive icon is in the system tray now and then.
+The roster is in the backups because exporting it again from the student
+system in the middle of a hand-out is slow. That puts student names in
+`backups\` and in the Drive folder, so keep that Drive folder private to the
+people who run the station.
+
+**Sync app check.** In mirror mode the folder is always on the local disk, so
+the copy succeeds even when the Drive app is closed, and would then sit there
+unsent. So when `BackupFolder` is under `My Drive` / `Google Drive` (or
+`OneDrive`), the station looks once a minute for the `GoogleDriveFS` (or
+`OneDrive`) process. If it is not running, the backup line turns amber:
+`NOT SYNCING: Google Drive is not running`. This checks that the app runs, not
+that it is signed in or caught up; open its tray icon now and then to see
+that it says it is synced.
 
 The off-machine copy runs in the background, so a slow or missing share never
 holds up a scan. If the folder can't be reached, the copy is **not** written
-anywhere else. If, say, Google Drive isn't running, `G:` doesn't exist, and a
-fallback onto the local disk would only hide that. `BackupFolder` itself is
-created if needed, but whatever holds it (`G:\My Drive`, the share) must be
-there. The text right of the counters shows `Backed up 14:22 - off-PC 14:22`,
-turns amber with `off-PC copy FAILED` when it isn't working (hover for the
-reason), and the copy is retried at every check until it succeeds. Closing the
-station waits up to 15 seconds for a last off-machine copy.
+anywhere else. If, say, Google Drive isn't running in streaming mode, `G:`
+doesn't exist, and a fallback onto the local disk would only hide that.
+`BackupFolder` itself is created if needed, but whatever holds it
+(`G:\My Drive`, the share) must be there. The text right of the counters shows
+`Backed up 14:22 - off-PC 14:22`, turns amber with `off-PC copy FAILED` when it
+isn't working (hover for the reason), and the copy is retried at every check
+until it succeeds. Closing the station waits up to 15 seconds for a last
+off-machine copy.
 
-**Restoring:** close the station, copy `assignments.csv` (and `asset_ids.csv`
-if needed) from the newest backup folder into the station folder, start it again.
+**Restoring:** close the station. Pick the backup folder from just *before*
+the problem (in `data\backups\`, or in `<BackupFolder>\<old PC name>\` if the
+PC died). Copy all its `.csv` files together into `data\`, replacing the ones
+there; they refer to each other, so don't mix files from different copies.
+Copy `config.json` into the station folder only if the settings were lost too.
+Start the station. Anything done after that backup has to be done again.
 
 ---
 

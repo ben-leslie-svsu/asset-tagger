@@ -148,24 +148,56 @@ function Update-BackupLabel {
     $lblBackup.Text = $s.Text
     $lblBackup.ForeColor = if ($s.Warn) { [System.Drawing.Color]::FromArgb(176, 106, 0) } else { [System.Drawing.Color]::FromArgb(110, 114, 120) }
     $remote = Get-BackupRemoteRoot
-    $tip = "Copies of assignments.csv, the asset ID list and config.json.`r`nOn this PC: $(Get-BackupLocalRoot)"
+    $tip = "Copies of every record: assignments, hand-outs, the asset ID list, the roster, device status and config.json.`r`nKept: the newest $([int]$cfg.BackupKeep), plus one a day for $([int]$cfg.BackupKeepDays) days. File > Back up now makes one straight away.`r`nOn this PC: $(Get-BackupLocalRoot)"
     $tip += if ($remote) { "`r`nOff this PC: $remote" } else { "`r`nOff this PC: not set up (BackupFolder in config.json)" }
+    $sync = Get-SyncClientProblem
+    if ($sync -and -not $script:Backup.RemoteError) { $tip += "`r`n`r`n$sync, so the off-PC copies are sitting on this PC and not reaching the cloud. Start it from the Start menu and check it is signed in." }
     if ($script:Backup.RemoteError) { $tip += "`r`n`r`nLast off-PC copy failed: $($script:Backup.RemoteError)`r`nIs the Google Drive / OneDrive app running and signed in, or the share reachable? It is retried every few minutes." }
     if ($script:Backup.LocalError) { $tip += "`r`n`r`nLocal backup failed: $($script:Backup.LocalError)" }
     $ttBackup.SetToolTip($lblBackup, $tip)
 }
 
 function Invoke-BackupNow {
-    param([switch]$Wait)
-    try { $null = Invoke-Backup -Wait:$Wait; $script:Backup.LocalError = '' }
+    param([switch]$Wait, [switch]$Force)
+    try { $null = Invoke-Backup -Wait:$Wait -Force:$Force; $script:Backup.LocalError = '' }
     catch { $script:Backup.LocalError = $_.Exception.Message }
     Update-BackupLabel
+}
+
+function Invoke-BackupFromMenu {
+    # File > Back up now: a fresh copy even if nothing changed, waiting for the
+    # off-PC copy, and a banner that says where it went.
+    if (-not (Test-Path -LiteralPath $script:AssignPath)) {
+        Set-Status 'NOTHING TO BACK UP' 'Nothing has been tagged on this station yet.' 'warn'
+        return
+    }
+    $script:Backup.LastCheck = Get-Date
+    Invoke-BackupNow -Wait -Force
+    $where = "On this PC: $($script:Backup.LastLocalDir)"
+    if ($script:Backup.LocalError) {
+        Set-Status 'BACKUP FAILED' "The copy on this PC failed: $($script:Backup.LocalError)" 'error'
+        return
+    }
+    $remote = Get-BackupRemoteRoot
+    if (-not $remote) {
+        Set-Status 'BACKED UP (THIS PC ONLY)' "$where. No off-PC folder is set up (BackupFolder in config.json), so a dead PC would take this with it." 'warn'
+    } elseif ($script:Backup.RemoteError) {
+        Set-Status 'OFF-PC COPY FAILED' "Saved on this PC, but not to $remote ($($script:Backup.RemoteError)). It is retried every few minutes; hover the backup line at the bottom right for details." 'warn'
+    } elseif ($script:Backup.Pending) {
+        Set-Status 'BACKED UP - OFF-PC COPY STILL GOING' "$where. The copy to $remote is taking a while; the line at the bottom right shows when it is done." 'warn'
+    } elseif (($sync = Get-SyncClientProblem)) {
+        Set-Status 'BACKED UP - NOT SYNCING' "Copied to $remote, but $sync, so it has not left this PC. Start it from the Start menu and check it is signed in." 'warn'
+    } else {
+        Set-Status 'BACKED UP' "$where. Off this PC: $remote" 'ok'
+    }
 }
 
 $script:BackupTimer = New-Object System.Windows.Forms.Timer
 $script:BackupTimer.Interval = 2000
 $script:BackupTimer.Add_Tick({
     if ($script:Backup.Pending) { if (Complete-RemoteBackup) { Update-BackupLabel } }
+    # The sync app can be closed at any time; look once a minute.
+    if (((Get-Date) - $script:Backup.LastLabel).TotalSeconds -ge 60) { $script:Backup.LastLabel = Get-Date; Update-BackupLabel }
     $every = [Math]::Max(1, [int]$cfg.BackupEveryMinutes)
     if (((Get-Date) - $script:Backup.LastCheck).TotalMinutes -ge $every) {
         $script:Backup.LastCheck = Get-Date
@@ -430,6 +462,7 @@ $mnuFile = New-Object System.Windows.Forms.ToolStripMenuItem '&File'
 }))
 [void]$mnuFile.DropDownItems.Add((New-Object System.Windows.Forms.ToolStripSeparator))
 [void]$mnuFile.DropDownItems.Add((New-MenuItem 'Open the station folder' { Invoke-MenuButton $btnFolder }))
+[void]$mnuFile.DropDownItems.Add((New-MenuItem 'Back up now' { Invoke-BackupFromMenu; Reset-Input }))
 [void]$mnuFile.DropDownItems.Add((New-Object System.Windows.Forms.ToolStripSeparator))
 [void]$mnuFile.DropDownItems.Add((New-MenuItem 'Exit' { $form.Close() }))
 

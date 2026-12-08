@@ -88,7 +88,7 @@ closing the window, or a power cut, loses nothing.</p>
   <tbody>
     <tr><td><strong>File</strong></td><td>Import asset IDs... (<kbd>Ctrl</kbd>+<kbd>I</kbd>), Generate asset IDs...,
       Import student roster..., Import existing devices..., <a href="#adddevice">Add an existing device...</a>,
-      Undo last import..., Open the station folder, Exit</td></tr>
+      Undo last import..., Open the station folder, Back up now, Exit</td></tr>
     <tr><td><strong>Reports</strong></td><td>Assignment report (<kbd>Ctrl</kbd>+<kbd>P</kbd>), Check-up report...
       (<kbd>Ctrl</kbd>+<kbd>K</kbd>), Check the records..., Student barcode sheets..., <a href="#livelist">Today's hand-outs (live)</a> (<kbd>Ctrl</kbd>+<kbd>H</kbd>), Export CSV for the asset system (<kbd>Ctrl</kbd>+<kbd>E</kbd>)</td></tr>
     <tr><td><strong>Fix</strong></td><td>Reprint a label... (<kbd>Ctrl</kbd>+<kbd>R</kbd>), Void last,
@@ -835,6 +835,9 @@ report.</p>
       long serial numbers, because the barcode gets longer with every letter. Nothing was printed and no asset ID was
       used. Switch the <strong>Label</strong> dropdown to a design with more room for long serials, then scan the
       device again. If it happens with ordinary serials, ask IT to adjust the design.</dd>
+  <dt>The text under the counters says "NOT SYNCING: Google Drive is not running".</dt>
+  <dd>Backups are still being written, but Google Drive (or OneDrive) is closed, so they aren't reaching the cloud. Start
+      it from the Start menu and check that it's signed in. The warning clears within a minute. See <a href="#backups">Backups</a>.</dd>
   <dt>The text under the counters says "off-PC copy FAILED".</dt>
   <dd>The station couldn't copy its backup to Google Drive (or wherever IT set it up). Usually the Google Drive app
       isn't running or isn't signed in. Tagging carries on normally and a copy is still kept on this PC. It tries again
@@ -854,6 +857,7 @@ report.</p>
       <span class="btn">Edit design...</span> to change the selected label: its design file, and which parts of the design get
       the asset ID and the serial. Editing a label also makes it the one in use.</td></tr>
     <tr><td>File &rarr; Open the station folder</td><td>Open the station's folder.</td></tr>
+    <tr><td>File &rarr; Back up now</td><td>Make a backup straight away, even if nothing changed, and wait for the off-PC copy. The banner says where it went.</td></tr>
   </tbody>
 </table>
 <h3 id="shortcut">A Start menu shortcut</h3>
@@ -885,8 +889,8 @@ to take them away. It only changes your own Start menu, and doesn't need admin r
     <tr><th scope="row"><code>config.json</code></th><td>Labels, printers and settings (in the station folder itself)</td></tr>
     <tr><th scope="row"><code>data\reports\</code>, <code>data\exports\</code></th><td>Output from the Reports menu</td></tr>
     <tr><th scope="row"><code>data\backups\</code></th><td>Automatic copies of <code>assignments.csv</code>, <code>issues.csv</code>,
-      <code>asset_ids.csv</code>, <code>old-list.csv</code>, <code>device-status.csv</code>, <code>imports.csv</code>, <code>import-followups.csv</code> and <code>config.json</code>, one folder per copy, newest 30 kept. The roster is not
-      copied: it can be exported again.</td></tr>
+      <code>asset_ids.csv</code>, <code>students.csv</code> (the roster), <code>old-list.csv</code>, <code>device-status.csv</code>, <code>imports.csv</code>, <code>import-followups.csv</code> and <code>config.json</code>,
+      one folder per copy, named by date and time. The newest 30 are kept, plus the last copy of each day for 90 days.</td></tr>
     <tr><th scope="row"><code>lib\</code>, <code>tools\</code></th><td>Parts of the program, and setup tools for IT (including the
       <a href="#shortcut">Start menu shortcut</a>). The station itself is split into parts in
       <code>lib\station\</code>; <code>Scan-And-Print.ps1</code> loads them, so copy the whole folder when moving
@@ -896,13 +900,33 @@ to take them away. It only changes your own Start menu, and doesn't need admin r
   </tbody>
 </table>
 <h3 id="backups">Backups</h3>
-<p>The station copies its record when it starts, every 10 minutes while it's open (only if something changed), and
-when it closes. Copies always go to <code>data\backups\</code> in the station's folder. If <code>BackupFolder</code> is set
-in <code>config.json</code>, they also go to that folder, in a subfolder named after this PC. Point it at a Google Drive or
-OneDrive folder, or a network share, so the record survives if this PC dies. The text right of the counters shows the
-time of the last copy, and turns amber if the off-PC copy is failing.</p>
-<p>To restore, close the station, copy <code>assignments.csv</code> from the newest backup folder over the one in the
-station's folder, and start the station again.</p>
+<p>The station copies all its records (everything in the table above except reports and exports, roster included) when it
+starts, every 10 minutes while it's open, and when it closes. A copy is only made if one of the record files changed, so a
+hand-out, a check-in, a device marked broken or a new roster all count. <span class="btn">File</span> &rarr;
+<span class="btn">Back up now</span> makes one straight away, for example before a big import or before switching the PC off
+for the day.</p>
+<p>Copies always go to <code>data\backups\</code> in the station's folder. If <code>BackupFolder</code> is set in
+<code>config.json</code>, they also go to that folder, in a subfolder named after this PC. Point it at a Google Drive or
+OneDrive folder, or a network share, so the record survives if this PC dies. Each place keeps the newest 30 copies plus the
+last copy of each day for 90 days, so a mistake found a week later can still be undone from a copy made before it.</p>
+<p>The text right of the counters shows the time of the last copy. It turns amber with:</p>
+<ul>
+  <li><strong>off-PC copy FAILED</strong>: the folder can't be reached (streaming Drive not running, share down). Hover for the reason.</li>
+  <li><strong>NOT SYNCING: Google Drive is not running</strong> (or OneDrive): the copy was written into the synced folder, but
+      the app that sends it to the cloud is closed, so it hasn't left this PC. Start Google Drive from the Start menu and
+      check it's signed in. The warning clears within a minute.</li>
+</ul>
+<p><strong>To restore:</strong></p>
+<ol>
+  <li>Close the station.</li>
+  <li>Open <code>data\backups\</code> (or, if this PC died, the <code>BackupFolder</code> on Google Drive, then the folder
+      named after the old PC). Pick the folder from just <em>before</em> the problem. The names are date and time,
+      <code>yyyyMMdd-HHmmss</code>.</li>
+  <li>Copy all the <code>.csv</code> files from it into the station's <code>data\</code> folder, replacing the ones there.
+      Copy them all together, not just one, because they refer to each other. Copy <code>config.json</code> into the
+      station folder itself only if the settings were lost too.</li>
+  <li>Start the station. Anything done after that backup was made has to be done again.</li>
+</ol>
 <p>Avery sheet labels have no design file. Their layout is saved in <code>config.json</code> and edited from
 <span class="btn">Labels...</span> &rarr; <span class="btn">Edit design...</span>. Full technical detail is in <code>README.md</code> in the same folder.</p>
 

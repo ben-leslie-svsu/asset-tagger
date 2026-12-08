@@ -33,6 +33,8 @@ $defaults = @{
     # Empty: backups stay in backups\ beside the log only. See Invoke-Backup.
     BackupFolder             = ''
     BackupKeep               = 30
+    # Also keep the last copy of each day for this many days (0: off).
+    BackupKeepDays           = 90
     BackupEveryMinutes       = 10
     # Students. The roster is imported from the student system; issues.csv is
     # the append-only record of who has which device. See Initialize-Students.
@@ -201,7 +203,7 @@ function Save-Config {
         'AssetIdCsv', 'AssetIdColumn', 'AssignmentsCsv',
         'Templates', 'ActiveTemplate',
         'SerialPattern', 'StripPrefixes', 'SerialMustContain', 'DryRun', 'LowStockWarning',
-        'BackupFolder', 'BackupKeep', 'BackupEveryMinutes',
+        'BackupFolder', 'BackupKeep', 'BackupKeepDays', 'BackupEveryMinutes',
         'StudentsCsv', 'IssuesCsv', 'StudentLabelTemplate', 'PrintStudentLabel', 'StudentHoldSeconds'
     )
     $out = [ordered]@{}

@@ -15,7 +15,7 @@ function Get-FunctionText([string]$Text, [string]$Name) {
 }
 foreach ($fn in 'ConvertTo-CsvField', 'Get-CleanSerial', 'Find-TaggedAssetId', 'Get-AssetIdMatch', 'Initialize-Students', 'Find-Student', 'Format-Student',
                 'Get-StudentDevices', 'Get-StudentSuggestions', 'Resolve-StudentText', 'Format-LocalTime', 'Get-DeviceHistory', 'Invoke-DeviceHandOut', 'Get-RosterSummary', 'Add-LogLines', 'Add-IssueRow', 'Resolve-Device', 'Get-IssuePlan', 'Invoke-Issue', 'Invoke-Return',
-                'Find-StudentColumns', 'Get-RowText', 'Get-RosterImportPlan', 'Save-Roster', 'Get-RecordHash', 'Invoke-PrintStudentLabel', 'Resolve-AppPath',
+                'Find-StudentColumns', 'Get-RowText', 'Get-RosterImportPlan', 'Save-Roster', 'Get-BackupFiles', 'Get-RecordHash', 'Invoke-PrintStudentLabel', 'Resolve-AppPath',
                 'Initialize-Conditions', 'Get-DeviceCondition', 'Test-SpareDevice', 'Format-DeviceCondition') {
     . ([scriptblock]::Create((Get-FunctionText $src $fn)))
 }
@@ -116,9 +116,11 @@ Set-Content $script:AssignPath 'AssetID'
 $h1 = Get-RecordHash
 Add-IssueRow '33918' 'x' '1' 'n' 'Returned' ''
 Check 'a hand-out alone changes the backup hash'  ((Get-RecordHash) -ne $h1)
-$null = New-Item -ItemType Directory "$T\bk"; Copy-Item $script:AssignPath, $script:IssuePath "$T\bk"
+$null = New-Item -ItemType Directory "$T\bk"; Copy-Item $script:AssignPath, $script:IssuePath, $script:StudentsPath "$T\bk"
 Check 'and a backup folder hashes the same'       ((Get-RecordHash "$T\bk") -eq (Get-RecordHash))
-Check 'the roster is not in the backup list'      ((Get-FunctionText $src 'Invoke-Backup') -match 'AssignPath, \$script:IssuePath, \$script:AssetCsvPath, \$ConfigPath' -and (Get-FunctionText $src 'Invoke-Backup') -notmatch 'StudentsPath')
+Check 'the roster is in the backup list'          (@(Get-BackupFiles) -contains $script:StudentsPath)
+Set-Content $script:StudentsPath @('StudentID,Name', '100235,Sam Lee', '100236,Al Ng')
+Check 'a roster change alone changes the hash'    ((Get-RecordHash "$T\bk") -ne (Get-RecordHash))
 Check 'untagging a device returns it'             ((Get-FunctionText $src 'Invoke-Untag') -match 'Invoke-Return -AssetId \$a')
 Remove-Item $T -Recurse -Force
 
