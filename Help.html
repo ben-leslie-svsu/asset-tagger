@@ -864,6 +864,18 @@ report.</p>
     <tr><td>File &rarr; Back up now</td><td>Make a backup straight away, even if nothing changed, and wait for the off-PC copy. The banner says where it went.</td></tr>
   </tbody>
 </table>
+<h3 id="demo">Trying it out: the demo</h3>
+<p><code>Demo.cmd</code> in the station folder opens the station on made-up records: 15 students and 25 tagged
+devices with asset IDs DEMO1001 to DEMO1025 (DEMO1026 to DEMO1030 are still free), and a month of history. Devices
+were handed out and checked in, one was swapped for a cracked screen and repaired, one was written off, and one went
+through a bulk swap. Use it to show someone the station, or to practise, without touching the real records.</p>
+<ul>
+  <li>Nothing prints (it runs in dry run), and student labels are off.</li>
+  <li>It works on a copy in <code>%TEMP%\asset-tagger-demo</code>. The station's own <code>data\</code> folder and
+      <code>config.json</code> are not touched, and backups stay in the copy.</li>
+  <li>Every start resets the demo to the same history, so anything done in it is thrown away.</li>
+  <li>It can open next to the real station, but scans go to whichever window is in front. Close the demo before going back to real work. Its banner says <strong>DRY RUN MODE</strong>.</li>
+</ul>
 <h3 id="shortcut">A Start menu shortcut</h3>
 <p>To start the station from the Start menu or the taskbar, run this once in PowerShell from the station folder:</p>
 <pre><code>powershell -NoProfile -ExecutionPolicy Bypass -File tools\Install-Shortcut.ps1</code></pre>

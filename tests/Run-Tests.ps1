@@ -29,11 +29,11 @@ $tmp = Join-Path $env:TEMP ('asset-tagger-tests-' + (Get-Date -Format 'yyyyMMdd-
 New-Item -ItemType Directory -Path $tmp | Out-Null
 $failed = $false
 try {
-    foreach ($n in 'Scan-And-Print.ps1', 'config.json', 'Help.html', 'README.md', 'station.ico', 'Run.cmd', 'Run-32bit.cmd', 'Self-Test.cmd') {
+    foreach ($n in 'Scan-And-Print.ps1', 'config.json', 'Help.html', 'README.md', 'station.ico', 'Run.cmd', 'Run-32bit.cmd', 'Self-Test.cmd', 'Demo.cmd') {
         $p = Join-Path $root $n
         if (Test-Path -LiteralPath $p) { Copy-Item -LiteralPath $p -Destination $tmp }
     }
-    foreach ($d in 'lib', 'templates', 'tools') {
+    foreach ($d in 'lib', 'templates', 'tools', 'demo') {
         $p = Join-Path $root $d
         if (Test-Path -LiteralPath $p) { Copy-Item -LiteralPath $p -Destination $tmp -Recurse }
     }

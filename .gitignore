@@ -19,3 +19,6 @@ desktop.ini
 # Output the test suites leave behind.
 tests/regression/student-test/
 tests/**/*.png
+
+# The demo records are made up and kept in git (tools\New-DemoData.ps1).
+!demo/data/

@@ -1452,6 +1452,8 @@ is add-only and backed up; whether an entry still waits is worked out from
 ```
 asset-tagger\
   Run-32bit.cmd, Run.cmd, Self-Test.cmd   launchers
+  Demo.cmd                                the station on the demo records (see Demo)
+  demo\data\  made-up records for the demo; the only data in git
   Scan-And-Print.ps1                      the station: start-up, then loads lib\station\
   config.json, Help.html, README.md
   station.ico                             the window and shortcut icon
@@ -1463,7 +1465,7 @@ asset-tagger\
               Label-Preview.ps1, avery-layouts.json (dot-sourced by the station)
   lib\station\  the station's own code, in parts (see Code layout)
   tools\      List-TemplateObjects.ps1, New-AveryCalibration.ps1,
-              Install-Shortcut.ps1 (run by hand)
+              Install-Shortcut.ps1, New-DemoData.ps1, Start-Demo.ps1 (run by hand)
   templates\  Brother\, DYMO\ design files
   archive\    old config.json copies and test leftovers; nothing reads them
 ```
@@ -1478,6 +1480,30 @@ station start an empty log beside the real one. `lib\` scripts and the tools
 resolve station paths from the folder above their own. `.preview-cache\` (label
 pictures) stays in the station folder.
 
+## Demo
+
+`Demo.cmd` (or `tools\Start-Demo.ps1`) opens the station on made-up records
+in `demo\data\`, the only records kept in git: 15 students, asset IDs
+`DEMO1001`-`DEMO1030` (25 tagged, 5 free) and a month of history from
+2 November 2026. It includes a voided tag, a reprint, hand-outs, a swap for a
+broken device that is later repaired, a check-in, a decommissioned device, and
+a bulk swap whose old device comes back in a bulk return. Every name, student
+ID and serial (`DMX...`) is invented.
+
+`Start-Demo.ps1` copies `demo\data\` to `%TEMP%\asset-tagger-demo\` (wiping
+the last demo), writes a config there based on the station's own (for the label
+designs) with the records pointed at the copy, `DryRun` on,
+`PrintStudentLabel` off and no `BackupFolder`, then starts
+`Scan-And-Print.ps1 -ConfigPath` on it. The station's `data\` and
+`config.json` are never touched. `-PrepareOnly` sets up the copy and returns
+the config path without opening the window.
+
+`tools\New-DemoData.ps1` writes `demo\data\` from scratch, with the same
+content every time. Change the story there and run it again, rather than
+editing the CSVs. `tests\ui\Demo.ps1` checks the records load cleanly and say
+what the script says they do. `.gitignore` ignores every `data\` folder except
+`demo\data\`.
+
 ## Tests
 
 `tests\Run-Tests.ps1` runs every suite against a temporary copy of the
@@ -1490,7 +1516,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\Run-Tests.ps1
 
 `-Only BulkBox,PreDeploy` runs some suites; `-Keep` leaves the copy (it holds
 student data); `-DataFrom <folder>` copies records from elsewhere (for a git
-worktree, which has no `data\`). `tests\regression\` holds stand-alone
+worktree, which has no `data\`). The UI suites need the station's real-shaped
+records (old list, imports, free IDs), so they don't run on `demo\data\`;
+`tests\ui\Demo.ps1` checks the demo records on their own. `tests\regression\` holds stand-alone
 scripts; `tests\ui\` holds scripts dot-sourced into `Scan-And-Print.ps1
 -UiTest` through `ASSET_TAGGER_UITEST_EXTRA`. Exit code 0 means everything
 passed.
