@@ -181,8 +181,8 @@ $m = Test-Ready
 XCheck 'out of tape: refused, nothing printed, no ID used' ($m -match 'Out of tape' -and $m -match 'no ID used') $m
 $script:FakeState = [pscustomobject]@{ Available = $true; Found = $true; Jobs = 0; Problem = 'Cover open' }
 XCheck 'cover open: refused' ((Test-Ready) -match 'Cover open')
-$script:FakeState = [pscustomobject]@{ Available = $true; Found = $true; Jobs = 3; Problem = '' }
-XCheck '3 labels stuck in the queue: refused' ((Test-Ready) -match '3 labels are already waiting')
+$script:FakeState = [pscustomobject]@{ Available = $true; Found = $true; Jobs = 6; Problem = '' }
+XCheck 'labels queued from fast scanning: still prints' ((Test-Ready) -eq '')
 $script:FakeState = [pscustomobject]@{ Available = $true; Found = $true; Jobs = 1; Problem = '' }
 XCheck '1 label printing: fine' ((Test-Ready) -eq '')
 $script:FakeState = [pscustomobject]@{ Available = $true; Found = $false; Jobs = 0; Problem = '' }

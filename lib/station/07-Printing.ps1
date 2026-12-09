@@ -465,10 +465,10 @@ function Invoke-PrintLabel {
 # printer is out of tape, has its cover open or is switched off: the device
 # would be recorded as tagged while its label sat in the queue. So before each
 # print, ask Windows about the printer (the same check as the printer status
-# line) and refuse when it reports a problem, or when labels are already piling
-# up in its queue. Refusing prints nothing and uses no ID.
-$script:MaxWaitingLabels = 3
-
+# line) and refuse when it reports a problem. Refusing prints nothing and uses
+# no ID. Labels waiting in the queue are NOT a reason to refuse: scanning
+# faster than the printer prints queues a few, which is normal. The status line
+# shows the count, and warns when it stops going down.
 function Assert-PrinterReady([string]$PrinterName = '') {
     if ($cfg.DryRun) { return }
     if (-not (Get-Command Get-PrinterState -ErrorAction SilentlyContinue)) { return }
@@ -481,9 +481,6 @@ function Assert-PrinterReady([string]$PrinterName = '') {
     if (-not $st -or -not $st.Available -or -not $st.Found) { return }
     if ($st.Problem) {
         throw "The printer reports: $($st.Problem). Nothing printed and no ID used. Fix the printer (tape, cover, power, Wi-Fi), wait for the status line to say Ready, then scan again."
-    }
-    if ([int]$st.Jobs -ge $script:MaxWaitingLabels) {
-        throw "$($st.Jobs) labels are already waiting in the printer queue, so the printer may be stuck. Nothing printed and no ID used. Check the printer (click the printer status line to see the queue), then scan again."
     }
 }
 

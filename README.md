@@ -997,8 +997,9 @@ student's own device in, so a No to either question changes nothing.
 **Printer check.** `Assert-PrinterReady` (`07-Printing.ps1`) runs before every
 Brother print, asset or student label: it asks `Get-PrinterState` (the
 printer status line's check) and throws when Windows reports a fault (out of
-tape, cover open, offline, error, paused...) or `$script:MaxWaitingLabels` (3)
-or more jobs are already queued. Nothing prints and no ID is used. If Windows
+tape, cover open, offline, error, paused...). Nothing prints and no ID is used.
+Jobs already queued are not a reason to refuse (fast scanning queues a few);
+the status line shows them and says "not printing?" when the count stalls. If Windows
 can't be asked, or the printer isn't found, it is left to b-PAC. `PrintOut`
 and `EndPrint` results are checked too (`Test-BpacOk`: only an explicit False
 fails). It is written into
