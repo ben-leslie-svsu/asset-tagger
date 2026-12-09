@@ -11,10 +11,17 @@
 # station. The station never sees the password.
 #
 # It asks for these, and nothing else:
-#   openid email                         who signed in
-#   .../admin.directory.device.chromeos  look up and update Chromebooks
-# No users, groups, OUs or anything else. A sign-in from before Update Google
-# (the .readonly scope) still looks up; Update Google asks to sign in again.
+#   openid email                              who signed in
+#   .../admin.directory.device.chromeos       look up and update Chromebooks
+#   .../admin.directory.user.readonly         read students' accounts (OU, name)
+# Nothing can change a user, group or OU. A sign-in from before (fewer scopes)
+# still looks up; what needs more says to sign in again.
+#
+# Students: a student's account is <student ID>@<StudentEmailDomain, or the
+# signed-in account's domain>. The station reads its OU (and, for Sync
+# students from Google, the name). Only the student ID goes to Google. Google
+# never decides who a device is issued to: that stays the station's own
+# hand-outs and check-ins, done by a tech.
 #
 # Update Google changes one Chromebook at a time, and only after the window
 # has shown each field as Google has it now beside what the station would set,
@@ -31,7 +38,8 @@
 # Windows user or another PC can't read it. It is not backed up. Sign out
 # deletes it and tells Google to cancel it.
 
-$script:GoogleScopes = @('openid', 'email', 'https://www.googleapis.com/auth/admin.directory.device.chromeos')
+$script:GoogleScopes = @('openid', 'email', 'https://www.googleapis.com/auth/admin.directory.device.chromeos', 'https://www.googleapis.com/auth/admin.directory.user.readonly')
+$script:GoogleStudentCache = @{}  # student ID -> account (or $false: none), this session
 $script:GoogleApiRoot = 'https://admin.googleapis.com/admin/directory/v1'
 $script:GoogleSignInPath = Join-Path (Split-Path -Parent $script:AssignPath) 'google-signin.dat'
 $script:GoogleAccess = $null      # @{ Token; Expires } - in memory only
@@ -249,12 +257,25 @@ function Test-GoogleCanWrite {
     return [bool]($s -and (Test-GoogleScopeCanWrite $s.Scope))
 }
 
+function Test-GoogleScopeCanReadUsers([string]$Scope) {
+    return [bool](" $Scope " -match '/auth/admin\.directory\.user(\.readonly)?\s')
+}
+
+function Test-GoogleCanReadUsers {
+    # Whether the saved sign-in may read students' accounts.
+    $s = Read-GoogleSignIn
+    return [bool]($s -and (Test-GoogleScopeCanReadUsers $s.Scope))
+}
+
 function Get-GoogleSignInText {
     # One line for the window: who is signed in, or what is missing.
     if (-not (Find-GoogleClientFile)) { return 'Not set up: no client_secret...json from the Cloud project in the data folder.' }
     $s = Read-GoogleSignIn
     if ($s) {
-        $what = if (Test-GoogleScopeCanWrite $s.Scope) { 'can look up and update' } else { 'look up only (sign in again to update)' }
+        $missing = @()
+        if (-not (Test-GoogleScopeCanWrite $s.Scope)) { $missing += 'Update Google' }
+        if (-not (Test-GoogleScopeCanReadUsers $s.Scope)) { $missing += 'students' }
+        $what = if ($missing.Count) { "look up only; sign in again for $($missing -join ' and ')" } else { 'can look up, update and read students' }
         return "Signed in as $(if ($s.Email) { $s.Email } else { '(unknown account)' }) - $what."
     }
     if (Test-Path -LiteralPath $script:GoogleSignInPath) { return 'Signed in by another Windows user or on another PC. Sign in again here.' }
@@ -413,6 +434,174 @@ function Invoke-GoogleLookup([string]$Text) {
     return (Get-GoogleLookup $Text).Text
 }
 
+# ---- students' Google accounts (read-only)
+
+function Get-StudentEmailDomain {
+    # StudentEmailDomain in config.json, else the signed-in account's domain.
+    $d = "$($cfg.StudentEmailDomain)".Trim().TrimStart('@')
+    if ($d) { return $d }
+    $s = Read-GoogleSignIn
+    if ($s -and "$($s.Email)" -match '@(.+)$') { return $Matches[1] }
+    return ''
+}
+
+function ConvertTo-GoogleStudent($u) {
+    $mail = [string]$u.primaryEmail
+    return @{ Id = ($mail -split '@')[0]; Email = $mail; Name = [string]$u.name.fullName; Ou = [string]$u.orgUnitPath; Suspended = [bool]$u.suspended }
+}
+
+function Get-GoogleStudent {
+    <#
+        The Google account for this student ID (<id>@<domain>):
+        @{ Id; Email; Name; Ou; Suspended }, or $null when there is none.
+        Only the student ID goes to Google. Remembered for the session.
+    #>
+    param([string]$StudentId)
+    $id = "$StudentId".Trim()
+    if ($id -notmatch '^[A-Za-z0-9._-]+$') { throw "'$id' can't be part of an email address." }
+    if ($script:GoogleStudentCache.ContainsKey($id)) { $c = $script:GoogleStudentCache[$id]; if ($c) { return $c } else { return $null } }
+    if (-not (Test-GoogleCanReadUsers)) { throw "This Google sign-in can't read students' accounts. Setup > Google Admin..., Sign in again, and allow it." }
+    $dom = Get-StudentEmailDomain
+    if (-not $dom) { throw 'No student email domain: set StudentEmailDomain in config.json, or sign in to Google Admin.' }
+    $token = Get-GoogleAccessToken
+    $uri = "$script:GoogleApiRoot/users/$([Uri]::EscapeDataString("$id@$dom"))?projection=basic&viewType=admin_view&fields=$([Uri]::EscapeDataString('primaryEmail,name(fullName),orgUnitPath,suspended'))"
+    try { $u = Invoke-GoogleRequest -Method Get -Uri $uri -Token $token }
+    catch {
+        if ("$($_.Exception.Data['Status'])" -eq '404') { $script:GoogleStudentCache[$id] = $false; return $null }
+        throw
+    }
+    $a = ConvertTo-GoogleStudent $u
+    $script:GoogleStudentCache[$id] = $a
+    return $a
+}
+
+function Get-StudentAccountOu {
+    <#
+        The OU of the student's Google account: @{ Ou; Note }. Read from
+        Google when the sign-in allows it (so a student moved to another
+        grade is followed), else from the student list synced from Google.
+    #>
+    param([string]$StudentId)
+    $info = Get-StudentInfo $StudentId
+    $listOu = if ($info) { "$($info.Ou)".Trim() } else { '' }
+    if (-not (Test-GoogleCanReadUsers)) {
+        if ($listOu) { return @{ Ou = $listOu; Note = 'From the student list synced from Google.' } }
+        return @{ Ou = ''; Note = "Sign in again so the station can read the student's Google account for their OU." }
+    }
+    try { $a = Get-GoogleStudent $StudentId }
+    catch {
+        if ($listOu) { return @{ Ou = $listOu; Note = "From the synced student list (Google couldn't be read: $($_.Exception.Message))" } }
+        return @{ Ou = ''; Note = "Couldn't read the student's Google account: $($_.Exception.Message)" }
+    }
+    if (-not $a) { return @{ Ou = ''; Note = "No Google account $StudentId@$(Get-StudentEmailDomain)." } }
+    $n = "The student's Google account OU."
+    if ($a.Suspended) { $n += ' The account is SUSPENDED.' }
+    return @{ Ou = $a.Ou; Note = $n }
+}
+
+function Get-GradeFromOu([string]$Ou) {
+    # The grade an OU stands for: from schools.csv, else its name ('9th Grade' -> '9'), else ''.
+    $o = "$Ou".Trim()
+    if (-not $o) { return '' }
+    foreach ($s in @($script:Schools.Values)) {
+        foreach ($k in @($s.Grades.Keys)) { if ([string]$s.Grades[$k] -eq $o) { return [string]$k } }
+    }
+    $k = ConvertTo-GradeKey (Format-OuName $o)
+    if ($k -match '^(\d{1,2}|K)$') { return $k }
+    return ''
+}
+
+function Get-GoogleStudentList {
+    <#
+        Every student account under each school's top-level OU in schools.csv
+        (sub-OUs included). An account counts as a student when its email is
+        <digits>@<student domain> and it isn't suspended.
+        Returns @{ Students; BySchool; Suspended; NotStudent }.
+    #>
+    if (-not (Test-GoogleCanReadUsers)) { throw "This Google sign-in can't read students' accounts. Setup > Google Admin..., Sign in again, and allow it." }
+    $tops = @($script:Schools.Values | Where-Object { "$($_.Top)".Trim() })
+    if (-not $tops.Count) { throw 'schools.csv has no school with a top-level OU (a row with a blank Grade), so there is nothing to sync.' }
+    $dom = Get-StudentEmailDomain
+    $token = Get-GoogleAccessToken
+    $fields = 'users(primaryEmail,name(fullName),orgUnitPath,suspended),nextPageToken'
+    $seen = @{}
+    $list = New-Object System.Collections.ArrayList
+    $by = [ordered]@{}; $susp = 0; $other = 0
+    foreach ($s in $tops) {
+        $by[$s.Name] = 0
+        $q = "orgUnitPath='$(([string]$s.Top) -replace "'", "\'")'"
+        $page = ''
+        do {
+            $uri = "$script:GoogleApiRoot/users?customer=my_customer&maxResults=500&projection=basic&viewType=admin_view&query=$([Uri]::EscapeDataString($q))&fields=$([Uri]::EscapeDataString($fields))"
+            if ($page) { $uri += "&pageToken=$([Uri]::EscapeDataString($page))" }
+            $r = Invoke-GoogleRequest -Method Get -Uri $uri -Token $token
+            foreach ($u in @($r.users)) {
+                if (-not $u) { continue }
+                $a = ConvertTo-GoogleStudent $u
+                if ($seen.ContainsKey($a.Email)) { continue }
+                $seen[$a.Email] = $true
+                if ($a.Id -notmatch '^\d+$' -or ($dom -and ($a.Email -split '@')[1] -ne $dom)) { $other++; continue }
+                if ($a.Suspended) { $susp++; continue }
+                [void]$list.Add($a)
+                $by[$s.Name]++
+            }
+            $page = [string]$r.nextPageToken
+        } while ($page)
+    }
+    return @{ Students = @($list); BySchool = $by; Suspended = $susp; NotStudent = $other }
+}
+
+function Get-GoogleStudentSyncPlan {
+    <#
+        What Sync students from Google would do, without doing it: the new
+        students.csv (from Get-RosterImportPlan, with the account OU) and the
+        message to show. Homerooms come over from the current list (Google
+        has none). Nothing about who has which device changes.
+    #>
+    $g = Get-GoogleStudentList
+    $rows = foreach ($a in $g.Students) {
+        $old = Get-StudentInfo $a.Id
+        [pscustomobject]@{ StudentID = $a.Id; Name = $a.Name; Grade = (Get-GradeFromOu $a.Ou)
+                           Homeroom = $(if ($old) { [string]$old.Homeroom } else { '' }); Email = $a.Email; OU = $a.Ou }
+    }
+    $plan = Get-RosterImportPlan -Rows @($rows) -IdColumn 'StudentID' -NameColumn 'Name' -GradeColumn 'Grade' -HomeroomColumn 'Homeroom' -EmailColumn 'Email' -OuColumn 'OU'
+    $nl = "`r`n"
+    $where = (@($g.BySchool.Keys | ForEach-Object { "$_ $($g.BySchool[$_])" }) -join ', ')
+    $msg = "Google has $($plan.Count) student accounts ($where). This replaces the current student list of $(@($script:Roster.Keys).Count)."
+    $msg += "$nl$nl- Each student's Google account OU is kept, for where their Chromebook goes. $($plan.WithGrade) have a grade (from the OU)."
+    if ($plan.WithHomeroom) { $msg += " $($plan.WithHomeroom) keep their homeroom from the current list (Google has none)." }
+    if ($g.Suspended) { $msg += "$nl$nl- $($g.Suspended) suspended accounts are left out." }
+    if ($g.NotStudent) { $msg += "$nl$nl- $($g.NotStudent) accounts in those OUs aren't <student ID>@$(Get-StudentEmailDomain) and are left out." }
+    $notes = Get-RosterPlanNotes $plan
+    $msg += $notes.Text
+    $msg += "$nl${nl}Devices handed out stay handed out to the same students: syncing never changes who has a device."
+    return @{ Plan = $plan; Text = $msg; Warn = $notes.Warn; Count = $plan.Count }
+}
+
+function Invoke-GoogleStudentSync($Owner) {
+    # File > Sync students from Google...
+    $title = 'Sync students from Google'
+    $show = { param($t, $icon) [void][System.Windows.Forms.MessageBox]::Show($Owner, $t, $title, [System.Windows.Forms.MessageBoxButtons]::OK, $icon) }
+    if (-not (Read-GoogleSignIn)) { & $show 'Not signed in to Google. Setup > Google Admin..., then Sign in.' ([System.Windows.Forms.MessageBoxIcon]::Information); return }
+    $old = [System.Windows.Forms.Cursor]::Current
+    [System.Windows.Forms.Cursor]::Current = [System.Windows.Forms.Cursors]::WaitCursor
+    try { $s = Get-GoogleStudentSyncPlan }
+    catch {
+        [System.Windows.Forms.Cursor]::Current = $old
+        Write-ErrorLog $_ 'Google student sync' | Out-Null
+        & $show "Couldn't read the students from Google.`r`n`r`n$($_.Exception.Message)" ([System.Windows.Forms.MessageBoxIcon]::Error); return
+    }
+    [System.Windows.Forms.Cursor]::Current = $old
+    if ($s.Count -eq 0) { & $show "Google returned no student accounts under the schools' OUs in schools.csv. Nothing was changed." ([System.Windows.Forms.MessageBoxIcon]::Warning); return }
+    $icon = if ($s.Warn) { [System.Windows.Forms.MessageBoxIcon]::Warning } else { [System.Windows.Forms.MessageBoxIcon]::Question }
+    $def = if ($s.Warn) { [System.Windows.Forms.MessageBoxDefaultButton]::Button2 } else { [System.Windows.Forms.MessageBoxDefaultButton]::Button1 }
+    $ans = [System.Windows.Forms.MessageBox]::Show($Owner, "$($s.Text)`r`n`r`nReplace the student list with these?", $title, [System.Windows.Forms.MessageBoxButtons]::YesNo, $icon, $def)
+    if ($ans -ne [System.Windows.Forms.DialogResult]::Yes) { return }
+    try { $r = Save-Roster -Plan $s.Plan -IdColumn 'StudentID' }
+    catch { & $show $_.Exception.Message ([System.Windows.Forms.MessageBoxIcon]::Error); return }
+    & $show "Synced $($r.Count) students from Google." ([System.Windows.Forms.MessageBoxIcon]::Information)
+}
+
 function New-GooglePlanRow {
     # One field of an update: Google's value now, what the station would set.
     # Known: the station has something to say. Change: that differs from Google.
@@ -427,42 +616,64 @@ function New-GooglePlanRow {
 function Get-GoogleUpdatePlan {
     <#
         What Update Google would change on one Chromebook, field by field, from
-        the station's own records: its asset ID, and the device's last hand-out
-        or check-in in device-places.csv (location, student ID, OU). A device
-        with neither offers the School box, unticked.
+        the station's own records - never from anything else in Google:
+          Asset ID  the station's.
+          User      who the station has it handed out to (issues.csv, hand-outs
+                    imported ones included); cleared when it is checked in.
+          OU        a handed-out device: the student's Google account OU;
+                    checked in: the school's top-level OU (device-places.csv).
+          Location  the school recorded at the last hand-out or check-in.
+        A school the station only guesses (the School box) is offered unticked.
     #>
     param([string]$AssetId, $Device)
     $p = if ($AssetId -and $script:PlaceByAsset) { $script:PlaceByAsset[$AssetId] } else { $null }
+    $holder = if ($AssetId -and $script:IssuedByAsset -and $script:IssuedByAsset.ContainsKey($AssetId)) { $script:IssuedByAsset[$AssetId] } else { $null }
+    $back = (-not $holder) -and $AssetId -and $script:ReturnedAssets -and $script:ReturnedAssets.ContainsKey($AssetId)
+    # A device-places.csv row only counts when it says the same as issues.csv.
+    if ($p -and (("$($p.Action)" -eq 'Issued') -ne [bool]$holder)) { $p = $null }
     $from = if (-not $p) { '' } elseif ("$($p.Action)" -eq 'Returned') { "From the check-in on $(Format-LocalTime $p.At)." } else { "From the hand-out on $(Format-LocalTime $p.At)." }
+    $boxNote = if ($holder) { "No school was recorded when it was handed out (imported, or before the School box): this is the School box. Tick to send it." }
+               elseif ($back) { "No school was recorded when it was checked in (before the School box): this is the School box. Tick to send it." }
+               else { 'Not handed out or checked in here yet: this is the School box. Tick to send it.' }
+    $school = Find-School $script:HandOutSchool
     $rows = New-Object System.Collections.ArrayList
 
     $aNote = ''; $aTick = $true
     if ($Device.AssetId -and $AssetId -and $Device.AssetId -cne $AssetId) { $aNote = "Google has a different asset ID ($($Device.AssetId)). Tick to replace it with the station's."; $aTick = $false }
     [void]$rows.Add((New-GooglePlanRow 'AssetId' 'Asset ID' $Device.AssetId $AssetId ([bool]$AssetId) $aNote $aTick))
 
-    $school = Find-School $script:HandOutSchool
     if ($p -and "$($p.Location)".Trim()) {
         [void]$rows.Add((New-GooglePlanRow 'Location' 'Location' $Device.Location $p.Location $true $from))
-    } elseif (-not $p -and "$($script:HandOutSchool)".Trim()) {
-        [void]$rows.Add((New-GooglePlanRow 'Location' 'Location' $Device.Location $script:HandOutSchool $true 'Not handed out or checked in here yet: this is the School box. Tick to send it.' $false))
+    } elseif ("$($script:HandOutSchool)".Trim()) {
+        [void]$rows.Add((New-GooglePlanRow 'Location' 'Location' $Device.Location $script:HandOutSchool $true $boxNote $false))
     } else {
         [void]$rows.Add((New-GooglePlanRow 'Location' 'Location' $Device.Location '' $false 'No school recorded for this device.'))
     }
 
-    if ($p -and "$($p.Action)" -eq 'Issued' -and "$($p.StudentId)".Trim()) {
-        $n = "The student ID. $from"
+    if ($holder) {
+        $n = "The student the station has it handed out to (since $(Format-LocalTime $holder.At))."
         if ("$($Device.User)".Trim()) { $n += " Replaces Google's user." }
-        [void]$rows.Add((New-GooglePlanRow 'User' 'User' $Device.User $p.StudentId $true $n))
-    } elseif ($p -and "$($p.Action)" -eq 'Returned') {
-        [void]$rows.Add((New-GooglePlanRow 'User' 'User' $Device.User '' $true "Checked in: the user is cleared. $from"))
+        [void]$rows.Add((New-GooglePlanRow 'User' 'User' $Device.User $holder.StudentId $true $n))
+    } elseif ($back) {
+        [void]$rows.Add((New-GooglePlanRow 'User' 'User' $Device.User '' $true ("Checked in at the station: the user is cleared. $from".Trim())))
     } else {
-        [void]$rows.Add((New-GooglePlanRow 'User' 'User' $Device.User '' $false 'Not handed out here yet.'))
+        [void]$rows.Add((New-GooglePlanRow 'User' 'User' $Device.User '' $true 'Not handed out at the station. Tick to clear the user in Google.' $false))
     }
 
-    if ($p -and "$($p.OU)".Trim()) {
+    if ($holder) {
+        $acct = Get-StudentAccountOu $holder.StudentId
+        if ($acct.Ou) {
+            [void]$rows.Add((New-GooglePlanRow 'OU' 'OU' $Device.OU $acct.Ou $true "$($acct.Note) Moving it applies that OU's policies and apps."))
+        } elseif ($p -and "$($p.OU)".Trim()) {
+            [void]$rows.Add((New-GooglePlanRow 'OU' 'OU' $Device.OU $p.OU $true "$from $($acct.Note) Moving it applies that OU's policies and apps."))
+        } else {
+            [void]$rows.Add((New-GooglePlanRow 'OU' 'OU' $Device.OU '' $false ("No OU for this student. $($acct.Note)".Trim())))
+        }
+    } elseif ($p -and "$($p.OU)".Trim()) {
         [void]$rows.Add((New-GooglePlanRow 'OU' 'OU' $Device.OU $p.OU $true "$from Moving it applies that OU's policies and apps."))
-    } elseif (-not $p -and $school -and $school.Top) {
-        [void]$rows.Add((New-GooglePlanRow 'OU' 'OU' $Device.OU $school.Top $true "Not handed out or checked in here yet: this is the School box's top-level OU. Tick to move it." $false))
+    } elseif ($school -and $school.Top) {
+        $n = if ($back) { "Checked in before the School box: this is the School box's top-level OU. Tick to move it." } else { "Not handed out or checked in here yet: this is the School box's top-level OU. Tick to move it." }
+        [void]$rows.Add((New-GooglePlanRow 'OU' 'OU' $Device.OU $school.Top $true $n $false))
     } else {
         [void]$rows.Add((New-GooglePlanRow 'OU' 'OU' $Device.OU '' $false 'No OU recorded for this device.'))
     }
@@ -669,6 +880,8 @@ function New-GoogleDialog {
             $email = if ($OpenUrl) { Invoke-GoogleSignIn -OpenUrl $OpenUrl } else { Invoke-GoogleSignIn }
             $script:GoogleUi.Result.Text = "Signed in as $email. The sign-in is saved for this Windows user on this PC.`r`n`r`nScan or type a serial or asset tag, then Look up."
             if (-not (Test-GoogleCanWrite)) { $script:GoogleUi.Result.Text += "`r`n`r`nGoogle allowed look-ups only, so Update Google won't work. To update, sign in again and allow changes to Chrome devices." }
+            if (-not (Test-GoogleCanReadUsers)) { $script:GoogleUi.Result.Text += "`r`n`r`nGoogle didn't allow reading user accounts, so the station can't find students' OUs or sync students. Sign in again and allow it." }
+            $script:GoogleStudentCache = @{}
         } catch {
             $script:GoogleUi.Result.Text = "NOT SIGNED IN`r`n`r`n$($_.Exception.Message)"
             Write-ErrorLog $_ 'Google sign-in' | Out-Null
@@ -822,3 +1035,11 @@ $miGoogle.Add_Click({
     Reset-Input
 })
 [void]$cmPool.Items.Insert(1, $miGoogle)
+# File > Sync students from Google..., just after Import student roster...
+$miSync = New-MenuItem 'Sync students from Google...' {
+    Invoke-GoogleStudentSync $form
+    Set-ScanSuggestions ($script:ScanMode -in 'HandOut', 'CheckIn')
+    Reset-Input
+}
+$syncAt = 1 + [array]::IndexOf(@($mnuFile.DropDownItems | ForEach-Object { "$($_.Text)" -like 'Import student roster*' }), $true)
+$mnuFile.DropDownItems.Insert($syncAt, $miSync)

@@ -290,7 +290,8 @@ function Get-RosterImportPlan {
         device now but are missing from the new list.
     #>
     param([object[]]$Rows, [string]$IdColumn, [string]$NameColumn = '', [string]$FirstColumn = '', [string]$LastColumn = '',
-          [string]$GradeColumn = '', [string]$HomeroomColumn = '', [string]$EmailColumn = '')
+          [string]$GradeColumn = '', [string]$HomeroomColumn = '', [string]$EmailColumn = '', [string]$OuColumn = '')
+    # -OuColumn: the student's Google account OU (Sync students from Google).
     $withGrade = 0; $withHomeroom = 0
     $pattern = if ("$($cfg.StudentIdPattern)".Trim()) { "$($cfg.StudentIdPattern)" } else { '^[A-Za-z0-9][A-Za-z0-9._-]{2,24}$' }
     $seen = @{}; $names = @{}; $blank = 0; $noName = 0
@@ -299,7 +300,7 @@ function Get-RosterImportPlan {
     $lines = New-Object System.Collections.ArrayList
     # Grade, homeroom and email are kept when the export has them: they sort the
     # barcode sheets, and help check the right student is in front of you.
-    [void]$lines.Add('StudentID,Name,Grade,Homeroom,Email')
+    [void]$lines.Add('StudentID,Name,Grade,Homeroom,Email' + $(if ($OuColumn) { ',OU' }))
     foreach ($r in $Rows) {
         $id = Get-RowText $IdColumn $r
         $name = if ($NameColumn) { Get-RowText $NameColumn $r }
@@ -314,7 +315,9 @@ function Get-RosterImportPlan {
         $seen[$id] = $true; $names[$id] = $name
         $g = Get-RowText $GradeColumn $r; $h = Get-RowText $HomeroomColumn $r; $e = Get-RowText $EmailColumn $r
         if ($g) { $withGrade++ }; if ($h) { $withHomeroom++ }
-        [void]$lines.Add((@($id, $name, $g, $h, $e) | ForEach-Object { ConvertTo-CsvField $_ }) -join ',')
+        $f = @($id, $name, $g, $h, $e)
+        if ($OuColumn) { $f += (Get-RowText $OuColumn $r) }
+        [void]$lines.Add((@($f) | ForEach-Object { ConvertTo-CsvField $_ }) -join ',')
     }
     # A student ID that is also an asset ID would scan as the asset tag.
     $assets = @{}

@@ -1242,6 +1242,23 @@ Repeated IDs keep the first; rows without an ID are skipped. Before
 writing, it shows what it found and asks to confirm (see
 [Safeguards](#safeguards)).
 
+**Sync students from Google** (File menu, `Invoke-GoogleStudentSync`) is the
+other way to fill `students.csv`. `Get-GoogleStudentList` lists users under
+each school's top OU in `schools.csv` (`users.list`,
+`query=orgUnitPath='<top>'`, which includes sub-OUs; paged by 500). A user is
+a student when the email is `<digits>@<student domain>` and it isn't
+suspended; the ID is the part before `@`. `Get-GoogleStudentSyncPlan` turns
+them into rows (Grade from the OU via `schools.csv`, else the OU name, e.g.
+`9th Grade` -> `9`; Homeroom carried over from the current list) and runs them
+through `Get-RosterImportPlan -OuColumn OU`, so the file gains an `OU` column
+and the same checks are shown (`Get-RosterPlanNotes`, shared with the roster
+import). Saving is `Save-Roster`. A list with an `OU` column sets
+`$script:RosterFromGoogle` and `RosterInfo[id].Ou`.
+
+The sync never touches `issues.csv`: who has a device only changes through a
+tech's hand-out or check-in. A holder missing from Google is listed and keeps
+the device.
+
 **Student barcode sheets** (Reports menu, `Export-StudentSheets`). Writes
 `reports\student-sheets-<time>.html`: per homeroom (youngest grade first) or
 per grade or one list (`Get-StudentSheetGroups`), sorted by last name, filtered
@@ -1393,10 +1410,14 @@ Every `Issued` and `Returned` row in `issues.csv` also writes a row to
 `data\device-places.csv` (`Add-IssueRow` -> `Add-PlaceRow`):
 `AssetID,Serial,StudentID,Action,School,Location,OU,TimestampUtc,Operator`.
 
-- **Issued:** Location is the School box text; OU the student's grade OU at
-  that school (`Get-HandOutPlace`). No school picked, a location that isn't in
-  `schools.csv`, or a grade with no OU: the OU is blank, and the hand-out
-  banner turns amber and says why. The hand-out itself goes ahead.
+- **Issued:** Location is the School box text (`Get-HandOutPlace`). OU is the
+  student's Google account OU when the list was synced from Google
+  (`RosterInfo[id].Ou`); the banner turns amber (`Warn`) when that OU isn't
+  under the School box school's top OU (`Test-OuUnder`), or no school was
+  picked. Otherwise the OU is the student's grade OU at that school from
+  `schools.csv`. No school picked, a location that isn't in `schools.csv`, or
+  a grade with no OU: the OU is blank, and the banner turns amber and says
+  why. The hand-out itself goes ahead.
 - **Returned:** StudentID blank; the school the device was last handed out at,
   with its top-level OU (`Get-ReturnPlace`), whatever the School box says now.
   Undoing a check-in goes back to that school's grade OU.
@@ -1414,10 +1435,18 @@ no `schools.csv` and nothing typed in the School box, none of this shows.
 status, model, OU, asset ID, location, user, enrollment and last sync. A
 device tagged here gets its asset ID compared with the station's.
 
-The scopes are `openid email` and `admin.directory.device.chromeos` (no users,
-groups or OUs). A sign-in saved before Update Google has the `.readonly`
-scope: look-ups still work, and Update Google says to sign in again
-(`Test-GoogleCanWrite` checks the saved scope).
+The scopes are `openid email`, `admin.directory.device.chromeos` and
+`admin.directory.user.readonly` (nothing can change a user, group or OU). A
+sign-in saved with fewer scopes still looks up; Update Google and the student
+look-ups say to sign in again (`Test-GoogleCanWrite`,
+`Test-GoogleCanReadUsers` check the saved scope).
+
+**Students' accounts:** `Get-GoogleStudent` reads `users/<id>@<domain>`
+(`projection=basic`, fields `primaryEmail,name(fullName),orgUnitPath,suspended`);
+the domain is `StudentEmailDomain` in `config.json`, else the signed-in
+account's. Only the student ID goes to Google. Results are kept for the
+session (`$script:GoogleStudentCache`); a 404 means no account.
+`Get-StudentAccountOu` uses it, falling back to the synced list's OU.
 
 **Sign-in** (`17-Google.ps1`) is OAuth for installed apps with PKCE:
 
@@ -1453,12 +1482,16 @@ Google's current value:
 |---|---|---|
 | Asset ID | the station's asset ID | yes, unless Google has a different one |
 | Location | last `device-places.csv` row's Location | yes |
-| User | that row's StudentID if `Issued`; blank (clear) if `Returned` | yes |
-| OU | that row's OU (grade OU, or the school's top OU after a check-in) | yes |
+| User | the holder in `issues.csv` (`$script:IssuedByAsset`, imported hand-outs included); blank (clear) if checked in | yes |
+| OU | handed out: the student's Google account OU (`Get-StudentAccountOu`), else the row's OU; checked in: the row's OU (school top) | yes |
 
-A device with no `device-places.csv` row offers the School box and that
-school's top-level OU, unticked, and leaves the user alone. Rows equal to
-Google (case-sensitive) are grey and can't be ticked.
+The User always comes from the station's own hand-outs, never from Google. A
+`device-places.csv` row is only used when it agrees with `issues.csv`
+(handed out or not). With no usable row, the location is the School box,
+unticked (the note says why: imported, or before the School box). A device
+never handed out here also offers the School box's top OU and clearing
+Google's user, both unticked. Rows equal to Google (case-sensitive) are grey
+and can't be ticked.
 
 **Send to Google** (`Invoke-GoogleUpdate`): asset ID, location and user in one
 `PATCH .../devices/chromeos/<deviceId>` (JSON); then, only if that worked, the
@@ -1663,7 +1696,7 @@ would:
 | `14-Tagging.ps1` | Tagging scans, reprints, replacement labels, the reassign window |
 | `15-StudentWindows.ps1` | Roster import, Students window, device window |
 | `16-Menus.ps1` | Help, backup status, print status, start-up, the menu bar |
-| `17-Google.ps1` | Google Admin: sign-in, the Chromebook look-up window, and Update Google for one device |
+| `17-Google.ps1` | Google Admin: sign-in, the Chromebook look-up window, Update Google for one device, students' accounts and Sync students from Google |
 
 Rules for editing:
 

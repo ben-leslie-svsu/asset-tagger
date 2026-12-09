@@ -104,6 +104,47 @@ function Show-RosterColumnsDialog {
     return $out
 }
 
+function Format-SomeItems($List) {
+    # The first five, then '...'.
+    $l = @($List)
+    return ((@($l | Select-Object -First 5) -join ', ') + $(if ($l.Count -gt 5) { ', ...' } else { '' }))
+}
+
+function Get-RosterPlanNotes($Plan) {
+    <#
+        What is worth a second look before a new student list replaces the
+        current one (a roster import, or Sync students from Google): one
+        "- ..." paragraph each. Returns @{ Text; Warn }.
+    #>
+    $nl = "`r`n"
+    $warn = $false
+    $msg = ''
+    if ($Plan.Blank) { $msg += "$nl$nl- $($Plan.Blank) rows have no student ID and will be skipped." }
+    if (@($Plan.Invalid).Count) {
+        $warn = $true
+        $msg += "$nl$nl- $(@($Plan.Invalid).Count) IDs don't look like student IDs and will be skipped: $(Format-SomeItems $Plan.Invalid)."
+    }
+    $dl = @($Plan.DuplicateList)
+    if ($dl.Count) {
+        $msg += "$nl$nl- $($dl.Count) IDs appear more than once; the first row is kept."
+        $diff = @($dl | Where-Object { -not $_.Same })
+        if ($diff.Count) {
+            $warn = $true
+            $msg += " $($diff.Count) of them have DIFFERENT names: " + ((@($diff | Select-Object -First 3) | ForEach-Object { "$($_.Id) ($($_.First) / $($_.Other))" }) -join '; ') + '.'
+        }
+    }
+    if ($Plan.NoName) { $msg += "$nl$nl- $($Plan.NoName) students have no name." }
+    if (@($Plan.Dropped).Count) {
+        $warn = $true
+        $msg += "$nl$nl- $(@($Plan.Dropped).Count) students who have a device now are NOT in this list: $(Format-SomeItems $Plan.Dropped). Their devices stay checked out; the check-up report lists them."
+    }
+    if (@($Plan.Clashes).Count) {
+        $warn = $true
+        $msg += "$nl$nl- $(@($Plan.Clashes).Count) student IDs are also asset IDs ($(Format-SomeItems $Plan.Clashes)). Scanning one of those reads as the asset tag, not the student. Type the student into Students... instead."
+    }
+    return @{ Text = $msg; Warn = $warn }
+}
+
 function Invoke-ImportRoster($Owner) {
     $ofd = New-Object System.Windows.Forms.OpenFileDialog
     $ofd.Title = 'Import a student roster'
@@ -121,39 +162,17 @@ function Invoke-ImportRoster($Owner) {
     $plan = Get-RosterImportPlan -Rows $data.Rows -IdColumn $c.Id -NameColumn $c.Name -FirstColumn $c.First -LastColumn $c.Last `
                                  -GradeColumn $c.Grade -HomeroomColumn $c.Homeroom -EmailColumn $c.Email
     $nl = "`r`n"
-    function Format-Some($list) { $l = @($list); return ((@($l | Select-Object -First 5) -join ', ') + $(if ($l.Count -gt 5) { ', ...' } else { '' })) }
     if ($plan.Count -eq 0) {
-        $why = if (@($plan.Invalid).Count) { " $(@($plan.Invalid).Count) values don't look like student IDs, for example $(Format-Some $plan.Invalid)." } else { '' }
+        $why = if (@($plan.Invalid).Count) { " $(@($plan.Invalid).Count) values don't look like student IDs, for example $(Format-SomeItems $plan.Invalid)." } else { '' }
         [void][System.Windows.Forms.MessageBox]::Show($Owner, "No usable student IDs were found in column '$($c.Id)'.$why Nothing was imported.", 'Import a student roster',
             [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Error)
         return
     }
-    $warn = $false
     $msg = "Ready to import $($plan.Count) students. This replaces the current roster of $(@($script:Roster.Keys).Count)."
-    if ($plan.Blank) { $msg += "$nl$nl- $($plan.Blank) rows have no student ID and will be skipped." }
-    if (@($plan.Invalid).Count) {
-        $warn = $true
-        $msg += "$nl$nl- $(@($plan.Invalid).Count) IDs don't look like student IDs and will be skipped: $(Format-Some $plan.Invalid)."
-    }
-    $dl = @($plan.DuplicateList)
-    if ($dl.Count) {
-        $msg += "$nl$nl- $($dl.Count) IDs appear more than once; the first row is kept."
-        $diff = @($dl | Where-Object { -not $_.Same })
-        if ($diff.Count) {
-            $warn = $true
-            $msg += " $($diff.Count) of them have DIFFERENT names: " + ((@($diff | Select-Object -First 3) | ForEach-Object { "$($_.Id) ($($_.First) / $($_.Other))" }) -join '; ') + '.'
-        }
-    }
-    if ($plan.NoName) { $msg += "$nl$nl- $($plan.NoName) students have no name." }
     if ($c.Grade -or $c.Homeroom) { $msg += "$nl$nl- $($plan.WithGrade) have a grade and $($plan.WithHomeroom) a homeroom." }
-    if (@($plan.Dropped).Count) {
-        $warn = $true
-        $msg += "$nl$nl- $(@($plan.Dropped).Count) students who have a device now are NOT in this list: $(Format-Some $plan.Dropped). Their devices stay checked out; the check-up report lists them."
-    }
-    if (@($plan.Clashes).Count) {
-        $warn = $true
-        $msg += "$nl$nl- $(@($plan.Clashes).Count) student IDs are also asset IDs ($(Format-Some $plan.Clashes)). Scanning one of those reads as the asset tag, not the student. Type the student into Students... instead."
-    }
+    $notes = Get-RosterPlanNotes $plan
+    $msg += $notes.Text
+    $warn = $notes.Warn
     $msg += "$nl${nl}Import this roster?"
     $icon = if ($warn) { [System.Windows.Forms.MessageBoxIcon]::Warning } else { [System.Windows.Forms.MessageBoxIcon]::Question }
     $def = if ($warn) { [System.Windows.Forms.MessageBoxDefaultButton]::Button2 } else { [System.Windows.Forms.MessageBoxDefaultButton]::Button1 }

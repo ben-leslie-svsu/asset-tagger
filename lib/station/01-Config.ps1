@@ -52,6 +52,9 @@ $defaults = @{
     # The Google Cloud project's client file (a Desktop app client). Empty: the
     # first client_secret*.json in the data folder. See 17-Google.ps1.
     GoogleClientFile         = ''
+    # Students' Google accounts are <student ID>@<this>. Empty: the domain of
+    # the account signed in to Google Admin.
+    StudentEmailDomain       = ''
 }
 
 if (-not $ConfigPath) { $ConfigPath = Join-Path $script:AppRoot 'config.json' }

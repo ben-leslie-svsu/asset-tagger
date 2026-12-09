@@ -87,7 +87,7 @@ closing the window, or a power cut, loses nothing.</p>
   <thead><tr><th scope="col">Menu</th><th scope="col">What's in it</th></tr></thead>
   <tbody>
     <tr><td><strong>File</strong></td><td>Import asset IDs... (<kbd>Ctrl</kbd>+<kbd>I</kbd>), Generate asset IDs...,
-      Import student roster..., Import existing devices..., <a href="#adddevice">Add an existing device...</a>,
+      Import student roster..., <a href="#syncstudents">Sync students from Google...</a>, Import existing devices..., <a href="#adddevice">Add an existing device...</a>,
       Undo last import..., Open the station folder, Back up now, Exit</td></tr>
     <tr><td><strong>Reports</strong></td><td>Assignment report (<kbd>Ctrl</kbd>+<kbd>P</kbd>), Check-up report...
       (<kbd>Ctrl</kbd>+<kbd>K</kbd>), Check the records..., Student barcode sheets..., <a href="#livelist">Today's hand-outs (live)</a> (<kbd>Ctrl</kbd>+<kbd>H</kbd>), Export CSV for the asset system (<kbd>Ctrl</kbd>+<kbd>E</kbd>)</td></tr>
@@ -347,13 +347,16 @@ that stack does the same job:</p>
 Elementary), or type any location, and press <kbd>Enter</kbd>; the cursor goes back to the scan box. The station
 remembers it, even after a restart, so set it once per school.</p>
 <ul>
-  <li>Every hand-out records the school as the device's <strong>location</strong>, and the student's <strong>grade
-      OU</strong> at that school, for example <em>Fisher Elementary, OU 2nd. Grade</em>. The banner shows both.</li>
+  <li>Every hand-out records the school as the device's <strong>location</strong>, and an <strong>OU</strong>: the
+      student's own Google account OU when the student list was <a href="#syncstudents">synced from Google</a>, or else
+      their grade OU at that school, for example <em>Fisher Elementary, OU 2nd. Grade</em>. The banner shows both.</li>
   <li>Checking a device in records the school it was handed out at, with that school's <strong>top-level OU</strong>:
       where spares go.</li>
   <li>An <strong>amber</strong> banner after a hand-out means no OU was recorded: no school picked, a typed location
       that isn't one of the schools, or a grade the school has no OU for (pre-K at Fisher, say). The device is still
       handed out; the banner says which it was.</li>
+  <li>With a list synced from Google, an <strong>amber</strong> banner also means the student's account is at a
+      different school from the School box (check the box), or no school was picked.</li>
   <li><strong>NO SCHOOL PICKED</strong> beside the scan box means the School box is empty.</li>
 </ul>
 <p>Nothing goes to Google by itself. The station keeps these in <code>data\device-places.csv</code>; to put them
@@ -606,6 +609,25 @@ first. It points out:</p>
   <li>student IDs that are also asset IDs.</li>
 </ul>
 <p>Answer <strong>No</strong> to keep the current list unchanged.</p>
+<h4 id="syncstudents">Sync students from Google (instead of a roster file)</h4>
+<p><strong>File &rarr; Sync students from Google...</strong> reads the student list straight from Google Admin: every
+student account under each school's top-level OU in <code>schools.csv</code> (AMHS and Fisher Elementary). It needs the
+<a href="#google">Google Admin sign-in</a>, with reading user accounts allowed.</p>
+<ul>
+  <li>A student's ID is their account's email before the <code>@</code> (<code>1234567@svsu.org</code> is student
+      1234567). Accounts that aren't a number, such as staff, and suspended accounts are left out.</li>
+  <li>The name comes from the account, the grade from its OU (<em>9th Grade</em> is grade 9), and the
+      <strong>OU</strong> is kept: hand-outs record it as where the Chromebook goes.</li>
+  <li>Google has no homerooms. A student who had one in the previous list keeps it.</li>
+  <li>It shows the same checks as a roster import, then asks <strong>Replace the student list with these?</strong>.
+      Answer <strong>No</strong> to keep the current list.</li>
+  <li><strong>It never changes who has a device.</strong> Hand-outs and check-ins stay exactly as they are; only a tech
+      handing out or checking in changes them. A student with a device who isn't in Google any more is listed, and
+      keeps the device until it is checked in.</li>
+  <li>Only the student list comes from Google. Nothing is sent back, and it stays in <code>data\students.csv</code> on
+      this PC, like an imported roster.</li>
+</ul>
+<p>Sync again when students join or move. Importing a roster file still works, and replaces the list the same way.</p>
 
 <h3 id="oldlist">Devices from an older list</h3>
 <p>Chromebooks that were tagged and handed out before this station can be brought in once, so the station knows
@@ -906,7 +928,8 @@ its status, model, OU, asset ID, location, user and last sync. When the device w
 compared with the station's (<em>matches</em>, <em>not in Google yet</em> or <em>DIFFERENT</em>).</p>
 <p>A look-up only reads. Nothing in Google changes unless you press <span class="btn">Update Google...</span>
 and then <span class="btn">Send to Google</span> (see <a href="#google-update">below</a>). The station asks Google for
-access to Chrome devices and nothing else: no users, groups or OUs.</p>
+access to Chrome devices, and to <strong>read</strong> user accounts (to find a student's OU, and for
+<a href="#syncstudents">Sync students from Google</a>). It can't change any user, group or OU.</p>
 <ol>
   <li>The Cloud project's client file (<code>client_secret_....json</code>, a <em>Desktop app</em> client) goes in the
       station's <code>data</code> folder. It is already there on this station.</li>
@@ -932,12 +955,16 @@ the station would change: each field as Google has it now, beside what the stati
   <li><strong>Asset ID</strong>: the station's asset ID. If Google already has a <em>different</em> one, it is not
       ticked: tick it only if the station's is right.</li>
   <li><strong>Location</strong>: the school from the device's last hand-out or check-in.</li>
-  <li><strong>User</strong>: the student's ID number from the last hand-out (never a name). After a check-in, the user is
-      cleared.</li>
-  <li><strong>OU</strong>: the student's grade OU after a hand-out; the school's top-level OU after a check-in. Moving a
-      Chromebook to another OU gives it that OU's policies and apps.</li>
-  <li>A device never handed out or checked in here offers the <a href="#school">School box</a> as its location and
-      that school's top-level OU, <strong>unticked</strong>: tick them to send.</li>
+  <li><strong>User</strong>: the ID number of the student the station has it handed out to (never a name), including
+      hand-outs loaded by <a href="#oldlist">Import existing devices</a>. After a check-in, the user is cleared. This
+      always comes from the station's own hand-outs, never from Google.</li>
+  <li><strong>OU</strong>: for a handed-out device, the OU of the <strong>student's Google account</strong>, read from
+      Google each time (so a student moved to another grade takes the device with them); after a check-in, the
+      school's top-level OU. Moving a Chromebook to another OU gives it that OU's policies and apps.</li>
+  <li>A device handed out before the School box (or imported) has no school recorded: it offers the
+      <a href="#school">School box</a> as its location, <strong>unticked</strong>. The student and OU are still offered.</li>
+  <li>A device never handed out or checked in here offers the School box as its location and that school's
+      top-level OU, both <strong>unticked</strong>. Clearing Google's user is offered, unticked, too.</li>
   <li>Grey rows are already the same in Google and can't be ticked.</li>
 </ul>
 <p>Untick anything you don't want changed, then press <span class="btn">Send to Google</span>. Nothing is sent before
@@ -948,6 +975,9 @@ asset ID, location or user can't be changed, the OU move isn't tried either. Eve
 <ul>
   <li><strong>SIGN IN AGAIN TO UPDATE</strong>: the saved sign-in is from before Update Google and only allows look-ups.
       Click <span class="btn">Sign in again...</span>, allow the access it asks for, and look the device up again.</li>
+  <li>The line at the top of the window says what the sign-in allows. <em>sign in again for ... students</em> means it
+      can't read student accounts yet: the OU row then uses the OU recorded at the hand-out, and says to sign in again.</li>
+  <li><strong>No Google account 1234567@svsu.org</strong>: that student ID has no Google account, so no OU is offered.</li>
   <li><strong>NOT SENT ... (403)</strong>: your account isn't allowed to change that Chromebook. Your admin role must
       cover the OU it is in and the OU it is moving to.</li>
 </ul>
@@ -968,7 +998,8 @@ to take them away. It only changes your own Start menu, and doesn't need admin r
     <tr><th scope="row"><code>data\assignments.csv</code></th><td>The record of every serial and asset ID pairing. Add-only: nothing in it is ever changed or removed.</td></tr>
     <tr><th scope="row"><code>data\asset_ids.csv</code></th><td>The pool of asset IDs</td></tr>
     <tr><th scope="row"><code>data\issues.csv</code></th><td>Every device handed out to a student or checked in, with their name (the log calls these Issued and Returned). Add-only, like <code>assignments.csv</code>.</td></tr>
-    <tr><th scope="row"><code>data\students.csv</code></th><td>The student list from the last roster import</td></tr>
+    <tr><th scope="row"><code>data\students.csv</code></th><td>The student list from the last roster import, or from
+      <a href="#syncstudents">Sync students from Google</a> (then with each account's OU)</td></tr>
     <tr><th scope="row"><code>data\imports.csv</code></th><td>Each import of existing devices (when, who, which file,
       how many) and each undo. Add-only.</td></tr>
     <tr><th scope="row"><code>data\import-followups.csv</code></th><td>Devices an import loaded only partly (not handed

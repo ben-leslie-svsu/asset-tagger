@@ -403,15 +403,19 @@ $script:ConditionByAsset = @{}
 function Initialize-Students {
     $script:Roster = @{}
     # Grade, homeroom and email, for rosters imported with them (older
-    # students.csv files have only StudentID,Name).
+    # students.csv files have only StudentID,Name), and the Google account's
+    # OU for a list synced from Google.
     $script:RosterInfo = @{}
+    $script:RosterFromGoogle = $false
     if ($script:StudentsPath -and (Test-Path -LiteralPath $script:StudentsPath)) {
+        $first = "$(Get-Content -LiteralPath $script:StudentsPath -TotalCount 1)"
+        $script:RosterFromGoogle = ($first -split ',' | ForEach-Object { $_.Trim('"', ' ', [char]0xFEFF) }) -contains 'OU'
         foreach ($r in @(Import-Csv -LiteralPath $script:StudentsPath)) {
             $id = "$($r.StudentID)".Trim()
             if ($id -ne '' -and -not $script:Roster.ContainsKey($id)) {
                 $script:Roster[$id] = "$($r.Name)".Trim()
-                $g = "$($r.Grade)".Trim(); $h = "$($r.Homeroom)".Trim(); $e = "$($r.Email)".Trim()
-                if ($g -or $h -or $e) { $script:RosterInfo[$id] = @{ Grade = $g; Homeroom = $h; Email = $e } }
+                $g = "$($r.Grade)".Trim(); $h = "$($r.Homeroom)".Trim(); $e = "$($r.Email)".Trim(); $o = "$($r.OU)".Trim()
+                if ($g -or $h -or $e -or $o) { $script:RosterInfo[$id] = @{ Grade = $g; Homeroom = $h; Email = $e; Ou = $o } }
             }
         }
     }
@@ -462,7 +466,8 @@ function Test-StudentShape([string]$Value) {
 function Format-Student($Student) { return "$($Student.Name) ($($Student.Id))" }
 
 function Get-StudentInfo([string]$Id) {
-    # @{ Grade; Homeroom; Email } from the roster, or $null.
+    # @{ Grade; Homeroom; Email; Ou } from the roster, or $null. Ou: the
+    # student's Google account OU, when the list was synced from Google.
     if ($script:RosterInfo -and $script:RosterInfo.ContainsKey("$Id")) { return $script:RosterInfo["$Id"] }
     return $null
 }
@@ -622,7 +627,8 @@ function Get-RosterSummary {
     if ($script:Roster.Count -eq 0) { return 'No roster yet - import one from your student system.' }
     $when = ''
     if ($script:StudentsPath -and (Test-Path -LiteralPath $script:StudentsPath)) {
-        $when = ', imported ' + (Get-Item -LiteralPath $script:StudentsPath).LastWriteTime.ToString('yyyy-MM-dd')
+        $how = if ($script:RosterFromGoogle) { ', synced from Google ' } else { ', imported ' }
+        $when = $how + (Get-Item -LiteralPath $script:StudentsPath).LastWriteTime.ToString('yyyy-MM-dd')
     }
     $g = if ($script:RosterInfo -and $script:RosterInfo.Count) { ' with grades' } else { '' }
     return "Roster: $($script:Roster.Count) students$g$when. Devices handed out: $($script:IssuedByAsset.Count)."
@@ -721,18 +727,40 @@ function Format-OuName([string]$Ou) {
     if ($p.Count) { return $p[-1] } else { return '/' }
 }
 
+function Test-OuUnder([string]$Ou, [string]$Top) {
+    # True when $Ou is $Top or inside it.
+    $o = "$Ou".Trim().TrimEnd('/'); $t = "$Top".Trim().TrimEnd('/')
+    if (-not $o -or -not $t) { return $false }
+    return ($o -eq $t -or $o.StartsWith("$t/", [StringComparison]::OrdinalIgnoreCase))
+}
+
 function Get-HandOutPlace {
-    # Where a device handed to this student belongs: @{ School; Location; OU; Note }.
-    # Location is the School box as typed; OU the student's grade OU at that
-    # school. When there is no OU, Note says why.
+    # Where a device handed to this student belongs: @{ School; Location; OU; Note; Warn }.
+    # Location is the School box as typed. OU is the student's own Google
+    # account OU when the student list came from Google; otherwise their
+    # grade OU at that school from schools.csv. When there is no OU, Note
+    # says why; Warn marks something to check (the banner turns amber).
     param([string]$StudentId, [string]$School)
     $loc = "$School".Trim()
-    $p = @{ School = ''; Location = $loc; OU = ''; Note = '' }
-    if (-not $loc) { $p.Note = 'No school picked, so no location or OU was recorded.'; return $p }
-    $s = Find-School $loc
-    if (-not $s) { $p.Note = "'$loc' is not a school in schools.csv: the location is recorded, but no OU."; return $p }
-    $p.School = $s.Name
+    $p = @{ School = ''; Location = $loc; OU = ''; Note = ''; Warn = $false }
     $info = Get-StudentInfo $StudentId
+    $acct = if ($info) { "$($info.Ou)".Trim() } else { '' }
+    if (-not $loc) {
+        if ($acct) { $p.OU = $acct; $p.Note = "No school picked, so no location was recorded. The OU is the student's Google account's."; $p.Warn = $true }
+        else { $p.Note = 'No school picked, so no location or OU was recorded.' }
+        return $p
+    }
+    $s = Find-School $loc
+    if ($s) { $p.School = $s.Name }
+    if ($acct) {
+        $p.OU = $acct
+        if ($s -and $s.Top -and -not (Test-OuUnder $acct $s.Top)) {
+            $p.Note = "The student's Google account is in $acct, not at $($s.Name): check the School box."
+            $p.Warn = $true
+        }
+        return $p
+    }
+    if (-not $s) { $p.Note = "'$loc' is not a school in schools.csv: the location is recorded, but no OU."; return $p }
     $g = if ($info) { "$($info.Grade)".Trim() } else { '' }
     if (-not $g) { $p.Note = "The roster has no grade for this student, so no OU was recorded."; return $p }
     $k = ConvertTo-GradeKey $g
@@ -991,7 +1019,7 @@ function Invoke-Issue {
     $kind = 'ok'
     # No OU because no school was picked, or the school or grade isn't in
     # schools.csv: amber, so it is noticed. Only once schools.csv lists any.
-    if ($script:LastPlace -and ($script:LastPlace.Failed -or ($script:Schools.Count -and -not "$($script:LastPlace.OU)".Trim()))) { $kind = 'warn' }
+    if ($script:LastPlace -and ($script:LastPlace.Failed -or $script:LastPlace.Warn -or ($script:Schools.Count -and -not "$($script:LastPlace.OU)".Trim()))) { $kind = 'warn' }
     if ($null -eq $script:LabelLog) { $script:LabelLog = @{} }
     if ($PrintLabel) {
         try {
