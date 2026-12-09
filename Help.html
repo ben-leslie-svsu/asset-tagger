@@ -98,7 +98,7 @@ closing the window, or a power cut, loses nothing.</p>
       <a href="#bulkswap">Bulk swap: check old devices in without asking</a>,
       <a href="#bulkreturn">Bulk return: check devices in without the student</a> (these two are also the
       <strong>Bulk swap</strong> and <strong>Bulk return</strong> boxes on the main window),
-      <a href="#google">Google Admin (look up a Chromebook)...</a></td></tr>
+      <a href="#google">Google Admin (look up or update a Chromebook)...</a></td></tr>
     <tr><td><strong>Help</strong></td><td>Help guide (<kbd>F1</kbd>), About...</td></tr>
   </tbody>
 </table>
@@ -356,9 +356,9 @@ remembers it, even after a restart, so set it once per school.</p>
       handed out; the banner says which it was.</li>
   <li><strong>NO SCHOOL PICKED</strong> beside the scan box means the School box is empty.</li>
 </ul>
-<p>Nothing goes to Google yet. The station keeps these in <code>data\device-places.csv</code>, ready for when it is
-linked to Google Admin: then the location, the OU and the student ID go onto each device's record there. Only the
-student ID is ever sent, never names.</p>
+<p>Nothing goes to Google by itself. The station keeps these in <code>data\device-places.csv</code>; to put them
+on the device's record in Google Admin (location, OU and student ID), look the device up and use
+<a href="#google-update">Update Google</a>. Only the student ID is ever sent, never names.</p>
 <h3>Checking devices in</h3>
 <ol>
   <li>Click <span class="btn">Check in</span>.</li>
@@ -899,13 +899,14 @@ through a bulk swap. Use it to show someone the station, or to practise, without
   <li>Every start resets the demo to the same history, so anything done in it is thrown away.</li>
   <li>It can open next to the real station, but scans go to whichever window is in front. Close the demo before going back to real work. Its banner says <strong>DRY RUN MODE</strong>.</li>
 </ul>
-<h3 id="google">Google Admin: looking up a Chromebook</h3>
-<p><strong>Setup &rarr; Google Admin (look up a Chromebook)...</strong>, or right-click a device in the list &rarr;
+<h3 id="google">Google Admin: looking up and updating a Chromebook</h3>
+<p><strong>Setup &rarr; Google Admin (look up or update a Chromebook)...</strong>, or right-click a device in the list &rarr;
 <strong>Look up in Google Admin...</strong>, shows what Google Admin has for that Chromebook: whether it is enrolled,
 its status, model, OU, asset ID, location, user and last sync. When the device was tagged here, the asset ID is
 compared with the station's (<em>matches</em>, <em>not in Google yet</em> or <em>DIFFERENT</em>).</p>
-<p><strong>This window only reads.</strong> It can't change anything in Google: it asks Google for read-only access to
-Chrome devices and nothing else.</p>
+<p>A look-up only reads. Nothing in Google changes unless you press <span class="btn">Update Google...</span>
+and then <span class="btn">Send to Google</span> (see <a href="#google-update">below</a>). The station asks Google for
+access to Chrome devices and nothing else: no users, groups or OUs.</p>
 <ol>
   <li>The Cloud project's client file (<code>client_secret_....json</code>, a <em>Desktop app</em> client) goes in the
       station's <code>data</code> folder. It is already there on this station.</li>
@@ -923,6 +924,32 @@ Chrome devices and nothing else.</p>
   <li><strong>NOT IN GOOGLE ADMIN</strong> means no enrolled Chromebook has that serial: enroll it, then look again.</li>
   <li><strong>COULD NOT LOOK IT UP ... (403)</strong> means your Google account isn't allowed to read Chrome devices:
       it needs a Chrome device admin role, and the app trusted in Security &rarr; API controls.</li>
+</ul>
+<h4 id="google-update">Update Google (one Chromebook at a time)</h4>
+<p>After a look-up of a device tagged at this station, <span class="btn">Update Google...</span> opens a list of what
+the station would change: each field as Google has it now, beside what the station would set.</p>
+<ul>
+  <li><strong>Asset ID</strong>: the station's asset ID. If Google already has a <em>different</em> one, it is not
+      ticked: tick it only if the station's is right.</li>
+  <li><strong>Location</strong>: the school from the device's last hand-out or check-in.</li>
+  <li><strong>User</strong>: the student's ID number from the last hand-out (never a name). After a check-in, the user is
+      cleared.</li>
+  <li><strong>OU</strong>: the student's grade OU after a hand-out; the school's top-level OU after a check-in. Moving a
+      Chromebook to another OU gives it that OU's policies and apps.</li>
+  <li>A device never handed out or checked in here offers the <a href="#school">School box</a> as its location and
+      that school's top-level OU, <strong>unticked</strong>: tick them to send.</li>
+  <li>Grey rows are already the same in Google and can't be ticked.</li>
+</ul>
+<p>Untick anything you don't want changed, then press <span class="btn">Send to Google</span>. Nothing is sent before
+that. The window then says what was sent and reads the Chromebook back from Google to check it took
+(<strong>UPDATED IN GOOGLE</strong>). <strong>NOT EVERYTHING WAS UPDATED</strong> lists what didn't, and why; when the
+asset ID, location or user can't be changed, the OU move isn't tried either. Every change is written to
+<code>data\google-changes.csv</code>, before and after.</p>
+<ul>
+  <li><strong>SIGN IN AGAIN TO UPDATE</strong>: the saved sign-in is from before Update Google and only allows look-ups.
+      Click <span class="btn">Sign in again...</span>, allow the access it asks for, and look the device up again.</li>
+  <li><strong>NOT SENT ... (403)</strong>: your account isn't allowed to change that Chromebook. Your admin role must
+      cover the OU it is in and the OU it is moving to.</li>
 </ul>
 <h3 id="shortcut">A Start menu shortcut</h3>
 <p>To start the station from the Start menu or the taskbar, run this once in PowerShell from the station folder:</p>
@@ -957,6 +984,8 @@ to take them away. It only changes your own Start menu, and doesn't need admin r
       <a href="#google">Google Admin</a>. Not a password, but keep it to this folder.</td></tr>
     <tr><th scope="row"><code>data\google-signin.dat</code></th><td>The saved Google sign-in, encrypted for this Windows
       user on this PC. Not backed up; Sign out deletes it.</td></tr>
+    <tr><th scope="row"><code>data\google-changes.csv</code></th><td>Every field <a href="#google-update">Update Google</a>
+      sent: the device, the field, before and after, whether it worked, and who. Add-only.</td></tr>
     <tr><th scope="row"><code>schools.csv</code></th><td>The schools in the School box and their OUs, one row per OU:
       <code>School,Grade,OU</code>. A blank Grade is the school's top-level OU (spares). Grades match the roster however
       either writes them (<code>02</code>, <code>2</code>, <code>2nd</code>; <code>K</code>, <code>KG</code>). In the
@@ -964,7 +993,7 @@ to take them away. It only changes your own Start menu, and doesn't need admin r
     <tr><th scope="row"><code>config.json</code></th><td>Labels, printers and settings (in the station folder itself)</td></tr>
     <tr><th scope="row"><code>data\reports\</code>, <code>data\exports\</code></th><td>Output from the Reports menu</td></tr>
     <tr><th scope="row"><code>data\backups\</code></th><td>Automatic copies of <code>assignments.csv</code>, <code>issues.csv</code>,
-      <code>asset_ids.csv</code>, <code>students.csv</code> (the roster), <code>old-list.csv</code>, <code>device-status.csv</code>, <code>imports.csv</code>, <code>import-followups.csv</code>, <code>device-places.csv</code>, <code>schools.csv</code> and <code>config.json</code>,
+      <code>asset_ids.csv</code>, <code>students.csv</code> (the roster), <code>old-list.csv</code>, <code>device-status.csv</code>, <code>imports.csv</code>, <code>import-followups.csv</code>, <code>device-places.csv</code>, <code>schools.csv</code>, <code>google-changes.csv</code> and <code>config.json</code>,
       one folder per copy, named by date and time. The newest 30 are kept, plus the last copy of each day for 90 days.</td></tr>
     <tr><th scope="row"><code>lib\</code>, <code>tools\</code></th><td>Parts of the program, and setup tools for IT (including the
       <a href="#shortcut">Start menu shortcut</a>). The station itself is split into parts in

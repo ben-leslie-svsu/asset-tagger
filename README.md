@@ -1401,23 +1401,23 @@ Every `Issued` and `Returned` row in `issues.csv` also writes a row to
   with its top-level OU (`Get-ReturnPlace`), whatever the School box says now.
   Undoing a check-in goes back to that school's grade OU.
 
-Nothing is sent anywhere yet. The file is the queue for the Google link: the
-last row per device is what its Google record should say (location, OU, and
-the student ID as the annotated user). It holds student IDs but no names. With
+Nothing is sent by itself. The last row per device is what its Google record
+should say (location, OU, and the student ID as the annotated user); Update
+Google (below) sends it, one device at a time. It holds student IDs but no names. With
 no `schools.csv` and nothing typed in the School box, none of this shows.
 
-## Google Admin (read-only look-up)
+## Google Admin (look-up and Update Google)
 
-**Setup > Google Admin (look up a Chromebook)...**, or right-click a row >
+**Setup > Google Admin (look up or update a Chromebook)...**, or right-click a row >
 **Look up in Google Admin...**, finds a Chromebook in Google Admin by serial
 (or by asset tag, through the station's own serial for it) and shows its
 status, model, OU, asset ID, location, user, enrollment and last sync. A
 device tagged here gets its asset ID compared with the station's.
 
-It only reads. The scopes are `openid email` and
-`admin.directory.device.chromeos.readonly`; no write call exists in the code
-yet. Writing (asset ID, location, OU, user from `device-places.csv`) comes
-later, with its own scope.
+The scopes are `openid email` and `admin.directory.device.chromeos` (no users,
+groups or OUs). A sign-in saved before Update Google has the `.readonly`
+scope: look-ups still work, and Update Google says to sign in again
+(`Test-GoogleCanWrite` checks the saved scope).
 
 **Sign-in** (`17-Google.ps1`) is OAuth for installed apps with PKCE:
 
@@ -1443,6 +1443,32 @@ and the account can always sign in again.
 plain text if that finds nothing; only exact serial matches are shown. A 403
 means the account lacks a Chrome device admin role or the app isn't trusted
 (Security > API controls).
+
+**Update Google** (one device, after a look-up of a device tagged here, and
+only one Chromebook with that serial): `Get-GoogleUpdatePlan` builds one row
+per field from the station's records, shown in a checked list beside
+Google's current value:
+
+| Field | Station value | Ticked |
+|---|---|---|
+| Asset ID | the station's asset ID | yes, unless Google has a different one |
+| Location | last `device-places.csv` row's Location | yes |
+| User | that row's StudentID if `Issued`; blank (clear) if `Returned` | yes |
+| OU | that row's OU (grade OU, or the school's top OU after a check-in) | yes |
+
+A device with no `device-places.csv` row offers the School box and that
+school's top-level OU, unticked, and leaves the user alone. Rows equal to
+Google (case-sensitive) are grey and can't be ticked.
+
+**Send to Google** (`Invoke-GoogleUpdate`): asset ID, location and user in one
+`PATCH .../devices/chromeos/<deviceId>` (JSON); then, only if that worked, the
+OU with `POST .../devices/chromeos/moveDevicesToOu?orgUnitPath=...` and
+`{"deviceIds":[...]}`. It then looks the device up again and checks each
+field sent; a field that didn't stick is reported. Each field goes to
+`data\google-changes.csv`
+(`TimestampUtc,AssetID,Serial,DeviceID,Field,Before,After,Result,Operator`),
+which is backed up. A 403 means the admin role doesn't cover that OU, or the
+sign-in is read-only.
 
 Every request goes through `Invoke-GoogleRequest`; the `Google` test suite
 replaces it, and its pretend browser answers the real loopback listener, so
@@ -1545,7 +1571,7 @@ asset-tagger\
   station.ico                             the window and shortcut icon
   data\       asset_ids.csv, assignments.csv, students.csv, issues.csv, old-list.csv,
               device-status.csv, imports.csv, import-followups.csv, device-places.csv,
-              client_secret_*.json (Google), google-signin.dat (encrypted),
+              client_secret_*.json (Google), google-signin.dat (encrypted), google-changes.csv,
               records-reviewed.txt, errors.log, station.lock,
               backups\, reports\, exports\
   lib\        Avery-Engine.ps1, Dymo-Engine.ps1, Avery-Designer.ps1,
@@ -1637,7 +1663,7 @@ would:
 | `14-Tagging.ps1` | Tagging scans, reprints, replacement labels, the reassign window |
 | `15-StudentWindows.ps1` | Roster import, Students window, device window |
 | `16-Menus.ps1` | Help, backup status, print status, start-up, the menu bar |
-| `17-Google.ps1` | Google Admin: sign-in and the read-only Chromebook look-up window |
+| `17-Google.ps1` | Google Admin: sign-in, the Chromebook look-up window, and Update Google for one device |
 
 Rules for editing:
 
@@ -1694,7 +1720,7 @@ see [Backups](#backups).
 The station copies every record it keeps into a timestamped folder
 (`yyyyMMdd-HHmmss`): `assignments.csv`, `issues.csv`, `asset_ids.csv`,
 `students.csv` (the roster), `old-list.csv`, `device-status.csv`,
-`imports.csv`, `import-followups.csv`, `device-places.csv`, `schools.csv` and
+`imports.csv`, `import-followups.csv`, `device-places.csv`, `schools.csv`, `google-changes.csv` and
 `config.json`.
 
 - **when it starts**, **every `BackupEveryMinutes`** (default 10) while it is

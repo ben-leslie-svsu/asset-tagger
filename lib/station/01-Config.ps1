@@ -104,6 +104,8 @@ $script:ImportFollowUpPath = Join-Path (Split-Path -Parent $script:AssignPath) '
 # check-in, with the school, the location text and the OU. See Add-PlaceRow.
 $script:PlacesPath = Join-Path (Split-Path -Parent $script:AssignPath) 'device-places.csv'
 $script:SchoolsPath = Resolve-AppPath $cfg.SchoolsCsv
+# Every change Update Google sends: one row per field, before and after.
+$script:GoogleChangesPath = Join-Path (Split-Path -Parent $script:AssignPath) 'google-changes.csv'
 
 # -UiTest simulates real scans and saves config. Pointed at the station's own
 # files it consumes real asset IDs (six were lost that way before this guard)
@@ -117,6 +119,7 @@ if ($UiTest) {
         if ($f -and (Test-Path -LiteralPath $f)) { Copy-Item -LiteralPath $f -Destination $sandbox }
     }
     $script:PlacesPath = Join-Path $sandbox 'device-places.csv'
+    $script:GoogleChangesPath = Join-Path $sandbox 'google-changes.csv'
     $script:AssetCsvPath = Join-Path $sandbox ([System.IO.Path]::GetFileName($script:AssetCsvPath))
     $script:AssignPath   = Join-Path $sandbox ([System.IO.Path]::GetFileName($script:AssignPath))
     $script:StudentsPath = Join-Path $sandbox ([System.IO.Path]::GetFileName($script:StudentsPath))

@@ -1,6 +1,6 @@
 ﻿# Part of the Asset Tagging Station - dot-sourced by Scan-And-Print.ps1, in order.
-# Google Admin: sign-in, and a READ-ONLY look-up of a Chromebook by serial.
-# Not run on its own.
+# Google Admin: sign-in, a look-up of a Chromebook by serial, and Update
+# Google for one Chromebook at a time. Not run on its own.
 
 # ---------------------------------------------------------------- Google Admin
 #
@@ -11,10 +11,16 @@
 # station. The station never sees the password.
 #
 # It asks for these, and nothing else:
-#   openid email                                  who signed in
-#   .../admin.directory.device.chromeos.readonly  look up Chromebooks
-# Read-only: nothing here can change anything in Google. Writing (asset ID,
-# location, OU, user) comes later, with its own scope and confirmation.
+#   openid email                         who signed in
+#   .../admin.directory.device.chromeos  look up and update Chromebooks
+# No users, groups, OUs or anything else. A sign-in from before Update Google
+# (the .readonly scope) still looks up; Update Google asks to sign in again.
+#
+# Update Google changes one Chromebook at a time, and only after the window
+# has shown each field as Google has it now beside what the station would set,
+# and the tech has pressed Send. Asset ID, location and user (the student ID,
+# never a name) go in one update; the OU is a move. Each change is written to
+# data\google-changes.csv.
 #
 # The client file is the one downloaded from the Cloud project: the first
 # data\client_secret*.json, or GoogleClientFile in config.json. It is read
@@ -25,7 +31,7 @@
 # Windows user or another PC can't read it. It is not backed up. Sign out
 # deletes it and tells Google to cancel it.
 
-$script:GoogleScopes = @('openid', 'email', 'https://www.googleapis.com/auth/admin.directory.device.chromeos.readonly')
+$script:GoogleScopes = @('openid', 'email', 'https://www.googleapis.com/auth/admin.directory.device.chromeos')
 $script:GoogleApiRoot = 'https://admin.googleapis.com/admin/directory/v1'
 $script:GoogleSignInPath = Join-Path (Split-Path -Parent $script:AssignPath) 'google-signin.dat'
 $script:GoogleAccess = $null      # @{ Token; Expires } - in memory only
@@ -161,12 +167,17 @@ function Invoke-GoogleRequest {
     <#
         Every call to Google goes through here (the tests replace it). Returns
         the parsed JSON. Throws a plain-English error with Google's own message.
+        -Json sends $Body as JSON (the directory); otherwise as a form (sign-in).
     #>
-    param([string]$Method, [string]$Uri, $Body = $null, [string]$Token = '')
+    param([string]$Method, [string]$Uri, $Body = $null, [string]$Token = '', [switch]$Json)
     Enable-Tls12
     $h = @{}
     if ($Token) { $h['Authorization'] = "Bearer $Token" }
     try {
+        if ($Json) {
+            $bytes = [Text.Encoding]::UTF8.GetBytes(($Body | ConvertTo-Json -Compress -Depth 5))
+            return Invoke-RestMethod -Method $Method -Uri $Uri -Headers $h -Body $bytes -ContentType 'application/json; charset=utf-8' -TimeoutSec 30 -UseBasicParsing
+        }
         if ($null -ne $Body) {
             return Invoke-RestMethod -Method $Method -Uri $Uri -Headers $h -Body $Body -ContentType 'application/x-www-form-urlencoded' -TimeoutSec 30 -UseBasicParsing
         }
@@ -227,11 +238,25 @@ function Read-GoogleSignIn {
     } catch { return $null }
 }
 
+function Test-GoogleScopeCanWrite([string]$Scope) {
+    # The Chrome device scope itself, not .readonly.
+    return [bool](" $Scope " -match '\s\S*/auth/admin\.directory\.device\.chromeos\s')
+}
+
+function Test-GoogleCanWrite {
+    # Whether the saved sign-in may change Chromebooks.
+    $s = Read-GoogleSignIn
+    return [bool]($s -and (Test-GoogleScopeCanWrite $s.Scope))
+}
+
 function Get-GoogleSignInText {
     # One line for the window: who is signed in, or what is missing.
     if (-not (Find-GoogleClientFile)) { return 'Not set up: no client_secret...json from the Cloud project in the data folder.' }
     $s = Read-GoogleSignIn
-    if ($s) { return "Signed in as $(if ($s.Email) { $s.Email } else { '(unknown account)' }) - read-only." }
+    if ($s) {
+        $what = if (Test-GoogleScopeCanWrite $s.Scope) { 'can look up and update' } else { 'look up only (sign in again to update)' }
+        return "Signed in as $(if ($s.Email) { $s.Email } else { '(unknown account)' }) - $what."
+    }
     if (Test-Path -LiteralPath $script:GoogleSignInPath) { return 'Signed in by another Windows user or on another PC. Sign in again here.' }
     return 'Not signed in.'
 }
@@ -265,7 +290,7 @@ function Invoke-GoogleSignIn {
         redirect_uri = $redirect; grant_type = 'authorization_code'; code_verifier = $verifier
     }
     $granted = " $($t.scope) "
-    if ($granted -notlike '*admin.directory.device.chromeos.readonly*') {
+    if ($granted -notlike '*admin.directory.device.chromeos*') {
         throw 'Google did not grant access to Chrome devices. Sign in again and leave the Chrome device box ticked.'
     }
     if (-not "$($t.refresh_token)") { throw 'Google sent no saved sign-in (refresh token). Sign out, then sign in again.' }
@@ -366,28 +391,182 @@ function Format-GoogleLookup {
     if ($p) {
         $ou = if ($p.OU) { $p.OU } else { '(none)' }
         [void]$lines.Add("The station's last hand-out or check-in says: location $(if ($p.Location) { $p.Location } else { '(none)' }), OU $ou$(if ($p.StudentId) { ", user $($p.StudentId)" }).")
-        [void]$lines.Add('Nothing is sent to Google yet; this window only reads.')
     }
+    if ($AssetId -and @($Devices).Count -eq 1) { [void]$lines.Add('Update Google... shows what would change; nothing is sent until you press Send.') }
     return ($lines -join "`r`n")
 }
 
-function Invoke-GoogleLookup([string]$Text) {
-    # A serial or an asset tag, as typed or scanned. Returns the text to show.
+function Get-GoogleLookup([string]$Text) {
+    # A serial or an asset tag, as typed or scanned: @{ Serial; AssetId; Devices; Text }.
     $t = "$Text".Trim()
-    if (-not $t) { return 'Scan or type a serial or asset tag first.' }
+    if (-not $t) { return @{ Serial = ''; AssetId = ''; Devices = @(); Text = 'Scan or type a serial or asset tag first.' } }
     $d = Resolve-Device $t
     $serial = if ($d.State -eq 'tagged') { $d.Serial } else { Get-CleanSerial $t }
     if (-not $serial) { $serial = $t }
     $asset = if ($d.State -eq 'tagged') { $d.AssetId } else { '' }
     $found = Find-GoogleDevice $serial
-    return (Format-GoogleLookup -Serial $serial -AssetId $asset -Devices $found)
+    return @{ Serial = $serial; AssetId = $asset; Devices = $found; Text = (Format-GoogleLookup -Serial $serial -AssetId $asset -Devices $found) }
+}
+
+function Invoke-GoogleLookup([string]$Text) {
+    # The text to show for a look-up.
+    return (Get-GoogleLookup $Text).Text
+}
+
+function New-GooglePlanRow {
+    # One field of an update: Google's value now, what the station would set.
+    # Known: the station has something to say. Change: that differs from Google.
+    # Send: ticked to start with.
+    param([string]$Field, [string]$Label, [string]$Now, [string]$New, [bool]$Known, [string]$Note = '', [bool]$Tick = $true)
+    $n = "$Now".Trim(); $w = "$New".Trim()
+    $change = $Known -and ($n -cne $w)
+    if ($Known -and -not $change) { $Note = 'Already the same in Google.' }
+    return @{ Field = $Field; Label = $Label; Now = $n; New = $w; Known = $Known; Change = $change; Send = ($change -and $Tick); Note = $Note }
+}
+
+function Get-GoogleUpdatePlan {
+    <#
+        What Update Google would change on one Chromebook, field by field, from
+        the station's own records: its asset ID, and the device's last hand-out
+        or check-in in device-places.csv (location, student ID, OU). A device
+        with neither offers the School box, unticked.
+    #>
+    param([string]$AssetId, $Device)
+    $p = if ($AssetId -and $script:PlaceByAsset) { $script:PlaceByAsset[$AssetId] } else { $null }
+    $from = if (-not $p) { '' } elseif ("$($p.Action)" -eq 'Returned') { "From the check-in on $(Format-LocalTime $p.At)." } else { "From the hand-out on $(Format-LocalTime $p.At)." }
+    $rows = New-Object System.Collections.ArrayList
+
+    $aNote = ''; $aTick = $true
+    if ($Device.AssetId -and $AssetId -and $Device.AssetId -cne $AssetId) { $aNote = "Google has a different asset ID ($($Device.AssetId)). Tick to replace it with the station's."; $aTick = $false }
+    [void]$rows.Add((New-GooglePlanRow 'AssetId' 'Asset ID' $Device.AssetId $AssetId ([bool]$AssetId) $aNote $aTick))
+
+    $school = Find-School $script:HandOutSchool
+    if ($p -and "$($p.Location)".Trim()) {
+        [void]$rows.Add((New-GooglePlanRow 'Location' 'Location' $Device.Location $p.Location $true $from))
+    } elseif (-not $p -and "$($script:HandOutSchool)".Trim()) {
+        [void]$rows.Add((New-GooglePlanRow 'Location' 'Location' $Device.Location $script:HandOutSchool $true 'Not handed out or checked in here yet: this is the School box. Tick to send it.' $false))
+    } else {
+        [void]$rows.Add((New-GooglePlanRow 'Location' 'Location' $Device.Location '' $false 'No school recorded for this device.'))
+    }
+
+    if ($p -and "$($p.Action)" -eq 'Issued' -and "$($p.StudentId)".Trim()) {
+        $n = "The student ID. $from"
+        if ("$($Device.User)".Trim()) { $n += " Replaces Google's user." }
+        [void]$rows.Add((New-GooglePlanRow 'User' 'User' $Device.User $p.StudentId $true $n))
+    } elseif ($p -and "$($p.Action)" -eq 'Returned') {
+        [void]$rows.Add((New-GooglePlanRow 'User' 'User' $Device.User '' $true "Checked in: the user is cleared. $from"))
+    } else {
+        [void]$rows.Add((New-GooglePlanRow 'User' 'User' $Device.User '' $false 'Not handed out here yet.'))
+    }
+
+    if ($p -and "$($p.OU)".Trim()) {
+        [void]$rows.Add((New-GooglePlanRow 'OU' 'OU' $Device.OU $p.OU $true "$from Moving it applies that OU's policies and apps."))
+    } elseif (-not $p -and $school -and $school.Top) {
+        [void]$rows.Add((New-GooglePlanRow 'OU' 'OU' $Device.OU $school.Top $true "Not handed out or checked in here yet: this is the School box's top-level OU. Tick to move it." $false))
+    } else {
+        [void]$rows.Add((New-GooglePlanRow 'OU' 'OU' $Device.OU '' $false 'No OU recorded for this device.'))
+    }
+    return ,$rows
+}
+
+function Write-GoogleChange {
+    param([string]$AssetId, $Device, $Row, [string]$Result)
+    if (-not $script:GoogleChangesPath) { return }
+    if (-not (Test-Path -LiteralPath $script:GoogleChangesPath)) {
+        Set-Content -LiteralPath $script:GoogleChangesPath -Value 'TimestampUtc,AssetID,Serial,DeviceID,Field,Before,After,Result,Operator' -Encoding UTF8
+    }
+    $f = @([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ'), $AssetId, $Device.Serial, $Device.DeviceId, $Row.Field, $Row.Now, $Row.New, $Result, $env:USERNAME)
+    Add-LogLines $script:GoogleChangesPath @((($f | ForEach-Object { ConvertTo-CsvField ([string]$_) }) -join ','))
+}
+
+function Get-GoogleWriteHint($Err) {
+    if ("$($Err.Data['Status'])" -eq '403') { return ' Your account may not be allowed to change this device (its admin role must cover the OU), or the sign-in only allows look-ups: sign in again.' }
+    return ''
+}
+
+function Invoke-GoogleUpdate {
+    <#
+        Sends the ticked rows to Google for one Chromebook, then reads it back.
+        Asset ID, location and user go in one update; the OU is a move, made
+        only when the update worked. Returns @{ Ok; Text; Device }.
+    #>
+    param([string]$AssetId, $Device, $Rows)
+    $send = @($Rows | Where-Object { $_.Send -and $_.Known -and $_.Change })
+    if (-not $send.Count) { throw 'Nothing is ticked to send.' }
+    if (-not (Test-GoogleCanWrite)) { throw 'This Google sign-in only allows look-ups. Press Sign in again... and allow changes to Chrome devices.' }
+    if (-not "$($Device.DeviceId)") { throw 'Google gave no device ID for this Chromebook, so it cannot be updated.' }
+    $token = Get-GoogleAccessToken
+    $base = "$script:GoogleApiRoot/customer/my_customer/devices/chromeos"
+    $lines = New-Object System.Collections.ArrayList
+    $ok = $true
+    $log = {
+        param($r, $res)
+        try { Write-GoogleChange -AssetId $AssetId -Device $Device -Row $r -Result $res } catch { $script:GoogleLogFail = $_.Exception.Message }
+    }
+    $script:GoogleLogFail = ''
+    $show = { param($v) if ("$v") { "$v" } else { '(none)' } }
+
+    $fields = @{ AssetId = 'annotatedAssetId'; Location = 'annotatedLocation'; User = 'annotatedUser' }
+    $annot = @($send | Where-Object { $fields.ContainsKey($_.Field) })
+    if ($annot.Count) {
+        $body = [ordered]@{}
+        foreach ($r in $annot) { $body[$fields[$r.Field]] = $r.New }
+        try {
+            $null = Invoke-GoogleRequest -Method Patch -Uri "$base/$([Uri]::EscapeDataString($Device.DeviceId))?projection=BASIC" -Body $body -Json -Token $token
+            foreach ($r in $annot) { & $log $r 'sent'; [void]$lines.Add("SENT     $($r.Label): $(& $show $r.Now) -> $(& $show $r.New)") }
+        } catch {
+            $ok = $false
+            $m = "$($_.Exception.Message)$(Get-GoogleWriteHint $_.Exception)"
+            foreach ($r in $annot) { & $log $r "failed: $($_.Exception.Message)" }
+            [void]$lines.Add("NOT SENT $(@($annot | ForEach-Object { $_.Label }) -join ', '): $m")
+        }
+    }
+    $ouRow = @($send | Where-Object { $_.Field -eq 'OU' })
+    if ($ouRow.Count) {
+        $r = $ouRow[0]
+        if (-not $ok) {
+            & $log $r 'not tried: the update before it failed'
+            [void]$lines.Add('NOT MOVED OU: the update above failed, so the move was not tried.')
+        } else {
+            try {
+                $null = Invoke-GoogleRequest -Method Post -Uri "$base/moveDevicesToOu?orgUnitPath=$([Uri]::EscapeDataString($r.New))" -Body @{ deviceIds = @([string]$Device.DeviceId) } -Json -Token $token
+                & $log $r 'sent'
+                [void]$lines.Add("MOVED    OU: $(& $show $r.Now) -> $($r.New)")
+            } catch {
+                $ok = $false
+                & $log $r "failed: $($_.Exception.Message)"
+                [void]$lines.Add("NOT MOVED OU: $($_.Exception.Message)$(Get-GoogleWriteHint $_.Exception)")
+            }
+        }
+    }
+
+    # Read it back: what Google shows now, for each field sent.
+    $after = $null
+    try {
+        $back = Find-GoogleDevice $Device.Serial
+        foreach ($x in @($back)) { if ($x.DeviceId -eq $Device.DeviceId) { $after = $x } }
+    } catch { }
+    [void]$lines.Add('')
+    if ($after) {
+        $key = @{ AssetId = 'AssetId'; Location = 'Location'; User = 'User'; OU = 'OU' }
+        $off = @($send | Where-Object { "$($after[$key[$_.Field]])".Trim() -cne $_.New })
+        if ($off.Count) {
+            $ok = $false
+            foreach ($r in $off) { [void]$lines.Add("CHECK: Google now shows $($r.Label) $(& $show $after[$key[$r.Field]]), not $(& $show $r.New).") }
+        } else { [void]$lines.Add('Checked: Google now shows every change above.') }
+    } else {
+        [void]$lines.Add('Could not read the Chromebook back from Google to check. Look it up again.')
+    }
+    if ($script:GoogleLogFail) { [void]$lines.Add("google-changes.csv was not updated: $script:GoogleLogFail") }
+    $head = if ($ok) { 'UPDATED IN GOOGLE' } else { 'NOT EVERYTHING WAS UPDATED' }
+    return @{ Ok = $ok; Device = $after; Text = (@($head, '') + @($lines) -join "`r`n") }
 }
 
 function New-GoogleDialog {
     # The Google Admin window, built but not shown (the tests use it as is).
     param([string]$Device = '')
     $dlg = New-Object System.Windows.Forms.Form
-    $dlg.Text = 'Google Admin (read-only)'
+    $dlg.Text = 'Google Admin'
     $dlg.FormBorderStyle = 'FixedDialog'; $dlg.MaximizeBox = $false; $dlg.MinimizeBox = $false
     $dlg.StartPosition = 'CenterParent'; $dlg.ShowInTaskbar = $false
     $dlg.ClientSize = New-Object System.Drawing.Size(620, 470)
@@ -396,7 +575,7 @@ function New-GoogleDialog {
 
     $intro = New-Object System.Windows.Forms.Label
     $intro.Location = New-Object System.Drawing.Point(16, 12); $intro.Size = New-Object System.Drawing.Size(588, 36)
-    $intro.Text = "Look up a Chromebook in Google Admin by its serial or asset tag. This window only reads: it can't change anything in Google."
+    $intro.Text = "Look up a Chromebook in Google Admin by its serial or asset tag. Update Google... shows what the station would change, and sends nothing until you press Send."
     $dlg.Controls.Add($intro)
 
     $who = New-Object System.Windows.Forms.Label
@@ -444,8 +623,14 @@ function New-GoogleDialog {
     $dlg.CancelButton = $close
     $dlg.AcceptButton = $btnGo
 
+    $btnUp = New-Object System.Windows.Forms.Button
+    $btnUp.Name = 'btnUpdate'; $btnUp.Text = 'Update Google...'
+    $btnUp.Location = New-Object System.Drawing.Point(16, 422); $btnUp.Size = New-Object System.Drawing.Size(140, 32)
+    $btnUp.Enabled = $false
+    $dlg.Controls.Add($btnUp)
+
     # Kept in $script:GoogleUi: the click handlers run after this function returns.
-    $script:GoogleUi = @{ Dialog = $dlg; Who = $who; SignIn = $btnIn; SignOut = $btnOut; Text = $txt; Lookup = $btnGo; Result = $out; Close = $close }
+    $script:GoogleUi = @{ Dialog = $dlg; Who = $who; SignIn = $btnIn; SignOut = $btnOut; Text = $txt; Lookup = $btnGo; Result = $out; Close = $close; Update = $btnUp; Last = $null }
     $script:GoogleUi.Refresh = {
         $script:GoogleUi.Who.Text = Get-GoogleSignInText
         $signed = [bool](Read-GoogleSignIn)
@@ -453,11 +638,19 @@ function New-GoogleDialog {
         $script:GoogleUi.SignIn.Text = if ($signed) { 'Sign in again...' } else { 'Sign in...' }
         $script:GoogleUi.SignOut.Enabled = $signed
         $script:GoogleUi.Lookup.Enabled = $signed
+        # One Chromebook, tagged at this station, just looked up.
+        $l = $script:GoogleUi.Last
+        $script:GoogleUi.Update.Enabled = [bool]($signed -and $l -and $l.AssetId -and @($l.Devices).Count -eq 1)
     }
     $script:GoogleUi.DoLookup = {
         $script:GoogleUi.Result.Text = 'Looking up...'
+        $script:GoogleUi.Last = $null
         [System.Windows.Forms.Application]::DoEvents()
-        try { $script:GoogleUi.Result.Text = Invoke-GoogleLookup $script:GoogleUi.Text.Text }
+        try {
+            $l = Get-GoogleLookup $script:GoogleUi.Text.Text
+            $script:GoogleUi.Result.Text = $l.Text
+            $script:GoogleUi.Last = $l
+        }
         catch {
             $script:GoogleUi.Result.Text = "COULD NOT LOOK IT UP`r`n`r`n$($_.Exception.Message)"
             if ("$($_.Exception.Data['Status'])" -eq '403') {
@@ -475,6 +668,7 @@ function New-GoogleDialog {
         try {
             $email = if ($OpenUrl) { Invoke-GoogleSignIn -OpenUrl $OpenUrl } else { Invoke-GoogleSignIn }
             $script:GoogleUi.Result.Text = "Signed in as $email. The sign-in is saved for this Windows user on this PC.`r`n`r`nScan or type a serial or asset tag, then Look up."
+            if (-not (Test-GoogleCanWrite)) { $script:GoogleUi.Result.Text += "`r`n`r`nGoogle allowed look-ups only, so Update Google won't work. To update, sign in again and allow changes to Chrome devices." }
         } catch {
             $script:GoogleUi.Result.Text = "NOT SIGNED IN`r`n`r`n$($_.Exception.Message)"
             Write-ErrorLog $_ 'Google sign-in' | Out-Null
@@ -485,6 +679,25 @@ function New-GoogleDialog {
     $btnIn.Add_Click({ & $script:GoogleUi.DoSignIn })
     $btnOut.Add_Click({ Invoke-GoogleSignOut; $script:GoogleUi.Result.Text = 'Signed out. The saved sign-in is deleted from this PC.'; & $script:GoogleUi.Refresh })
     $btnGo.Add_Click({ & $script:GoogleUi.DoLookup })
+    $script:GoogleUi.DoUpdate = {
+        # -NoShow: build the update window but don't show it (the tests).
+        param([switch]$NoShow)
+        $l = $script:GoogleUi.Last
+        if (-not $l -or -not $l.AssetId -or @($l.Devices).Count -ne 1) { return $null }
+        if (-not (Test-GoogleCanWrite)) {
+            $script:GoogleUi.Result.Text = "SIGN IN AGAIN TO UPDATE`r`n`r`nThis sign-in only allows look-ups (it is from before Update Google). Press Sign in again... and allow changes to Chrome devices, then look the Chromebook up again."
+            return $null
+        }
+        $u = New-GoogleUpdateDialog -AssetId $l.AssetId -Device @($l.Devices)[0]
+        if ($NoShow) { return $u }
+        [void]$u.Dialog.ShowDialog($script:GoogleUi.Dialog)
+        $sent = [bool]$u.Result
+        $u.Dialog.Dispose()
+        # Show Google's record as it is now.
+        if ($sent) { & $script:GoogleUi.DoLookup }
+        return $null
+    }
+    $btnUp.Add_Click({ $null = & $script:GoogleUi.DoUpdate })
     # Cancel while waiting for the browser stops the wait, not the window.
     $dlg.Add_FormClosing({
         param($s, $e)
@@ -492,6 +705,100 @@ function New-GoogleDialog {
     })
     & $script:GoogleUi.Refresh
     return $script:GoogleUi
+}
+
+function New-GoogleUpdateDialog {
+    <#
+        The Update Google window for one Chromebook, built but not shown: each
+        field as Google has it now beside what the station would set, ticked
+        when it differs. Nothing is sent until Send to Google.
+    #>
+    param([string]$AssetId, $Device)
+    $rows = Get-GoogleUpdatePlan -AssetId $AssetId -Device $Device
+    $dlg = New-Object System.Windows.Forms.Form
+    $dlg.Text = 'Update Google Admin'
+    $dlg.FormBorderStyle = 'FixedDialog'; $dlg.MaximizeBox = $false; $dlg.MinimizeBox = $false
+    $dlg.StartPosition = 'CenterParent'; $dlg.ShowInTaskbar = $false
+    $dlg.ClientSize = New-Object System.Drawing.Size(820, 440)
+    $dlg.Font = New-Object System.Drawing.Font('Segoe UI', 9)
+    $dlg.BackColor = [System.Drawing.Color]::White
+
+    $head = New-Object System.Windows.Forms.Label
+    $head.Location = New-Object System.Drawing.Point(16, 12); $head.Size = New-Object System.Drawing.Size(788, 40)
+    $head.Font = New-Object System.Drawing.Font('Segoe UI', 9, [System.Drawing.FontStyle]::Bold)
+    $head.Text = "Asset $AssetId - serial $($Device.Serial)$(if ($Device.Model) { " - $($Device.Model)" })`r`nTick what to change. Nothing is sent until you press Send to Google."
+    $dlg.Controls.Add($head)
+
+    $lv = New-Object System.Windows.Forms.ListView
+    $lv.Name = 'lvFields'
+    $lv.View = 'Details'; $lv.CheckBoxes = $true; $lv.FullRowSelect = $true; $lv.GridLines = $true
+    $lv.HeaderStyle = 'Nonclickable'; $lv.MultiSelect = $false; $lv.HideSelection = $true
+    $lv.Location = New-Object System.Drawing.Point(16, 58); $lv.Size = New-Object System.Drawing.Size(788, 130)
+    [void]$lv.Columns.Add('Field', 90)
+    [void]$lv.Columns.Add('In Google now', 330)
+    [void]$lv.Columns.Add('Station will set', 344)
+    foreach ($r in $rows) {
+        $now = if ($r.Now) { $r.Now } else { '(none)' }
+        $new = if (-not $r.Known) { '(no change)' } elseif ($r.New) { $r.New } else { '(clear it)' }
+        $it = New-Object System.Windows.Forms.ListViewItem($r.Label)
+        [void]$it.SubItems.Add($now); [void]$it.SubItems.Add($new)
+        $it.Checked = [bool]$r.Send
+        $it.Tag = $r
+        if (-not $r.Change) { $it.ForeColor = [System.Drawing.Color]::Gray }
+        [void]$lv.Items.Add($it)
+    }
+    $dlg.Controls.Add($lv)
+
+    $info = New-Object System.Windows.Forms.TextBox
+    $info.Name = 'txtInfo'
+    $info.Multiline = $true; $info.ReadOnly = $true; $info.ScrollBars = 'Vertical'; $info.WordWrap = $true
+    $info.BackColor = [System.Drawing.Color]::FromArgb(246, 247, 249)
+    $info.Font = New-Object System.Drawing.Font('Consolas', 9)
+    $info.Location = New-Object System.Drawing.Point(16, 198); $info.Size = New-Object System.Drawing.Size(788, 182)
+    $notes = @($rows | Where-Object { $_.Note } | ForEach-Object { "$($_.Label): $($_.Note)" })
+    $info.Text = ($notes + @('', 'Only the student ID goes to Google, never a name. Each change is written to google-changes.csv.')) -join "`r`n"
+    $dlg.Controls.Add($info)
+
+    $send = New-Object System.Windows.Forms.Button
+    $send.Name = 'btnSend'; $send.Text = 'Send to Google'
+    $send.Location = New-Object System.Drawing.Point(568, 394); $send.Size = New-Object System.Drawing.Size(128, 32)
+    $dlg.Controls.Add($send)
+    $close = New-Object System.Windows.Forms.Button
+    $close.Text = 'Cancel'; $close.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
+    $close.Location = New-Object System.Drawing.Point(708, 394); $close.Size = New-Object System.Drawing.Size(96, 32)
+    $dlg.Controls.Add($close)
+    $dlg.CancelButton = $close
+
+    $script:GoogleUpd = @{ Dialog = $dlg; List = $lv; Info = $info; Send = $send; Close = $close; Rows = $rows; AssetId = $AssetId; Device = $Device; Result = $null }
+    $script:GoogleUpd.Sync = {
+        # The ticks are what gets sent; rows with nothing to change stay unticked.
+        foreach ($it in $script:GoogleUpd.List.Items) { $it.Tag.Send = [bool]($it.Checked -and $it.Tag.Change) }
+        $script:GoogleUpd.Send.Enabled = (-not $script:GoogleUpd.Result) -and [bool](@($script:GoogleUpd.Rows | Where-Object { $_.Send }).Count)
+    }
+    $script:GoogleUpd.DoSend = {
+        & $script:GoogleUpd.Sync
+        if (-not $script:GoogleUpd.Send.Enabled) { return }
+        $script:GoogleUpd.Send.Enabled = $false
+        $script:GoogleUpd.List.Enabled = $false
+        $script:GoogleUpd.Info.Text = 'Sending to Google...'
+        [System.Windows.Forms.Application]::DoEvents()
+        try {
+            $r = Invoke-GoogleUpdate -AssetId $script:GoogleUpd.AssetId -Device $script:GoogleUpd.Device -Rows $script:GoogleUpd.Rows
+            $script:GoogleUpd.Result = $r
+            $script:GoogleUpd.Info.Text = $r.Text
+        } catch {
+            $script:GoogleUpd.Result = @{ Ok = $false; Text = "NOTHING SENT`r`n`r`n$($_.Exception.Message)" }
+            $script:GoogleUpd.Info.Text = $script:GoogleUpd.Result.Text
+            Write-ErrorLog $_ 'Google update' | Out-Null
+        }
+        $script:GoogleUpd.Close.Text = 'Close'
+    }
+    # Rows with nothing to change can't be ticked.
+    $lv.Add_ItemCheck({ param($s, $e) if (-not $s.Items[$e.Index].Tag.Change) { $e.NewValue = $e.CurrentValue } })
+    $lv.Add_ItemChecked({ & $script:GoogleUpd.Sync })
+    $send.Add_Click({ & $script:GoogleUpd.DoSend })
+    & $script:GoogleUpd.Sync
+    return $script:GoogleUpd
 }
 
 function Show-GoogleDialog {
@@ -507,7 +814,7 @@ function Show-GoogleDialog {
 
 # Setup > Google Admin..., and right-click a device > Look up in Google...
 [void]$mnuSetup.DropDownItems.Add((New-Object System.Windows.Forms.ToolStripSeparator))
-[void]$mnuSetup.DropDownItems.Add((New-MenuItem 'Google Admin (look up a Chromebook)...' { Show-GoogleDialog -Owner $form -AssetId (Get-SelectedTaggedId); Reset-Input }))
+[void]$mnuSetup.DropDownItems.Add((New-MenuItem 'Google Admin (look up or update a Chromebook)...' { Show-GoogleDialog -Owner $form -AssetId (Get-SelectedTaggedId); Reset-Input }))
 $miGoogle = New-Object System.Windows.Forms.ToolStripMenuItem 'Look up in Google Admin...'
 $miGoogle.Add_Click({
     $id = Get-SelectedTaggedId

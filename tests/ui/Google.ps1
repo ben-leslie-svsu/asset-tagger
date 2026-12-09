@@ -1,14 +1,15 @@
-﻿# Dot-sourced at the end of Scan-And-Print.ps1 -UiTest (ASSET_TAGGER_UITEST_EXTRA).
+# Dot-sourced at the end of Scan-And-Print.ps1 -UiTest (ASSET_TAGGER_UITEST_EXTRA).
 # Nothing here reaches Google: every call goes through Invoke-GoogleRequest,
 # replaced below. The client file is a made-up one in the sandbox.
 $script:XPass = 0; $script:XFail = 0
 function XCheck([string]$n, [bool]$ok, [string]$d = '') {
-    if ($ok) { $script:XPass++; Write-Host "  PASS  $n" -ForegroundColor Green } else { $script:XFail++; Write-Host "  FAIL  $n  $d" -ForegroundColor Red }
+    if ($ok) { $script:XPass++; Write-Host "  PASS  $n" -ForegroundColor Green } else { $script:XFail++; Write-Host "  FAIL  $n  $($d -replace '\r?\n', ' / ')" -ForegroundColor Red }
 }
 Write-Host "`n=== Google Admin (offline) ==="
 
 XCheck 'sign-in file is in the sandbox' ($script:GoogleSignInPath -like "$($script:UiTestSandbox)*") $script:GoogleSignInPath
-XCheck 'read-only scope only' ((($script:GoogleScopes -join ' ') -like '*chromeos.readonly*') -and -not (@($script:GoogleScopes | Where-Object { $_ -match 'chromeos$|orgunit$|directory\.user' }).Count))
+XCheck 'Chrome device scope only' ((($script:GoogleScopes -join ' ') -like '*/auth/admin.directory.device.chromeos') -and $script:GoogleScopes.Count -eq 3 -and -not (@($script:GoogleScopes | Where-Object { $_ -match 'orgunit|directory\.user|directory\.group|readonly' }).Count))
+XCheck 'change log is in the sandbox and the backups' ($script:GoogleChangesPath -like "$($script:UiTestSandbox)*" -and (@(Get-BackupFiles) -contains $script:GoogleChangesPath)) $script:GoogleChangesPath
 XCheck 'not in the backups' (-not (@(Get-BackupFiles) -contains $script:GoogleSignInPath))
 
 # PKCE: RFC 7636's own example.
@@ -32,7 +33,7 @@ XCheck 'reads it' ($c.Id -eq '123-test.apps.googleusercontent.com' -and $c.Token
 XCheck 'client file found: not signed in' ((Get-GoogleSignInText) -eq 'Not signed in.') (Get-GoogleSignInText)
 
 $u = Get-GoogleAuthUrl -Client $c -RedirectUri 'http://127.0.0.1:5555' -Challenge 'CH' -State 'ST'
-XCheck 'auth URL' ($u -like 'https://accounts.google.com/o/oauth2/auth?client_id=123-test*' -and $u -like '*redirect_uri=http%3A%2F%2F127.0.0.1%3A5555*' -and $u -like '*code_challenge_method=S256*' -and $u -like '*access_type=offline*' -and $u -like '*chromeos.readonly*' -and $u -notlike '*test-secret*') $u
+XCheck 'auth URL' ($u -like 'https://accounts.google.com/o/oauth2/auth?client_id=123-test*' -and $u -like '*redirect_uri=http%3A%2F%2F127.0.0.1%3A5555*' -and $u -like '*code_challenge_method=S256*' -and $u -like '*access_type=offline*' -and $u -like '*admin.directory.device.chromeos&*' -and $u -notlike '*test-secret*') $u
 
 $q = ConvertFrom-QueryString '?code=4%2F0Ab_c&state=xyz&scope=email+openid'
 XCheck 'query string' ($q.code -eq '4/0Ab_c' -and $q.state -eq 'xyz' -and $q.scope -eq 'email openid')
@@ -41,24 +42,39 @@ XCheck 'email from the ID token' ((Get-JwtEmail $jwt) -eq 'tech@svsu.org')
 
 # The whole sign-in, with a pretend browser and a pretend Google.
 $script:Calls = New-Object System.Collections.ArrayList
+$script:GrantScope = 'openid https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/admin.directory.device.chromeos'
+$script:FakeD9 = $null
 function Invoke-GoogleRequest {
-    param([string]$Method, [string]$Uri, $Body = $null, [string]$Token = '')
-    [void]$script:Calls.Add(@{ Method = $Method; Uri = $Uri; Body = $Body; Token = $Token })
+    param([string]$Method, [string]$Uri, $Body = $null, [string]$Token = '', [switch]$Json)
+    [void]$script:Calls.Add(@{ Method = $Method; Uri = $Uri; Body = $Body; Token = $Token; Json = [bool]$Json })
     if ($Uri -like '*/token') {
         if ($Body.grant_type -eq 'authorization_code') {
-            return [pscustomobject]@{ access_token = 'AT-1'; expires_in = 3599; refresh_token = 'RT-secret-123'; scope = 'openid https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/admin.directory.device.chromeos.readonly'; id_token = $jwt }
+            return [pscustomobject]@{ access_token = 'AT-1'; expires_in = 3599; refresh_token = 'RT-secret-123'; scope = $script:GrantScope; id_token = $jwt }
         }
         if ($script:RefreshFails) { $e = New-Object System.Exception('Google said (400): invalid_grant: Token has been expired or revoked.'); $e.Data['Status'] = 400; $e.Data['GoogleMessage'] = 'invalid_grant: Token has been expired or revoked.'; throw $e }
         return [pscustomobject]@{ access_token = 'AT-2'; expires_in = 3599; scope = 'x' }
     }
     if ($Uri -like '*/revoke') { return $null }
+    if ($Uri -like '*/devices/chromeos/moveDevicesToOu?*') {
+        if ($Method -ne 'Post' -or -not $Json) { throw 'move: wrong method' }
+        if ($script:MoveFails) { $e = New-Object System.Exception('Google said (400): Invalid Input: orgUnitPath'); $e.Data['Status'] = 400; throw $e }
+        $ou = [Uri]::UnescapeDataString(([regex]::Match($Uri, 'orgUnitPath=([^&]*)')).Groups[1].Value)
+        if (@($Body.deviceIds) -contains 'd9') { $script:FakeD9.orgUnitPath = $ou }
+        return $null
+    }
+    if ($Method -eq 'Patch') {
+        if (-not $Json -or $Uri -notlike '*/devices/chromeos/d9?projection=BASIC') { throw "patch: wrong call $Uri" }
+        if ($script:PatchFails403) { $e = New-Object System.Exception('Google said (403): Not Authorized to access this resource/api'); $e.Data['Status'] = 403; throw $e }
+        if (-not $script:IgnorePatch) { foreach ($k in @($Body.Keys)) { $script:FakeD9.$k = $Body[$k] } }
+        return $script:FakeD9
+    }
     if ($Uri -like '*/devices/chromeos*') {
         if ($script:Refuse403) { $e = New-Object System.Exception('Google said (403): Not Authorized to access this resource/api'); $e.Data['Status'] = 403; throw $e }
         $query = [Uri]::UnescapeDataString(([regex]::Match($Uri, 'query=([^&]*)')).Groups[1].Value)
         $all = @(
             [pscustomobject]@{ deviceId = 'd1'; serialNumber = 'DMX24101B'; status = 'ACTIVE'; model = 'HP Chromebook 11 G9 EE'; orgUnitPath = '/Users and Groups/Students/Fisher Elementary'; annotatedAssetId = ''; annotatedLocation = ''; annotatedUser = ''; lastSync = '2026-12-09T14:00:00.000Z'; lastEnrollmentTime = '2026-12-09T13:50:00.000Z' },
             [pscustomobject]@{ deviceId = 'd2'; serialNumber = 'DMX24101BX'; status = 'ACTIVE'; model = 'x'; orgUnitPath = '/'; annotatedAssetId = '99999' }
-        )
+        ) + @($script:FakeD9 | Where-Object { $_ })
         if ($script:OnlyPlain -and $query -like 'id:*') { return [pscustomobject]@{} }
         $s = $query -replace '^id:', ''
         return [pscustomobject]@{ chromeosdevices = @($all | Where-Object { $_.serialNumber -like "$s*" }) }
@@ -99,7 +115,8 @@ $raw = Get-Content -LiteralPath $script:GoogleSignInPath -Raw
 XCheck 'sign-in saved, token encrypted' ((Test-Path -LiteralPath $script:GoogleSignInPath) -and $raw -notlike '*RT-secret-123*' -and $raw -like '*tech@svsu.org*')
 $s = Read-GoogleSignIn
 XCheck 'read back with DPAPI' ($s.RefreshToken -eq 'RT-secret-123' -and $s.Email -eq 'tech@svsu.org')
-XCheck 'window line says who' ((Get-GoogleSignInText) -eq 'Signed in as tech@svsu.org - read-only.') (Get-GoogleSignInText)
+XCheck 'window line says who' ((Get-GoogleSignInText) -eq 'Signed in as tech@svsu.org - can look up and update.') (Get-GoogleSignInText)
+XCheck 'can update' (Test-GoogleCanWrite)
 
 # A state that doesn't match is ignored.
 $bad = { param($url); Start-FakeBrowser "$(Get-UrlPart $url 'redirect_uri')/?state=forged&code=x" }
@@ -120,7 +137,7 @@ $txt = Invoke-GoogleLookup 'DMX24101B'
 XCheck 'found, exact serial only' ($txt -like 'IN GOOGLE ADMIN*' -and $txt -notlike '*99999*' -and $txt -like '*Status:     ACTIVE*' -and $txt -like '*OU:         /Users and Groups/Students/Fisher Elementary*') $txt
 $call = $script:Calls[0]
 XCheck 'searched id:<serial> with the access token' ($call.Uri -like '*/customer/my_customer/devices/chromeos?*query=id%3ADMX24101B*' -and $call.Token -eq 'AT-1' -and $call.Method -eq 'Get') "$($call.Uri) $($call.Token)"
-XCheck 'read-only: only GETs to the directory' (-not @($script:Calls | Where-Object { $_.Uri -like '*admin.googleapis.com*' -and $_.Method -ne 'Get' }).Count)
+XCheck 'look-ups: only GETs to the directory' (-not @($script:Calls | Where-Object { $_.Uri -like '*admin.googleapis.com*' -and $_.Method -ne 'Get' }).Count)
 if ($aid) {
     $txt = Invoke-GoogleLookup $aid
     XCheck 'by asset tag: compares the asset ID' ($txt -like "*station: asset $aid*" -and $txt -like "*the station has $aid; not in Google yet*") $txt
@@ -158,6 +175,148 @@ if ($env:ASSET_TAGGER_UITEST_SHOTS) {
     $ui.Dialog.Hide()
 }
 $ui.Dialog.Dispose()
+
+# ---- Update Google, one Chromebook. A pretend Google that applies what it gets.
+$aid2 = [string]@($script:AssignedById.Keys | Sort-Object)[0]
+$sn2 = if ($aid2) { [string]$script:AssignedById[$aid2] } else { '' }
+XCheck 'test data has a tagged device' ([bool]($aid2 -and $sn2)) "$aid2 $sn2"
+$script:FakeD9 = [pscustomobject]@{ deviceId = 'd9'; serialNumber = $sn2; status = 'ACTIVE'; model = 'Dell Chromebook 3110'; orgUnitPath = '/Enrollment'; annotatedAssetId = ''; annotatedLocation = ''; annotatedUser = 'old.student@svsu.org'; lastSync = ''; lastEnrollmentTime = '' }
+$fisherTop = '/Users and Groups/Students/Fisher Elementary'
+$fisher2 = "$fisherTop/2nd. Grade"
+$keepPlaces = $script:PlaceByAsset; $keepSchools = $script:Schools; $keepSchool = $script:HandOutSchool
+$script:PlaceByAsset = @{}
+$script:PlaceByAsset[$aid2] = @{ StudentId = '900123'; Action = 'Issued'; School = 'Fisher Elementary'; Location = 'Fisher Elementary'; OU = $fisher2; At = '2026-12-09T15:00:00Z' }
+function Get-Row($rows, $f) { @($rows | Where-Object { $_.Field -eq $f })[0] }
+$dev = (Get-GoogleLookup $aid2).Devices[0]
+XCheck 'look-up by asset tag finds the pretend device' ($dev.DeviceId -eq 'd9') "$($dev.DeviceId)"
+
+$plan = Get-GoogleUpdatePlan -AssetId $aid2 -Device $dev
+$a = Get-Row $plan 'AssetId'; $l = Get-Row $plan 'Location'; $us = Get-Row $plan 'User'; $o = Get-Row $plan 'OU'
+XCheck 'plan: asset ID ticked (none in Google)' ($a.Change -and $a.Send -and $a.New -eq $aid2)
+XCheck 'plan: location from the hand-out' ($l.Send -and $l.New -eq 'Fisher Elementary' -and $l.Note -like 'From the hand-out*')
+XCheck "plan: user is the student ID, replacing Google's" ($us.Send -and $us.New -eq '900123' -and $us.Now -eq 'old.student@svsu.org' -and $us.Note -like "*Replaces Google's user*")
+XCheck 'plan: grade OU, with the policy note' ($o.Send -and $o.New -eq $fisher2 -and $o.Note -like "*policies*")
+
+$dev.AssetId = '11111'
+$a = Get-Row (Get-GoogleUpdatePlan -AssetId $aid2 -Device $dev) 'AssetId'
+XCheck 'plan: a different asset ID in Google is not ticked' ($a.Change -and -not $a.Send -and $a.Note -like '*different asset ID (11111)*') $a.Note
+$dev.AssetId = ''
+
+$script:PlaceByAsset[$aid2] = @{ StudentId = '900123'; Action = 'Returned'; School = 'Fisher Elementary'; Location = 'Fisher Elementary'; OU = $fisherTop; At = '2026-12-10T15:00:00Z' }
+$plan = Get-GoogleUpdatePlan -AssetId $aid2 -Device $dev
+$us = Get-Row $plan 'User'; $o = Get-Row $plan 'OU'
+XCheck 'plan: a check-in clears the user' ($us.Send -and $us.New -eq '' -and $us.Note -like 'Checked in*') $us.Note
+XCheck 'plan: a check-in moves to the top-level OU' ($o.Send -and $o.New -eq $fisherTop)
+
+$script:PlaceByAsset.Remove($aid2)
+$script:Schools = [ordered]@{ 'Fisher Elementary' = @{ Name = 'Fisher Elementary'; Top = $fisherTop; Grades = @{} } }
+$script:HandOutSchool = 'Fisher Elementary'
+$plan = Get-GoogleUpdatePlan -AssetId $aid2 -Device $dev
+$l = Get-Row $plan 'Location'; $us = Get-Row $plan 'User'; $o = Get-Row $plan 'OU'
+XCheck 'plan: never handed out - School box offered, unticked' ($l.Change -and -not $l.Send -and $l.New -eq 'Fisher Elementary' -and $o.Change -and -not $o.Send -and $o.New -eq $fisherTop)
+XCheck 'plan: never handed out - user left alone' (-not $us.Known -and -not $us.Send)
+$script:HandOutSchool = ''
+$plan = Get-GoogleUpdatePlan -AssetId $aid2 -Device $dev
+XCheck 'plan: no school at all - only the asset ID' (@($plan | Where-Object { $_.Send }).Count -eq 1 -and (Get-Row $plan 'AssetId').Send)
+$script:PlaceByAsset[$aid2] = @{ StudentId = '900123'; Action = 'Issued'; School = 'Fisher Elementary'; Location = 'Fisher Elementary'; OU = $fisher2; At = '2026-12-09T15:00:00Z' }
+
+# A sign-in from before Update Google: look-ups only.
+$full = (Read-GoogleSignIn).Scope
+Save-GoogleSignIn -RefreshToken 'RT-secret-123' -Email 'tech@svsu.org' -Scope 'openid email https://www.googleapis.com/auth/admin.directory.device.chromeos.readonly'
+XCheck 'read-only sign-in: says so' (-not (Test-GoogleCanWrite) -and (Get-GoogleSignInText) -like '*look up only (sign in again to update)*') (Get-GoogleSignInText)
+$ui = New-GoogleDialog -Device $aid2
+& $ui.DoLookup
+XCheck 'window: Update Google on after a look-up' ($ui.Update.Enabled -and $ui.Result.Text -like '*Update Google...*') $ui.Result.Text
+$script:Calls.Clear()
+$u = & $ui.DoUpdate -NoShow
+XCheck 'read-only sign-in: Update asks to sign in again' (-not $u -and $ui.Result.Text -like 'SIGN IN AGAIN TO UPDATE*' -and -not @($script:Calls | Where-Object { $_.Method -ne 'Get' }).Count) $ui.Result.Text
+$err = ''; try { $null = Invoke-GoogleUpdate -AssetId $aid2 -Device $dev -Rows (Get-GoogleUpdatePlan -AssetId $aid2 -Device $dev) } catch { $err = $_.Exception.Message }
+XCheck 'read-only sign-in: nothing sent' ($err -like '*only allows look-ups*' -and -not @($script:Calls | Where-Object { $_.Method -ne 'Get' }).Count) $err
+Save-GoogleSignIn -RefreshToken 'RT-secret-123' -Email 'tech@svsu.org' -Scope $full
+& $ui.Refresh
+
+# The update window: four rows, all ticked. Untick the OU and send the rest.
+$u = & $ui.DoUpdate -NoShow
+XCheck 'update window: four fields, all ticked' ($u -and $u.List.Items.Count -eq 4 -and @($u.List.Items | Where-Object { $_.Checked }).Count -eq 4 -and $u.Send.Enabled)
+XCheck 'update window: shows Google now and the station' ($u.List.Items[2].SubItems[1].Text -eq 'old.student@svsu.org' -and $u.List.Items[2].SubItems[2].Text -eq '900123' -and $u.Info.Text -like '*never a name*')
+if ($env:ASSET_TAGGER_UITEST_SHOTS) {
+    $u.Dialog.StartPosition = 'Manual'; $u.Dialog.Location = New-Object System.Drawing.Point(-4000, -4000); $u.Dialog.Opacity = 0
+    $u.Dialog.Show(); [System.Windows.Forms.Application]::DoEvents()
+    $bmp = New-Object System.Drawing.Bitmap $u.Dialog.Width, $u.Dialog.Height
+    $u.Dialog.DrawToBitmap($bmp, (New-Object System.Drawing.Rectangle 0, 0, $u.Dialog.Width, $u.Dialog.Height))
+    $bmp.Save((Join-Path $env:ASSET_TAGGER_UITEST_SHOTS 'google-update.png'), [System.Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
+    $u.Dialog.Hide()
+}
+$u.List.Items[3].Checked = $false
+$script:Calls.Clear()
+& $u.DoSend
+$p = @($script:Calls | Where-Object { $_.Method -eq 'Patch' })
+XCheck 'sent: one update with asset ID, location, student ID' ($p.Count -eq 1 -and $p[0].Body['annotatedAssetId'] -eq $aid2 -and $p[0].Body['annotatedLocation'] -eq 'Fisher Elementary' -and $p[0].Body['annotatedUser'] -eq '900123' -and @($p[0].Body.Keys).Count -eq 3 -and $p[0].Token) (($p | ForEach-Object { $_.Body | Out-String }) -join ';')
+XCheck 'sent: OU unticked, so not moved' (-not @($script:Calls | Where-Object { $_.Uri -like '*moveDevicesToOu*' }).Count -and $script:FakeD9.orgUnitPath -eq '/Enrollment')
+XCheck 'sent: says so and checked it' ($u.Result.Ok -and $u.Info.Text -like 'UPDATED IN GOOGLE*' -and $u.Info.Text -like '*SENT     User: old.student@svsu.org -> 900123*' -and $u.Info.Text -like '*Checked: Google now shows every change*' -and $u.Close.Text -eq 'Close' -and -not $u.Send.Enabled) $u.Info.Text
+$log = @(Import-Csv -LiteralPath $script:GoogleChangesPath)
+XCheck 'google-changes.csv: one row per field, before and after' ($log.Count -eq 3 -and @($log | Where-Object { $_.Result -eq 'sent' }).Count -eq 3 -and @($log | Where-Object { $_.Field -eq 'User' -and $_.Before -eq 'old.student@svsu.org' -and $_.After -eq '900123' -and $_.DeviceID -eq 'd9' }).Count -eq 1) (($log | Out-String).Trim())
+$u.Dialog.Dispose()
+
+# Again: only the OU is left, and the rest is greyed out and can't be sent.
+& $ui.DoLookup
+$u = & $ui.DoUpdate -NoShow
+XCheck 'second time: only the OU to change' (@($u.Rows | Where-Object { $_.Send }).Count -eq 1 -and (Get-Row $u.Rows 'OU').Send -and (Get-Row $u.Rows 'AssetId').Note -like 'Already the same*')
+$u.List.Items[0].Checked = $true
+$script:Calls.Clear()
+& $u.DoSend
+$m = @($script:Calls | Where-Object { $_.Uri -like '*moveDevicesToOu*' })
+XCheck 'moved to the grade OU' ($m.Count -eq 1 -and $m[0].Uri -like "*orgUnitPath=$([Uri]::EscapeDataString($fisher2))" -and @($m[0].Body.deviceIds) -contains 'd9' -and -not @($script:Calls | Where-Object { $_.Method -eq 'Patch' }).Count -and $script:FakeD9.orgUnitPath -eq $fisher2) (($m | ForEach-Object { $_.Uri }) -join ';')
+XCheck 'moved: says so' ($u.Info.Text -like "*MOVED    OU: /Enrollment -> $fisher2*" -and $u.Result.Ok) $u.Info.Text
+$u.Dialog.Dispose()
+
+# Checked in, and Google refuses the update: the move isn't tried either.
+$script:PlaceByAsset[$aid2] = @{ StudentId = '900123'; Action = 'Returned'; School = 'Fisher Elementary'; Location = 'Fisher Elementary'; OU = $fisherTop; At = '2026-12-10T15:00:00Z' }
+& $ui.DoLookup
+$u = & $ui.DoUpdate -NoShow
+$script:PatchFails403 = $true
+$script:Calls.Clear()
+& $u.DoSend
+$script:PatchFails403 = $false
+XCheck 'refused: nothing moved' (-not @($script:Calls | Where-Object { $_.Uri -like '*moveDevicesToOu*' }).Count -and $script:FakeD9.orgUnitPath -eq $fisher2 -and $script:FakeD9.annotatedUser -eq '900123')
+XCheck 'refused: explained' (-not $u.Result.Ok -and $u.Info.Text -like 'NOT EVERYTHING WAS UPDATED*' -and $u.Info.Text -like '*NOT SENT User*403*admin role*' -and $u.Info.Text -like '*NOT MOVED OU: the update above failed*') $u.Info.Text
+XCheck 'refused: logged as failed' (@(Import-Csv -LiteralPath $script:GoogleChangesPath | Where-Object { $_.Result -like 'failed*' -or $_.Result -like 'not tried*' }).Count -eq 2)
+$u.Dialog.Dispose()
+
+# Google says yes but doesn't change it: the read-back catches it.
+$u = & $ui.DoUpdate -NoShow
+$script:IgnorePatch = $true
+& $u.DoSend
+$script:IgnorePatch = $false
+XCheck 'read-back catches a change that did not stick' (-not $u.Result.Ok -and $u.Info.Text -like '*CHECK: Google now shows User 900123, not (none)*' -and $script:FakeD9.orgUnitPath -eq $fisherTop) $u.Info.Text
+$u.Dialog.Dispose()
+
+# The move fails after the update worked.
+$script:PlaceByAsset[$aid2] = @{ StudentId = '900124'; Action = 'Issued'; School = 'Fisher Elementary'; Location = 'Fisher Elementary'; OU = $fisher2; At = '2026-12-11T15:00:00Z' }
+& $ui.DoLookup
+$u = & $ui.DoUpdate -NoShow
+$script:MoveFails = $true
+& $u.DoSend
+$script:MoveFails = $false
+XCheck 'move fails: the update still went' (-not $u.Result.Ok -and $script:FakeD9.annotatedUser -eq '900124' -and $u.Info.Text -like '*SENT     User*' -and $u.Info.Text -like '*NOT MOVED OU: Google said (400)*') $u.Info.Text
+$u.Dialog.Dispose()
+
+# Nothing ticked: Send is off and nothing goes.
+& $ui.DoLookup
+$u = & $ui.DoUpdate -NoShow
+foreach ($it in $u.List.Items) { $it.Checked = $false }
+& $u.Sync
+$script:Calls.Clear()
+& $u.DoSend
+XCheck 'nothing ticked: nothing sent' (-not $u.Send.Enabled -and -not @($script:Calls).Count -and -not $u.Result)
+$u.Dialog.Dispose()
+
+# Not tagged here, or not in Google: no Update.
+$script:GoogleUi.Text.Text = 'NOPE12345'; & $ui.DoLookup
+XCheck 'not in Google: Update off' (-not $ui.Update.Enabled)
+$ui.Dialog.Dispose()
+$script:FakeD9 = $null
+$script:PlaceByAsset = $keepPlaces; $script:Schools = $keepSchools; $script:HandOutSchool = $keepSchool
 
 # Revoked at Google: the saved sign-in goes, with a plain message.
 $script:GoogleAccess = $null
