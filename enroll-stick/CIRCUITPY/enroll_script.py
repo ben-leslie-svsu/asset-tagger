@@ -72,18 +72,26 @@ for _i, _w in enumerate(('ZERO', 'ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', '
 for _i in range(1, 13):
     KEYS['F%d' % _i] = 'F%d' % _i
 
-COMMANDS = ('PRESS', 'REPEAT', 'TYPE', 'TYPELN', 'WAIT', 'WAITBUTTON', 'SHOW')
+COMMANDS = ('PRESS', 'REPEAT', 'TYPE', 'TYPELN', 'WAIT', 'WAITBUTTON', 'SHOW', 'CHOOSE')
 MAX_WAIT = 600
 
 
+NAME_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_'
+
+
 class Step:
-    def __init__(self, line, cmd, keys=None, text='', seconds=0.0, count=1):
+    def __init__(self, line, cmd, keys=None, text='', seconds=0.0, count=1, parts=None, name='', options=None):
         self.line = line
         self.cmd = cmd
         self.keys = keys or []
-        self.text = text
+        self.text = text          # for show: a picked {NAME} stays as {NAME}
         self.seconds = seconds
         self.count = count
+        # The text to use when it runs: strings, and ('pick', NAME) for a
+        # value an earlier CHOOSE in the same button picks.
+        self.parts = parts if parts is not None else [text]
+        self.name = name          # CHOOSE: the name it sets
+        self.options = options or []
 
 
 class Button:
@@ -92,6 +100,7 @@ class Button:
         self.label = label
         self.line = line
         self.steps = []
+        self.picked = []          # names set by CHOOSE so far (while reading)
 
 
 class Config:
@@ -121,10 +130,14 @@ def _err(cfg, line, msg):
     cfg.errors.append('line %d: %s' % (line, msg))
 
 
-def _subst(cfg, line, text):
+def _subst(cfg, line, text, picked=()):
     # {NAME} -> the value from [vars]. An unknown name is an error, so a typo
-    # never gets typed into a Chromebook.
-    out = ''
+    # never gets typed into a Chromebook. A name in picked (set by an earlier
+    # CHOOSE in the same button) is filled in when the step runs.
+    # Returns (text to show, parts to run).
+    shown = ''
+    cur = ''
+    parts = []
     i = 0
     while i < len(text):
         c = text[i]
@@ -132,17 +145,27 @@ def _subst(cfg, line, text):
             j = text.find('}', i + 1)
             if j < 0:
                 _err(cfg, line, 'a "{" with no "}" after it')
-                return out + text[i:]
+                shown += text[i:]
+                cur += text[i:]
+                break
             name = text[i + 1:j].strip().upper()
-            if name in cfg.vars:
-                out += cfg.vars[name]
+            if name in picked:
+                parts.append(cur)
+                parts.append(('pick', name))
+                cur = ''
+                shown += '{%s}' % name
+            elif name in cfg.vars:
+                cur += cfg.vars[name]
+                shown += cfg.vars[name]
             else:
                 _err(cfg, line, 'no variable {%s} in [vars]' % name)
             i = j + 1
         else:
-            out += c
+            cur += c
+            shown += c
             i += 1
-    return out
+    parts.append(cur)
+    return shown, [p for p in parts if p != '']
 
 
 def _keys(cfg, line, words):
@@ -164,7 +187,26 @@ def _typeable(cfg, line, text):
     return True
 
 
-def _step(cfg, line, raw):
+def _choose(cfg, line, rest, button):
+    # CHOOSE WIFI = SVSU-Guest | FES-GUEST | AHS-GUEST
+    name, eq, opts = rest.partition('=')
+    name = name.strip().upper()
+    if not eq or not name or not opts.strip() or [ch for ch in name if ch not in NAME_CHARS]:
+        _err(cfg, line, 'CHOOSE needs a name and choices, e.g. CHOOSE WIFI = Net-1 | Net-2')
+        return None
+    options = []
+    for o in opts.split('|'):
+        o = _subst(cfg, line, o.strip())[0]
+        if not o:
+            _err(cfg, line, 'CHOOSE has an empty choice (two | with nothing between?)')
+        elif _typeable(cfg, line, o):
+            options.append(o)
+    if name not in button.picked:
+        button.picked.append(name)
+    return Step(line, 'CHOOSE', text=name, name=name, options=options)
+
+
+def _step(cfg, line, raw, button):
     parts = raw.split(None, 1)
     cmd = parts[0].upper()
     rest = parts[1] if len(parts) > 1 else ''
@@ -187,11 +229,13 @@ def _step(cfg, line, raw):
             _err(cfg, line, 'REPEAT count must be 1 to 50')
         return Step(line, cmd, keys=_keys(cfg, line, words[1:]), count=n)
     if cmd in ('TYPE', 'TYPELN'):
-        text = _subst(cfg, line, rest)
-        if not text and cmd == 'TYPE':
+        text, run_parts = _subst(cfg, line, rest, button.picked)
+        if not run_parts and cmd == 'TYPE':
             _err(cfg, line, 'TYPE has nothing to type')
         _typeable(cfg, line, text)
-        return Step(line, cmd, text=text)
+        return Step(line, cmd, text=text, parts=run_parts)
+    if cmd == 'CHOOSE':
+        return _choose(cfg, line, rest, button)
     if cmd == 'WAIT':
         try:
             s = float(rest)
@@ -202,7 +246,8 @@ def _step(cfg, line, raw):
             _err(cfg, line, 'WAIT must be 0 to %d seconds' % MAX_WAIT)
         return Step(line, cmd, seconds=s)
     # WAITBUTTON, SHOW: a message, variables allowed.
-    return Step(line, cmd, text=_subst(cfg, line, rest))
+    text, run_parts = _subst(cfg, line, rest, button.picked)
+    return Step(line, cmd, text=text, parts=run_parts)
 
 
 def parse(text):
@@ -257,7 +302,7 @@ def parse(text):
                 cfg.vars[key.upper()] = value
             continue
         if section == 'button' and current is not None:
-            st = _step(cfg, n, line)
+            st = _step(cfg, n, line, current)
             if st is not None:
                 current.steps.append(st)
             continue
@@ -316,6 +361,14 @@ def _check(cfg):
             _err(cfg, b.line, 'this board has no button %s (it has %s)' % (b.name, ', '.join(names)))
         if not b.steps:
             _err(cfg, b.line, 'button %s has no steps' % b.name)
+        for st in b.steps:
+            if st.cmd != 'CHOOSE':
+                continue
+            if len(st.options) > len(names):
+                _err(cfg, st.line, 'CHOOSE has %d choices but this board has only %d buttons'
+                     % (len(st.options), len(names)))
+            if st.name in cfg.vars:
+                _err(cfg, st.line, '{%s} is in [vars] and also picked by CHOOSE: remove one' % st.name)
     if not cfg.buttons:
         cfg.errors.append('no [button ...] sections: the stick would do nothing')
 
@@ -354,9 +407,15 @@ def wrap(text, width):
 
 def run(button, cfg, io):
     """Runs a button's steps. io: press(keys), type(text, delay), sleep(s),
-    show(text), wait_button(text)."""
+    show(text), wait_button(text), choose([(button, choice)...]) -> button."""
     step_delay = cfg.setting_float('step_delay')
     type_delay = cfg.setting_float('type_delay')
+    names = [n for n, _ in hardware(cfg)['buttons']]
+    picked = {}                     # CHOOSE results, for this run only
+
+    def fill(st):
+        return ''.join(p if isinstance(p, str) else picked[p[1]] for p in st.parts)
+
     for st in button.steps:
         if st.cmd == 'PRESS':
             io.press(st.keys)
@@ -365,16 +424,20 @@ def run(button, cfg, io):
                 io.press(st.keys)
                 io.sleep(step_delay)
         elif st.cmd == 'TYPE':
-            io.type(st.text, type_delay)
+            io.type(fill(st), type_delay)
         elif st.cmd == 'TYPELN':
-            io.type(st.text, type_delay)
+            io.type(fill(st), type_delay)
             io.press(['ENTER'])
         elif st.cmd == 'WAIT':
             io.sleep(st.seconds)
         elif st.cmd == 'WAITBUTTON':
-            io.wait_button(st.text or 'Press a button to go on')
+            io.wait_button(fill(st) or 'Press a button to go on')
         elif st.cmd == 'SHOW':
-            io.show(st.text)
+            io.show(fill(st))
+        elif st.cmd == 'CHOOSE':
+            pairs = list(zip(names, st.options))
+            got = io.choose(pairs)
+            picked[st.name] = dict(pairs)[got]
         io.sleep(step_delay)
 
 

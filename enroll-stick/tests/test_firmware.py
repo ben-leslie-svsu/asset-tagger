@@ -271,6 +271,16 @@ class Firmware(unittest.TestCase):
         a = sim.screen_args
         self.assertEqual((a['width'], a['height'], a['rowstart'], a['colstart'], a['rotation']), (320, 240, 0, 0, 270))
 
+    def test_display_pack_picks_a_network(self):
+        # B joins Wi-Fi: the screen lists the networks; Y isn't one, so it's
+        # ignored, then X picks AHS-GUEST.
+        cfg = open(os.path.join(os.path.dirname(HERE), 'examples', 'display-pack-guided.txt')).read()
+        sim = Sim([('B', 1.0), ('Y', 3.0), ('X', 5.0)], cfg, display=True)
+        run_file('code.py', sim, PACK)
+        self.assertEqual(typed(sim), ['TAB'] * 4 + ['ENTER', 'AHS-GUEST', 'ENTER'])
+        self.assertIn('A: SVSU-Guest\nB: FES-GUEST\nX: AHS-GUEST', sim.shown)
+        self.assertIn('Joining AHS-GUEST', sim.shown)
+
     def test_small_display_pack_keeps_its_offsets(self):
         cfg = '[settings]\nhardware = pimoroni_display_pack\n[button A]\nSHOW ' + 'word ' * 40
         sim = Sim([('A', 1.0)], cfg, display=True)

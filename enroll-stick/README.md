@@ -109,9 +109,10 @@ Replace `code.py` if CircuitPython already put one there.
 ### 4. Set it up
 
 Edit `enroll.txt` on the CIRCUITPY drive, either in Notepad or by using
-`configurator.html` (Save, then choose the CIRCUITPY drive). At least change
-`WIFI = Your-Open-WiFi-Name` to your open network's name if you use the Wi-Fi
-step. When the file is saved, the stick restarts with the new setup.
+`configurator.html` (Save, then choose the CIRCUITPY drive). The default file
+joins `SVSU-Guest` in its (switched-off) Wi-Fi step; change `WIFI =` for
+another building. The Display Pack setup asks which network instead (see
+[Joining the open Wi-Fi](#joining-the-open-wi-fi)). When the file is saved, the stick restarts with the new setup.
 
 Pick a ready-made setup from `examples\` (or **Start from** in the editor):
 
@@ -131,7 +132,7 @@ The light (or the screen) shows what the stick is doing:
 |---|---|
 | Blue | Ready: waiting for a button |
 | Yellow | Typing |
-| Cyan, blinking | Waiting: press any button to go on (a `WAITBUTTON` step) |
+| Cyan, blinking | Waiting: press any button to go on (`WAITBUTTON`), or pick from the list on the screen (`CHOOSE`) |
 | Green | Done. Press again for the next Chromebook. |
 | Red | `enroll.txt` has a problem. Nothing will be typed. |
 
@@ -190,7 +191,8 @@ SHOW Sign in with the enrollment account
 ### [vars]
 
 `NAME = value` lines. Use them in steps as `{NAME}`. A name the file doesn't
-define is an error, so a typo is never typed into a Chromebook.
+define (here or by an earlier `CHOOSE` in the same button) is an error, so a
+typo is never typed into a Chromebook.
 
 ### [button X: Label]
 
@@ -205,6 +207,7 @@ One section per button; the label shows on the screen. Steps run top to bottom:
 | `WAIT seconds` | `WAIT 1.5` | Waits (0 to 600) |
 | `WAITBUTTON message` | `WAITBUTTON Password screen showing?` | Shows the message and waits for any button |
 | `SHOW message` | `SHOW Joining {WIFI}` | Shows the message on the screen |
+| `CHOOSE NAME = a \| b \| c` | `CHOOSE WIFI = SVSU-Guest \| FES-GUEST \| AHS-GUEST` | Lists the choices on the screen against the board's buttons in order (A, B, X, Y) and waits for one. The later steps of **this button** can use the pick as `{NAME}`. Asks again on every press. No more choices than the board has buttons. |
 
 **Key names:** `CTRL`, `ALT`, `SHIFT`, `SEARCH` (the launcher key; also `GUI`),
 `ENTER`, `TAB`, `ESC`, `SPACE`, `BACKSPACE`, `DELETE`, `UP`, `DOWN`, `LEFT`,
@@ -227,6 +230,21 @@ ChromeOS versions, so count it once:
    the Display Pack example, whose button B does it.
 4. Try it on that Chromebook. If it lands in the wrong place, press Esc and
    adjust the count.
+
+**Which network:** the buildings have different open networks:
+`SVSU-Guest`, `FES-GUEST` and `AHS-GUEST`. On the Display Pack setup, button B
+lists them on the screen (A: SVSU-Guest, B: FES-GUEST, X: AHS-GUEST); press the
+one for the building you're in, and it types that name. The plain-Pico file has
+one button, so it has a fixed `WIFI =` to change per building. Network names are
+case-sensitive: type them exactly as they appear on a Chromebook's list.
+
+The stick can't find the network by itself: it's only a keyboard, it can't see
+the Chromebook's screen, and the Pico H has no Wi-Fi to look around with.
+
+**Guest networks with a sign-in page:** if a network shows a "click to accept"
+page before it lets devices online, enrollment usually fails on it, because the
+setup screens can't show that page. Try one Chromebook first; if it gets stuck,
+enroll on a network without that page.
 
 If the Chromebooks join the network on their own (it's saved in the device
 policy, or it's the only open network), skip this step.

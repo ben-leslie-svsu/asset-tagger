@@ -43,7 +43,8 @@ def node(job):
 
 
 def steps(cfg):
-    return [(b.name, b.label, [(s.cmd, tuple(s.keys), s.text, s.seconds, s.count) for s in b.steps]) for b in cfg.buttons]
+    return [(b.name, b.label, [(s.cmd, tuple(s.keys), s.text, s.seconds, s.count, s.parts, s.options) for s in b.steps])
+            for b in cfg.buttons]
 
 
 @unittest.skipUnless(NODE, 'node is not installed')
@@ -82,6 +83,12 @@ class Configurator(unittest.TestCase):
             'pins': '[settings]\nbuttons = A-GP15\n[button A]\nPRESS TAB',
             'empty': '',
             'char': '[button A]\nTYPE café',
+            'choose-too-many': '[button A]\nCHOOSE W = a | b',
+            'choose-no-choices': '[button A]\nCHOOSE W',
+            'choose-empty': '[settings]\nhardware = pimoroni_display_pack_2\n[button A]\nCHOOSE W = a | | b',
+            'choose-and-var': '[settings]\nhardware = pimoroni_display_pack_2\n[vars]\nW = x\n[button A]\nCHOOSE W = a | b',
+            'choose-too-late': '[settings]\nhardware = pimoroni_display_pack_2\n[button A]\nTYPE {W}\nCHOOSE W = a | b',
+            'choose-other-button': '[settings]\nhardware = pimoroni_display_pack_2\n[button A]\nCHOOSE W = a | b\n[button B]\nTYPE {W}',
         }
         res = node({'texts': cases})
         for k, text in cases.items():

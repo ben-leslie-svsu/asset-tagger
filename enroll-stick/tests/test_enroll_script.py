@@ -28,13 +28,71 @@ class FakeIo:
     def wait_button(self, text):
         self.log.append(('wait', text))
 
+    pick = 'A'
 
-def run(text, name='A'):
+    def choose(self, pairs):
+        self.log.append(('choose', tuple(pairs)))
+        return self.pick
+
+
+def run(text, name='A', pick='A'):
     cfg = es.parse(text)
     assert not cfg.errors, cfg.errors
     io = FakeIo()
+    io.pick = pick
     es.run(cfg.button(name), cfg, io)
     return io.log
+
+
+PACK2 = '[settings]\nhardware = pimoroni_display_pack_2\n'
+NETS = 'CHOOSE WIFI = SVSU-Guest | FES-GUEST | AHS-GUEST\n'
+
+
+class Choose(unittest.TestCase):
+    def test_pick_fills_the_later_steps(self):
+        text = PACK2 + '[button B: Wi-Fi]\n' + NETS + 'SHOW Joining {WIFI}\nTYPELN {wifi}\nWAITBUTTON On {WIFI}?'
+        log = run(text, 'B', pick='B')
+        self.assertEqual(log[0], ('choose', (('A', 'SVSU-Guest'), ('B', 'FES-GUEST'), ('X', 'AHS-GUEST'))))
+        self.assertEqual(log[1:], [('show', 'Joining FES-GUEST'), ('type', 'FES-GUEST'), ('press', ('ENTER',)),
+                                   ('wait', 'On FES-GUEST?')])
+        self.assertEqual(run(text, 'B', pick='X')[2], ('type', 'AHS-GUEST'))
+
+    def test_vars_allowed_in_choices_and_text(self):
+        text = PACK2 + '[vars]\nHOME = SVSU\n[button A]\nCHOOSE NET = {HOME}-Guest | Other\nTYPE {NET} via {HOME}'
+        self.assertEqual(run(text)[1], ('type', 'SVSU-Guest via SVSU'))
+
+    def test_a_var_value_with_braces_is_typed_as_is(self):
+        text = PACK2 + '[vars]\nODD = {WIFI}\n[button A]\n' + NETS + 'TYPE {ODD} {WIFI}'
+        self.assertEqual(run(text)[1], ('type', '{WIFI} SVSU-Guest'))
+
+    def test_each_run_asks_again(self):
+        cfg = es.parse(PACK2 + '[button A]\n' + NETS + 'TYPE {WIFI}')
+        io = FakeIo()
+        for p in ('A', 'X'):
+            io.pick = p
+            es.run(cfg.button('A'), cfg, io)
+        self.assertEqual([x[1] for x in io.log if x[0] == 'type'], ['SVSU-Guest', 'AHS-GUEST'])
+
+    def test_shipped_display_pack_setup_offers_the_three_networks(self):
+        with open(os.path.join(os.path.dirname(HERE), 'examples', 'display-pack-guided.txt')) as f:
+            cfg = es.parse(f.read())
+        st = [s for s in cfg.button('B').steps if s.cmd == 'CHOOSE'][0]
+        self.assertEqual(st.options, ['SVSU-Guest', 'FES-GUEST', 'AHS-GUEST'])
+
+    def test_errors(self):
+        cases = {
+            'only 1 buttons': '[button A]\nCHOOSE W = a | b',
+            'needs a name and choices': PACK2 + '[button A]\nCHOOSE W',
+            'needs a name and choices ': PACK2 + '[button A]\nCHOOSE = a | b',
+            'empty choice': PACK2 + '[button A]\nCHOOSE W = a | | b',
+            'in [vars] and also picked': PACK2 + '[vars]\nW = x\n[button A]\nCHOOSE W = a | b',
+            'no variable {W}': PACK2 + '[button A]\nTYPE {W}\nCHOOSE W = a | b',
+            'no variable {W} ': PACK2 + '[button A]\nCHOOSE W = a | b\n[button B]\nTYPE {W}',
+            'plain keyboard': PACK2 + '[button A]\nCHOOSE W = café | b',
+        }
+        for want, text in cases.items():
+            e = es.parse(text).errors
+            self.assertTrue(any(want.strip() in x for x in e), (want, e))
 
 
 class ShippedConfig(unittest.TestCase):

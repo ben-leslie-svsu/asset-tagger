@@ -119,7 +119,11 @@ const Core = (() => {
     pimoroni_display_pack: { buttons: [['A', 'GP12'], ['B', 'GP13'], ['X', 'GP14'], ['Y', 'GP15']] },
     pimoroni_display_pack_2: { buttons: [['A', 'GP12'], ['B', 'GP13'], ['X', 'GP14'], ['Y', 'GP15']] },
   };
-  const COMMANDS = ['PRESS', 'REPEAT', 'TYPE', 'TYPELN', 'WAIT', 'WAITBUTTON', 'SHOW'];
+  const COMMANDS = ['PRESS', 'REPEAT', 'TYPE', 'TYPELN', 'WAIT', 'WAITBUTTON', 'SHOW', 'CHOOSE'];
+  // Shown in an empty step's box, as an example.
+  const HINTS = { PRESS: 'CTRL ALT E', REPEAT: '4 TAB', TYPE: 'text or {NAME}', TYPELN: 'text or {NAME}, then Enter',
+    WAIT: 'seconds, e.g. 1.5', WAITBUTTON: 'message, e.g. Password screen showing?', SHOW: 'message',
+    CHOOSE: 'WIFI = SVSU-Guest | FES-GUEST | AHS-GUEST' };
   const KEYS = new Set(['CTRL', 'CONTROL', 'ALT', 'SHIFT', 'GUI', 'SEARCH', 'LAUNCHER', 'WINDOWS', 'COMMAND', 'ENTER', 'RETURN', 'TAB',
     'ESC', 'ESCAPE', 'SPACE', 'BACKSPACE', 'DELETE', 'UP', 'DOWN', 'LEFT', 'RIGHT', 'HOME', 'END', 'PAGEUP', 'PAGEDOWN']);
   for (const c of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789') KEYS.add(c);
@@ -174,9 +178,12 @@ const Core = (() => {
     return (PROFILES[m.settings.hardware] || PROFILES.pico).buttons;
   }
 
-  function subst(text, vars, problems, where) {
+  // picked: names an earlier CHOOSE in the same button sets (filled in on the stick).
+  function subst(text, vars, problems, where, picked = new Set()) {
     return text.replace(/\{([^}]*)\}/g, (_, n) => {
-      const k = n.trim().toUpperCase(), v = vars.find(x => x[0] === k);
+      const k = n.trim().toUpperCase();
+      if (picked.has(k)) return `{${k}}`;
+      const v = vars.find(x => x[0] === k);
       if (!v) { problems.push(['bad', `${where}: no variable {${k}}`]); return ''; }
       return v[1];
     });
@@ -203,6 +210,7 @@ const Core = (() => {
       if (seen.has(b.name)) p.push(['bad', `Button ${b.name} appears twice`]);
       seen.add(b.name);
       if (!names.includes(b.name) && b.steps.length) p.push(['bad', `This board has no button ${b.name}`]);
+      const picked = new Set();
       b.steps.forEach((s, i) => {
         const where = `Button ${b.name}, step ${i + 1}`;
         if (!COMMANDS.includes(s.cmd)) { p.push(['bad', `${where}: unknown command ${s.cmd}`]); return; }
@@ -219,8 +227,17 @@ const Core = (() => {
         } else if (s.cmd === 'WAIT') {
           const n = Number(s.arg);
           if (s.arg === '' || isNaN(n) || n < 0 || n > 600) p.push(['bad', `${where}: WAIT needs 0 to 600 seconds`]);
+        } else if (s.cmd === 'CHOOSE') {
+          const eq = s.arg.indexOf('='), name = (eq < 0 ? '' : s.arg.slice(0, eq)).trim().toUpperCase();
+          const opts = eq < 0 ? [] : s.arg.slice(eq + 1).split('|').map(o => subst(o.trim(), m.vars, p, where));
+          if (!/^[A-Z0-9_]+$/.test(name) || !s.arg.slice(eq + 1).trim()) { p.push(['bad', `${where}: CHOOSE needs a name and choices, e.g. WIFI = Net-1 | Net-2`]); return; }
+          if (opts.some(o => !o)) p.push(['bad', `${where}: CHOOSE has an empty choice`]);
+          if (opts.some(o => /[^\x20-\x7e]/.test(o))) p.push(['bad', `${where}: only plain keyboard characters can be typed`]);
+          if (opts.length > names.length) p.push(['bad', `${where}: ${opts.length} choices, but this board has only ${names.length} buttons`]);
+          if (m.vars.some(v => v[0] === name)) p.push(['bad', `${where}: {${name}} is a variable and also picked by CHOOSE: remove one`]);
+          picked.add(name);
         } else {
-          const t = subst(s.arg, m.vars, p, where);
+          const t = subst(s.arg, m.vars, p, where, picked);
           if (s.cmd === 'TYPE' && !t) p.push(['bad', `${where}: TYPE has nothing to type`]);
           if ((s.cmd === 'TYPE' || s.cmd === 'TYPELN') && /[^\x20-\x7e]/.test(t)) p.push(['bad', `${where}: only plain keyboard characters can be typed`]);
         }
@@ -252,12 +269,12 @@ const Core = (() => {
   }
 
   const TEMPLATES = {
-    ctrl: '[settings]\nhardware = pico\nbuttons = A:GP15\n[vars]\nWIFI = Your-Open-WiFi-Name\n[button A: Enroll]\nPRESS CTRL ALT E\nSHOW Enrollment screen: sign in with the enrollment account\n',
-    guided: '[settings]\nhardware = pimoroni_display_pack_2\n[vars]\nWIFI = Your-Open-WiFi-Name\n[button A: Enroll]\nPRESS CTRL ALT E\nSHOW Sign in with the enrollment account. B joins Wi-Fi if asked.\n[button B: Join Wi-Fi]\nSHOW Joining {WIFI}\nREPEAT 4 TAB\nPRESS ENTER\nWAIT 1.5\nTYPE {WIFI}\nPRESS ENTER\nSHOW Joined? Press A to enroll\n[button X: Next]\nPRESS ENTER\n[button Y: Back]\nPRESS ESC\n',
+    ctrl: '[settings]\nhardware = pico\nbuttons = A:GP15\n[vars]\nWIFI = SVSU-Guest\n[button A: Enroll]\nPRESS CTRL ALT E\nSHOW Enrollment screen: sign in with the enrollment account\n',
+    guided: '[settings]\nhardware = pimoroni_display_pack_2\n[button A: Enroll]\nPRESS CTRL ALT E\nSHOW Sign in with the enrollment account. B joins Wi-Fi if asked.\n[button B: Join Wi-Fi]\nCHOOSE WIFI = SVSU-Guest | FES-GUEST | AHS-GUEST\nSHOW Joining {WIFI}\nREPEAT 4 TAB\nPRESS ENTER\nWAIT 1.5\nTYPE {WIFI}\nPRESS ENTER\nSHOW Joined? Press A to enroll\n[button X: Next]\nPRESS ENTER\n[button Y: Back]\nPRESS ESC\n',
     full: '[settings]\nhardware = pico\nbuttons = A:GP15\nhide_drive = yes\ntype_delay = 0.03\n[vars]\nEMAIL = enroll@yourschool.org\nPASSWORD = change-me\n[button A: Enroll]\nPRESS CTRL ALT E\nWAITBUTTON Sign-in screen showing? Press to type the account\nTYPELN {EMAIL}\nWAITBUTTON Password screen showing? Press to type it\nTYPELN {PASSWORD}\nWAITBUTTON Enrolled? Press to finish\nPRESS ENTER\nSHOW Enrolled. Next Chromebook.\n',
   };
 
-  return { PROFILES, COMMANDS, parse, generate, check, hwButtons, TEMPLATES, blank };
+  return { PROFILES, COMMANDS, HINTS, parse, generate, check, hwButtons, TEMPLATES, blank };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
 </script>
@@ -304,12 +321,12 @@ function drawForm() {
   for (const b of model.buttons) {
     const rows = el('tbody');
     b.steps.forEach((s, i) => {
-      const sel = el('select', { onchange: e => { s.cmd = e.target.value; update(); } });
+      const sel = el('select', { onchange: e => { s.cmd = e.target.value; drawForm(); update(); } });
       for (const c of Core.COMMANDS) sel.append(el('option', { value: c }, c));
       sel.value = s.cmd;
       rows.append(el('tr', {},
         el('td', { style: 'width:130px' }, sel),
-        el('td', {}, el('input', { type: 'text', value: s.arg, oninput: e => { s.arg = e.target.value; update(); } })),
+        el('td', {}, el('input', { type: 'text', value: s.arg, placeholder: Core.HINTS[s.cmd] || '', oninput: e => { s.arg = e.target.value; update(); } })),
         el('td', { style: 'width:110px;white-space:nowrap' },
           el('button', { class: 'small', title: 'Move up', onclick: () => { if (i) { b.steps.splice(i - 1, 0, b.steps.splice(i, 1)[0]); drawForm(); update(); } } }, '↑'), ' ',
           el('button', { class: 'small', title: 'Move down', onclick: () => { if (i < b.steps.length - 1) { b.steps.splice(i + 1, 0, b.steps.splice(i, 1)[0]); drawForm(); update(); } } }, '↓'), ' ',

@@ -201,17 +201,32 @@ class Stick:
     def show(self, text):
         self.screen.show(self.label, text, 'yellow')
 
-    def wait_button(self, text):
+    def _wait(self, title, text, allowed=None):
+        # Blinks cyan until a button (one of allowed, if given) is pressed.
         self.light.set('cyan')
-        self.screen.show('Waiting', text, 'cyan')
+        self.screen.show(title, text, 'cyan')
         state = {'on': True}
 
         def blink():
             state['on'] = not state['on']
             self.light.set('cyan' if state['on'] else 'off')
-        self.buttons.wait_press(blink)
+        while True:
+            name = self.buttons.wait_press(blink)
+            if allowed is None or name in allowed:
+                break
         self.light.set('yellow')
+        return name
+
+    def wait_button(self, text):
+        self._wait('Waiting', text)
         self.screen.show(self.label, 'Typing...', 'yellow')
+
+    def choose(self, pairs):
+        # CHOOSE: list "A: SVSU-Guest" etc. and wait for one of those buttons.
+        name = self._wait(self.label or 'Pick one', '\n'.join('%s: %s' % p for p in pairs),
+                          [n for n, _ in pairs])
+        self.screen.show(self.label, dict(pairs)[name], 'yellow')
+        return name
 
 
 def fail(screen, light, lines):

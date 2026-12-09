@@ -17,7 +17,10 @@ step_delay = 0.3
 
 [vars]
 # Used in the steps as {WIFI}. The open network the Chromebooks join.
-WIFI = Your-Open-WiFi-Name
+# The other buildings' networks: FES-GUEST, AHS-GUEST. With 3 or more
+# buttons (or a Display Pack), CHOOSE lets you pick one on the spot instead:
+# see examples/display-pack-guided.txt.
+WIFI = SVSU-Guest
 
 [button A: Enroll]
 # On the Chromebook's welcome screen: opens enterprise enrollment.
