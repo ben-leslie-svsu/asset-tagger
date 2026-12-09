@@ -1467,6 +1467,8 @@ asset-tagger\
   tools\      List-TemplateObjects.ps1, New-AveryCalibration.ps1,
               Install-Shortcut.ps1, New-DemoData.ps1, Start-Demo.ps1 (run by hand)
   templates\  Brother\, DYMO\ design files
+  enroll-stick\  a Raspberry Pi Pico that presses Ctrl+Alt+E to enroll Chromebooks;
+                its own README.md (not part of the station)
   archive\    old config.json copies and test leftovers; nothing reads them
 ```
 

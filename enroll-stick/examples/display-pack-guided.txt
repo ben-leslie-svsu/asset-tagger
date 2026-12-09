@@ -1,0 +1,29 @@
+# Pico H + Pimoroni Pico Display Pack: one button per step, the screen says
+# what comes next. Nothing is typed until a button is pressed.
+
+[settings]
+hardware = pimoroni_display_pack
+hide_drive = no
+
+[vars]
+WIFI = Your-Open-WiFi-Name
+
+[button A: Enroll]
+PRESS CTRL ALT E
+SHOW Sign in with the enrollment account. B joins Wi-Fi if asked.
+
+[button B: Join Wi-Fi]
+# Adjust the Tab count on one Chromebook first (see README).
+SHOW Joining {WIFI}
+REPEAT 4 TAB
+PRESS ENTER
+WAIT 1.5
+TYPE {WIFI}
+PRESS ENTER
+SHOW Joined? Press A to enroll
+
+[button X: Next]
+PRESS ENTER
+
+[button Y: Back]
+PRESS ESC
