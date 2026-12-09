@@ -3,8 +3,9 @@
 # Lines starting with # are notes. Full reference: README.md.
 
 [settings]
-# pico                   a Pico with your own button(s) wired from a pin to GND
-# pimoroni_display_pack  Pico H + Pimoroni Pico Display Pack (screen, A B X Y)
+# pico                     a Pico with your own button(s) wired from a pin to GND
+# pimoroni_display_pack    Pico H + Pimoroni Pico Display Pack 1.14" (screen, A B X Y)
+# pimoroni_display_pack_2  Pico H + Pimoroni Pico Display Pack 2.0 (screen, A B X Y)
 hardware = pico
 # Which pin each button is on (pico only; the Display Pack's are built in).
 buttons = A:GP15

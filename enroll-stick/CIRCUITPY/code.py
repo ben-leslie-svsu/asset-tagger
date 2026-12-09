@@ -83,17 +83,22 @@ class Screen:
             self.display = adafruit_st7789.ST7789(
                 bus, width=d['width'], height=d['height'], rowstart=d['rowstart'],
                 colstart=d['colstart'], rotation=d['rotation'], backlight_pin=pin(d['backlight']))
+            # The built-in font is 6 pixels wide per character before scaling.
+            ts = d.get('title_scale', 2)
+            bs = d.get('body_scale', 2)
             group = displayio.Group()
-            self.title = label.Label(terminalio.FONT, text='', scale=2, color=0xFFFFFF, x=6, y=14)
-            self.body = label.Label(terminalio.FONT, text='', scale=2, color=0xC8C8C8, x=6, y=46,
-                                    line_spacing=1.0)
+            self.title = label.Label(terminalio.FONT, text='', scale=ts, color=0xFFFFFF, x=6, y=7 * ts)
+            self.body = label.Label(terminalio.FONT, text='', scale=bs, color=0xC8C8C8, x=6,
+                                    y=d.get('body_y', 46), line_spacing=1.0)
             group.append(self.title)
             group.append(self.body)
             try:
                 self.display.root_group = group
             except AttributeError:
                 self.display.show(group)
-            self.width = max(10, d['width'] // 12 - 1)
+            self.title_width = max(8, d['width'] // (6 * ts) - 1)
+            self.width = max(10, d['width'] // (6 * bs) - 1)
+            self.lines = d.get('body_lines', 4)
             self.ok = True
         except Exception as e:
             print('screen not started:', e)
@@ -104,9 +109,9 @@ class Screen:
         print('[%s] %s' % (title, body))
         if not self.ok:
             return
-        self.title.text = title[:self.width]
+        self.title.text = title[:self.title_width]
         self.title.color = self.COLOURS.get(colour, 0xFFFFFF)
-        self.body.text = '\n'.join(es.wrap(body, self.width)[:4])
+        self.body.text = '\n'.join(es.wrap(body, self.width)[:self.lines])
 
 
 # ------------------------------------------------------------------ buttons

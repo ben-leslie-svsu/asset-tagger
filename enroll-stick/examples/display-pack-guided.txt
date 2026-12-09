@@ -1,8 +1,9 @@
 # Pico H + Pimoroni Pico Display Pack: one button per step, the screen says
 # what comes next. Nothing is typed until a button is pressed.
+# For the 1.14" pack, change the hardware line to: pimoroni_display_pack
 
 [settings]
-hardware = pimoroni_display_pack
+hardware = pimoroni_display_pack_2
 hide_drive = no
 
 [vars]

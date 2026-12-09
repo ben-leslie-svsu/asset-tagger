@@ -159,6 +159,10 @@ def modules(sim, button_pins):
 
     class ST7789(Any):
         root_group = None
+
+        def __init__(self, *a, **k):
+            Any.__init__(self)
+            sim.screen_args = k
     st7789.ST7789 = ST7789
     m['adafruit_st7789'] = st7789
     dt = types.ModuleType('adafruit_display_text')
@@ -263,6 +267,28 @@ class Firmware(unittest.TestCase):
         self.assertEqual(typed(sim), ['ENTER', 'CONTROL+ALT+E'])
         self.assertTrue(any('Ready' in s for s in sim.shown), sim.shown)
         self.assertTrue(any('Done' in s for s in sim.shown), sim.shown)
+        # The example is set up for the 2.0" pack: full 320x240, no offsets.
+        a = sim.screen_args
+        self.assertEqual((a['width'], a['height'], a['rowstart'], a['colstart'], a['rotation']), (320, 240, 0, 0, 270))
+
+    def test_small_display_pack_keeps_its_offsets(self):
+        cfg = '[settings]\nhardware = pimoroni_display_pack\n[button A]\nSHOW ' + 'word ' * 40
+        sim = Sim([('A', 1.0)], cfg, display=True)
+        run_file('code.py', sim, PACK)
+        a = sim.screen_args
+        self.assertEqual((a['width'], a['height'], a['rowstart'], a['colstart']), (240, 135, 40, 53))
+        long = [s for s in sim.shown if s.startswith('word')][0].split('\n')
+        self.assertEqual(len(long), 4)                       # 4 lines fit on the small screen
+        self.assertTrue(all(len(x) <= 19 for x in long), long)
+
+    def test_big_display_pack_fits_more_text(self):
+        cfg = '[settings]\nhardware = pimoroni_display_pack_2\n[button A]\nSHOW ' + 'word ' * 40
+        sim = Sim([('A', 1.0)], cfg, display=True)
+        run_file('code.py', sim, PACK)
+        long = [s for s in sim.shown if s.startswith('word')][0].split('\n')
+        self.assertEqual(len(long), 6)
+        self.assertTrue(all(len(x) <= 25 for x in long), long)
+        self.assertTrue(any(len(x) > 19 for x in long), long)
 
     def test_a_button_with_no_steps_does_nothing(self):
         cfg = '[settings]\nbuttons = A:GP15, B:GP14\n[button A]\nPRESS TAB'

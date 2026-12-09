@@ -108,6 +108,14 @@ class Errors(unittest.TestCase):
         self.assertEqual(cfg.errors, [])
         self.assertEqual([b for b, _ in es.hardware(cfg)['buttons']], ['A', 'B', 'X', 'Y'])
 
+    def test_display_pack_2(self):
+        cfg = es.parse('[settings]\nhardware = pimoroni_display_pack_2\n[button Y]\nPRESS ESC')
+        self.assertEqual(cfg.errors, [])
+        hw = es.hardware(cfg)
+        self.assertEqual(hw['buttons'], [('A', 'GP12'), ('B', 'GP13'), ('X', 'GP14'), ('Y', 'GP15')])
+        self.assertEqual((hw['display']['width'], hw['display']['height']), (320, 240))
+        self.assertEqual(hw['led'], ('GP6', 'GP7', 'GP8'))
+
     def test_custom_buttons(self):
         cfg = es.parse('[settings]\nbuttons = A:GP15, B:gp14\n[button B]\nPRESS TAB')
         self.assertEqual(cfg.errors, [])

@@ -29,7 +29,19 @@ PROFILES = {
     'pimoroni_display_pack': {
         'buttons': [('A', 'GP12'), ('B', 'GP13'), ('X', 'GP14'), ('Y', 'GP15')],
         'display': {'driver': 'st7789', 'width': 240, 'height': 135, 'rowstart': 40, 'colstart': 53,
-                    'rotation': 270, 'sck': 'GP18', 'mosi': 'GP19', 'dc': 'GP16', 'cs': 'GP17', 'backlight': 'GP20'},
+                    'rotation': 270, 'sck': 'GP18', 'mosi': 'GP19', 'dc': 'GP16', 'cs': 'GP17', 'backlight': 'GP20',
+                    'title_scale': 2, 'body_scale': 2, 'body_y': 46, 'body_lines': 4},
+        'led': ('GP6', 'GP7', 'GP8'),
+        'led_active_low': True,
+    },
+    # Pimoroni Pico Display Pack 2.0: the same pins as the 1.14" pack, with a
+    # 2.0" 320x240 screen (no offsets). Pins from Pimoroni's pico_display_2
+    # library; screen settings from Adafruit's ST7789 example for this pack.
+    'pimoroni_display_pack_2': {
+        'buttons': [('A', 'GP12'), ('B', 'GP13'), ('X', 'GP14'), ('Y', 'GP15')],
+        'display': {'driver': 'st7789', 'width': 320, 'height': 240, 'rowstart': 0, 'colstart': 0,
+                    'rotation': 270, 'sck': 'GP18', 'mosi': 'GP19', 'dc': 'GP16', 'cs': 'GP17', 'backlight': 'GP20',
+                    'title_scale': 3, 'body_scale': 2, 'body_y': 70, 'body_lines': 6},
         'led': ('GP6', 'GP7', 'GP8'),
         'led_active_low': True,
     },

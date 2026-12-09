@@ -19,8 +19,9 @@ Edge; it needs no internet.
 **Status:** the parser and firmware are covered by tests on a PC (see
 [Tests](#tests)), but this hasn't been tried on real hardware or a Chromebook
 yet. Before using it on a cart of devices, try every button on one Chromebook.
-The Display Pack pin numbers are from Pimoroni's pinout and haven't been
-checked on a board either.
+The Display Pack pins come from Pimoroni's own code for both packs, and the
+screen settings from Adafruit's examples for each pack, but neither has been
+checked on a board here yet.
 
 ## Parts
 
@@ -30,7 +31,7 @@ Either set will work. The same firmware runs on both.
 |---|---|---|
 | Board | Raspberry Pi Pico, Pico W, or Pico 2 | **Pico H** (headers already soldered) |
 | Button | One 6 or 12 mm tactile push button and 2 jumper wires per button | Built in: A, B, X, Y |
-| Screen | None; the onboard LED shows the state | Pimoroni **Pico Display Pack** (1.14", 240x135), plugs onto the back of the Pico H |
+| Screen | None; the onboard LED shows the state | Pimoroni **Pico Display Pack 2.0** (2.0", 320x240) or the original **Pico Display Pack** (1.14", 240x135). Both plug onto the back of the Pico H. |
 | Case | Any small Pico case with a hole for the button | Optional: one that leaves the screen and buttons open, or 3D-print one |
 
 **Which Pico:** the Raspberry Pi Foundation's own boards are named Pico, Pico H,
@@ -60,8 +61,10 @@ firmware turns on the Pico's internal pull-up.
 To add more buttons, wire them to other free GP pins and list them in
 `enroll.txt`, for example `buttons = A:GP15, B:GP14`.
 
-The Display Pack needs no wiring: plug it onto the back of the Pico H, with
-the USB end matching the outline printed on the pack.
+The Display Packs need no wiring: plug the pack onto the back of the Pico H,
+with the USB end matching the outline printed on the pack. Then set
+`hardware` in `enroll.txt` to `pimoroni_display_pack_2` (2.0") or
+`pimoroni_display_pack` (1.14").
 
 ## Installing
 
@@ -115,7 +118,7 @@ Pick a ready-made setup from `examples\` (or **Start from** in the editor):
 | File | What it does |
 |---|---|
 | `examples\ctrl-alt-e-only.txt` | Plain Pico, one button: Ctrl+Alt+E. Same as the default. |
-| `examples\display-pack-guided.txt` | Display Pack. A: Ctrl+Alt+E. B: join Wi-Fi. X: Enter. Y: Esc (back). |
+| `examples\display-pack-guided.txt` | Display Pack 2.0 (one line to change for the 1.14"). A: Ctrl+Alt+E. B: join Wi-Fi. X: Enter. Y: Esc (back). |
 | `examples\full-enrollment.txt` | Types the enrollment account and password, waiting for a press between screens. Read [Security](#security) first. |
 
 Copy one onto the stick as `enroll.txt`.
@@ -177,8 +180,8 @@ SHOW Sign in with the enrollment account
 
 | Setting | Default | What it does |
 |---|---|---|
-| `hardware` | `pico` | `pico` (your own buttons, onboard LED) or `pimoroni_display_pack` |
-| `buttons` | `A:GP15` | Pico only: name and pin of each button, comma between. The Display Pack's A, B, X, Y are built in. |
+| `hardware` | `pico` | `pico` (your own buttons, onboard LED), `pimoroni_display_pack_2` (Display Pack 2.0) or `pimoroni_display_pack` (Display Pack 1.14") |
+| `buttons` | `A:GP15` | Pico only: name and pin of each button, comma between. The Display Packs' A, B, X, Y are built in. |
 | `hide_drive` | `no` | `yes` hides the CIRCUITPY drive unless the first button (A) is held while plugging in. See [Security](#security). |
 | `type_delay` | `0.02` | Seconds between typed characters. Raise it (to 0.05) if characters go missing. |
 | `step_delay` | `0.3` | Seconds after every step, so the Chromebook keeps up |

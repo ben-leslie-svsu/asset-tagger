@@ -59,7 +59,8 @@
       <label>Hardware
         <select id="hardware">
           <option value="pico">Pico with my own button(s)</option>
-          <option value="pimoroni_display_pack">Pico H + Pimoroni Pico Display Pack</option>
+          <option value="pimoroni_display_pack">Pico H + Pimoroni Pico Display Pack (1.14")</option>
+          <option value="pimoroni_display_pack_2">Pico H + Pimoroni Pico Display Pack 2.0</option>
         </select>
       </label>
       <span id="pinsbox">
@@ -70,7 +71,7 @@
       <label>Seconds between typed characters <input type="number" id="type_delay" step="0.01" min="0" max="5" value="0.02"></label>
       <label>Seconds after each step <input type="number" id="step_delay" step="0.05" min="0" max="5" value="0.3"></label>
       <label class="check"><input type="checkbox" id="hide_drive"> Hide the stick's drive unless button A is held at plug-in</label>
-      <p class="hint">Wire each button from its pin to any GND pin; no resistor is needed. The Display Pack's buttons A, B, X, Y are built in.</p>
+      <p class="hint">Wire each button from its pin to any GND pin; no resistor is needed. The Display Packs' buttons A, B, X, Y are built in (both sizes).</p>
     </section>
     <section>
       <h2>Variables</h2>
@@ -116,6 +117,7 @@ const Core = (() => {
   const PROFILES = {
     pico: { buttons: [['A', 'GP15']] },
     pimoroni_display_pack: { buttons: [['A', 'GP12'], ['B', 'GP13'], ['X', 'GP14'], ['Y', 'GP15']] },
+    pimoroni_display_pack_2: { buttons: [['A', 'GP12'], ['B', 'GP13'], ['X', 'GP14'], ['Y', 'GP15']] },
   };
   const COMMANDS = ['PRESS', 'REPEAT', 'TYPE', 'TYPELN', 'WAIT', 'WAITBUTTON', 'SHOW'];
   const KEYS = new Set(['CTRL', 'CONTROL', 'ALT', 'SHIFT', 'GUI', 'SEARCH', 'LAUNCHER', 'WINDOWS', 'COMMAND', 'ENTER', 'RETURN', 'TAB',
@@ -251,7 +253,7 @@ const Core = (() => {
 
   const TEMPLATES = {
     ctrl: '[settings]\nhardware = pico\nbuttons = A:GP15\n[vars]\nWIFI = Your-Open-WiFi-Name\n[button A: Enroll]\nPRESS CTRL ALT E\nSHOW Enrollment screen: sign in with the enrollment account\n',
-    guided: '[settings]\nhardware = pimoroni_display_pack\n[vars]\nWIFI = Your-Open-WiFi-Name\n[button A: Enroll]\nPRESS CTRL ALT E\nSHOW Sign in with the enrollment account. B joins Wi-Fi if asked.\n[button B: Join Wi-Fi]\nSHOW Joining {WIFI}\nREPEAT 4 TAB\nPRESS ENTER\nWAIT 1.5\nTYPE {WIFI}\nPRESS ENTER\nSHOW Joined? Press A to enroll\n[button X: Next]\nPRESS ENTER\n[button Y: Back]\nPRESS ESC\n',
+    guided: '[settings]\nhardware = pimoroni_display_pack_2\n[vars]\nWIFI = Your-Open-WiFi-Name\n[button A: Enroll]\nPRESS CTRL ALT E\nSHOW Sign in with the enrollment account. B joins Wi-Fi if asked.\n[button B: Join Wi-Fi]\nSHOW Joining {WIFI}\nREPEAT 4 TAB\nPRESS ENTER\nWAIT 1.5\nTYPE {WIFI}\nPRESS ENTER\nSHOW Joined? Press A to enroll\n[button X: Next]\nPRESS ENTER\n[button Y: Back]\nPRESS ESC\n',
     full: '[settings]\nhardware = pico\nbuttons = A:GP15\nhide_drive = yes\ntype_delay = 0.03\n[vars]\nEMAIL = enroll@yourschool.org\nPASSWORD = change-me\n[button A: Enroll]\nPRESS CTRL ALT E\nWAITBUTTON Sign-in screen showing? Press to type the account\nTYPELN {EMAIL}\nWAITBUTTON Password screen showing? Press to type it\nTYPELN {PASSWORD}\nWAITBUTTON Enrolled? Press to finish\nPRESS ENTER\nSHOW Enrolled. Next Chromebook.\n',
   };
 
