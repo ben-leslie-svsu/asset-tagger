@@ -116,8 +116,8 @@ Replace `code.py` if CircuitPython already put one there.
 
 Edit `enroll.txt` on the CIRCUITPY drive, either in Notepad or by using
 `configurator.html` (Save, then choose the CIRCUITPY drive). Put the enroll-only
-account's address in `EMAIL =` (the stick warns while it still says
-`your-enroll-account@svsu.org`). The default file joins `SVSU-Guest` in its
+account's address in `EMAIL =` (the editor and the PC check warn while it
+still says `your-enroll-account@svsu.org`). The default file joins `SVSU-Guest` in its
 (switched-off) Wi-Fi step; change `WIFI =` for another building. The Display
 Pack setup asks which network instead (see
 [Joining the open Wi-Fi](#joining-the-open-wi-fi)). When the file is saved, the
