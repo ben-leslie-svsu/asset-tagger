@@ -211,8 +211,33 @@ $txtQual.TabStop = $false
 $txtQual.Anchor = 'Top,Right'
 $txtQual.Text = "$($cfg.SerialMustContain)".Trim()
 $form.Controls.Add($txtQual)
+# The school, in Hand out only, where the serial qualifier is in Tag devices:
+# the location every hand-out records, and with schools.csv the OU. Pick one
+# from the list or type any text. See "schools" in 04-Devices.
+$lblSchool = New-Object System.Windows.Forms.Label
+$lblSchool.Text = 'School'
+$lblSchool.Font = New-Object System.Drawing.Font('Segoe UI', 9)
+$lblSchool.Location = New-Object System.Drawing.Point(388, 16)
+$lblSchool.Size = New-Object System.Drawing.Size(52, 20)
+$lblSchool.TextAlign = 'TopRight'
+$lblSchool.Anchor = 'Top,Right'
+$lblSchool.Visible = $false
+$form.Controls.Add($lblSchool)
+
+$cboSchool = New-Object System.Windows.Forms.ComboBox
+$cboSchool.DropDownStyle = 'DropDown'
+$cboSchool.Font = New-Object System.Drawing.Font('Segoe UI', 10)
+$cboSchool.Location = New-Object System.Drawing.Point(444, 12)
+$cboSchool.Size = New-Object System.Drawing.Size(206, 26)
+$cboSchool.MaxLength = 80
+$cboSchool.TabStop = $false
+$cboSchool.Anchor = 'Top,Right'
+$cboSchool.Visible = $false
+$form.Controls.Add($cboSchool)
+$ttSchool = New-Object System.Windows.Forms.ToolTip
+$ttSchool.SetToolTip($cboSchool, "The school these devices are going to. It becomes each device's location, and with the student's grade picks its OU (schools.csv). Pick from the list or type any location; Enter goes back to the scan box.")
 $ttQual = New-Object System.Windows.Forms.ToolTip
-$ttQual.SetToolTip($txtQual, 'A few characters every serial in this batch has, such as CND. For a mixed batch list several, separated by commas: MPT, CND, QRZ - a serial needs just one of them. A scan with none is refused as the wrong barcode. Press Enter to apply; empty turns it off.')
+$ttQual.SetToolTip($txtQual,'A few characters every serial in this batch has, such as CND. For a mixed batch list several, separated by commas: MPT, CND, QRZ - a serial needs just one of them. A scan with none is refused as the wrong barcode. Press Enter to apply; empty turns it off.')
 
 $lvPool = New-Object System.Windows.Forms.ListView
 $lvPool.Location = New-Object System.Drawing.Point(20, 244)

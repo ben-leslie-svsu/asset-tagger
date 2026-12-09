@@ -16,7 +16,9 @@ function Get-FunctionText([string]$Text, [string]$Name) {
 foreach ($fn in 'ConvertTo-CsvField', 'Get-CleanSerial', 'Find-TaggedAssetId', 'Get-AssetIdMatch', 'Initialize-Students', 'Find-Student', 'Format-Student',
                 'Get-StudentDevices', 'Get-StudentSuggestions', 'Resolve-StudentText', 'Format-LocalTime', 'Get-DeviceHistory', 'Invoke-DeviceHandOut', 'Get-RosterSummary', 'Add-LogLines', 'Add-IssueRow', 'Resolve-Device', 'Get-IssuePlan', 'Invoke-Issue', 'Invoke-Return',
                 'Find-StudentColumns', 'Get-RowText', 'Get-RosterImportPlan', 'Save-Roster', 'Get-BackupFiles', 'Get-RecordHash', 'Invoke-PrintStudentLabel', 'Resolve-AppPath',
-                'Initialize-Conditions', 'Get-DeviceCondition', 'Test-SpareDevice', 'Format-DeviceCondition') {
+                'Initialize-Conditions', 'Get-DeviceCondition', 'Test-SpareDevice', 'Format-DeviceCondition',
+                'Get-StudentInfo', 'ConvertTo-GradeKey', 'Initialize-Schools', 'Find-School', 'Format-OuName', 'Get-HandOutPlace', 'Get-ReturnPlace',
+                'Add-PlaceRow', 'Initialize-Places', 'Format-PlaceText') {
     . ([scriptblock]::Create((Get-FunctionText $src $fn)))
 }
 function Update-RowContent([string]$Id) { $script:RowUpdates += $Id }

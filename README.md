@@ -1364,6 +1364,90 @@ two columns, serial and asset number.
 Drive, check that your district allows student records there; a district
 shared drive is the safer home. The roster itself is deliberately not backed up.
 
+### Schools: location and OU
+
+In Hand out, a **School** box takes the place of *Serial must contain* (the
+two share a spot; `Set-ScanMode` swaps them). Pick a school or type any text,
+then Enter; the cursor goes back to the scan box. It is saved as
+`HandOutSchool` in `config.json`.
+
+`schools.csv`, beside the script (`SchoolsCsv` in `config.json`), lists the
+schools and their Google Admin OUs, one row per OU:
+
+```
+School,Grade,OU
+Fisher Elementary,,/Users and Groups/Students/Fisher Elementary
+Fisher Elementary,2,/Users and Groups/Students/Fisher Elementary/2nd. Grade
+```
+
+A blank Grade is the school's top-level OU, where spares go. Grades are
+compared by `ConvertTo-GradeKey`, so `02`, `2`, `2nd` and `Grade 2` are the
+same grade, and `K`, `KG` and `Kindergarten` are K. The shipped file has AMHS
+(6 to 12) and Fisher Elementary (K to 4), taken from a Google Admin device
+export; OUs with no devices in that export (Fisher 5th grade, if it exists)
+aren't in it. Once the station is linked to Google, the full OU list can come
+from the Admin SDK (`orgunits.list`) instead. An OU that doesn't start with `/`
+is skipped, and Hand out's banner says which row.
+
+Every `Issued` and `Returned` row in `issues.csv` also writes a row to
+`data\device-places.csv` (`Add-IssueRow` -> `Add-PlaceRow`):
+`AssetID,Serial,StudentID,Action,School,Location,OU,TimestampUtc,Operator`.
+
+- **Issued:** Location is the School box text; OU the student's grade OU at
+  that school (`Get-HandOutPlace`). No school picked, a location that isn't in
+  `schools.csv`, or a grade with no OU: the OU is blank, and the hand-out
+  banner turns amber and says why. The hand-out itself goes ahead.
+- **Returned:** StudentID blank; the school the device was last handed out at,
+  with its top-level OU (`Get-ReturnPlace`), whatever the School box says now.
+  Undoing a check-in goes back to that school's grade OU.
+
+Nothing is sent anywhere yet. The file is the queue for the Google link: the
+last row per device is what its Google record should say (location, OU, and
+the student ID as the annotated user). It holds student IDs but no names. With
+no `schools.csv` and nothing typed in the School box, none of this shows.
+
+## Google Admin (read-only look-up)
+
+**Setup > Google Admin (look up a Chromebook)...**, or right-click a row >
+**Look up in Google Admin...**, finds a Chromebook in Google Admin by serial
+(or by asset tag, through the station's own serial for it) and shows its
+status, model, OU, asset ID, location, user, enrollment and last sync. A
+device tagged here gets its asset ID compared with the station's.
+
+It only reads. The scopes are `openid email` and
+`admin.directory.device.chromeos.readonly`; no write call exists in the code
+yet. Writing (asset ID, location, OU, user from `device-places.csv`) comes
+later, with its own scope.
+
+**Sign-in** (`17-Google.ps1`) is OAuth for installed apps with PKCE:
+
+1. The client file is `GoogleClientFile` in `config.json`, or else the first
+   `data\client_secret*.json`. It must be a *Desktop app* client (a *web*
+   client is refused with a message). It is read when needed, never copied,
+   shown or logged.
+2. Sign in opens the default browser on Google's sign-in page. The redirect
+   comes back to a `TcpListener` on `127.0.0.1` at a random port, open only for
+   that sign-in (5 minutes, Cancel stops it). The `state` must match.
+3. The code is exchanged for tokens (`code_verifier` included). The refresh
+   token is saved to `data\google-signin.dat`, encrypted with
+   `ConvertFrom-SecureString` (DPAPI, this Windows user on this PC). The access
+   token stays in memory and is refreshed when it runs out. An `invalid_grant`
+   on refresh deletes the saved sign-in and asks for a new one.
+4. Sign out revokes the refresh token at Google and deletes the file.
+
+`google-signin.dat` is not in the backups: a copy would be useless elsewhere,
+and the account can always sign in again.
+
+**Look-up:** `GET .../customer/my_customer/devices/chromeos` with
+`query=id:<serial>` (the Admin console's serial search), then the serial as
+plain text if that finds nothing; only exact serial matches are shown. A 403
+means the account lacks a Chrome device admin role or the app isn't trusted
+(Security > API controls).
+
+Every request goes through `Invoke-GoogleRequest`; the `Google` test suite
+replaces it, and its pretend browser answers the real loopback listener, so
+the tests never reach Google.
+
 ## Existing devices (old list)
 
 **File > Import existing devices...** (`Invoke-ImportOldList`) brings in a list
@@ -1457,9 +1541,11 @@ asset-tagger\
   demo\data\  made-up records for the demo; the only data in git
   Scan-And-Print.ps1                      the station: start-up, then loads lib\station\
   config.json, Help.html, README.md
+  schools.csv                             schools and their Google Admin OUs (School box)
   station.ico                             the window and shortcut icon
   data\       asset_ids.csv, assignments.csv, students.csv, issues.csv, old-list.csv,
-              device-status.csv, imports.csv, import-followups.csv,
+              device-status.csv, imports.csv, import-followups.csv, device-places.csv,
+              client_secret_*.json (Google), google-signin.dat (encrypted),
               records-reviewed.txt, errors.log, station.lock,
               backups\, reports\, exports\
   lib\        Avery-Engine.ps1, Dymo-Engine.ps1, Avery-Designer.ps1,
@@ -1538,7 +1624,7 @@ would:
 | `01-Config.ps1` | Settings, file locations, the `-UiTest` sandbox, design-file folders, label profiles |
 | `02-Records.ps1` | Reading and writing the logs and the pool; the record check |
 | `03-OldList.ps1` | Importing existing devices, partly-imported follow-ups, Undo last import |
-| `04-Devices.ps1` | Replacement labels, reassigning, students (hand out, check in), device condition |
+| `04-Devices.ps1` | Replacement labels, reassigning, students (hand out, check in), device condition, schools and device places |
 | `05-Backup.ps1` | Local and off-machine backups |
 | `06-AssetImport.ps1` | Reading asset-ID lists (CSV, TSV, XLS, XLSX) |
 | `07-Printing.ps1` | b-PAC (Brother), DYMO and Avery printing; the barcode fit check |
@@ -1551,6 +1637,7 @@ would:
 | `14-Tagging.ps1` | Tagging scans, reprints, replacement labels, the reassign window |
 | `15-StudentWindows.ps1` | Roster import, Students window, device window |
 | `16-Menus.ps1` | Help, backup status, print status, start-up, the menu bar |
+| `17-Google.ps1` | Google Admin: sign-in and the read-only Chromebook look-up window |
 
 Rules for editing:
 
@@ -1607,7 +1694,8 @@ see [Backups](#backups).
 The station copies every record it keeps into a timestamped folder
 (`yyyyMMdd-HHmmss`): `assignments.csv`, `issues.csv`, `asset_ids.csv`,
 `students.csv` (the roster), `old-list.csv`, `device-status.csv`,
-`imports.csv`, `import-followups.csv` and `config.json`.
+`imports.csv`, `import-followups.csv`, `device-places.csv`, `schools.csv` and
+`config.json`.
 
 - **when it starts**, **every `BackupEveryMinutes`** (default 10) while it is
   open, and **when it closes**;

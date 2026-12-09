@@ -440,6 +440,7 @@ function Initialize-Students {
         }
     }
     Initialize-Conditions
+    if (Get-Command Initialize-Schools -ErrorAction SilentlyContinue) { Initialize-Schools; Initialize-Places }
     # Partly imported devices (import-followups.csv), marked in the list.
     if (Get-Command Initialize-ImportFollowUps -ErrorAction SilentlyContinue) { Initialize-ImportFollowUps }
 }
@@ -628,12 +629,176 @@ function Get-RosterSummary {
 }
 
 function Add-IssueRow {
-    param([string]$AssetId, [string]$Serial, [string]$StudentId, [string]$Name, [string]$Action, [string]$Notes)
+    # -School: the school for an Issued row (default: the School box on the
+    # Hand out screen). A Returned row uses the school of the last hand-out.
+    param([string]$AssetId, [string]$Serial, [string]$StudentId, [string]$Name, [string]$Action, [string]$Notes, [object]$School = $null)
     if (-not (Test-Path -LiteralPath $script:IssuePath)) {
         Set-Content -LiteralPath $script:IssuePath -Value 'AssetID,Serial,StudentID,StudentName,Action,TimestampUtc,Operator,Notes' -Encoding UTF8
     }
     $f = @($AssetId, $Serial, $StudentId, $Name, $Action, [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ'), $env:USERNAME, $Notes)
     Add-LogLines $script:IssuePath @((($f | ForEach-Object { ConvertTo-CsvField $_ }) -join ','))
+    # Where the device belongs in Google Admin now (device-places.csv). This
+    # never undoes the hand-out or check-in: issues.csv has it either way.
+    $script:LastPlace = $null
+    try {
+        if ($Action -eq 'Issued') {
+            $sch = if ($null -ne $School) { [string]$School } else { [string]$script:HandOutSchool }
+            $place = Get-HandOutPlace -StudentId $StudentId -School $sch
+            Add-PlaceRow -AssetId $AssetId -Serial $Serial -StudentId $StudentId -Action $Action -Place $place
+        } else {
+            $place = Get-ReturnPlace $AssetId
+            Add-PlaceRow -AssetId $AssetId -Serial $Serial -StudentId '' -Action $Action -Place $place
+        }
+        $script:LastPlace = $place
+    } catch {
+        $script:LastPlace = @{ School = ''; Location = ''; OU = ''; Note = "device-places.csv was not updated: $($_.Exception.Message)"; Failed = $true }
+    }
+}
+
+# ---- schools: where a device belongs in Google Admin
+#
+# schools.csv, beside the script, lists each school's OUs, one row each:
+#
+#   School,Grade,OU
+#   Fisher Elementary,,/Users and Groups/Students/Fisher Elementary
+#   Fisher Elementary,K,/Users and Groups/Students/Fisher Elementary/Grade K
+#   Fisher Elementary,1,/Users and Groups/Students/Fisher Elementary/1st. Grade
+#
+# A blank Grade is the school's top-level OU, where spares go. Grades match the
+# roster's however either writes them (01, 1, 1st, Grade 1; K, KG).
+#
+# The School box on the Hand out screen is the device's location in Google:
+# pick a school from schools.csv, or type any text. A hand-out records the
+# school, that text and the student's grade OU in device-places.csv; a
+# check-in records the same school with its top-level OU. Nothing goes to
+# Google yet: the Google link will send what this file says.
+
+$script:Schools = [ordered]@{}
+$script:SchoolProblems = @()
+$script:PlaceByAsset = @{}
+$script:HandOutSchool = "$($cfg.HandOutSchool)".Trim()
+
+function ConvertTo-GradeKey([string]$Grade) {
+    # One spelling per grade: '01', '1', '1st', 'Grade 1' -> '1'; 'KG' -> 'K'.
+    # Anything else (PK3, EE4) as it is, in capitals.
+    $g = ("$Grade".Trim().ToUpperInvariant() -replace '\.', '') -replace '\s+', ' '
+    $g = ($g -replace '^GRADE ', '') -replace ' GRADE$', ''
+    if ($g -match '^0*(\d+)(ST|ND|RD|TH)?$') { return [string][int]$Matches[1] }
+    if ($g -in 'K', 'KG', 'KINDERGARTEN') { return 'K' }
+    return $g
+}
+
+function Initialize-Schools {
+    $script:Schools = [ordered]@{}
+    $script:SchoolProblems = @()
+    if (-not $script:SchoolsPath -or -not (Test-Path -LiteralPath $script:SchoolsPath)) { return }
+    $row = 1
+    foreach ($r in @(Import-Csv -LiteralPath $script:SchoolsPath)) {
+        $row++
+        $s = "$($r.School)".Trim(); $ou = "$($r.OU)".Trim()
+        if (-not $s) { continue }
+        if ($ou -and $ou -notmatch '^/') { $script:SchoolProblems += "schools.csv row ${row}: an OU starts with / ($ou)"; continue }
+        $have = Find-School $s
+        if (-not $have) { $have = @{ Name = $s; Top = ''; Grades = @{} }; $script:Schools[$s] = $have }
+        $k = ConvertTo-GradeKey $r.Grade
+        if ($k -eq '') { $have.Top = $ou } elseif ($ou) { $have.Grades[$k] = $ou }
+    }
+}
+
+function Find-School([string]$Name) {
+    # The school in schools.csv with this name (any capitals), or $null.
+    $t = "$Name".Trim()
+    if (-not $t -or -not $script:Schools) { return $null }
+    foreach ($k in @($script:Schools.Keys)) { if ([string]$k -eq $t) { return $script:Schools[$k] } }
+    return $null
+}
+
+function Get-SchoolNames { return @($script:Schools.Keys | ForEach-Object { [string]$_ }) }
+
+function Format-OuName([string]$Ou) {
+    # The last part of an OU path, for the banner: '.../Fisher Elementary/2nd. Grade' -> '2nd. Grade'.
+    $p = @("$Ou".Trim('/') -split '/' | Where-Object { $_ })
+    if ($p.Count) { return $p[-1] } else { return '/' }
+}
+
+function Get-HandOutPlace {
+    # Where a device handed to this student belongs: @{ School; Location; OU; Note }.
+    # Location is the School box as typed; OU the student's grade OU at that
+    # school. When there is no OU, Note says why.
+    param([string]$StudentId, [string]$School)
+    $loc = "$School".Trim()
+    $p = @{ School = ''; Location = $loc; OU = ''; Note = '' }
+    if (-not $loc) { $p.Note = 'No school picked, so no location or OU was recorded.'; return $p }
+    $s = Find-School $loc
+    if (-not $s) { $p.Note = "'$loc' is not a school in schools.csv: the location is recorded, but no OU."; return $p }
+    $p.School = $s.Name
+    $info = Get-StudentInfo $StudentId
+    $g = if ($info) { "$($info.Grade)".Trim() } else { '' }
+    if (-not $g) { $p.Note = "The roster has no grade for this student, so no OU was recorded."; return $p }
+    $k = ConvertTo-GradeKey $g
+    if ($s.Grades.ContainsKey($k)) { $p.OU = [string]$s.Grades[$k] }
+    else { $p.Note = "$($s.Name) has no OU for grade $g in schools.csv, so no OU was recorded." }
+    return $p
+}
+
+function Get-ReturnPlace([string]$AssetId) {
+    # Where a checked-in device belongs: the top-level OU of the school it was
+    # handed out at (or of the School box, if that is not known).
+    $last = $script:PlaceByAsset[[string]$AssetId]
+    $name = if ($last -and "$($last.School)".Trim()) { "$($last.School)".Trim() }
+            elseif ($last -and "$($last.Location)".Trim()) { "$($last.Location)".Trim() }
+            else { "$($script:HandOutSchool)".Trim() }
+    $p = @{ School = ''; Location = $name; OU = ''; Note = '' }
+    if (-not $name) { $p.Note = 'No school known, so no location or OU was recorded.'; return $p }
+    $s = Find-School $name
+    if (-not $s) { $p.Note = "'$name' is not a school in schools.csv: the location is recorded, but no OU."; return $p }
+    $p.School = $s.Name
+    if ($s.Top) { $p.OU = [string]$s.Top } else { $p.Note = "$($s.Name) has no top-level OU in schools.csv, so no OU was recorded." }
+    return $p
+}
+
+function Add-PlaceRow {
+    param([string]$AssetId, [string]$Serial, [string]$StudentId, [string]$Action, $Place)
+    if (-not $script:PlacesPath -or -not $Place) { return }
+    if (-not (Test-Path -LiteralPath $script:PlacesPath)) {
+        Set-Content -LiteralPath $script:PlacesPath -Value 'AssetID,Serial,StudentID,Action,School,Location,OU,TimestampUtc,Operator' -Encoding UTF8
+    }
+    $at = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')
+    $f = @($AssetId, $Serial, $StudentId, $Action, $Place.School, $Place.Location, $Place.OU, $at, $env:USERNAME)
+    Add-LogLines $script:PlacesPath @((($f | ForEach-Object { ConvertTo-CsvField ([string]$_) }) -join ','))
+    $script:PlaceByAsset[[string]$AssetId] = @{ StudentId = $StudentId; Action = $Action; School = [string]$Place.School; Location = [string]$Place.Location; OU = [string]$Place.OU; At = $at }
+}
+
+function Initialize-Places {
+    # The last row of device-places.csv for each device.
+    $script:PlaceByAsset = @{}
+    if (-not $script:PlacesPath -or -not (Test-Path -LiteralPath $script:PlacesPath)) { return }
+    foreach ($r in @(Import-Csv -LiteralPath $script:PlacesPath)) {
+        $script:PlaceByAsset["$($r.AssetID)"] = @{ StudentId = "$($r.StudentID)"; Action = "$($r.Action)"; School = "$($r.School)"; Location = "$($r.Location)"; OU = "$($r.OU)"; At = "$($r.TimestampUtc)" }
+    }
+}
+
+function Format-PlaceText($Place) {
+    # For the banner: ' Location: Fisher Elementary, OU 2nd. Grade.' or the note.
+    if (-not $Place) { return '' }
+    # A station with no schools.csv and nothing typed in the School box: say nothing.
+    if (-not $Place.Failed -and -not "$($Place.Location)".Trim() -and -not ($script:Schools -and $script:Schools.Count)) { return '' }
+    $t = ''
+    if ("$($Place.Location)".Trim()) { $t = " Location: $("$($Place.Location)".Trim())" }
+    if ("$($Place.OU)".Trim()) { $t += ", OU $(Format-OuName $Place.OU)." } elseif ($t) { $t += '.' }
+    if ("$($Place.Note)".Trim()) { $t += " $("$($Place.Note)".Trim())" }
+    return $t
+}
+
+function Set-HandOutSchool([string]$Name) {
+    # The School box changed: remember it (saved, so it is there after a restart).
+    $n = "$Name".Trim()
+    $s = Find-School $n
+    if ($s) { $n = $s.Name }
+    if ($n -eq "$($script:HandOutSchool)") { return }
+    $script:HandOutSchool = $n
+    $cfg['HandOutSchool'] = $n
+    try { Save-Config } catch { }
 }
 
 function Resolve-Device([string]$Value) {
@@ -822,8 +987,11 @@ function Invoke-Issue {
     Update-RowContent $a
     if (Get-Command Update-FreePointer -ErrorAction SilentlyContinue) { Update-FreePointer }
     if (Get-Command Update-Counters -ErrorAction SilentlyContinue) { Update-Counters }
-    $sub = "$a (serial $($Plan.Serial)) is handed out to $(Format-Student $s)."
+    $sub = "$a (serial $($Plan.Serial)) is handed out to $(Format-Student $s).$(Format-PlaceText $script:LastPlace)"
     $kind = 'ok'
+    # No OU because no school was picked, or the school or grade isn't in
+    # schools.csv: amber, so it is noticed. Only once schools.csv lists any.
+    if ($script:LastPlace -and ($script:LastPlace.Failed -or ($script:Schools.Count -and -not "$($script:LastPlace.OU)".Trim()))) { $kind = 'warn' }
     if ($null -eq $script:LabelLog) { $script:LabelLog = @{} }
     if ($PrintLabel) {
         try {
@@ -858,7 +1026,7 @@ function Invoke-Return {
     if (Get-Command Update-FreePointer -ErrorAction SilentlyContinue) { Update-FreePointer }
     if (Get-Command Update-Counters -ErrorAction SilentlyContinue) { Update-Counters }
     if (Get-Command Update-LiveHandOuts -ErrorAction SilentlyContinue) { Update-LiveHandOuts }
-    return @{ Main = "CHECKED IN $a"; Sub = "$a (serial $sn) is checked in from $($h.Name) ($($h.StudentId)) and is now a spare, ready to hand out again."; Kind = 'ok' }
+    return @{ Main = "CHECKED IN $a"; Sub = "$a (serial $sn) is checked in from $($h.Name) ($($h.StudentId)) and is now a spare, ready to hand out again.$(Format-PlaceText $script:LastPlace)"; Kind = 'ok' }
 }
 
 # ---- device condition: Spare (the default after a check-in), Broken,
@@ -1080,7 +1248,10 @@ function Invoke-UndoReturn {
         return @{ Main = "UNDONE $a"; Sub = "$a (serial $sn) is Not collected again, as before it was scanned$tail. It is not a spare."; Kind = 'warn' }
     }
     $note = "check-in undone$(if ($why) { ": $why" }); it was checked in $(Format-LocalTime $u.At)"
-    Add-IssueRow $a $sn $u.StudentId $u.Name 'Issued' $note
+    # Back to the school it was checked in at, whatever the School box says now.
+    $lp = if ($script:PlaceByAsset) { $script:PlaceByAsset[$a] } else { $null }
+    $was = if ($lp) { "$($lp.Location)" } else { $null }
+    Add-IssueRow $a $sn $u.StudentId $u.Name 'Issued' $note -School $was
     $script:IssuedByAsset[$a] = @{ StudentId = $u.StudentId; Name = $u.Name; At = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ') }
     if ($script:ReturnedAssets) { $script:ReturnedAssets.Remove($a) | Out-Null }
     if ($script:FlaggedAssets) { $script:FlaggedAssets.Remove($a) | Out-Null }

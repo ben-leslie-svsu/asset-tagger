@@ -29,7 +29,7 @@ $tmp = Join-Path $env:TEMP ('asset-tagger-tests-' + (Get-Date -Format 'yyyyMMdd-
 New-Item -ItemType Directory -Path $tmp | Out-Null
 $failed = $false
 try {
-    foreach ($n in 'Scan-And-Print.ps1', 'config.json', 'Help.html', 'README.md', 'station.ico', 'Run.cmd', 'Run-32bit.cmd', 'Self-Test.cmd', 'Demo.cmd') {
+    foreach ($n in 'Scan-And-Print.ps1', 'config.json', 'Help.html', 'README.md', 'station.ico', 'Run.cmd', 'Run-32bit.cmd', 'Self-Test.cmd', 'Demo.cmd', 'schools.csv') {
         $p = Join-Path $root $n
         if (Test-Path -LiteralPath $p) { Copy-Item -LiteralPath $p -Destination $tmp }
     }
@@ -55,6 +55,9 @@ try {
         $cfg = Get-Content -LiteralPath $cfgPath -Raw | ConvertFrom-Json
         $cfg.PrintStudentLabel = $false
         $cfg.BackupFolder = ''
+        # No schools for the School box: the Schools suite loads schools.csv itself.
+        $cfg | Add-Member -NotePropertyName SchoolsCsv -NotePropertyValue '' -Force
+        $cfg | Add-Member -NotePropertyName HandOutSchool -NotePropertyValue '' -Force
         $cfg | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $cfgPath -Encoding UTF8
     }
 

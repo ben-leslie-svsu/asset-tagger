@@ -264,6 +264,8 @@ try {
 
 . (Get-StationPart '16-Menus.ps1')
 
+. (Get-StationPart '17-Google.ps1')
+
 if ($UiTest) {
     # Build and populate every control without ever showing the window.
     Initialize-Ui
@@ -533,14 +535,17 @@ if ($UiTest) {
 
     # Nothing on the window may sit on anything else at its design size. The
     # template caption and the two sheet buttons share one slot on purpose -
-    # only one side is ever visible - so that pair is the one exception.
+    # only one side is ever visible - so that pair is an exception. So is the
+    # serial qualifier and the School box: Tag devices shows one, Hand out the other.
     $shared = @($lblTemplate, $btnStart, $btnSheet)
+    $qualSide = @($lblQual, $txtQual); $schoolSide = @($lblSchool, $cboSchool)
     $ctls = @($form.Controls)
     $overlaps = @()
     for ($i = 0; $i -lt $ctls.Count; $i++) {
         for ($j = $i + 1; $j -lt $ctls.Count; $j++) {
             $a = $ctls[$i]; $b = $ctls[$j]
             if (($shared -contains $a) -and ($shared -contains $b)) { continue }
+            if ((($qualSide -contains $a) -and ($schoolSide -contains $b)) -or (($schoolSide -contains $a) -and ($qualSide -contains $b))) { continue }
             if ($a.Bounds.IntersectsWith($b.Bounds)) { $overlaps += "'$($a.Text)$($a.Name)' $($a.Bounds) x '$($b.Text)$($b.Name)' $($b.Bounds)" }
         }
     }

@@ -97,13 +97,14 @@ closing the window, or a power cut, loses nothing.</p>
       <a href="#studentlabel">Print a student label with every hand-out</a>,
       <a href="#bulkswap">Bulk swap: check old devices in without asking</a>,
       <a href="#bulkreturn">Bulk return: check devices in without the student</a> (these two are also the
-      <strong>Bulk swap</strong> and <strong>Bulk return</strong> boxes on the main window)</td></tr>
+      <strong>Bulk swap</strong> and <strong>Bulk return</strong> boxes on the main window),
+      <a href="#google">Google Admin (look up a Chromebook)...</a></td></tr>
     <tr><td><strong>Help</strong></td><td>Help guide (<kbd>F1</kbd>), About...</td></tr>
   </tbody>
 </table>
 <p>After you use the menu, the cursor goes straight back to the scan box, ready for the next scan.</p>
-<p>From the top down: the mode buttons with <strong>Serial must contain</strong> and <strong>Batch / PO</strong>
-beside them, then <strong>Find</strong>, then the banner, then the <strong>scan box</strong> in its coloured frame,
+<p>From the top down: the mode buttons with <strong>Serial must contain</strong> (in Hand out,
+<a href="#school"><strong>School</strong></a> instead) and <strong>Batch / PO</strong> beside them, then <strong>Find</strong>, then the banner, then the <strong>scan box</strong> in its coloured frame,
 right above the list. The words beside the scan box say what to scan next.</p>
 <div class="tip">The scan box's frame shows whether a scan will land in it. <strong>Green</strong> (Tag devices),
 <strong>blue</strong> (Hand out) or <strong>purple</strong> (Check in): the cursor is in the box, ready to scan.
@@ -307,7 +308,8 @@ that stack does the same job:</p>
 </table>
 <h3>Handing out devices</h3>
 <ol>
-  <li>Click <span class="btn">Hand out</span>. The <strong>blue row</strong> in the list (also selected) is the next
+  <li>Click <span class="btn">Hand out</span>. Check the <a href="#school"><strong>School</strong></a> box at the top
+      says where these devices are going. The <strong>blue row</strong> in the list (also selected) is the next
       tagged device nobody has, and the banner names it. Hand them out in list order and that's the one to pick up.</li>
   <li>Scan the student's <strong>ID card</strong>, or type their ID or the start of their first or last name. Names
       that fit drop down under the box: pick one with the arrow keys and press <kbd>Enter</kbd> (or click it, then
@@ -339,6 +341,24 @@ that stack does the same job:</p>
       station lets go by itself. The next scan then does nothing and says <strong>STUDENT HOLD EXPIRED</strong>, so a
       device is never given to a student who walked away.</li>
 </ul>
+<h3 id="school">The School box: location and OU</h3>
+<p>In <span class="btn">Hand out</span>, the <strong>School</strong> box sits at the top where
+<strong>Serial must contain</strong> is when tagging. Pick the school the devices are going to (AMHS or Fisher
+Elementary), or type any location, and press <kbd>Enter</kbd>; the cursor goes back to the scan box. The station
+remembers it, even after a restart, so set it once per school.</p>
+<ul>
+  <li>Every hand-out records the school as the device's <strong>location</strong>, and the student's <strong>grade
+      OU</strong> at that school, for example <em>Fisher Elementary, OU 2nd. Grade</em>. The banner shows both.</li>
+  <li>Checking a device in records the school it was handed out at, with that school's <strong>top-level OU</strong>:
+      where spares go.</li>
+  <li>An <strong>amber</strong> banner after a hand-out means no OU was recorded: no school picked, a typed location
+      that isn't one of the schools, or a grade the school has no OU for (pre-K at Fisher, say). The device is still
+      handed out; the banner says which it was.</li>
+  <li><strong>NO SCHOOL PICKED</strong> beside the scan box means the School box is empty.</li>
+</ul>
+<p>Nothing goes to Google yet. The station keeps these in <code>data\device-places.csv</code>, ready for when it is
+linked to Google Admin: then the location, the OU and the student ID go onto each device's record there. Only the
+student ID is ever sent, never names.</p>
 <h3>Checking devices in</h3>
 <ol>
   <li>Click <span class="btn">Check in</span>.</li>
@@ -879,6 +899,31 @@ through a bulk swap. Use it to show someone the station, or to practise, without
   <li>Every start resets the demo to the same history, so anything done in it is thrown away.</li>
   <li>It can open next to the real station, but scans go to whichever window is in front. Close the demo before going back to real work. Its banner says <strong>DRY RUN MODE</strong>.</li>
 </ul>
+<h3 id="google">Google Admin: looking up a Chromebook</h3>
+<p><strong>Setup &rarr; Google Admin (look up a Chromebook)...</strong>, or right-click a device in the list &rarr;
+<strong>Look up in Google Admin...</strong>, shows what Google Admin has for that Chromebook: whether it is enrolled,
+its status, model, OU, asset ID, location, user and last sync. When the device was tagged here, the asset ID is
+compared with the station's (<em>matches</em>, <em>not in Google yet</em> or <em>DIFFERENT</em>).</p>
+<p><strong>This window only reads.</strong> It can't change anything in Google: it asks Google for read-only access to
+Chrome devices and nothing else.</p>
+<ol>
+  <li>The Cloud project's client file (<code>client_secret_....json</code>, a <em>Desktop app</em> client) goes in the
+      station's <code>data</code> folder. It is already there on this station.</li>
+  <li>Open the window and click <span class="btn">Sign in...</span>. Your browser opens Google's own sign-in page: sign
+      in there with your SVSU admin account, 2-step verification included, and allow the access it asks for. The
+      browser then says to go back to the station. The station never sees your password.</li>
+  <li>Scan or type a serial or asset tag and press <kbd>Enter</kbd> (or <span class="btn">Look up</span>).</li>
+</ol>
+<ul>
+  <li>The sign-in is saved for <strong>this Windows user on this PC</strong> only, encrypted
+      (<code>data\google-signin.dat</code>). Another Windows user, or a copy on another PC, can't use it. It is not
+      backed up.</li>
+  <li><span class="btn">Sign out</span> deletes it and tells Google to cancel it. Removing the app's access in your
+      Google account does the same from Google's side.</li>
+  <li><strong>NOT IN GOOGLE ADMIN</strong> means no enrolled Chromebook has that serial: enroll it, then look again.</li>
+  <li><strong>COULD NOT LOOK IT UP ... (403)</strong> means your Google account isn't allowed to read Chrome devices:
+      it needs a Chrome device admin role, and the app trusted in Security &rarr; API controls.</li>
+</ul>
 <h3 id="shortcut">A Start menu shortcut</h3>
 <p>To start the station from the Start menu or the taskbar, run this once in PowerShell from the station folder:</p>
 <pre><code>powershell -NoProfile -ExecutionPolicy Bypass -File tools\Install-Shortcut.ps1</code></pre>
@@ -905,10 +950,21 @@ to take them away. It only changes your own Start menu, and doesn't need admin r
       or put back in service, with who did it and why. Add-only.</td></tr>
     <tr><th scope="row"><code>data\old-list.csv</code></th><td>Devices from an older list that are waiting for a scan
       (a serial with no asset ID, or an asset ID with no serial). Add-only.</td></tr>
+    <tr><th scope="row"><code>data\device-places.csv</code></th><td>For each hand-out and check-in: the school, the
+      location and the Google Admin OU the device should have, and the student ID for a hand-out (no names). Add-only.
+      See <a href="#school">The School box</a>.</td></tr>
+    <tr><th scope="row"><code>data\client_secret_....json</code></th><td>The Google Cloud project's sign-in client, for
+      <a href="#google">Google Admin</a>. Not a password, but keep it to this folder.</td></tr>
+    <tr><th scope="row"><code>data\google-signin.dat</code></th><td>The saved Google sign-in, encrypted for this Windows
+      user on this PC. Not backed up; Sign out deletes it.</td></tr>
+    <tr><th scope="row"><code>schools.csv</code></th><td>The schools in the School box and their OUs, one row per OU:
+      <code>School,Grade,OU</code>. A blank Grade is the school's top-level OU (spares). Grades match the roster however
+      either writes them (<code>02</code>, <code>2</code>, <code>2nd</code>; <code>K</code>, <code>KG</code>). In the
+      station folder itself; edit it in Excel or Notepad, then restart the station.</td></tr>
     <tr><th scope="row"><code>config.json</code></th><td>Labels, printers and settings (in the station folder itself)</td></tr>
     <tr><th scope="row"><code>data\reports\</code>, <code>data\exports\</code></th><td>Output from the Reports menu</td></tr>
     <tr><th scope="row"><code>data\backups\</code></th><td>Automatic copies of <code>assignments.csv</code>, <code>issues.csv</code>,
-      <code>asset_ids.csv</code>, <code>students.csv</code> (the roster), <code>old-list.csv</code>, <code>device-status.csv</code>, <code>imports.csv</code>, <code>import-followups.csv</code> and <code>config.json</code>,
+      <code>asset_ids.csv</code>, <code>students.csv</code> (the roster), <code>old-list.csv</code>, <code>device-status.csv</code>, <code>imports.csv</code>, <code>import-followups.csv</code>, <code>device-places.csv</code>, <code>schools.csv</code> and <code>config.json</code>,
       one folder per copy, named by date and time. The newest 30 are kept, plus the last copy of each day for 90 days.</td></tr>
     <tr><th scope="row"><code>lib\</code>, <code>tools\</code></th><td>Parts of the program, and setup tools for IT (including the
       <a href="#shortcut">Start menu shortcut</a>). The station itself is split into parts in

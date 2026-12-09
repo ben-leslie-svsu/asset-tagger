@@ -44,6 +44,14 @@ $defaults = @{
     PrintStudentLabel        = $false
     # How long a scanned student ID waits for its device before it is dropped.
     StudentHoldSeconds       = 120
+    # Schools and their Google Admin OUs (School,Grade,OU; a blank Grade is the
+    # school's top-level OU, where spares go). See Initialize-Schools.
+    SchoolsCsv               = 'schools.csv'
+    # The School box on the Hand out screen, as it was last left.
+    HandOutSchool            = ''
+    # The Google Cloud project's client file (a Desktop app client). Empty: the
+    # first client_secret*.json in the data folder. See 17-Google.ps1.
+    GoogleClientFile         = ''
 }
 
 if (-not $ConfigPath) { $ConfigPath = Join-Path $script:AppRoot 'config.json' }
@@ -92,6 +100,10 @@ $script:ImportLogPath = Join-Path (Split-Path -Parent $script:AssignPath) 'impor
 # Rows an import loaded only partly (not handed out, or waiting for a scan).
 # The check-up report lists each one until it is sorted out.
 $script:ImportFollowUpPath = Join-Path (Split-Path -Parent $script:AssignPath) 'import-followups.csv'
+# Where each device should be in Google Admin: one row per hand-out and
+# check-in, with the school, the location text and the OU. See Add-PlaceRow.
+$script:PlacesPath = Join-Path (Split-Path -Parent $script:AssignPath) 'device-places.csv'
+$script:SchoolsPath = Resolve-AppPath $cfg.SchoolsCsv
 
 # -UiTest simulates real scans and saves config. Pointed at the station's own
 # files it consumes real asset IDs (six were lost that way before this guard)
@@ -101,9 +113,10 @@ $script:ImportFollowUpPath = Join-Path (Split-Path -Parent $script:AssignPath) '
 if ($UiTest) {
     $sandbox = Join-Path ([System.IO.Path]::GetTempPath()) ('asset-tagger-uitest-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
     $null = New-Item -ItemType Directory -Path $sandbox -Force
-    foreach ($f in @($script:AssetCsvPath, $script:AssignPath, $script:StudentsPath, $script:IssuePath, $script:OldListPath, $script:ConditionPath, $script:ImportLogPath, $script:ImportFollowUpPath)) {
+    foreach ($f in @($script:AssetCsvPath, $script:AssignPath, $script:StudentsPath, $script:IssuePath, $script:OldListPath, $script:ConditionPath, $script:ImportLogPath, $script:ImportFollowUpPath, $script:PlacesPath)) {
         if ($f -and (Test-Path -LiteralPath $f)) { Copy-Item -LiteralPath $f -Destination $sandbox }
     }
+    $script:PlacesPath = Join-Path $sandbox 'device-places.csv'
     $script:AssetCsvPath = Join-Path $sandbox ([System.IO.Path]::GetFileName($script:AssetCsvPath))
     $script:AssignPath   = Join-Path $sandbox ([System.IO.Path]::GetFileName($script:AssignPath))
     $script:StudentsPath = Join-Path $sandbox ([System.IO.Path]::GetFileName($script:StudentsPath))
@@ -204,7 +217,8 @@ function Save-Config {
         'Templates', 'ActiveTemplate',
         'SerialPattern', 'StripPrefixes', 'SerialMustContain', 'DryRun', 'LowStockWarning',
         'BackupFolder', 'BackupKeep', 'BackupKeepDays', 'BackupEveryMinutes',
-        'StudentsCsv', 'IssuesCsv', 'StudentLabelTemplate', 'PrintStudentLabel', 'StudentHoldSeconds'
+        'StudentsCsv', 'IssuesCsv', 'StudentLabelTemplate', 'PrintStudentLabel', 'StudentHoldSeconds',
+        'SchoolsCsv', 'HandOutSchool'
     )
     $out = [ordered]@{}
     foreach ($k in $order) { if ($cfg.Contains($k)) { $out[$k] = $cfg[$k] } }

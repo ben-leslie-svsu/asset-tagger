@@ -43,6 +43,7 @@ function Update-StudentPrompt {
             $flags = @()
             if ($script:BulkSwap) { $flags += 'BULK SWAP ON' }
             if ($cfg.PrintStudentLabel) { $flags += 'LABELS PRINT' }
+            if ($script:Schools -and $script:Schools.Count -and -not "$($script:HandOutSchool)".Trim()) { $flags += 'NO SCHOOL PICKED' }
             if ($flags.Count) { $lblPrompt.Text += "`r`n" + ($flags -join '  |  ') }
             $script:ScanReadyColour = $script:ModeColours.HandOut.Button
             $lblPrompt.Font = $script:PromptFontBold
@@ -83,6 +84,12 @@ function Set-ScanMode {
         $b.ForeColor = if ($on) { [System.Drawing.Color]::White } else { $clrInk }
     }
     $txtScan.BackColor = $script:ModeColours[$Mode].Box
+    # The serial qualifier only matters when tagging; the School box only when
+    # handing out. They share a spot.
+    $hand = ($Mode -eq 'HandOut')
+    $lblQual.Visible = -not $hand; $txtQual.Visible = -not $hand
+    $lblSchool.Visible = $hand; $cboSchool.Visible = $hand
+    if ($hand) { Update-SchoolPicker }
     Set-ScanSuggestions ($Mode -in 'HandOut', 'CheckIn')
     Update-StudentPrompt
     Update-FreePointer
@@ -92,7 +99,10 @@ function Set-ScanMode {
         'HandOut' {
             $print = if ($cfg.PrintStudentLabel) { ' A student label prints for each one.' } else { '' }
             $roster = if ($script:Roster.Count -eq 0) { ' There is no roster yet: import one in Students....' } else { '' }
-            Set-Status 'HAND OUT' "Scan a student's card, then the asset tag (or serial) of their device. One device per student.$(Get-FreeDeviceText)$print$roster" 'info'
+            $school = if ("$($script:HandOutSchool)".Trim()) { " School: $($script:HandOutSchool)." }
+                      elseif ($script:Schools -and $script:Schools.Count) { ' Pick the school at the top first.' } else { '' }
+            if (@($script:SchoolProblems).Count) { $school += " Skipped in $(@($script:SchoolProblems)[0])." }
+            Set-Status 'HAND OUT' "Scan a student's card, then the asset tag (or serial) of their device. One device per student.$school$(Get-FreeDeviceText)$print$roster" 'info'
         }
         'CheckIn' {
             if ($script:BulkReturn) { Set-Status 'BULK RETURN' (Get-BulkReturnText) 'warn'; return }
@@ -101,6 +111,43 @@ function Set-ScanMode {
         default   { Set-Status 'Ready' 'Tag devices: scan the serial barcode on the box.' 'idle' }
     }
 }
+
+function Update-SchoolPicker {
+    # The School box's list (schools.csv) and text (the school last used).
+    $names = @(Get-SchoolNames)
+    $have = @($cboSchool.Items | ForEach-Object { [string]$_ })
+    if (($have -join "`n") -ne ($names -join "`n")) {
+        $cboSchool.Items.Clear()
+        foreach ($n in $names) { [void]$cboSchool.Items.Add($n) }
+    }
+    if ($cboSchool.Text -ne "$($script:HandOutSchool)") { $cboSchool.Text = "$($script:HandOutSchool)" }
+}
+
+function Confirm-SchoolPicker {
+    # The School box was picked from or typed in: keep it and go back to the
+    # scan box, so the next scan doesn't land in the School box.
+    param([string]$Text)
+    Set-HandOutSchool $Text
+    if ($cboSchool.Text -ne "$($script:HandOutSchool)") { $cboSchool.Text = "$($script:HandOutSchool)" }
+    Update-StudentPrompt
+    if ($script:ScanMode -eq 'HandOut') {
+        $where = if ("$($script:HandOutSchool)".Trim()) { $script:HandOutSchool } else { '(none)' }
+        $s = Find-School $script:HandOutSchool
+        $note = if (-not "$($script:HandOutSchool)".Trim()) { ' Hand-outs record no location or OU.' }
+                elseif ($s) { " Hand-outs record it as the location, with the student's grade OU." }
+                else { ' It is not in schools.csv: hand-outs record it as the location, with no OU.' }
+        Set-Status 'SCHOOL' "School: $where.$note" $(if ($s -or -not ($script:Schools -and $script:Schools.Count)) { 'info' } else { 'warn' })
+    }
+    $txtScan.Focus() | Out-Null
+}
+
+$cboSchool.Add_SelectionChangeCommitted({ if ($null -ne $cboSchool.SelectedItem) { Confirm-SchoolPicker ([string]$cboSchool.SelectedItem) } })
+$cboSchool.Add_KeyDown({
+    param($s, $e)
+    if ($e.KeyCode -eq 'Enter') { $e.SuppressKeyPress = $true; Confirm-SchoolPicker $cboSchool.Text }
+    elseif ($e.KeyCode -eq 'Escape') { $e.SuppressKeyPress = $true; $cboSchool.Text = "$($script:HandOutSchool)"; $txtScan.Focus() | Out-Null }
+})
+$cboSchool.Add_Leave({ if ($cboSchool.Text -ne "$($script:HandOutSchool)") { Set-HandOutSchool $cboSchool.Text; Update-StudentPrompt } })
 
 function Set-StudentLabelPrinting([bool]$On) {
     # Print a student label with every hand-out (saved). The Setup menu item
