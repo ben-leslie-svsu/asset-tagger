@@ -3,6 +3,10 @@
 #
 # The stick then holds a password. Use an account that can ONLY enroll
 # devices, keep hide_drive = yes, and lock the stick away when not in use.
+#
+# If the account has 2-step verification, the stick can't do that part: do it
+# on the Chromebook when it asks, then press for the last step. Only an
+# account your admin has exempted from 2-step goes through with no stop.
 
 [settings]
 hardware = pico

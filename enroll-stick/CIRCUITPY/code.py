@@ -265,9 +265,12 @@ def main():
     runs = 0
     light.set('blue')
     screen.show('Ready', menu, 'blue')
+    name = countdown(cfg, screen, light, buttons, menu)
     while True:
-        name = buttons.wait_press()
+        if name is None:
+            name = buttons.wait_press()
         b = cfg.button(name)
+        name = None
         if b is None:
             continue
         stick.label = b.label
@@ -282,6 +285,36 @@ def main():
             keys.kbd.release_all()
             light.set('red')
             screen.show('Stopped', str(e), 'red')
+
+
+def countdown(cfg, screen, light, buttons, menu):
+    # autostart = A 30: once, after power-up, run A when the time is up unless
+    # a button is pressed first (which only cancels). Returns the button to
+    # run, or None.
+    auto = es.autostart(cfg)
+    if not auto:
+        return None
+    name, secs = auto
+    label = cfg.button(name).label
+    end = time.monotonic() + secs
+    shown = -1
+    while True:
+        left = end - time.monotonic()
+        if left <= 0:
+            return name
+        whole = int(left)
+        if whole < left:
+            whole += 1                       # seconds left, rounded up
+        if whole != shown:
+            shown = whole
+            light.set('cyan' if shown % 2 else 'blue')
+            screen.show('%s in %ds' % (label, shown), 'Starts by itself. Press any button to cancel.', 'cyan')
+        if buttons.pressed():
+            buttons.wait_release()
+            light.set('blue')
+            screen.show('Ready', 'Autostart cancelled.  ' + menu, 'blue')
+            return None
+        time.sleep(0.05)
 
 
 main()

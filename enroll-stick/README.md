@@ -8,10 +8,16 @@ with the enrollment account as usual.
 It types nothing until a button is pressed. What each button does is set in
 one text file, `enroll.txt`, so the same stick can:
 
-- only press Ctrl+Alt+E (the default);
-- join the open Wi-Fi network first;
-- walk through enrollment one screen at a time, with a step per button;
-- type the whole enrollment account for you (see [Security](#security)).
+- press Ctrl+Alt+E and type the enrollment account's address (the default);
+- join the building's open Wi-Fi network, picked from a list on the screen;
+- run the whole thing from the welcome screen on one button, stopping for a
+  press at each screen so nothing is typed too early;
+- reset (Powerwash) used Chromebooks;
+- type the password too (see [Security](#security) and
+  [2-step verification](#2-step-verification)).
+
+The stick never types the password or the 2-step code unless you set it up to
+type the password; you do those on the Chromebook.
 
 `configurator.html` is an editor page for `enroll.txt`. Open it in Chrome or
 Edge; it needs no internet.
@@ -109,17 +115,21 @@ Replace `code.py` if CircuitPython already put one there.
 ### 4. Set it up
 
 Edit `enroll.txt` on the CIRCUITPY drive, either in Notepad or by using
-`configurator.html` (Save, then choose the CIRCUITPY drive). The default file
-joins `SVSU-Guest` in its (switched-off) Wi-Fi step; change `WIFI =` for
-another building. The Display Pack setup asks which network instead (see
-[Joining the open Wi-Fi](#joining-the-open-wi-fi)). When the file is saved, the stick restarts with the new setup.
+`configurator.html` (Save, then choose the CIRCUITPY drive). Put the enroll-only
+account's address in `EMAIL =` (the stick warns while it still says
+`your-enroll-account@svsu.org`). The default file joins `SVSU-Guest` in its
+(switched-off) Wi-Fi step; change `WIFI =` for another building. The Display
+Pack setup asks which network instead (see
+[Joining the open Wi-Fi](#joining-the-open-wi-fi)). When the file is saved, the
+stick restarts with the new setup.
 
 Pick a ready-made setup from `examples\` (or **Start from** in the editor):
 
 | File | What it does |
 |---|---|
-| `examples\ctrl-alt-e-only.txt` | Plain Pico, one button: Ctrl+Alt+E. Same as the default. |
-| `examples\display-pack-guided.txt` | Display Pack 2.0 (one line to change for the 1.14"). A: Ctrl+Alt+E. B: join Wi-Fi. X: Enter. Y: Esc (back). |
+| `examples\ctrl-alt-e-only.txt` | Plain Pico, one button: Ctrl+Alt+E and nothing else. |
+| `examples\display-pack-guided.txt` | **For the Display Pack 2.0** (one line to change for the 1.14"). A: the whole run (see [Using it](#using-it)). B: join Wi-Fi. X: Ctrl+Alt+E and the account. Y: Enter. |
+| `examples\powerwash.txt` | Display Pack. Resets used Chromebooks: see [Resetting used Chromebooks](#resetting-used-chromebooks-powerwash). |
 | `examples\full-enrollment.txt` | Types the enrollment account and password, waiting for a press between screens. Read [Security](#security) first. |
 
 Copy one onto the stick as `enroll.txt`.
@@ -149,16 +159,80 @@ To see what the problem is, open the file in the editor, or run
 
 ## Using it
 
-1. Power on the Chromebook. Wait for the welcome screen (or the network or
-   sign-in screen). Don't sign in.
-2. Plug in the stick and press **A**.
-3. The enrollment screen opens. Sign in with the enrollment account, or let the
-   stick type it if you set that up.
-4. When "Enterprise enrollment complete" appears, unplug the stick and move to
-   the next Chromebook.
+With the Display Pack setup (`examples\display-pack-guided.txt`):
+
+1. Power on the Chromebook and wait for the welcome screen. Don't sign in.
+2. Plug in the stick and press **A (Start)**. It presses Get started.
+3. When the network screen shows, the stick lists the guest networks: press
+   the button for your building. It joins that network.
+4. When the Chromebook is online and past any update or terms screen, press any
+   button: it opens enrollment (Ctrl+Alt+E).
+5. When the enrollment sign-in shows, press any button: it types the account's
+   address and Enter.
+6. You type the password and do the 2-step check on the Chromebook. If an
+   **Asset ID** box appears, scan the asset label (see
+   [Asset ID at enrollment](#asset-id-at-enrollment)).
+7. When "Enterprise enrollment complete" appears, unplug and move on.
+
+If the stick types too early (a step landed before its screen), unplug it, do
+that screen by hand, and use B (Wi-Fi), X (enroll) or Y (Enter) for the rest.
+Unplugging always stops it.
+
+With the plain-Pico default: press the button on the welcome screen for
+Ctrl+Alt+E; the LED blinks; press again when the sign-in box shows, and it
+types the account.
 
 Ctrl+Alt+E only works before anyone has signed in to the Chromebook. If it was
-already used, Powerwash it first (Ctrl+Alt+Shift+R on the sign-in screen).
+already used, Powerwash it first (see below).
+
+### Starting without a press
+
+`autostart = A 30` runs button A by itself 30 seconds after the stick gets
+power, so you can plug it in, power on the Chromebook and walk to the next one.
+The screen counts down, and any button during the countdown cancels it (the
+press doesn't run anything). It happens once per power-up.
+
+It's off in the examples because it also fires on any other computer the stick
+is plugged into, including yours while you edit `enroll.txt` (with the Display
+Pack setup, it would press Enter there). Hold a button while plugging into your
+own PC, or turn it on only on the stick you use at the cart. Only use it on a
+button whose first step is harmless if it lands early: in the Display Pack
+setup, A's first step is Enter on the welcome screen, and the next step waits
+for you.
+
+## Asset ID at enrollment
+
+Google Admin can ask for an **asset ID and location** at the end of each
+enrollment: turn on **Asset identifier during enrollment** for the
+enrollment account's organizational unit (Devices > Chrome > Settings > Users &
+browsers). When the box appears, scan the asset label with a USB barcode
+scanner plugged into the Chromebook (a scanner types like a keyboard), or type
+it. The asset ID then goes straight into the device's Google Admin record.
+
+The Asset Tagging Station's planned Google link would then check that ID
+against its own records instead of writing it.
+
+## 2-step verification
+
+The enrollment sign-in is an ordinary Google sign-in, so if the account has
+2-step verification, the Chromebook asks for it on every enrollment. The stick
+can't do that part, and shouldn't: a code generator or a stored code on the
+stick would be the same as no second step at all. The choices are your Google
+admin's:
+
+- **Keep 2-step, use a security key.** Register a USB security key on the
+  enroll-only account and tap it at each Chromebook. That's faster than a phone
+  prompt. Try it on one Chromebook first.
+- **Keep 2-step, use phone prompts.** Works, but means a tap on a phone for
+  every device.
+- **An exception for the enroll-only account only.** Admins can leave one
+  account out of 2-step enforcement (for example in its own organizational
+  unit or group), with a long password, no other services or rights, and
+  sign-ins watched in the audit log. This is the common school setup for a
+  device-enrollment account, but it's a security trade-off for the admin to
+  decide, not something to work around.
+
+Backup codes aren't a fix: there are 10 at a time and each works once.
 
 ## enroll.txt reference
 
@@ -187,6 +261,7 @@ SHOW Sign in with the enrollment account
 | `type_delay` | `0.02` | Seconds between typed characters. Raise it (to 0.05) if characters go missing. |
 | `step_delay` | `0.3` | Seconds after every step, so the Chromebook keeps up |
 | `rotation` | | Display Pack only: turn the screen (0, 90, 180, 270) |
+| `autostart` | | e.g. `A 30`: run button A by itself 30 seconds after power-up. See [Starting without a press](#starting-without-a-press). |
 
 ### [vars]
 
@@ -248,6 +323,23 @@ enroll on a network without that page.
 
 If the Chromebooks join the network on their own (it's saved in the device
 policy, or it's the only open network), skip this step.
+
+## Resetting used Chromebooks (Powerwash)
+
+`examples\powerwash.txt` resets Chromebooks that were used before, so they can
+be enrolled. **It erases the Chromebook**, so every step waits for a press
+and says what it's about to do; unplug to stop. Not tried yet: test it on one
+device first.
+
+1. On the sign-in screen, press **A**, then a button at each prompt: it presses
+   Ctrl+Alt+Shift+R, then Restart.
+2. The Chromebook restarts (the stick may restart with it). When the Powerwash
+   screen shows, press **B**, then a button at each prompt: Powerwash, then
+   Confirm.
+
+A Chromebook still enrolled in your Google Admin re-enrolls itself after a
+Powerwash once it's online, so it doesn't need Ctrl+Alt+E again. Some managed
+Chromebooks block the shortcut: wipe those from Google Admin instead.
 
 ## Security
 

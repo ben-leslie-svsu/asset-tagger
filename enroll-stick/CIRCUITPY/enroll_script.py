@@ -54,7 +54,9 @@ SETTINGS = {
     'type_delay': '0.02',     # seconds between typed characters
     'step_delay': '0.3',      # seconds after every step
     'rotation': '',           # screen rotation override (0, 90, 180, 270)
+    'autostart': '',          # e.g. "A 30": run button A by itself 30 s after power-up
 }
+MAX_AUTOSTART = 300
 
 # Key names in PRESS / REPEAT -> adafruit_hid Keycode attribute names.
 KEYS = {
@@ -371,6 +373,31 @@ def _check(cfg):
                 _err(cfg, st.line, '{%s} is in [vars] and also picked by CHOOSE: remove one' % st.name)
     if not cfg.buttons:
         cfg.errors.append('no [button ...] sections: the stick would do nothing')
+    auto = str(cfg.settings.get('autostart', '')).strip()
+    if auto:
+        words = auto.replace(',', ' ').split()
+        ok = len(words) == 2 and cfg.button(words[0].upper()) is not None
+        try:
+            secs = float(words[1]) if len(words) == 2 else -1
+        except ValueError:
+            secs = -1
+        if not ok or secs < 1 or secs > MAX_AUTOSTART:
+            cfg.errors.append('settings: autostart must be a button with steps and 1 to %d seconds, e.g. "A 30" (got "%s")'
+                              % (MAX_AUTOSTART, auto))
+
+
+def autostart(cfg):
+    """(button name, seconds) from the autostart setting, or None when off."""
+    auto = str(cfg.settings.get('autostart', '')).strip()
+    if not auto or cfg.errors:
+        return None
+    name, secs = auto.replace(',', ' ').split()
+    return name.upper(), float(secs)
+
+
+def placeholders(cfg):
+    """Variables still holding an example value (your-...) - for warnings."""
+    return [k for k, v in cfg.vars.items() if 'your-' in v.lower()]
 
 
 def secrets_typed(cfg):
@@ -458,3 +485,8 @@ if __name__ == '__main__':
         print('  %s: %s (%d steps)' % (b.name, b.label, len(b.steps)))
     for k in secrets_typed(c):
         print('  WARNING: {%s} looks like a secret. Set hide_drive = yes and use an enroll-only account.' % k)
+    for k in placeholders(c):
+        print('  WARNING: {%s} is still the example value (%s). Put in the real one.' % (k, c.vars[k]))
+    a = autostart(c)
+    if a:
+        print('  NOTE: button %s runs by itself %g s after the stick powers up, on ANY computer.' % a)

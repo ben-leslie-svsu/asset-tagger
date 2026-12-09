@@ -66,6 +66,24 @@ class Configurator(unittest.TestCase):
             self.assertEqual(a.vars, b.vars, name)
             self.assertEqual(es.hardware(a), es.hardware(b), name)
             self.assertEqual(a.setting_bool('hide_drive'), b.setting_bool('hide_drive'), name)
+            self.assertEqual(es.autostart(a), es.autostart(b), name)
+
+    def test_autostart_round_trip_and_warning(self):
+        text = '[settings]\nautostart = A 30\n[button A]\nPRESS ENTER'
+        r = node({'texts': {'x': text}})['x']
+        self.assertEqual(es.autostart(es.parse(r['out'])), ('A', 30.0))
+        self.assertTrue(any(lvl == 'warn' and 'by itself' in t for lvl, t in r['check']), r['check'])
+
+    def test_example_email_warning(self):
+        r = self.res['display-pack-guided.txt']['check']
+        self.assertTrue(any('example value' in t for lvl, t in r), r)
+
+    def test_templates_match_the_example_files(self):
+        for key, fname in (('guided', 'display-pack-guided.txt'), ('powerwash', 'powerwash.txt')):
+            a = es.parse(self.res['template:' + key]['src'])
+            b = es.parse(open(os.path.join(ROOT, 'examples', fname)).read())
+            self.assertEqual(a.errors, [], key)
+            self.assertEqual(steps(a), steps(b), key)
 
     def test_its_check_agrees_on_good_files(self):
         for name, r in self.res.items():

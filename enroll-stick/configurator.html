@@ -43,8 +43,9 @@
     <select id="template">
       <option value="">(keep what's below)</option>
       <option value="ctrl">Ctrl+Alt+E only (one button)</option>
-      <option value="guided">Display Pack: a button per step</option>
+      <option value="guided">Display Pack: whole run on A, or a step per button</option>
       <option value="full">Whole enrollment with account (stores a password)</option>
+      <option value="powerwash">Powerwash used Chromebooks (Display Pack)</option>
     </select>
   </label>
   <label>Open an enroll.txt <input type="file" id="openfile" accept=".txt,text/plain"></label>
@@ -70,6 +71,7 @@
       </span>
       <label>Seconds between typed characters <input type="number" id="type_delay" step="0.01" min="0" max="5" value="0.02"></label>
       <label>Seconds after each step <input type="number" id="step_delay" step="0.05" min="0" max="5" value="0.3"></label>
+      <label>Start a button by itself after power-up <input type="text" id="autostart" placeholder="e.g. A 30 (blank = off)" size="18"></label>
       <label class="check"><input type="checkbox" id="hide_drive"> Hide the stick's drive unless button A is held at plug-in</label>
       <p class="hint">Wire each button from its pin to any GND pin; no resistor is needed. The Display Packs' buttons A, B, X, Y are built in (both sizes).</p>
     </section>
@@ -128,7 +130,7 @@ const Core = (() => {
     'ESC', 'ESCAPE', 'SPACE', 'BACKSPACE', 'DELETE', 'UP', 'DOWN', 'LEFT', 'RIGHT', 'HOME', 'END', 'PAGEUP', 'PAGEDOWN']);
   for (const c of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789') KEYS.add(c);
   for (let i = 1; i <= 12; i++) KEYS.add('F' + i);
-  const SETTINGS = { hardware: 'pico', buttons: '', hide_drive: 'no', type_delay: '0.02', step_delay: '0.3', rotation: '' };
+  const SETTINGS = { hardware: 'pico', buttons: '', hide_drive: 'no', type_delay: '0.02', step_delay: '0.3', rotation: '', autostart: '' };
 
   function blank() { return { settings: { ...SETTINGS }, vars: [], buttons: [] }; }
 
@@ -246,6 +248,14 @@ const Core = (() => {
     for (const [k] of m.vars) {
       if (!/^[A-Z0-9_]+$/.test(k)) p.push(['bad', `Variable name "${k}": letters, digits and _ only`]);
     }
+    const auto = String(m.settings.autostart || '').trim();
+    if (auto) {
+      const w = auto.replace(/,/g, ' ').split(/\s+/), b = m.buttons.find(x => x.name === (w[0] || '').toUpperCase());
+      const n = Number(w[1]);
+      if (w.length !== 2 || !b || !b.steps.length || !/^[0-9.]+$/.test(w[1]) || n < 1 || n > 300) p.push(['bad', `Autostart must be a button with steps and 1 to 300 seconds, e.g. A 30`]);
+      else p.push(['warn', `Button ${b.name} runs by itself ${n} s after power-up, on any computer the stick is plugged into (yours too, when editing)`]);
+    }
+    for (const [k, v] of m.vars) if (/your-/i.test(v)) p.push(['warn', `{${k}} is still the example value (${v}): put in the real one`]);
     const secret = m.vars.filter(([k]) => /PASS|PIN|SECRET/.test(k)).map(v => v[0]);
     if (secret.length && m.settings.hide_drive !== 'yes') p.push(['warn', `{${secret.join('}, {')}} looks like a secret: turn on "Hide the stick's drive" and use an account that can only enroll devices`]);
     if (secret.length) p.push(['warn', 'Anyone with the stick and the right tools can still read it. Lock it away when not in use.']);
@@ -259,6 +269,7 @@ const Core = (() => {
     if (s.hardware === 'pico' && String(s.buttons).trim()) out.push(`buttons = ${String(s.buttons).trim()}`);
     out.push(`hide_drive = ${s.hide_drive === 'yes' ? 'yes' : 'no'}`, `type_delay = ${s.type_delay}`, `step_delay = ${s.step_delay}`);
     if (String(s.rotation || '').trim()) out.push(`rotation = ${s.rotation}`);
+    if (String(s.autostart || '').trim()) out.push(`autostart = ${String(s.autostart).trim()}`);
     if (m.vars.length) { out.push('', '[vars]'); for (const [k, v] of m.vars) if (k) out.push(`${k} = ${v}`); }
     for (const b of m.buttons) {
       if (!b.steps.length) continue;
@@ -270,7 +281,8 @@ const Core = (() => {
 
   const TEMPLATES = {
     ctrl: '[settings]\nhardware = pico\nbuttons = A:GP15\n[vars]\nWIFI = SVSU-Guest\n[button A: Enroll]\nPRESS CTRL ALT E\nSHOW Enrollment screen: sign in with the enrollment account\n',
-    guided: '[settings]\nhardware = pimoroni_display_pack_2\n[button A: Enroll]\nPRESS CTRL ALT E\nSHOW Sign in with the enrollment account. B joins Wi-Fi if asked.\n[button B: Join Wi-Fi]\nCHOOSE WIFI = SVSU-Guest | FES-GUEST | AHS-GUEST\nSHOW Joining {WIFI}\nREPEAT 4 TAB\nPRESS ENTER\nWAIT 1.5\nTYPE {WIFI}\nPRESS ENTER\nSHOW Joined? Press A to enroll\n[button X: Next]\nPRESS ENTER\n[button Y: Back]\nPRESS ESC\n',
+    guided: "[settings]\nhardware = pimoroni_display_pack_2\nhide_drive = no\n[vars]\nEMAIL = your-enroll-account@svsu.org\n[button A: Start]\nPRESS ENTER\nCHOOSE WIFI = SVSU-Guest | FES-GUEST | AHS-GUEST\nSHOW Joining {WIFI}\nREPEAT 4 TAB\nPRESS ENTER\nWAIT 1.5\nTYPE {WIFI}\nPRESS ENTER\nWAITBUTTON Online and past any update or terms screen? Press to enroll\nPRESS CTRL ALT E\nWAITBUTTON Enrollment sign-in showing? Press to type the account\nTYPELN {EMAIL}\nSHOW Type the password and do the 2-step check. Asset ID box: scan the tag.\n[button B: Join Wi-Fi]\nCHOOSE WIFI = SVSU-Guest | FES-GUEST | AHS-GUEST\nSHOW Joining {WIFI}\nREPEAT 4 TAB\nPRESS ENTER\nWAIT 1.5\nTYPE {WIFI}\nPRESS ENTER\nSHOW Joined? Press X to enroll\n[button X: Enroll]\nPRESS CTRL ALT E\nWAITBUTTON Enrollment sign-in showing? Press to type the account\nTYPELN {EMAIL}\nSHOW Type the password and do the 2-step check. Asset ID box: scan the tag.\n[button Y: Next]\nPRESS ENTER\n",
+    powerwash: "[settings]\nhardware = pimoroni_display_pack_2\nhide_drive = no\n[button A: Powerwash 1]\nWAITBUTTON Sign-in screen showing? This ERASES the device. Press to go on, unplug to stop\nPRESS CTRL ALT SHIFT R\nWAITBUTTON Restart box showing? Press to restart\nPRESS ENTER\nSHOW Restarting. When the Powerwash screen shows, press B.\n[button B: Powerwash 2]\nWAITBUTTON Powerwash screen showing? Last chance: unplug to stop. Press to erase\nPRESS ENTER\nWAITBUTTON Confirm box showing? Press to confirm\nPRESS ENTER\nSHOW Erasing. It restarts at the welcome screen.\n[button X: Back]\nPRESS ESC\n[button Y: Next]\nPRESS ENTER\n",
     full: '[settings]\nhardware = pico\nbuttons = A:GP15\nhide_drive = yes\ntype_delay = 0.03\n[vars]\nEMAIL = enroll@yourschool.org\nPASSWORD = change-me\n[button A: Enroll]\nPRESS CTRL ALT E\nWAITBUTTON Sign-in screen showing? Press to type the account\nTYPELN {EMAIL}\nWAITBUTTON Password screen showing? Press to type it\nTYPELN {PASSWORD}\nWAITBUTTON Enrolled? Press to finish\nPRESS ENTER\nSHOW Enrolled. Next Chromebook.\n',
   };
 
@@ -308,6 +320,7 @@ function drawForm() {
   $('pinsbox').style.display = model.settings.hardware === 'pico' ? '' : 'none';
   $('type_delay').value = model.settings.type_delay;
   $('step_delay').value = model.settings.step_delay;
+  $('autostart').value = model.settings.autostart || '';
   $('hide_drive').checked = model.settings.hide_drive === 'yes';
   const vb = $('vars'); vb.replaceChildren();
   model.vars.forEach((v, i) => {
@@ -359,7 +372,7 @@ $('hardware').addEventListener('change', e => {
   drawForm(); update();
 });
 $('buttons').addEventListener('change', e => { model.settings.buttons = e.target.value.trim(); drawForm(); update(); });
-for (const k of ['type_delay', 'step_delay']) $(k).addEventListener('input', e => { model.settings[k] = e.target.value; update(); });
+for (const k of ['type_delay', 'step_delay', 'autostart']) $(k).addEventListener('input', e => { model.settings[k] = e.target.value; update(); });
 $('hide_drive').addEventListener('change', e => { model.settings.hide_drive = e.target.checked ? 'yes' : 'no'; update(); });
 $('addvar').addEventListener('click', () => { model.vars.push(['NAME', '']); drawForm(); update(); });
 $('copy').addEventListener('click', async () => { await navigator.clipboard.writeText($('preview').value); $('copy').textContent = 'Copied'; setTimeout(() => $('copy').textContent = 'Copy text', 1500); });

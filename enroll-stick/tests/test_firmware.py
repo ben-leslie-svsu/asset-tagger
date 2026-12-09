@@ -262,14 +262,62 @@ class Firmware(unittest.TestCase):
 
     def test_display_pack_buttons_and_screen(self):
         cfg = open(os.path.join(os.path.dirname(HERE), 'examples', 'display-pack-guided.txt')).read()
-        sim = Sim([('X', 1.0), ('A', 3.0)], cfg, display=True)
+        # Y = Next; X = Enroll, which waits for a press before typing the account.
+        sim = Sim([('Y', 1.0), ('X', 3.0), ('B', 6.0)], cfg, display=True)
         run_file('code.py', sim, PACK)
-        self.assertEqual(typed(sim), ['ENTER', 'CONTROL+ALT+E'])
+        self.assertEqual(typed(sim), ['ENTER', 'CONTROL+ALT+E', 'your-enroll-account@svsu.org', 'ENTER'])
         self.assertTrue(any('Ready' in s for s in sim.shown), sim.shown)
         self.assertTrue(any('Done' in s for s in sim.shown), sim.shown)
         # The example is set up for the 2.0" pack: full 320x240, no offsets.
         a = sim.screen_args
         self.assertEqual((a['width'], a['height'], a['rowstart'], a['colstart'], a['rotation']), (320, 240, 0, 0, 270))
+
+    def test_start_button_runs_the_whole_chain(self):
+        # A: Enter on the welcome screen, pick B (FES-GUEST) as the network,
+        # then a press at each "ready?" stop.
+        cfg = open(os.path.join(os.path.dirname(HERE), 'examples', 'display-pack-guided.txt')).read()
+        sim = Sim([('A', 1.0), ('B', 3.0), ('Y', 12.0), ('Y', 16.0)], cfg, display=True)
+        run_file('code.py', sim, PACK)
+        self.assertEqual(typed(sim), ['ENTER'] + ['TAB'] * 4 +
+                         ['ENTER', 'FES-GUEST', 'ENTER', 'CONTROL+ALT+E', 'your-enroll-account@svsu.org', 'ENTER'])
+        self.assertTrue(any('2-step' in s for s in sim.shown), sim.shown)
+
+    def test_chain_stops_at_each_ready_check(self):
+        cfg = open(os.path.join(os.path.dirname(HERE), 'examples', 'display-pack-guided.txt')).read()
+        sim = Sim([('A', 1.0), ('X', 3.0)], cfg, display=True)
+        run_file('code.py', sim, PACK)
+        self.assertEqual(typed(sim), ['ENTER'] + ['TAB'] * 4 + ['ENTER', 'AHS-GUEST', 'ENTER'])
+
+    def test_autostart_runs_after_the_countdown(self):
+        cfg = '[settings]\nautostart = A 20\n[button A]\nPRESS ENTER'
+        sim = Sim([], cfg)
+        run_file('code.py', sim, PICO)
+        self.assertEqual(typed(sim), ['ENTER'])
+
+    def test_autostart_is_cancelled_by_a_press(self):
+        cfg = '[settings]\nautostart = A 20\n[button A]\nPRESS ENTER'
+        sim = Sim([('A', 5.0)], cfg)                       # cancels; isn't a run
+        run_file('code.py', sim, PICO)
+        self.assertEqual(typed(sim), [])
+        sim = Sim([('A', 5.0), ('A', 30.0)], cfg)          # a later press runs as usual
+        run_file('code.py', sim, PICO)
+        self.assertEqual(typed(sim), ['ENTER'])
+
+    def test_autostart_counts_down_on_screen(self):
+        cfg = '[settings]\nhardware = pimoroni_display_pack_2\nautostart = A 3\n[button A: Start]\nPRESS ENTER'
+        sim = Sim([], cfg, display=True)
+        run_file('code.py', sim, PACK)
+        self.assertEqual([s for s in sim.shown if s.startswith('Start in')], ['Start in 3s', 'Start in 2s', 'Start in 1s'])
+
+    def test_powerwash_buttons(self):
+        cfg = open(os.path.join(os.path.dirname(HERE), 'examples', 'powerwash.txt')).read()
+        # A: nothing until the first press goes on; then Ctrl+Alt+Shift+R, a stop, Enter.
+        sim = Sim([('A', 1.0)], cfg, display=True)
+        run_file('code.py', sim, PACK)
+        self.assertEqual(typed(sim), [])
+        sim = Sim([('A', 1.0), ('Y', 3.0), ('Y', 6.0), ('B', 20.0), ('Y', 22.0), ('Y', 25.0)], cfg, display=True)
+        run_file('code.py', sim, PACK)
+        self.assertEqual(typed(sim), ['CONTROL+ALT+SHIFT+R', 'ENTER', 'ENTER', 'ENTER'])
 
     def test_display_pack_picks_a_network(self):
         # B joins Wi-Fi: the screen lists the networks; Y isn't one, so it's

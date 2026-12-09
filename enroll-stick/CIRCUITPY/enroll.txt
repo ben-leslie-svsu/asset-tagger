@@ -21,11 +21,17 @@ step_delay = 0.3
 # buttons (or a Display Pack), CHOOSE lets you pick one on the spot instead:
 # see examples/display-pack-guided.txt.
 WIFI = SVSU-Guest
+# The enroll-only account. The stick types only the address; you type the
+# password and do the 2-step check.
+EMAIL = your-enroll-account@svsu.org
 
 [button A: Enroll]
 # On the Chromebook's welcome screen: opens enterprise enrollment.
 PRESS CTRL ALT E
-SHOW Enrollment screen: sign in with the enrollment account
+# The LED blinks: press A again once the sign-in box shows, to type the account.
+WAITBUTTON Enrollment sign-in showing? Press to type the account
+TYPELN {EMAIL}
+SHOW Type the password and do the 2-step check
 
 # --- Joining {WIFI} from the keyboard -------------------------------------
 # NOT ENABLED YET. Which keys reach "Add other Wi-Fi network" differs between

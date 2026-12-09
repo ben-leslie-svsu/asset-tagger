@@ -48,6 +48,26 @@ PACK2 = '[settings]\nhardware = pimoroni_display_pack_2\n'
 NETS = 'CHOOSE WIFI = SVSU-Guest | FES-GUEST | AHS-GUEST\n'
 
 
+class Autostart(unittest.TestCase):
+    def test_off_by_default(self):
+        self.assertIsNone(es.autostart(es.parse('[button A]\nPRESS TAB')))
+
+    def test_reads_button_and_seconds(self):
+        for s in ('A 30', 'a, 30', ' A  2.5 '):
+            cfg = es.parse('[settings]\nautostart = %s\n[button A]\nPRESS TAB' % s)
+            self.assertEqual(cfg.errors, [], s)
+            self.assertEqual(es.autostart(cfg)[0], 'A')
+
+    def test_bad_values(self):
+        for s in ('A', 'B 30', 'A soon', 'A 0', 'A 301', 'A 30 40'):
+            e = es.parse('[settings]\nautostart = %s\n[button A]\nPRESS TAB' % s).errors
+            self.assertTrue(any('autostart' in x for x in e), (s, e))
+
+    def test_example_values_are_flagged(self):
+        cfg = es.parse('[vars]\nEMAIL = your-enroll-account@svsu.org\nWIFI = SVSU-Guest\n[button A]\nTYPE {EMAIL}')
+        self.assertEqual(es.placeholders(cfg), ['EMAIL'])
+
+
 class Choose(unittest.TestCase):
     def test_pick_fills_the_later_steps(self):
         text = PACK2 + '[button B: Wi-Fi]\n' + NETS + 'SHOW Joining {WIFI}\nTYPELN {wifi}\nWAITBUTTON On {WIFI}?'
