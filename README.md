@@ -1528,8 +1528,11 @@ and can't be ticked.
 **Send to Google** (`Invoke-GoogleUpdate`): asset ID, location and user in one
 `PATCH .../devices/chromeos/<deviceId>` (JSON); then, only if that worked, the
 OU with `POST .../devices/chromeos/moveDevicesToOu?orgUnitPath=...` and
-`{"deviceIds":[...]}`. It then looks the device up again and checks each
-field sent; a field that didn't stick is reported. Each field goes to
+`{"deviceIds":[...]}`. It then reads the device back by its ID
+(`Get-GoogleDeviceById`, `GET .../devices/chromeos/<deviceId>`) and checks
+each field sent; a field that didn't stick is reported. Not through the
+device search: that lags a few minutes behind a change, so it reported
+changes that had worked as not made. The search is only the fallback. Each field goes to
 `data\google-changes.csv`
 (`TimestampUtc,AssetID,Serial,DeviceID,Field,Before,After,Result,Operator`),
 which is backed up. A 403 means the admin role doesn't cover that OU, or the

@@ -80,6 +80,7 @@ function Invoke-GoogleRequest {
         foreach ($k in @($Body.Keys)) { $script:FakeDevs[$id].$k = $Body[$k] }
         return $script:FakeDevs[$id]
     }
+    if ($Method -eq 'Get' -and $Uri -match '/devices/chromeos/([^/?]+)\?') { $script:ById++; return $script:FakeDevs[$Matches[1]] }
     if ($Uri -match '/directory/v1/users/') { return [pscustomobject]@{ primaryEmail = 'x@example.org'; name = [pscustomobject]@{ fullName = 'X' }; orgUnitPath = "$fisherTop/Grade 5"; suspended = $false } }
     if ($Uri -like '*/devices/chromeos?*') {
         $q = [Uri]::UnescapeDataString(([regex]::Match($Uri, '[?&]query=([^&]*)')).Groups[1].Value)

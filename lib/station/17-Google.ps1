@@ -361,6 +361,19 @@ function ConvertTo-GoogleDevice($d) {
     }
 }
 
+function Get-GoogleDeviceById([string]$DeviceId) {
+    # One Chromebook read straight from Google by its device ID (not through the
+    # search, which can lag behind a change), or $null. Read-only; never throws.
+    if (-not "$DeviceId".Trim()) { return $null }
+    try {
+        $token = Get-GoogleAccessToken
+        $fields = 'deviceId,serialNumber,status,model,orgUnitPath,annotatedAssetId,annotatedLocation,annotatedUser,lastSync,lastEnrollmentTime,osVersion,autoUpdateThrough'
+        $d = Invoke-GoogleRequest -Method Get -Uri "$script:GoogleApiRoot/customer/my_customer/devices/chromeos/$([Uri]::EscapeDataString($DeviceId))?projection=BASIC&fields=$([Uri]::EscapeDataString($fields))" -Token $token
+        if ($d -and "$($d.deviceId)" -eq $DeviceId) { return (ConvertTo-GoogleDevice $d) }
+    } catch { }
+    return $null
+}
+
 function Find-GoogleDevice {
     <#
         The Chromebooks in Google Admin with exactly this serial (normally one).
@@ -808,12 +821,17 @@ function Invoke-GoogleUpdate {
         }
     }
 
-    # Read it back: what Google shows now, for each field sent.
-    $after = $null
-    try {
-        $back = Find-GoogleDevice $Device.Serial
-        foreach ($x in @($back)) { if ($x.DeviceId -eq $Device.DeviceId) { $after = $x } }
-    } catch { }
+    # Read it back: what Google shows now, for each field sent. Read the device
+    # itself by its ID: Google's device search (Find-GoogleDevice) can lag a
+    # few minutes behind a change, so it would report a change that worked as
+    # not made. The search is only the fallback.
+    $after = Get-GoogleDeviceById $Device.DeviceId
+    if (-not $after) {
+        try {
+            $back = Find-GoogleDevice $Device.Serial
+            foreach ($x in @($back)) { if ($x.DeviceId -eq $Device.DeviceId) { $after = $x } }
+        } catch { }
+    }
     [void]$lines.Add('')
     if ($after) {
         $key = @{ AssetId = 'AssetId'; Location = 'Location'; User = 'User'; OU = 'OU' }

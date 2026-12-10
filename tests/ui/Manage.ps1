@@ -71,6 +71,7 @@ function Invoke-GoogleRequest {
         foreach ($k in @($Body.Keys)) { $script:FakeDevs[$id].$k = $Body[$k] }
         return $script:FakeDevs[$id]
     }
+    if ($Method -eq 'Get' -and $Uri -match '/devices/chromeos/([^/?:]+)\?') { return $script:FakeDevs[$Matches[1]] }
     if ($Uri -match '/directory/v1/users/') { $e = New-Object System.Exception('Google said (404): Resource Not Found: userKey'); $e.Data['Status'] = 404; throw $e }
     if ($Uri -like '*/devices/chromeos?*') {
         if ($Method -ne 'Get') { throw 'list: only reads' }

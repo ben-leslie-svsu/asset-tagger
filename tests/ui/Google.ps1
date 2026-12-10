@@ -90,13 +90,19 @@ function Invoke-GoogleRequest {
         if (-not $script:IgnorePatch) { foreach ($k in @($Body.Keys)) { $script:FakeD9.$k = $Body[$k] } }
         return $script:FakeD9
     }
+    if ($Method -eq 'Get' -and $Uri -match '/devices/chromeos/([^/?]+)\?') {
+        # A read by device ID: Google's record itself, even while the search lags.
+        $script:ById++
+        if ($Matches[1] -eq 'd9' -and $script:FakeD9) { return $script:FakeD9 }
+        $e = New-Object System.Exception('Google said (404): Resource Not Found: deviceId'); $e.Data['Status'] = 404; throw $e
+    }
     if ($Uri -like '*/devices/chromeos*') {
         if ($script:Refuse403) { $e = New-Object System.Exception('Google said (403): Not Authorized to access this resource/api'); $e.Data['Status'] = 403; throw $e }
         $query = [Uri]::UnescapeDataString(([regex]::Match($Uri, 'query=([^&]*)')).Groups[1].Value)
         $all = @(
             [pscustomobject]@{ deviceId = 'd1'; serialNumber = 'DMX24101B'; status = 'ACTIVE'; model = 'HP Chromebook 11 G9 EE'; orgUnitPath = '/Users and Groups/Students/Fisher Elementary'; annotatedAssetId = ''; annotatedLocation = ''; annotatedUser = ''; lastSync = '2026-12-09T14:00:00.000Z'; lastEnrollmentTime = '2026-12-09T13:50:00.000Z' },
             [pscustomobject]@{ deviceId = 'd2'; serialNumber = 'DMX24101BX'; status = 'ACTIVE'; model = 'x'; orgUnitPath = '/'; annotatedAssetId = '99999' }
-        ) + @($script:FakeD9 | Where-Object { $_ })
+        ) + @($(if ($script:StaleD9) { $script:StaleD9 } else { $script:FakeD9 }) | Where-Object { $_ })
         if ($script:OnlyPlain -and $query -like 'id:*') { return [pscustomobject]@{} }
         $s = $query -replace '^id:', ''
         return [pscustomobject]@{ chromeosdevices = @($all | Where-Object { $_.serialNumber -like "$s*" }) }
@@ -353,6 +359,16 @@ $script:IgnorePatch = $true
 & $u.DoSend
 $script:IgnorePatch = $false
 XCheck 'read-back catches a change that did not stick' (-not $u.Result.Ok -and $u.Info.Text -like '*CHECK: Google now shows User 900123, not (none)*' -and $script:FakeD9.orgUnitPath -eq $fisherTop) $u.Info.Text
+$u.Dialog.Dispose()
+
+# Google's search still shows the old record after a change that worked (it
+# lags a few minutes): the read-back reads the device by its ID, so it's fine.
+$u = & $ui.DoUpdate -NoShow
+$script:StaleD9 = $script:FakeD9.PSObject.Copy()
+$script:ById = 0
+& $u.DoSend
+$script:StaleD9 = $null
+XCheck 'search lags: read back by device ID, the change counts' ($u.Result.Ok -and $script:ById -ge 1 -and $u.Info.Text -like '*Checked: Google now shows every change above.*' -and $u.Info.Text -notlike '*CHECK:*') $u.Info.Text
 $u.Dialog.Dispose()
 
 # The move fails after the update worked.
