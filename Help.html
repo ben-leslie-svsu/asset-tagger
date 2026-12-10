@@ -63,6 +63,7 @@ Press <kbd>F1</kbd> or choose <strong>Help &rarr; Help guide</strong> in the sta
   <li><a href="#label">Choosing the label and printer</a></li>
   <li><a href="#avery">Avery sheet labels</a></li>
   <li><a href="#reports">Reports and exports</a></li>
+  <li><a href="#manage">Managing Chromebooks (Manage)</a></li>
   <li><a href="#faq">Common questions</a></li>
   <li><a href="#setup">Setting up (IT)</a></li>
 </ol>
@@ -103,7 +104,7 @@ closing the window, or a power cut, loses nothing.</p>
   </tbody>
 </table>
 <p>After you use the menu, the cursor goes straight back to the scan box, ready for the next scan.</p>
-<p>From the top down: the mode buttons with <strong>Serial must contain</strong> (in Hand out,
+<p>From the top down: the mode buttons and <a href="#manage"><span class="btn">Manage</span></a>, with <strong>Serial must contain</strong> (in Hand out,
 <a href="#school"><strong>School</strong></a> instead) and <strong>Batch / PO</strong> beside them, then <strong>Find</strong>, then the banner, then the <strong>scan box</strong> in its coloured frame,
 right above the list. The words beside the scan box say what to scan next.</p>
 <div class="tip">The scan box's frame shows whether a scan will land in it. <strong>Green</strong> (Tag devices),
@@ -803,7 +804,90 @@ way (Reassign, Untag, Check in). If it is something that's already been dealt wi
 <span class="btn">Mark all reviewed</span> and it stops appearing at startup. It still shows in the check-up
 report.</p>
 
-<h2 id="faq">10. Common questions</h2>
+<h2 id="manage">10. Managing Chromebooks (Manage)</h2>
+<p>The <span class="btn">Manage</span> button at the top (beside the mode buttons), or right-click a device &rarr;
+<strong>Manage this device...</strong>, opens a window for day-to-day Chromebook work, kept apart from tagging and
+printing labels. It has four tabs. Anything that changes Google needs the <a href="#google">Google Admin sign-in</a>
+(the <span class="btn">Google sign-in...</span> button at the top right of the window opens it). Every change reads the
+Chromebook from Google first, asks before it does anything, and is written to <code>data\google-changes.csv</code>.</p>
+
+<h3 id="manage-device">Device: one Chromebook</h3>
+<p>Scan or type an asset tag or serial and press <kbd>Enter</kbd>. The left side is the station's record (status,
+who has it, its cart and slot, its last hand-out or check-in); the right side is Google's (status, OU, asset ID,
+location, user, ChromeOS version, the date its automatic updates end, last sync). The buttons:</p>
+<ul>
+  <li><span class="btn">Update Google...</span>: the same window as in <a href="#google-update">Update Google</a>.</li>
+  <li><span class="btn">Put in cart...</span> and <span class="btn">Take out of cart</span>: see <a href="#carts">Carts</a>.</li>
+  <li><span class="btn">Disable</span>: for a lost or stolen Chromebook. It shows a "disabled" screen and can't be used
+      until you press <span class="btn">Re-enable</span>. Nothing on it is wiped.</li>
+  <li><span class="btn">Deprovision...</span>: for a Chromebook leaving the fleet (retired, replaced, sent for repair).
+      It stops getting policies and apps and frees its license; to use it again it must be wiped and enrolled again.
+      The station asks why (Google records it), and you type <strong>DEPROVISION</strong> to go ahead. Leave
+      <strong>Also mark them Decommissioned at the station</strong> ticked to take it out of service here too (and out of
+      its cart). A device a student still has is not marked: check it in first.</li>
+</ul>
+<p>A serial the station never tagged can still be looked up, disabled, re-enabled or deprovisioned.</p>
+
+<h3 id="carts">Carts</h3>
+<p>For classrooms that keep Chromebooks in a cart rather than giving one to each student. Each cart has numbered
+slots, and each device sits in one.</p>
+<ol>
+  <li><strong>Carts</strong> tab &rarr; <span class="btn">New cart...</span>. Give it an ID (letters, digits and dashes,
+      for example <code>A114</code>; it goes on the cart's barcode), a name (<em>Room 114 Cart A</em>), its school, how many
+      slots, and optionally an OU for its devices. With no OU, they go in the school's top-level OU.</li>
+  <li><span class="btn">Print labels...</span> makes a page with the cart's barcode (<code>CART-A114</code>) and a label
+      for each slot. Print it from the browser, cut the slot labels apart and stick each on its slot.</li>
+  <li>Scan devices into the box under the list: each goes in the next empty slot, or the slot number you set. Scanning
+      a cart's own barcode there picks that cart. A device already in another cart is moved.</li>
+  <li>Then use <strong>Batch</strong> &rarr; <em>Update Google</em> (or Update Google... on each device) to send the cart to
+      Google: the location becomes <em>School - Cart name</em>, the user the slot label (<em>Room 114 Cart A #12</em>, so
+      a stray Chromebook can be put back in its slot), and the OU the cart's.</li>
+</ol>
+<ul>
+  <li>A device in a cart is not a spare. The list shows it as <strong>In cart</strong>, with its slot.</li>
+  <li>A cart device can still be handed out to a student (a class that uses the same slot every day). Google then gets
+      the student's ID as the user; checking it in puts it back in its cart, not with the spares.</li>
+  <li><span class="btn">Take out</span> empties the selected slots. A cart can only be deleted once it's empty; its
+      history stays in <code>data\cart-log.csv</code>.</li>
+  <li><strong>Audit</strong>: scan every device in the cart into the audit box and press <span class="btn">Check cart</span>.
+      It lists what is missing (by slot), what belongs in another cart, what is in no cart, and anything not tagged.
+      It changes nothing.</li>
+</ul>
+
+<h3 id="manage-batch">Batch: one action for a scanned list</h3>
+<p>Scan devices into the list (one per line; repeats are ignored), pick what to do, and press
+<span class="btn">Run on the list...</span>. The station asks first, then shows a line for each device:
+<strong>DONE</strong>, <strong>FAILED</strong> (with Google's reason) or <strong>SKIPPED</strong> (already that way, or
+not in Google).</p>
+<ul>
+  <li><strong>Update Google</strong>: sends what the station is sure of for each device - asset ID, location, user and OU,
+      as <a href="#google-update">Update Google</a> would tick them. School box guesses are left out.</li>
+  <li><strong>Move to an OU</strong>: type the full OU path, starting with <code>/</code>.</li>
+  <li><strong>Disable</strong>, <strong>Re-enable</strong>, <strong>Deprovision...</strong>: as on the Device tab, 50 at a time.</li>
+  <li><strong>Put in a cart</strong> (next empty slots, in the order scanned) and <strong>Take out of their carts</strong>:
+      the station's records only. Run Update Google afterwards.</li>
+</ul>
+
+<h3 id="manage-reports">Reports</h3>
+<p><span class="btn">Refresh from Google</span> reads every Chromebook in your schools' OUs (and your carts' OUs) and
+keeps a copy in <code>data\google-devices.csv</code>. The line at the top says how old the copy is; refresh it before
+you rely on a report. The copy is only for reports: anything that changes a device reads Google again first.</p>
+<ul>
+  <li><strong>Haven't synced in N days</strong>: lost, broken, or sitting in a drawer.</li>
+  <li><strong>No more ChromeOS updates within N months</strong>: plan their replacement.</li>
+  <li><strong>Google doesn't match the station</strong>: what Update Google would change, field by field.</li>
+  <li><strong>In Google, not tagged at this station</strong> and <strong>Tagged at this station, not in Google</strong> (not
+      enrolled, or in an OU outside your schools).</li>
+  <li><strong>Disabled or deprovisioned</strong>, and devices decommissioned here that are still active in Google.</li>
+  <li><strong>Every device in a cart</strong>, by cart and slot.</li>
+</ul>
+<p><span class="btn">Export CSV</span> saves the report in <code>data\exports\</code>. <span class="btn">Send to Batch list</span>
+puts its devices on the Batch tab - for example, to disable everything that hasn't synced in 90 days.</p>
+<div class="tip">The copy holds only what the reports need: serial, asset ID, location, user (a student ID or slot
+label), OU, status, model, ChromeOS version, update end date and last sync. No recent users, IP addresses or
+notes. It isn't backed up - Refresh makes it again.</div>
+
+<h2 id="faq">11. Common questions</h2>
 <dl class="faq">
   <dt>It says "The station is already open".</dt>
   <dd>Only one copy of the station can run at a time - two copies would hand out the same asset IDs. Use the window
@@ -896,7 +980,7 @@ report.</p>
       separate, and the banner tells you if a print fails.</dd>
 </dl>
 
-<h2 id="setup">11. Setting up (IT)</h2>
+<h2 id="setup">12. Setting up (IT)</h2>
 <table>
   <thead><tr><th scope="col">Menu item</th><th scope="col">What it is for</th></tr></thead>
   <tbody>
@@ -965,6 +1049,8 @@ the station would change: each field as Google has it now, beside what the stati
       <a href="#school">School box</a> as its location, <strong>unticked</strong>. The student and OU are still offered.</li>
   <li>A device never handed out or checked in here offers the School box as its location and that school's
       top-level OU, both <strong>unticked</strong>. Clearing Google's user is offered, unticked, too.</li>
+  <li>A device in a <a href="#carts">cart</a>: the cart's location (<em>School - Cart name</em>), the slot label as the
+      user (or the student ID when it is handed out), and the cart's OU.</li>
   <li>Grey rows are already the same in Google and can't be ticked.</li>
 </ul>
 <p>Untick anything you don't want changed, then press <span class="btn">Send to Google</span>. Nothing is sent before
@@ -1016,7 +1102,11 @@ to take them away. It only changes your own Start menu, and doesn't need admin r
     <tr><th scope="row"><code>data\google-signin.dat</code></th><td>The saved Google sign-in, encrypted for this Windows
       user on this PC. Not backed up; Sign out deletes it.</td></tr>
     <tr><th scope="row"><code>data\google-changes.csv</code></th><td>Every field <a href="#google-update">Update Google</a>
-      sent: the device, the field, before and after, whether it worked, and who. Add-only.</td></tr>
+      sent: the device, the field, before and after, whether it worked, and who. Status changes (disable, re-enable,
+      deprovision) and OU moves from <a href="#manage">Manage</a> too. Add-only.</td></tr>
+    <tr><th scope="row"><code>data\carts.csv</code></th><td>The <a href="#carts">carts</a>: ID, school, name, OU, slots.</td></tr>
+    <tr><th scope="row"><code>data\cart-log.csv</code></th><td>Every device put in or taken out of a cart, with the slot and who. Add-only.</td></tr>
+    <tr><th scope="row"><code>data\google-devices.csv</code></th><td>The copy of the Chromebook list for <a href="#manage-reports">Manage &rarr; Reports</a>. Not backed up.</td></tr>
     <tr><th scope="row"><code>schools.csv</code></th><td>The schools in the School box and their OUs, one row per OU:
       <code>School,Grade,OU</code>. A blank Grade is the school's top-level OU (spares). Grades match the roster however
       either writes them (<code>02</code>, <code>2</code>, <code>2nd</code>; <code>K</code>, <code>KG</code>). In the

@@ -357,6 +357,7 @@ function ConvertTo-GoogleDevice($d) {
         DeviceId = [string]$d.deviceId; Serial = [string]$d.serialNumber; Status = [string]$d.status; Model = [string]$d.model
         OU = [string]$d.orgUnitPath; AssetId = [string]$d.annotatedAssetId; Location = [string]$d.annotatedLocation
         User = [string]$d.annotatedUser; LastSync = [string]$d.lastSync; Enrolled = [string]$d.lastEnrollmentTime
+        OsVersion = [string]$d.osVersion; AutoUpdateThrough = [string]$d.autoUpdateThrough
     }
 }
 
@@ -370,7 +371,7 @@ function Find-GoogleDevice {
     $sn = "$Serial".Trim()
     if (-not $sn) { throw 'No serial to look up.' }
     $token = Get-GoogleAccessToken
-    $fields = 'chromeosdevices(deviceId,serialNumber,status,model,orgUnitPath,annotatedAssetId,annotatedLocation,annotatedUser,lastSync,lastEnrollmentTime),nextPageToken'
+    $fields = 'chromeosdevices(deviceId,serialNumber,status,model,orgUnitPath,annotatedAssetId,annotatedLocation,annotatedUser,lastSync,lastEnrollmentTime,osVersion,autoUpdateThrough),nextPageToken'
     foreach ($query in @("id:$sn", $sn)) {
         $uri = "$script:GoogleApiRoot/customer/my_customer/devices/chromeos?projection=BASIC&maxResults=20&query=$([Uri]::EscapeDataString($query))&fields=$([Uri]::EscapeDataString($fields))"
         $r = Invoke-GoogleRequest -Method Get -Uri $uri -Token $token
@@ -397,6 +398,8 @@ function Format-GoogleLookup {
         [void]$lines.Add('')
         [void]$lines.Add("Status:     $($d.Status)")
         [void]$lines.Add("Model:      $($d.Model)")
+        if ($d.OsVersion) { [void]$lines.Add("ChromeOS:   $($d.OsVersion)") }
+        if ($d.AutoUpdateThrough) { [void]$lines.Add("Updates to: $($d.AutoUpdateThrough)$(if (Test-UpdatesEnded $d.AutoUpdateThrough) { '  <- NO MORE CHROMEOS UPDATES' })") }
         [void]$lines.Add("OU:         $($d.OU)")
         $aid = if ($d.AssetId) { $d.AssetId } else { '(none)' }
         $cmp = if (-not $AssetId) { '' } elseif (-not $d.AssetId) { "  <- the station has $AssetId; not in Google yet" }
@@ -413,8 +416,17 @@ function Format-GoogleLookup {
         $ou = if ($p.OU) { $p.OU } else { '(none)' }
         [void]$lines.Add("The station's last hand-out or check-in says: location $(if ($p.Location) { $p.Location } else { '(none)' }), OU $ou$(if ($p.StudentId) { ", user $($p.StudentId)" }).")
     }
+    $inCart = if ($AssetId -and (Get-Command Format-DeviceCart -ErrorAction SilentlyContinue)) { Format-DeviceCart $AssetId } else { '' }
+    if ($inCart) { [void]$lines.Add("The station has it in $inCart.") }
     if ($AssetId -and @($Devices).Count -eq 1) { [void]$lines.Add('Update Google... shows what would change; nothing is sent until you press Send.') }
     return ($lines -join "`r`n")
+}
+
+function Test-UpdatesEnded([string]$Through) {
+    # True when Google's auto-update date (2027-06-30) has passed.
+    $d = [datetime]::MinValue
+    if (-not [datetime]::TryParse("$Through", [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AssumeUniversal, [ref]$d)) { return $false }
+    return ($d.Date -lt (Get-Date).Date)
 }
 
 function Get-GoogleLookup([string]$Text) {
@@ -484,6 +496,11 @@ function Get-StudentAccountOu {
     param([string]$StudentId)
     $info = Get-StudentInfo $StudentId
     $listOu = if ($info) { "$($info.Ou)".Trim() } else { '' }
+    # Reports over many devices use the synced list only: no call per student.
+    if ($script:GoogleStudentsFromList) {
+        if ($listOu) { return @{ Ou = $listOu; Note = 'From the student list synced from Google.' } }
+        return @{ Ou = ''; Note = 'Not in the student list synced from Google.' }
+    }
     if (-not (Test-GoogleCanReadUsers)) {
         if ($listOu) { return @{ Ou = $listOu; Note = 'From the student list synced from Google.' } }
         return @{ Ou = ''; Note = "Sign in again so the station can read the student's Google account for their OU." }
@@ -631,6 +648,9 @@ function Get-GoogleUpdatePlan {
     $back = (-not $holder) -and $AssetId -and $script:ReturnedAssets -and $script:ReturnedAssets.ContainsKey($AssetId)
     # A device-places.csv row only counts when it says the same as issues.csv.
     if ($p -and (("$($p.Action)" -eq 'Issued') -ne [bool]$holder)) { $p = $null }
+    # A device in a cart: the cart says where it belongs.
+    $dc = if ($AssetId -and (Get-Command Get-DeviceCart -ErrorAction SilentlyContinue)) { Get-DeviceCart $AssetId } else { $null }
+    if ($dc) { return ,(Get-GoogleCartPlan -AssetId $AssetId -Device $Device -InCart $dc -Holder $holder) }
     $from = if (-not $p) { '' } elseif ("$($p.Action)" -eq 'Returned') { "From the check-in on $(Format-LocalTime $p.At)." } else { "From the hand-out on $(Format-LocalTime $p.At)." }
     $boxNote = if ($holder) { "No school was recorded when it was handed out (imported, or before the School box): this is the School box. Tick to send it." }
                elseif ($back) { "No school was recorded when it was checked in (before the School box): this is the School box. Tick to send it." }
@@ -676,6 +696,43 @@ function Get-GoogleUpdatePlan {
         [void]$rows.Add((New-GooglePlanRow 'OU' 'OU' $Device.OU $school.Top $true $n $false))
     } else {
         [void]$rows.Add((New-GooglePlanRow 'OU' 'OU' $Device.OU '' $false 'No OU recorded for this device.'))
+    }
+    return ,$rows
+}
+
+function Get-GoogleCartPlan {
+    <#
+        Update Google for a device in a cart. Location is the cart's, OU the
+        cart's (or, with none, the student's account OU when it is handed out,
+        else the school's top-level OU), and User the slot label - or the
+        student ID when it is handed out from the cart.
+    #>
+    param([string]$AssetId, $Device, $InCart, $Holder)
+    $c = $InCart.Cart
+    $slot = Format-SlotLabel $c $InCart.Slot
+    $cp = Get-CartPlace $c
+    $rows = New-Object System.Collections.ArrayList
+    $aNote = ''; $aTick = $true
+    if ($Device.AssetId -and $AssetId -and $Device.AssetId -cne $AssetId) { $aNote = "Google has a different asset ID ($($Device.AssetId)). Tick to replace it with the station's."; $aTick = $false }
+    [void]$rows.Add((New-GooglePlanRow 'AssetId' 'Asset ID' $Device.AssetId $AssetId ([bool]$AssetId) $aNote $aTick))
+    [void]$rows.Add((New-GooglePlanRow 'Location' 'Location' $Device.Location $cp.Location $true "In $slot."))
+    if ($Holder) {
+        $n = "In $slot, and handed out to a student at the station (since $(Format-LocalTime $Holder.At))."
+        [void]$rows.Add((New-GooglePlanRow 'User' 'User' $Device.User $Holder.StudentId $true $n))
+    } else {
+        [void]$rows.Add((New-GooglePlanRow 'User' 'User' $Device.User $slot $true 'In a cart: the user is the slot label, so a lost device can be put back in its slot.'))
+    }
+    if ($c.Ou) {
+        [void]$rows.Add((New-GooglePlanRow 'OU' 'OU' $Device.OU $c.Ou $true "The cart's OU. Moving it applies that OU's policies and apps."))
+    } elseif ($Holder) {
+        $acct = Get-StudentAccountOu $Holder.StudentId
+        if ($acct.Ou) { [void]$rows.Add((New-GooglePlanRow 'OU' 'OU' $Device.OU $acct.Ou $true "The cart has no OU: $($acct.Note) Moving it applies that OU's policies and apps.")) }
+        elseif ($cp.OU) { [void]$rows.Add((New-GooglePlanRow 'OU' 'OU' $Device.OU $cp.OU $true "$($cp.Note) Moving it applies that OU's policies and apps.")) }
+        else { [void]$rows.Add((New-GooglePlanRow 'OU' 'OU' $Device.OU '' $false $cp.Note)) }
+    } elseif ($cp.OU) {
+        [void]$rows.Add((New-GooglePlanRow 'OU' 'OU' $Device.OU $cp.OU $true "$($cp.Note) Moving it applies that OU's policies and apps."))
+    } else {
+        [void]$rows.Add((New-GooglePlanRow 'OU' 'OU' $Device.OU '' $false $cp.Note))
     }
     return ,$rows
 }

@@ -1,0 +1,423 @@
+# Dot-sourced at the end of Scan-And-Print.ps1 -UiTest (ASSET_TAGGER_UITEST_EXTRA).
+# Carts, the Google fleet calls and the Manage window. Sandbox data only;
+# nothing reaches Google: Invoke-GoogleRequest is replaced below.
+$script:XPass = 0; $script:XFail = 0
+function XCheck([string]$n, [bool]$ok, [string]$d = '') {
+    if ($ok) { $script:XPass++; Write-Host "  PASS  $n" -ForegroundColor Green } else { $script:XFail++; Write-Host "  FAIL  $n  $($d -replace '\r?\n', ' / ')" -ForegroundColor Red }
+}
+# A control's own Visible setting (.Visible is false in a window never shown).
+$script:XGetState = [System.Windows.Forms.Control].GetMethod('GetState', [Reflection.BindingFlags]'NonPublic,Instance')
+function XIsOn($c) { [bool]$script:XGetState.Invoke($c, @([int]2)) }
+function XErr([scriptblock]$b) { try { $null = & $b; return '' } catch { return $_.Exception.Message } }
+Write-Host "`n=== Manage: carts, Google fleet, the window ==="
+
+# ---- setup: schools, a Google sign-in, five free tagged devices
+$script:SchoolsPath = Join-Path $script:UiTestSandbox 'schools.csv'
+Copy-Item -LiteralPath (Join-Path $script:AppRoot 'schools.csv') -Destination $script:SchoolsPath
+Initialize-Students
+$fisherTop = (Find-School 'Fisher Elementary').Top
+$amhsTop = (Find-School 'AMHS').Top
+XCheck 'schools loaded' ($fisherTop -and $amhsTop) "$fisherTop | $amhsTop"
+$free = @($script:Pool | Where-Object { $script:AssignedById.ContainsKey($_) -and -not $script:IssuedByAsset.ContainsKey($_) -and -not $script:ConditionByAsset.ContainsKey($_) } | Select-Object -First 6)
+XCheck 'six free tagged devices to work with' ($free.Count -eq 6) "$($free.Count)"
+$a1, $a2, $a3, $a4, $a5, $a6 = $free
+$sn = @{}; foreach ($a in $free) { $sn[$a] = [string]$script:AssignedById[$a] }
+
+$dir = Split-Path -Parent $script:AssignPath
+$cf = Join-Path $dir 'client_secret_test.json'
+Set-Content -LiteralPath $cf -Value '{"installed":{"client_id":"123-test.apps.googleusercontent.com","client_secret":"test-secret","auth_uri":"https://accounts.google.com/o/oauth2/auth","token_uri":"https://oauth2.googleapis.com/token","redirect_uris":["http://localhost"]}}' -Encoding UTF8
+$full = 'openid https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/admin.directory.device.chromeos https://www.googleapis.com/auth/admin.directory.user.readonly'
+Save-GoogleSignIn -RefreshToken 'RT-test' -Email 'tech@svsu.org' -Scope $full
+$script:GoogleAccess = @{ Token = 'AT'; Expires = [DateTime]::UtcNow.AddHours(1) }
+
+# Pretend Google: d1..d4 are a1..a4; d9 a device the station never tagged.
+$old = [DateTime]::UtcNow.AddDays(-120).ToString('yyyy-MM-ddTHH:mm:ss.000Z')
+$now = [DateTime]::UtcNow.AddHours(-2).ToString('yyyy-MM-ddTHH:mm:ss.000Z')
+function New-FakeDev($id, $serial, $status, $ou, $sync, $aue) {
+    [pscustomobject]@{ deviceId = $id; serialNumber = $serial; status = $status; model = 'HP Chromebook 11 G9 EE'; orgUnitPath = $ou
+        annotatedAssetId = ''; annotatedLocation = ''; annotatedUser = ''; lastSync = $sync; lastEnrollmentTime = $sync; osVersion = '131.0.6778.191'; autoUpdateThrough = $aue }
+}
+$script:FakeDevs = [ordered]@{
+    d1 = New-FakeDev 'd1' $sn[$a1] 'ACTIVE' $fisherTop $now '2030-06-01'
+    d2 = New-FakeDev 'd2' $sn[$a2] 'ACTIVE' "$fisherTop/Grade K" $now '2030-06-01'
+    d3 = New-FakeDev 'd3' $sn[$a3] 'DISABLED' $amhsTop $now '2030-06-01'
+    d4 = New-FakeDev 'd4' $sn[$a4] 'ACTIVE' $amhsTop $old '2025-06-01'
+    d9 = New-FakeDev 'd9' 'ZZUNTAGGED1' 'ACTIVE' $fisherTop $now '2030-06-01'
+}
+$script:Calls = New-Object System.Collections.ArrayList
+$script:FailIds = @()
+function Invoke-GoogleRequest {
+    param([string]$Method, [string]$Uri, $Body = $null, [string]$Token = '', [switch]$Json)
+    [void]$script:Calls.Add(@{ Method = $Method; Uri = $Uri; Body = $Body; Json = [bool]$Json })
+    if ($Uri -like '*/token') { return [pscustomobject]@{ access_token = 'AT'; expires_in = 3599 } }
+    if ($Uri -like '*/devices/chromeos:batchChangeStatus') {
+        if ($Method -ne 'Post' -or -not $Json) { throw 'batch: wrong call' }
+        $to = switch -Wildcard ($Body.changeChromeOsDeviceStatusAction) { '*_DISABLE' { 'DISABLED' } '*_REENABLE' { 'ACTIVE' } '*_DEPROVISION' { 'DEPROVISIONED' } }
+        $res = foreach ($id in @($Body.deviceIds)) {
+            if ($script:FailIds -contains $id) { [pscustomobject]@{ deviceId = $id; error = [pscustomobject]@{ code = 9; message = 'Device is not eligible' } } }
+            else { $script:FakeDevs[$id].status = $to; [pscustomobject]@{ deviceId = $id; response = [pscustomobject]@{} } }
+        }
+        return [pscustomobject]@{ changeChromeOsDeviceStatusResults = @($res) }
+    }
+    if ($Uri -like '*/devices/chromeos/moveDevicesToOu?*') {
+        if ($Method -ne 'Post' -or -not $Json) { throw 'move: wrong call' }
+        $ou = [Uri]::UnescapeDataString(([regex]::Match($Uri, 'orgUnitPath=([^&]*)')).Groups[1].Value)
+        foreach ($id in @($Body.deviceIds)) { $script:FakeDevs[$id].orgUnitPath = $ou }
+        return $null
+    }
+    if ($Method -eq 'Patch') {
+        $id = ([regex]::Match($Uri, '/devices/chromeos/([^?]+)\?')).Groups[1].Value
+        foreach ($k in @($Body.Keys)) { $script:FakeDevs[$id].$k = $Body[$k] }
+        return $script:FakeDevs[$id]
+    }
+    if ($Uri -match '/directory/v1/users/') { $e = New-Object System.Exception('Google said (404): Resource Not Found: userKey'); $e.Data['Status'] = 404; throw $e }
+    if ($Uri -like '*/devices/chromeos?*') {
+        if ($Method -ne 'Get') { throw 'list: only reads' }
+        $q = [Uri]::UnescapeDataString(([regex]::Match($Uri, '[?&]query=([^&]*)')).Groups[1].Value)
+        if ($q) {
+            $s = $q -replace '^id:', ''
+            return [pscustomobject]@{ chromeosdevices = @($script:FakeDevs.Values | Where-Object { $_.serialNumber -eq $s }) }
+        }
+        $o = '/' + [Uri]::UnescapeDataString(([regex]::Match($Uri, '[?&]orgUnitPath=([^&]*)')).Groups[1].Value)
+        $hits = @($script:FakeDevs.Values | Where-Object { $_.orgUnitPath -eq $o -or $_.orgUnitPath -like "$o/*" })
+        if ($Uri -notlike '*pageToken=*' -and $hits.Count -gt 2) { return [pscustomobject]@{ chromeosdevices = @($hits[0..1]); nextPageToken = 'p2' } }
+        if ($Uri -like '*pageToken=*') { return [pscustomobject]@{ chromeosdevices = @($hits | Select-Object -Skip 2) } }
+        return [pscustomobject]@{ chromeosdevices = $hits }
+    }
+    throw "unexpected call $Method $Uri"
+}
+
+# ---- files
+XCheck 'cart files are in the sandbox' ($script:CartsPath -like "$($script:UiTestSandbox)*" -and $script:CartLogPath -like "$($script:UiTestSandbox)*" -and $script:GoogleDevicesPath -like "$($script:UiTestSandbox)*")
+$bk = @(Get-BackupFiles)
+XCheck 'carts and cart log backed up; the Google copy is not' (($bk -contains $script:CartsPath) -and ($bk -contains $script:CartLogPath) -and -not ($bk -contains $script:GoogleDevicesPath))
+
+# ---- carts
+XCheck 'cart ID checked' ((XErr { Set-Cart -Id 'A 114' -School 'AMHS' -Name 'x' }) -like '*letters, digits and dashes*')
+XCheck 'name needed' ((XErr { Set-Cart -Id 'A114' -School 'AMHS' -Name '' }) -like '*name*')
+XCheck 'no # in a name' ((XErr { Set-Cart -Id 'A114' -School 'AMHS' -Name 'Cart #1' }) -like '*cannot contain*')
+XCheck 'OU starts with /' ((XErr { Set-Cart -Id 'A114' -School 'AMHS' -Name 'x' -Ou 'Users/x' }) -like '*starts with /*')
+XCheck 'slots 1-60' ((XErr { Set-Cart -Id 'A114' -School 'AMHS' -Name 'x' -Slots 0 }) -like '*1 to 60*')
+$cA = Set-Cart -Id 'A114' -School 'fisher elementary' -Name 'Room 114 Cart A' -Slots 4
+$cB = Set-Cart -Id 'B2' -School 'AMHS' -Name 'Library Cart' -Slots 2 -Ou "$amhsTop/Carts"
+XCheck 'carts saved, school name tidied' ($cA.School -eq 'Fisher Elementary' -and @(Import-Csv $script:CartsPath).Count -eq 2) $cA.School
+XCheck 'cart barcode' ((Get-CartBarcode $cA) -eq 'CART-A114' -and (Resolve-CartScan 'cart-a114').Id -eq 'A114' -and (Resolve-CartScan 'a114').Id -eq 'A114' -and -not (Resolve-CartScan 'CART-NOPE'))
+
+$r = Add-DeviceToCart -Device $a1 -CartId 'A114'
+XCheck 'first device: slot 1' ($r.Slot -eq 1 -and $r.Text -eq "$a1 is in Room 114 Cart A #1.") $r.Text
+$r = Add-DeviceToCart -Device $sn[$a2] -CartId 'CART-A114' -Slot 3
+XCheck 'by serial, chosen slot' ($r.AssetId -eq $a2 -and $r.Slot -eq 3) "$($r.AssetId) $($r.Slot)"
+$r = Add-DeviceToCart -Device $a3 -CartId 'A114'
+XCheck 'next empty slot fills the gap' ($r.Slot -eq 2) "$($r.Slot)"
+XCheck 'a taken slot is refused' ((XErr { Add-DeviceToCart -Device $a4 -CartId 'A114' -Slot 3 }) -like "*#3 already has $a2*")
+XCheck 'a slot past the end is refused' ((XErr { Add-DeviceToCart -Device $a4 -CartId 'A114' -Slot 9 }) -like '*slots 1 to 4*')
+XCheck 'already there' ((XErr { Add-DeviceToCart -Device $a1 -CartId 'A114' }) -like '*already in Room 114 Cart A #1*')
+XCheck 'not a tagged device' ((XErr { Add-DeviceToCart -Device 'NOPE-NOPE' -CartId 'A114' }) -like '*not a tagged device*')
+$null = Add-DeviceToCart -Device $a4 -CartId 'A114'
+XCheck 'full cart' ((XErr { Add-DeviceToCart -Device $a5 -CartId 'A114' }) -like '*is full (4 slots)*')
+XCheck 'slot label' ((Format-DeviceCart $a2) -eq 'Room 114 Cart A #3')
+XCheck 'cart contents by slot' ((@(Get-CartDevices 'A114' | ForEach-Object { $_.Slot }) -join ',') -eq '1,2,3,4')
+XCheck 'fewer slots than used refused' ((XErr { Set-Cart -Id 'A114' -School 'Fisher Elementary' -Name 'Room 114 Cart A' -Slots 3 }) -like '*Slot 4*fewer than 4*')
+XCheck 'a cart with devices cannot be deleted' ((XErr { Remove-Cart 'A114' }) -like '*still has 4 devices*')
+
+# A device in a cart is not a spare, and the list says where it is.
+$script:ReturnedAssets[$a1] = $true
+XCheck 'in a cart: not a spare' (-not (Test-SpareDevice $a1))
+Update-RowContent $a1
+$it = $script:ItemById[$a1]
+XCheck 'list row: In cart, slot label' ($it.SubItems[3].Text -eq 'In cart' -and $it.SubItems[5].Text -eq 'Room 114 Cart A #1') "$($it.SubItems[3].Text) | $($it.SubItems[5].Text)"
+$script:Filter = 'Cart A #1'
+XCheck 'filter finds the slot label' (Test-RowMatch $a1)
+$script:Filter = ''
+
+# Moving between carts.
+$r = Add-DeviceToCart -Device $a4 -CartId 'B2'
+XCheck 'moved to another cart' ($r.Moved -eq 'Room 114 Cart A #4' -and (Format-DeviceCart $a4) -eq 'Library Cart #1') "$($r.Moved) / $(Format-DeviceCart $a4)"
+$log = @(Import-Csv -LiteralPath $script:CartLogPath | Where-Object { $_.AssetID -eq $a4 })
+XCheck 'cart log: in, out, in' ((@($log | ForEach-Object { "$($_.CartID):$($_.Slot):$($_.Action)" }) -join ',') -eq 'A114:4:In,A114:4:Out,B2:1:In' -and $log[0].Serial -eq $sn[$a4] -and $log[0].Operator) (@($log | ForEach-Object { "$($_.CartID):$($_.Slot):$($_.Action)" }) -join ',')
+$before = (@($script:CartByAsset.Keys | Sort-Object | ForEach-Object { "$_=$($script:CartByAsset[$_].CartId)#$($script:CartByAsset[$_].Slot)" }) -join ',')
+Initialize-Carts
+$after = (@($script:CartByAsset.Keys | Sort-Object | ForEach-Object { "$_=$($script:CartByAsset[$_].CartId)#$($script:CartByAsset[$_].Slot)" }) -join ',')
+XCheck 'read back from the files' ($before -eq $after -and @($script:Carts.Keys).Count -eq 2 -and $script:Carts['B2'].Ou -eq "$amhsTop/Carts") "$before || $after"
+
+# Where a cart device belongs in Google.
+$pA = Get-CartPlace $cA
+$pB = Get-CartPlace (Find-Cart 'B2')
+XCheck 'cart place: school top when no OU' ($pA.Location -eq 'Fisher Elementary - Room 114 Cart A' -and $pA.OU -eq $fisherTop) "$($pA.Location) | $($pA.OU)"
+XCheck "cart place: the cart's OU" ($pB.OU -eq "$amhsTop/Carts" -and $pB.Location -eq 'AMHS - Library Cart')
+$rp = Get-ReturnPlace $a1
+XCheck 'check-in of a cart device: back to its cart' ($rp.Location -eq 'Fisher Elementary - Room 114 Cart A' -and $rp.OU -eq $fisherTop -and $rp.Note -eq 'Back in Room 114 Cart A #1.' -and $rp.School -eq 'Fisher Elementary') "$($rp.Location) | $($rp.Note)"
+
+$dev1 = ConvertTo-GoogleDevice $script:FakeDevs.d1
+$plan = (Get-GoogleUpdatePlan -AssetId $a1 -Device $dev1)
+$byF = @{}; foreach ($p in $plan) { $byF[$p.Field] = $p }
+XCheck 'Update Google, cart device: location, slot label, OU' ($byF.Location.New -eq 'Fisher Elementary - Room 114 Cart A' -and $byF.Location.Send -and $byF.User.New -eq 'Room 114 Cart A #1' -and $byF.User.Send -and $byF.OU.New -eq $fisherTop -and -not $byF.OU.Change) "$($byF.Location.New) | $($byF.User.New) | $($byF.OU.New)"
+$script:IssuedByAsset[$a1] = @{ StudentId = '9990001'; Name = 'Test Kid'; At = '2026-12-01T12:00:00Z' }
+$plan = (Get-GoogleUpdatePlan -AssetId $a1 -Device $dev1)
+$byF = @{}; foreach ($p in $plan) { $byF[$p.Field] = $p }
+XCheck 'handed out from a cart: user is the student ID, location the cart' ($byF.User.New -eq '9990001' -and $byF.Location.New -eq 'Fisher Elementary - Room 114 Cart A' -and $byF.OU.New -eq $fisherTop) "$($byF.User.New) | $($byF.OU.New)"
+Update-RowContent $a1
+XCheck 'list row: student, then the slot' ($script:ItemById[$a1].SubItems[5].Text -eq 'Test Kid (9990001) - Room 114 Cart A #1') $script:ItemById[$a1].SubItems[5].Text
+$script:IssuedByAsset.Remove($a1)
+$plan = (Get-GoogleUpdatePlan -AssetId $a4 -Device (ConvertTo-GoogleDevice $script:FakeDevs.d4))
+$byF = @{}; foreach ($p in $plan) { $byF[$p.Field] = $p }
+XCheck "cart with an OU: moves to it" ($byF.OU.New -eq "$amhsTop/Carts" -and $byF.OU.Send -and $byF.User.New -eq 'Library Cart #1') "$($byF.OU.New)"
+$lk = Format-GoogleLookup -Serial $sn[$a1] -AssetId $a1 -Devices @($dev1)
+XCheck 'look-up shows OS, update date and the cart' ($lk -like '*ChromeOS:   131.0*' -and $lk -like '*Updates to: 2030-06-01*' -and $lk -like '*The station has it in Room 114 Cart A #1.*') $lk
+XCheck 'past update date flagged' ((Format-GoogleLookup -Serial $sn[$a4] -AssetId $a4 -Devices @((ConvertTo-GoogleDevice $script:FakeDevs.d4))) -like '*NO MORE CHROMEOS UPDATES*')
+
+# Audit.
+$au = Get-CartAudit -CartId 'A114' -Scanned @($a1, $sn[$a3], $a4, $a5, 'NOPE-1', $a1)
+XCheck 'audit: present, missing, other cart, loose, unknown' (@($au.Present).Count -eq 2 -and @($au.Missing).Count -eq 1 -and @($au.Missing)[0].AssetId -eq $a2 -and @($au.Wrong).Count -eq 1 -and @($au.Loose).Count -eq 1 -and @($au.Unknown).Count -eq 1) "$(@($au.Present).Count) $(@($au.Missing).Count) $(@($au.Wrong).Count) $(@($au.Loose).Count) $(@($au.Unknown).Count)"
+$at = Format-CartAudit $au
+XCheck 'audit text' ($at -like 'CART A114: 2 in place, 1 missing, 2 that*' -and $at -like "*slot 3: $a2*" -and $at -like "*$a4 belongs in Library Cart #1*") $at
+XCheck 'complete cart' ((Format-CartAudit (Get-CartAudit -CartId 'A114' -Scanned @($a1, $a2, $a3))) -like 'CART A114 IS COMPLETE: 3 devices.')
+
+# Labels.
+$lab = Export-CartLabels 'A114'
+$html = Get-Content -LiteralPath $lab.Path -Raw
+XCheck 'labels page' ((Test-Path $lab.Path) -and $lab.Path -like "$dir\reports\cart-A114-labels-*.html" -and $html -like '*CART-A114*' -and $html -like '*<svg*' -and ([regex]::Matches($html, 'class="slot"')).Count -eq 4) $lab.Path
+
+# Out of the cart.
+XCheck 'take out' ((Remove-DeviceFromCart $a3) -eq "$a3 is out of Room 114 Cart A #2." -and -not (Get-DeviceCart $a3))
+XCheck 'not in a cart' ((XErr { Remove-DeviceFromCart $a3 }) -like '*not in a cart*')
+$script:ReturnedAssets.Remove($a1)
+
+# ---- the scanned list
+$ts = @(Get-ManageTargets @($a1, " $a1 ", $sn[$a1], 'ZZUNTAGGED1', '', $a2))
+XCheck 'list: repeats dropped, untagged by serial' ($ts.Count -eq 3 -and $ts[0].Tagged -and -not $ts[1].Tagged -and $ts[1].Serial -eq 'ZZUNTAGGED1' -and $ts[2].AssetId -eq $a2) "$($ts.Count)"
+
+# ---- status changes
+$script:Calls.Clear()
+$res = Invoke-GoogleStatusChange -Targets (Get-ManageTargets @($a1, $a3, 'NOTINGOOGLE9')) -Action 'Disable'
+$batch = @($script:Calls | Where-Object { $_.Uri -like '*:batchChangeStatus' })
+XCheck 'disable: one batch call, only the active device' ($batch.Count -eq 1 -and (@($batch[0].Body.deviceIds) -join ',') -eq 'd1' -and $batch[0].Body.changeChromeOsDeviceStatusAction -eq 'CHANGE_CHROME_OS_DEVICE_STATUS_ACTION_DISABLE' -and -not $batch[0].Body.Contains('deprovisionReason')) "$($batch.Count)"
+XCheck 'disable: results in order' ((@($res.Results | ForEach-Object { $_.Result }) -join ',') -eq 'done,skipped,skipped' -and $res.Text -like 'Disable in Google: 1 done, 0 failed, 2 skipped.*' -and $res.Text -like '*Already DISABLED*' -and $res.Text -like '*Not in Google Admin*') $res.Text
+XCheck 'disable: Google has it disabled' ($script:FakeDevs.d1.status -eq 'DISABLED')
+$chg = @(Import-Csv -LiteralPath $script:GoogleChangesPath | Where-Object { $_.Field -eq 'Status' })
+XCheck 'logged in google-changes.csv' ($chg.Count -eq 1 -and $chg[0].AssetID -eq $a1 -and $chg[0].Before -eq 'ACTIVE' -and $chg[0].After -eq 'DISABLED' -and $chg[0].Result -eq 'sent') "$($chg.Count)"
+$res = Invoke-GoogleStatusChange -Targets (Get-ManageTargets @($a1, $a3)) -Action 'Reenable'
+XCheck 're-enable both' ((@($res.Results | ForEach-Object { $_.Result }) -join ',') -eq 'done,done' -and $script:FakeDevs.d1.status -eq 'ACTIVE' -and $script:FakeDevs.d3.status -eq 'ACTIVE') $res.Text
+$script:Calls.Clear(); $script:GoogleBatchSize = 1; $script:FailIds = @('d2')
+$res = Invoke-GoogleStatusChange -Targets (Get-ManageTargets @($a1, $a2)) -Action 'Disable'
+$script:GoogleBatchSize = 50; $script:FailIds = @()
+XCheck '50 at a time (here 1): two calls; an error per device' (@($script:Calls | Where-Object { $_.Uri -like '*:batchChangeStatus' }).Count -eq 2 -and (@($res.Results | ForEach-Object { $_.Result }) -join ',') -eq 'done,failed' -and $res.Text -like '*not eligible*') $res.Text
+XCheck 'deprovision needs a reason' ((XErr { Invoke-GoogleStatusChange -Targets (Get-ManageTargets @($a1)) -Action 'Deprovision' }) -like '*why*')
+$script:Calls.Clear()
+$res = Invoke-GoogleStatusChange -Targets (Get-ManageTargets @('ZZUNTAGGED1')) -Action 'Deprovision' -Reason 'Retiring the device'
+$b = @($script:Calls | Where-Object { $_.Uri -like '*:batchChangeStatus' })[0]
+XCheck 'deprovision by serial, with the reason' ($b.Body.deprovisionReason -eq 'DEPROVISION_REASON_RETIRING_DEVICE' -and $script:FakeDevs.d9.status -eq 'DEPROVISIONED' -and $res.Results[0].Result -eq 'done') $res.Text
+Save-GoogleSignIn -RefreshToken 'RT-test' -Email 'tech@svsu.org' -Scope 'openid email https://www.googleapis.com/auth/admin.directory.device.chromeos.readonly'
+$script:Calls.Clear()
+XCheck 'look-up-only sign-in: nothing sent' ((XErr { Invoke-GoogleStatusChange -Targets (Get-ManageTargets @($a1)) -Action 'Reenable' }) -like '*only allows look-ups*' -and -not $script:Calls.Count)
+Save-GoogleSignIn -RefreshToken 'RT-test' -Email 'tech@svsu.org' -Scope $full
+$null = Invoke-GoogleStatusChange -Targets (Get-ManageTargets @($a1)) -Action 'Reenable'
+
+# ---- move
+XCheck 'move: OU starts with /' ((XErr { Invoke-GoogleBulkMove -Targets (Get-ManageTargets @($a1)) -Ou 'Users' }) -like '*starts with /*')
+$script:Calls.Clear()
+$res = Invoke-GoogleBulkMove -Targets (Get-ManageTargets @($a1, $a2, $a3)) -Ou "$amhsTop"
+$mv = @($script:Calls | Where-Object { $_.Uri -like '*moveDevicesToOu*' })
+XCheck 'move: one call for the two not there' ($mv.Count -eq 1 -and (@($mv[0].Body.deviceIds) -join ',') -eq 'd1,d2' -and (@($res.Results | ForEach-Object { $_.Result }) -join ',') -eq 'done,done,skipped' -and $script:FakeDevs.d2.orgUnitPath -eq $amhsTop) $res.Text
+
+# ---- Update Google for a list
+$res = Invoke-GoogleBulkUpdate -Targets (Get-ManageTargets @($a1, 'ZZUNTAGGED1'))
+XCheck 'bulk update: cart device sent, untagged skipped' ((@($res.Results | ForEach-Object { $_.Result }) -join ',') -eq 'done,skipped' -and $script:FakeDevs.d1.annotatedUser -eq 'Room 114 Cart A #1' -and $script:FakeDevs.d1.annotatedLocation -eq 'Fisher Elementary - Room 114 Cart A' -and $script:FakeDevs.d1.annotatedAssetId -eq $a1 -and $script:FakeDevs.d1.orgUnitPath -eq $fisherTop) $res.Text
+$res = Invoke-GoogleBulkUpdate -Targets (Get-ManageTargets @($a1))
+XCheck 'bulk update again: already matches' ($res.Results[0].Result -eq 'skipped' -and $res.Results[0].Text -like 'Already matches*') $res.Text
+
+# ---- carts for a list
+$res = Invoke-CartBatch -Targets (Get-ManageTargets @($a3, $a5, 'ZZUNTAGGED1')) -CartId 'B2'
+XCheck 'list into a cart: fills, then full' ((@($res.Results | ForEach-Object { $_.Result }) -join ',') -eq 'done,failed,skipped' -and (Format-DeviceCart $a3) -eq 'Library Cart #2') $res.Text
+$res = Invoke-CartBatch -Targets (Get-ManageTargets @($a3, $a5)) -Out
+XCheck 'list out of carts' ((@($res.Results | ForEach-Object { $_.Result }) -join ',') -eq 'done,skipped' -and -not (Get-DeviceCart $a3)) $res.Text
+
+# ---- the copy of the Chromebook list
+$ous = @(Get-FleetOus)
+XCheck 'OUs to read: the school tops (a cart OU inside one is not read twice)' ($ous.Count -eq 2 -and ($ous -contains $fisherTop) -and ($ous -contains $amhsTop)) ($ous -join ' | ')
+XCheck 'no copy yet' ((Format-CacheAge (Read-GoogleDeviceCache)) -like 'No copy*')
+$script:Calls.Clear()
+$cr = Update-GoogleDeviceCache
+$lists = @($script:Calls | Where-Object { $_.Uri -like '*/devices/chromeos?*' })
+XCheck 'refresh: per OU, paged, without the leading slash' ($cr.Count -eq 5 -and @($lists | Where-Object { $_.Uri -like '*pageToken=p2*' }).Count -ge 1 -and @($lists | Where-Object { $_.Uri -notlike '*maxResults=300*' -or $_.Uri -notlike '*includeChildOrgunits=true*' -or $_.Uri -notlike '*projection=FULL*' -or $_.Uri -like '*orgUnitPath=%2F*' }).Count -eq 0) "$($cr.Count) $($lists.Count)"
+XCheck 'refresh: no recent users or IP addresses asked for' (@($lists | Where-Object { $_.Uri -like '*recentUsers*' -or $_.Uri -like '*IpAddress*' -or $_.Uri -like '*notes*' }).Count -eq 0)
+$cache = Read-GoogleDeviceCache
+XCheck 'copy read back' (@($cache.Devices).Count -eq 5 -and (Format-CacheAge $cache) -like '5 Chromebooks, read from Google just now*') (Format-CacheAge $cache)
+$s = Get-Content -LiteralPath $script:GoogleDevicesPath -TotalCount 1
+XCheck 'copy columns' ($s -eq 'DeviceId,Serial,AssetId,Location,User,OU,Status,Model,OsVersion,AutoUpdateThrough,LastSync,Enrolled') $s
+
+# ---- reports
+$rows = @(Get-FleetReport -Kind 'NotSynced' -Cache $cache -Number 30)
+XCheck 'report: not synced in 30 days' ($rows.Count -eq 1 -and $rows[0].AssetId -eq $a4 -and $rows[0].Issue -like 'Last synced 120 days ago*') "$($rows.Count)"
+XCheck 'report: not synced in 200 days: none' (@(Get-FleetReport -Kind 'NotSynced' -Cache $cache -Number 200).Count -eq 0)
+$rows = @(Get-FleetReport -Kind 'EndOfUpdates' -Cache $cache -Number 6)
+XCheck 'report: end of updates' ($rows.Count -eq 1 -and $rows[0].AssetId -eq $a4 -and $rows[0].Issue -like 'No more updates since 2025-06-01*') "$($rows.Count)"
+$rows = @(Get-FleetReport -Kind 'NotTagged' -Cache $cache)
+XCheck 'report: not tagged here (deprovisioned left out)' ($rows.Count -eq 0) "$($rows.Count)"
+$script:FakeDevs.d9.status = 'ACTIVE'; $null = Update-GoogleDeviceCache; $cache = Read-GoogleDeviceCache
+$rows = @(Get-FleetReport -Kind 'NotTagged' -Cache $cache)
+XCheck 'report: not tagged here' ($rows.Count -eq 1 -and $rows[0].Serial -eq 'ZZUNTAGGED1' -and -not $rows[0].AssetId) "$($rows.Count)"
+$rows = @(Get-FleetReport -Kind 'NotInGoogle' -Cache $cache)
+XCheck 'report: tagged, not in Google' ($rows.Count -eq ($script:AssignedById.Count - 4) -and -not @($rows | Where-Object { $_.AssetId -in @($a1, $a2, $a3, $a4) }).Count) "$($rows.Count)"
+$script:Calls.Clear()
+$rows = @(Get-FleetReport -Kind 'NeedsUpdate' -Cache $cache)
+XCheck 'report: needs Update Google, with no call per student' (@($rows | Where-Object { $_.AssetId -eq $a4 -and $_.Issue -like '*OU:*Carts*' }).Count -eq 1 -and -not @($rows | Where-Object { $_.AssetId -eq $a1 }).Count -and -not $script:Calls.Count -and -not $script:GoogleStudentsFromList) "$($rows.Count) $($script:Calls.Count)"
+$script:FakeDevs.d3.status = 'DISABLED'; $null = Update-GoogleDeviceCache; $cache = Read-GoogleDeviceCache
+$rows = @(Get-FleetReport -Kind 'Status' -Cache $cache)
+XCheck 'report: disabled' ($rows.Count -eq 1 -and $rows[0].AssetId -eq $a3 -and $rows[0].Issue -like 'DISABLED in Google*') "$($rows.Count)"
+$rows = @(Get-FleetReport -Kind 'Carts' -Cache $cache)
+XCheck 'report: devices in carts' ($rows.Count -eq 3 -and @($rows | Where-Object { $_.Issue -eq 'Library Cart #1' }).Count -eq 1) "$($rows.Count)"
+$xp = Export-FleetReport -Kind 'Carts' -Rows $rows
+XCheck 'export CSV' ((Test-Path $xp) -and $xp -like "$dir\exports\chromebooks-carts-*.csv" -and @(Import-Csv $xp).Count -eq 3 -and (Get-Content $xp -TotalCount 1) -eq 'AssetId,Serial,Status,Model,OU,Location,User,LastSync,UpdatesTo,Issue') $xp
+XCheck 'no copy: report says refresh' ((XErr { Get-FleetReport -Kind 'NotSynced' -Cache $null }) -like '*Refresh from Google*')
+
+# ---- the main window: the Manage button
+XCheck 'Manage button in the top row' ($btnManage.Text -eq 'Manage' -and $btnManage.Top -eq $script:ModeButtons[0].Top -and $btnManage.Right -lt $lblQual.Left -and $btnManage.Right -lt $lblSchool.Left -and -not @($script:ModeButtons | Where-Object { $_.Bounds.IntersectsWith($btnManage.Bounds) }).Count) "$($btnManage.Bounds)"
+$tight = @(@($script:ModeButtons) + @($btnManage) | Where-Object { ([System.Windows.Forms.TextRenderer]::MeasureText($_.Text, $_.Font).Width + 10) -gt $_.Width } | ForEach-Object { $_.Text })
+XCheck 'top-row captions fit' (-not $tight.Count) ($tight -join ', ')
+XCheck 'right-click: Manage this device' (@($cmPool.Items | Where-Object { $_.Text -eq 'Manage this device...' }).Count -eq 1)
+
+# ---- the window, built but not shown
+function Confirm-ManageAction([string]$Title, [string]$Text) { $script:Asked = "$Title|$Text"; return $script:Answer }
+$script:Answer = $true
+$u = New-ManageWindow -Device $a1
+# A window never shown has no handles: list selections and tab page sizes need them.
+$null = $u.Form.Handle; $null = $u.Tabs.Handle
+foreach ($pg in @($u.Tabs.TabPages)) { $null = $pg.Handle }
+foreach ($c in @($u.Carts, $u.Slots, $u.ReportList)) { $null = $c.Handle }
+& $u.FillCarts
+$overl = @()
+foreach ($pg in @($u.Tabs.TabPages)) {
+    $cs = @($pg.Controls)
+    for ($i = 0; $i -lt $cs.Count; $i++) { for ($j = $i + 1; $j -lt $cs.Count; $j++) {
+        if ($cs[$i] -eq $u.Ou -and $cs[$j] -eq $u.Cart) { continue }
+        if ($cs[$i].Bounds.IntersectsWith($cs[$j].Bounds)) { $overl += "$($pg.Text): $($cs[$i].Name)$($cs[$i].Text) x $($cs[$j].Name)$($cs[$j].Text)" }
+    } }
+    $dr = $u.Tabs.DisplayRectangle
+    foreach ($c in $cs) { if ($c.Right -gt $dr.Width -or $c.Bottom -gt $dr.Height) { $overl += "$($pg.Text): $($c.Name) outside $($dr.Size)" } }
+}
+XCheck 'window: nothing overlaps, everything inside its tab' (-not $overl.Count) ($overl -join ' ; ')
+$tight = @($u.Form.Controls + @($u.Tabs.TabPages | ForEach-Object { @($_.Controls) }) | Where-Object { $_ -is [System.Windows.Forms.Button] } | Where-Object { ([System.Windows.Forms.TextRenderer]::MeasureText($_.Text, $_.Font).Width + 10) -gt $_.Width } | ForEach-Object { $_.Text })
+XCheck 'window: button captions fit' (-not $tight.Count) ($tight -join ', ')
+XCheck 'window: tabs' ((@($u.Tabs.TabPages | ForEach-Object { $_.Text }) -join ',') -eq 'Device,Carts,Batch,Reports')
+& $u.DoFind
+XCheck 'device: station and Google side by side' ($u.Station.Text -like "ASSET $a1*" -and $u.Station.Text -like '*Cart:       Room 114 Cart A #1 (cart A114, Fisher Elementary)*' -and $u.GoogleDev.Text -like 'IN GOOGLE ADMIN*') $u.Station.Text
+XCheck 'device: buttons for an active device' ($u.DevUpdate.Enabled -and $u.DevDisable.Enabled -and -not $u.DevReenable.Enabled -and $u.DevDeprovision.Enabled -and $u.DevCartOut.Enabled -and $u.DevCartIn.Enabled)
+$w = & $u.DoDevUpdate -NoShow
+XCheck 'device: Update Google window opens' ($w -and $w.Rows.Count -eq 4)
+$w.Dialog.Dispose()
+$script:Answer = $false
+& $u.DoDevStatus 'Disable'
+XCheck 'device: disable, said no: nothing sent' ($script:FakeDevs.d1.status -eq 'ACTIVE' -and $script:Asked -like "Disable in Google|Disable $a1*")
+$script:Answer = $true
+& $u.DoDevStatus 'Disable'
+XCheck 'device: disabled, and looked up again' ($script:FakeDevs.d1.status -eq 'DISABLED' -and $u.DevResult.Text -like '*1 done*' -and $u.DevReenable.Enabled -and -not $u.DevDisable.Enabled) $u.DevResult.Text
+& $u.DoDevStatus 'Reenable'
+XCheck 'device: re-enabled' ($script:FakeDevs.d1.status -eq 'ACTIVE')
+& $u.DoDevCartOut
+XCheck 'device: out of its cart' (-not (Get-DeviceCart $a1) -and $u.DevResult.Text -like "*out of Room 114 Cart A #1*" -and -not $u.DevCartOut.Enabled) $u.DevResult.Text
+function Read-ManageCart([string]$Title) { return @{ CartId = 'A114'; Slot = 4 } }
+& $u.DoDevCartIn
+XCheck 'device: into a cart slot' ((Format-DeviceCart $a1) -eq 'Room 114 Cart A #4' -and $u.DevResult.Text -like '*Update Google...*') $u.DevResult.Text
+# Deprovision from the window, marked decommissioned here.
+function Read-DeprovisionChoice([int]$Count) { $script:DepCount = $Count; return @{ Reason = 'Retiring the device'; Decommission = $true } }
+& $u.DoDevStatus 'Deprovision'
+XCheck 'device: deprovisioned, decommissioned here, out of the cart' ($script:FakeDevs.d1.status -eq 'DEPROVISIONED' -and (Get-DeviceCondition $a1).Status -eq 'Decommissioned' -and -not (Get-DeviceCart $a1) -and $u.DevResult.Text -like "*$a1 marked Decommissioned*") $u.DevResult.Text
+XCheck 'device: deprovisioned: no status buttons' (-not $u.DevDisable.Enabled -and -not $u.DevReenable.Enabled -and -not $u.DevDeprovision.Enabled)
+$u.Dev.Text = 'ZZUNTAGGED1'
+& $u.DoFind
+XCheck 'device: untagged, by serial' ($u.Station.Text -like 'NOT TAGGED AT THIS STATION*' -and $u.DevDisable.Enabled -and -not $u.DevUpdate.Enabled -and -not $u.DevCartIn.Enabled)
+
+# The deprovision question itself.
+$d = New-DeprovisionDialog 3
+XCheck 'deprovision window: reasons, decommission ticked, OK off' ($d.Reason.Items.Count -eq 6 -and $d.Decom.Checked -and -not $d.Ok.Enabled)
+$d.Text.Text = 'deprovision'
+XCheck 'deprovision window: lower case is not enough' (-not $d.Ok.Enabled)
+$d.Text.Text = 'DEPROVISION'
+XCheck 'deprovision window: typed, OK on' ($d.Ok.Enabled)
+$d.Dialog.Dispose()
+
+# Carts tab.
+$e = & $u.DoCartEdit -New -NoShow
+$e.Id.Text = 'C-9'; $e.Name.Text = ''; $e.School.Text = 'AMHS'
+& $e.DoSave
+XCheck 'cart editor: error shown, not saved' ($e.Error.Text -like '*name*' -and -not (Find-Cart 'C-9'))
+$e.Name.Text = 'Science Cart'; $e.Slots.Value = 3
+& $e.DoSave
+XCheck 'cart editor: saved' ($e.Saved.Id -eq 'C-9' -and (Find-Cart 'C-9').Slots -eq 3)
+$e.Dialog.Dispose()
+& $u.FillCarts 'C-9'
+XCheck 'carts list' ($u.Carts.Items.Count -eq 3 -and $u.Carts.SelectedItems[0].Tag -eq 'C-9' -and $u.Slots.Items.Count -eq 3)
+$u.CartScan.Text = 'CART-A114'
+& $u.DoCartPut
+XCheck 'scanning a cart barcode picks the cart' ($u.Carts.SelectedItems[0].Tag -eq 'A114' -and $u.CartResult.Text -like 'Cart A114 picked*') $u.CartResult.Text
+$u.CartScan.Text = $a5
+& $u.DoCartPut
+XCheck 'scan a device into the cart' ((Get-DeviceCart $a5).Cart.Id -eq 'A114' -and @($u.Slots.Items | Where-Object { $_.Tag -eq $a5 }).Count -eq 1) $u.CartResult.Text
+$u.Audit.Text = "$a5`r`n$a2"
+& $u.DoAudit
+XCheck 'audit from the window' ($u.CartResult.Text -like 'CART A114 IS COMPLETE: 2 devices.') $u.CartResult.Text
+foreach ($it in $u.Slots.Items) { $it.Selected = ($it.Tag -eq $a5) }
+& $u.DoSlotOut
+XCheck 'take out from the slot list' (-not (Get-DeviceCart $a5)) $u.CartResult.Text
+& $u.DoCartLabels -NoOpen
+XCheck 'labels from the window' ($u.CartResult.Text -like 'Labels for cart A114 (4 slots)*') $u.CartResult.Text
+
+# Batch tab.
+$u.List.Text = "$a2`r`n$a3`r`n$a2"
+XCheck 'batch: count' ($u.ListCount.Text -eq '3 devices') $u.ListCount.Text
+$u.Action.SelectedItem = 'Disable in Google'
+XCheck 'batch: no parameter box for disable' (-not $u.Ou.Visible -and -not $u.Cart.Visible)
+& $u.DoBatch
+XCheck 'batch: disable' ($script:FakeDevs.d2.status -eq 'DISABLED' -and $u.BatchResult.Text -like 'Disable in Google: 1 done, 0 failed, 1 skipped.*') $u.BatchResult.Text
+$u.Action.SelectedItem = 'Move to an OU in Google'
+XCheck 'batch: OU box for a move' ((XIsOn $u.Ou) -and -not (XIsOn $u.Cart))
+$u.Ou.Text = ''
+& $u.DoBatch
+XCheck 'batch: move needs an OU' ($u.BatchResult.Text -like 'Type the OU*')
+$u.Ou.Text = $fisherTop
+& $u.DoBatch
+XCheck 'batch: moved' ($script:FakeDevs.d2.orgUnitPath -eq $fisherTop -and $script:FakeDevs.d3.orgUnitPath -eq $fisherTop) $u.BatchResult.Text
+$u.Action.SelectedItem = 'Put in a cart (next empty slots)'
+$u.Cart.SelectedIndex = 2
+& $u.DoBatch
+XCheck 'batch: into cart C-9 (moved from its old cart)' ((Format-DeviceCart $a2) -eq 'Science Cart #1' -and (Format-DeviceCart $a3) -eq 'Science Cart #2' -and $u.BatchResult.Text -like '*It was in Room 114 Cart A #3*') $u.BatchResult.Text
+$script:Answer = $false
+$u.Action.SelectedItem = 'Re-enable in Google'
+& $u.DoBatch
+XCheck 'batch: said no: nothing sent' ($script:FakeDevs.d2.status -eq 'DISABLED')
+$script:Answer = $true
+& $u.DoBatch
+XCheck 'batch: re-enabled' ($script:FakeDevs.d2.status -eq 'ACTIVE')
+$u.List.Text = ''
+& $u.DoBatch
+XCheck 'batch: empty list' ($u.BatchResult.Text -like 'The list is empty*')
+
+# Reports tab.
+& $u.DoRefreshCache
+XCheck 'reports: refreshed' ($u.CacheLabel.Text -like '5 Chromebooks, read from Google just now*' -and $u.ReportCount.Text -like 'Read 5 Chromebooks from 2 OU(s).') "$($u.CacheLabel.Text) | $($u.ReportCount.Text)"
+$u.Report.SelectedIndex = [array]::IndexOf(@($script:FleetReports.Keys), 'EndOfUpdates')
+XCheck 'reports: months for end of updates' ($u.NumLabel.Text -eq 'Months' -and $u.Number.Value -eq 6)
+& $u.DoReport
+XCheck 'reports: shown' ($u.ReportList.Items.Count -eq 1 -and $u.ReportList.Items[0].Text -eq $a4 -and $u.Export.Enabled) "$($u.ReportList.Items.Count)"
+& $u.DoExport
+XCheck 'reports: exported' ($u.LastExport -and (Test-Path $u.LastExport)) $u.ReportCount.Text
+& $u.DoToBatch
+XCheck 'reports: sent to the batch list' ($u.List.Text -eq $a4 -and $u.Tabs.SelectedIndex -eq 2)
+
+if ($env:ASSET_TAGGER_UITEST_SHOTS) {
+    $u.Dev.Text = $a2; & $u.DoFind
+    $u.Form.StartPosition = 'Manual'; $u.Form.Location = New-Object System.Drawing.Point(-4000, -4000); $u.Form.Opacity = 0
+    $u.Form.Show(); [System.Windows.Forms.Application]::DoEvents()
+    foreach ($i in 0..3) {
+        $u.Tabs.SelectedIndex = $i; [System.Windows.Forms.Application]::DoEvents()
+        $bmp = New-Object System.Drawing.Bitmap $u.Form.Width, $u.Form.Height
+        $u.Form.DrawToBitmap($bmp, (New-Object System.Drawing.Rectangle 0, 0, $u.Form.Width, $u.Form.Height))
+        $bmp.Save((Join-Path $env:ASSET_TAGGER_UITEST_SHOTS "manage-$($u.Tabs.TabPages[$i].Text.ToLower()).png"), [System.Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
+    }
+    $u.Form.Hide()
+}
+$u.Form.Dispose()
+
+Remove-Item -LiteralPath $cf -ErrorAction SilentlyContinue
+Write-Host "$script:XPass passed, $script:XFail failed"

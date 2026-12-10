@@ -758,6 +758,9 @@ in the scan box.
 | Setup | Labels... (Ctrl+L), Students... (Ctrl+T), Print a student label with every hand-out, Bulk swap: check old devices in without asking, Bulk return: check devices in without the student |
 | Help | Help guide (F1), About... (version, folders, PC) |
 
+The **Manage** button beside the mode buttons is not a mode: it opens the
+Manage window (see [Manage](#manage-carts-batch-reports)) and the mode stays as it was.
+
 - **Import asset IDs...** (File) — load or extend the pool from a file.
 - **Generate asset IDs...** (File) — build a sequential run from a starting number.
 - **Assignment report** (Reports) — printable HTML report of every pairing.
@@ -1507,6 +1510,94 @@ Every request goes through `Invoke-GoogleRequest`; the `Google` test suite
 replaces it, and its pretend browser answers the real loopback listener, so
 the tests never reach Google.
 
+## Manage (carts, batch actions, reports)
+
+The **Manage** button in the top row (and right-click > **Manage this
+device...**) opens `New-ManageWindow` (`20-Manage.ps1`): day-to-day Chromebook
+work, kept apart from tagging and labels. Four tabs:
+
+- **Device**: the station's record beside Google's for one device, with
+  Update Google..., Put in cart... / Take out of cart, Disable, Re-enable and
+  Deprovision.... A serial the station never tagged can still be disabled,
+  re-enabled or deprovisioned.
+- **Carts**: the carts and their slots; New / Edit / Delete; scan devices in
+  (next empty slot, or a chosen one; scanning `CART-<id>` picks the cart);
+  Take out; Audit; Print labels.
+- **Batch**: a scanned list (repeats dropped) and one action: Update Google,
+  Move to an OU, Disable, Re-enable, Deprovision, Put in a cart, Take out of
+  carts. One result line per device: DONE, FAILED or SKIPPED.
+- **Reports**: a copy of the Chromebook list, and reports from it; Export CSV
+  and Send to Batch list.
+
+Every question goes through `Confirm-ManageAction`, `Read-DeprovisionChoice`
+and `Read-ManageCart`, which the `Manage` test suite replaces. Deprovision
+needs a reason and the word `DEPROVISION` typed out; it can also mark the
+devices Decommissioned at the station (not ones a student has).
+
+### Carts (`18-Carts.ps1`)
+
+| File | |
+| --- | --- |
+| `data\carts.csv` | `CartID,School,Name,OU,Slots`. The cart's barcode is `CART-<CartID>`. A blank OU means the school's top-level OU. |
+| `data\cart-log.csv` | `TimestampUtc,AssetID,Serial,CartID,Slot,Action,Operator,Notes`. Add-only; `Action` is `In` or `Out`, and the last row per device says where it is. |
+
+Both are backed up. A device in a cart:
+
+- is not a spare (`Test-SpareDevice`); the list shows **In cart** and the
+  slot label (`<Cart name> #<slot>`);
+- can still be handed out; checking it in puts it back in its cart
+  (`Get-ReturnPlace` returns the cart's place, so `device-places.csv` records it);
+- gets from Update Google (`Get-GoogleCartPlan`): location
+  `<School> - <Cart name>`; user the slot label, or the student ID when it is
+  handed out; OU the cart's, else the student's account OU when handed out,
+  else the school's top-level OU.
+
+`Get-CartAudit` compares scanned devices with the cart: present, missing (by
+slot), in another cart, in no cart, not tagged. It changes nothing.
+`Export-CartLabels` writes `data\reports\cart-<id>-labels-<stamp>.html`: the
+cart barcode (`Get-BarcodeSvg`) and one label per slot.
+
+### Google fleet calls (`19-Fleet.ps1`)
+
+Each change reads the device from Google first (`Find-GoogleDevice`), never
+the copy, and writes a row to `google-changes.csv` (`Field` `Status` or `OU`).
+
+- **Disable / Re-enable / Deprovision** (`Invoke-GoogleStatusChange`):
+  `POST .../customer/my_customer/devices/chromeos:batchChangeStatus` with
+  `deviceIds` (50 at a time), `changeChromeOsDeviceStatusAction`
+  (`CHANGE_CHROME_OS_DEVICE_STATUS_ACTION_DISABLE`, `_REENABLE`,
+  `_DEPROVISION`) and, for deprovision, `deprovisionReason`
+  (`DEPROVISION_REASON_RETIRING_DEVICE`, `_SAME_MODEL_REPLACEMENT`,
+  `_DIFFERENT_MODEL_REPLACEMENT`, `_REPAIR_CENTER`, `_UPGRADE_TRANSFER`,
+  `_NOT_REQUIRED`). Each device's result comes back in
+  `changeChromeOsDeviceStatusResults`. Devices already in that state, or not in
+  Google, are skipped before anything is sent. The old
+  `chromeosdevices.action` call is deprecated and not used.
+- **Move** (`Invoke-GoogleBulkMove`): `moveDevicesToOu`, 50 at a time.
+- **Update Google for a list** (`Invoke-GoogleBulkUpdate`): `Get-GoogleUpdatePlan`
+  per device, sending only the rows it ticks itself (no School box guesses).
+- **Carts for a list** (`Invoke-CartBatch`): station records only.
+
+All of it needs the device-write scope the station already asks for; no new
+scope.
+
+**The copy of the Chromebook list** (`Update-GoogleDeviceCache`) reads
+`devices/chromeos?projection=FULL&maxResults=300&includeChildOrgunits=true`
+for each school's top-level OU and each cart OU (`Get-FleetOus`, nested ones
+dropped; `orgUnitPath` without the leading `/`), paging with `pageToken`, and
+asks only for `deviceId, serialNumber, status, model, orgUnitPath,
+annotatedAssetId, annotatedLocation, annotatedUser, lastSync,
+lastEnrollmentTime, osVersion, autoUpdateThrough`. No recent users, IP
+addresses, notes or usage. It is saved as `data\google-devices.csv` (its age
+is the file's time), not backed up, and used only for reports.
+
+**Reports** (`Get-FleetReport`, `$script:FleetReports`): `NotSynced` (N days),
+`EndOfUpdates` (within N months), `NeedsUpdate` (what Update Google would
+change; student OUs from the synced list only, so no call per student),
+`NotTagged`, `NotInGoogle`, `Status` (disabled or deprovisioned, or
+decommissioned/broken here but active in Google), `Carts`.
+`Export-FleetReport` writes `data\exports\chromebooks-<report>-<stamp>.csv`.
+
 ## Existing devices (old list)
 
 **File > Import existing devices...** (`Invoke-ImportOldList`) brings in a list
@@ -1605,6 +1696,7 @@ asset-tagger\
   data\       asset_ids.csv, assignments.csv, students.csv, issues.csv, old-list.csv,
               device-status.csv, imports.csv, import-followups.csv, device-places.csv,
               client_secret_*.json (Google), google-signin.dat (encrypted), google-changes.csv,
+              carts.csv, cart-log.csv, google-devices.csv (Manage),
               records-reviewed.txt, errors.log, station.lock,
               backups\, reports\, exports\
   lib\        Avery-Engine.ps1, Dymo-Engine.ps1, Avery-Designer.ps1,
@@ -1697,6 +1789,9 @@ would:
 | `15-StudentWindows.ps1` | Roster import, Students window, device window |
 | `16-Menus.ps1` | Help, backup status, print status, start-up, the menu bar |
 | `17-Google.ps1` | Google Admin: sign-in, the Chromebook look-up window, Update Google for one device, students' accounts and Sync students from Google |
+| `18-Carts.ps1` | Chromebook carts: carts, slots, the cart log, audits, slot labels |
+| `19-Fleet.ps1` | Google in bulk: disable, re-enable, deprovision, move, Update Google for a list; the copy of the Chromebook list and its reports |
+| `20-Manage.ps1` | The Manage window (Device, Carts, Batch, Reports) and the Manage button |
 
 Rules for editing:
 

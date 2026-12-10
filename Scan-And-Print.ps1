@@ -266,6 +266,12 @@ try {
 
 . (Get-StationPart '17-Google.ps1')
 
+. (Get-StationPart '18-Carts.ps1')
+
+. (Get-StationPart '19-Fleet.ps1')
+
+. (Get-StationPart '20-Manage.ps1')
+
 if ($UiTest) {
     # Build and populate every control without ever showing the window.
     Initialize-Ui

@@ -686,7 +686,7 @@ function Invoke-HandOutScan([string]$Value) {
         $cond = Get-DeviceCondition $d.AssetId
         $with = if ($script:IssuedByAsset.ContainsKey($d.AssetId)) { "It is with $($script:IssuedByAsset[$d.AssetId].Name) ($($script:IssuedByAsset[$d.AssetId].StudentId))." }
                 elseif ($cond) { "It is $(Format-DeviceCondition $cond) - it can't be handed out." }
-                elseif (Test-SpareDevice $d.AssetId) { 'Nobody has it: it is a spare.' } else { 'Nobody has it.' }
+                elseif (Test-SpareDevice $d.AssetId) { 'Nobody has it: it is a spare.' } elseif ((Get-Command Format-DeviceCart -ErrorAction SilentlyContinue) -and (Format-DeviceCart $d.AssetId)) { "Nobody has it: it is in $(Format-DeviceCart $d.AssetId)." } else { 'Nobody has it.' }
         Set-Status 'SCAN THE STUDENT FIRST' "$($d.AssetId) (serial $($d.Serial)). $with Scan the student's card first, then the device." 'warn'
         Show-DeviceActions $d.AssetId
         return

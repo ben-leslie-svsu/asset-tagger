@@ -109,6 +109,12 @@ $script:PlacesPath = Join-Path (Split-Path -Parent $script:AssignPath) 'device-p
 $script:SchoolsPath = Resolve-AppPath $cfg.SchoolsCsv
 # Every change Update Google sends: one row per field, before and after.
 $script:GoogleChangesPath = Join-Path (Split-Path -Parent $script:AssignPath) 'google-changes.csv'
+# Chromebook carts (Manage > Carts): the carts, and which device is in which slot.
+$script:CartsPath = Join-Path (Split-Path -Parent $script:AssignPath) 'carts.csv'
+$script:CartLogPath = Join-Path (Split-Path -Parent $script:AssignPath) 'cart-log.csv'
+# A copy of the Chromebook list from Google Admin (Manage > Reports). Not backed
+# up: Refresh reads it again.
+$script:GoogleDevicesPath = Join-Path (Split-Path -Parent $script:AssignPath) 'google-devices.csv'
 
 # -UiTest simulates real scans and saves config. Pointed at the station's own
 # files it consumes real asset IDs (six were lost that way before this guard)
@@ -118,11 +124,14 @@ $script:GoogleChangesPath = Join-Path (Split-Path -Parent $script:AssignPath) 'g
 if ($UiTest) {
     $sandbox = Join-Path ([System.IO.Path]::GetTempPath()) ('asset-tagger-uitest-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
     $null = New-Item -ItemType Directory -Path $sandbox -Force
-    foreach ($f in @($script:AssetCsvPath, $script:AssignPath, $script:StudentsPath, $script:IssuePath, $script:OldListPath, $script:ConditionPath, $script:ImportLogPath, $script:ImportFollowUpPath, $script:PlacesPath)) {
+    foreach ($f in @($script:AssetCsvPath, $script:AssignPath, $script:StudentsPath, $script:IssuePath, $script:OldListPath, $script:ConditionPath, $script:ImportLogPath, $script:ImportFollowUpPath, $script:PlacesPath, $script:CartsPath, $script:CartLogPath)) {
         if ($f -and (Test-Path -LiteralPath $f)) { Copy-Item -LiteralPath $f -Destination $sandbox }
     }
     $script:PlacesPath = Join-Path $sandbox 'device-places.csv'
     $script:GoogleChangesPath = Join-Path $sandbox 'google-changes.csv'
+    $script:CartsPath = Join-Path $sandbox 'carts.csv'
+    $script:CartLogPath = Join-Path $sandbox 'cart-log.csv'
+    $script:GoogleDevicesPath = Join-Path $sandbox 'google-devices.csv'
     $script:AssetCsvPath = Join-Path $sandbox ([System.IO.Path]::GetFileName($script:AssetCsvPath))
     $script:AssignPath   = Join-Path $sandbox ([System.IO.Path]::GetFileName($script:AssignPath))
     $script:StudentsPath = Join-Path $sandbox ([System.IO.Path]::GetFileName($script:StudentsPath))

@@ -45,7 +45,7 @@ $script:PromptFontBold = New-Object System.Drawing.Font('Segoe UI', 10, [System.
 # What the next scan does: tag new boxes, hand devices out, or check them in.
 # See "scan modes" further down.
 $script:ModeButtons = @()
-foreach ($m in @(@('Tag devices', 'Tag', 20, 104), @('Hand out', 'HandOut', 128, 96), @('Check in', 'CheckIn', 228, 96))) {
+foreach ($m in @(@('Tag devices', 'Tag', 20, 94), @('Hand out', 'HandOut', 118, 84), @('Check in', 'CheckIn', 206, 84))) {
     $b = New-Object System.Windows.Forms.RadioButton
     $b.Appearance = 'Button'
     $b.TextAlign = 'MiddleCenter'
@@ -64,6 +64,21 @@ foreach ($m in @(@('Tag devices', 'Tag', 20, 104), @('Hand out', 'HandOut', 128,
     $form.Controls.Add($b)
     $script:ModeButtons += $b
 }
+
+# Manage: day-to-day Chromebook work (one device, carts, a scanned list,
+# reports) in a window of its own, apart from tagging and labels. 20-Manage.ps1.
+$btnManage = New-Object System.Windows.Forms.Button
+$btnManage.Name = 'btnManage'
+$btnManage.Text = 'Manage'
+$btnManage.Location = New-Object System.Drawing.Point(300, 9)
+$btnManage.Size = New-Object System.Drawing.Size(80, 28)
+$btnManage.Font = New-Object System.Drawing.Font('Segoe UI', 9, [System.Drawing.FontStyle]::Bold)
+$btnManage.FlatStyle = 'Flat'
+$btnManage.BackColor = [System.Drawing.SystemColors]::Control
+if ($clrInk) { $btnManage.ForeColor = $clrInk }
+$btnManage.TabStop = $false
+$btnManage.Anchor = 'Top,Left'
+$form.Controls.Add($btnManage)
 
 $lblBatch = New-Object System.Windows.Forms.Label
 $lblBatch.Text = 'Batch / PO'
@@ -513,14 +528,17 @@ function Update-RowContent([string]$Id) {
     $item.SubItems[3].Text = if ($cond) { Get-ConditionLabel $cond.Status }
                              elseif ($fu) { 'Check import' }
                              elseif ($assigned -and (Test-SpareDevice $Id)) { 'Spare' }
+                             elseif ($assigned -and $script:CartByAsset -and $script:CartByAsset.ContainsKey($Id) -and -not ($script:IssuedByAsset -and $script:IssuedByAsset.ContainsKey($Id))) { 'In cart' }
                              elseif ($assigned) { if ($script:ImportedIds -and $script:ImportedIds.ContainsKey($Id)) { 'Old list' } else { 'Tagged' } }
                              elseif ($script:OldByAsset -and $script:OldByAsset.ContainsKey($Id)) { 'Needs serial' }
                              else { 'Available' }
     $item.SubItems[4].Text = if ($assigned -and $script:AssignedAt.ContainsKey($Id)) { $script:AssignedAt[$Id] } else { '' }
     if ($item.SubItems.Count -gt 5) {
         $iss = if ($script:IssuedByAsset -and $script:IssuedByAsset.ContainsKey($Id)) { $script:IssuedByAsset[$Id] } else { $null }
-        $item.SubItems[5].Text = if ($iss) { "$($iss.Name) ($($iss.StudentId))" }
+        $cartText = if ($script:CartByAsset -and $script:CartByAsset.ContainsKey($Id) -and (Get-Command Format-DeviceCart -ErrorAction SilentlyContinue)) { Format-DeviceCart $Id } else { '' }
+        $item.SubItems[5].Text = if ($iss) { "$($iss.Name) ($($iss.StudentId))$(if ($cartText) { " - $cartText" })" }
                                  elseif ($cond) { Format-DeviceCondition $cond }
+                                 elseif ($cartText) { $cartText }
                                  elseif ($script:FlaggedAssets -and $script:FlaggedAssets.ContainsKey($Id)) { "$($script:FlaggedAssets[$Id])" }
                                  elseif ($fu -or (Get-OldAssetWaiting $Id)) {
                                      # Waiting for its serial: who the old list has it with, first.
@@ -547,6 +565,7 @@ function Test-RowMatch([string]$Id) {
     $iss = if ($script:IssuedByAsset -and $script:IssuedByAsset.ContainsKey($Id)) { $script:IssuedByAsset[$Id] } else { $null }
     $hay = if ($iss) { "$Id $serial $($iss.StudentId) $($iss.Name)" } else { "$Id $serial" }
     if ($script:FlaggedAssets -and $script:FlaggedAssets.ContainsKey($Id)) { $hay += " $($script:FlaggedAssets[$Id])" }
+    if ($script:CartByAsset -and $script:CartByAsset.ContainsKey($Id) -and (Get-Command Format-DeviceCart -ErrorAction SilentlyContinue)) { $hay += " In cart $(Format-DeviceCart $Id)" }
     if (-not $serial -and $script:OldByAsset -and $script:OldByAsset.ContainsKey($Id)) {
         # A waiting asset ID can be found by the student the old list has it with.
         $o = $script:OldByAsset[$Id]; $hay += " $($o.StudentName) $($o.StudentText) $(Get-OldStudentText $Id)"

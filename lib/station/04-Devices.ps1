@@ -445,6 +445,7 @@ function Initialize-Students {
     }
     Initialize-Conditions
     if (Get-Command Initialize-Schools -ErrorAction SilentlyContinue) { Initialize-Schools; Initialize-Places }
+    if (Get-Command Initialize-Carts -ErrorAction SilentlyContinue) { Initialize-Carts }
     # Partly imported devices (import-followups.csv), marked in the list.
     if (Get-Command Initialize-ImportFollowUps -ErrorAction SilentlyContinue) { Initialize-ImportFollowUps }
 }
@@ -771,7 +772,16 @@ function Get-HandOutPlace {
 
 function Get-ReturnPlace([string]$AssetId) {
     # Where a checked-in device belongs: the top-level OU of the school it was
-    # handed out at (or of the School box, if that is not known).
+    # handed out at (or of the School box, if that is not known). A device in
+    # a cart goes back to its cart.
+    if (Get-Command Get-DeviceCart -ErrorAction SilentlyContinue) {
+        $dc = Get-DeviceCart $AssetId
+        if ($dc) {
+            $cp = Get-CartPlace $dc.Cart
+            $s = Find-School $dc.Cart.School
+            return @{ School = $(if ($s) { $s.Name } else { '' }); Location = $cp.Location; OU = $cp.OU; Note = "Back in $(Format-SlotLabel $dc.Cart $dc.Slot)."; Cart = $dc }
+        }
+    }
     $last = $script:PlaceByAsset[[string]$AssetId]
     $name = if ($last -and "$($last.School)".Trim()) { "$($last.School)".Trim() }
             elseif ($last -and "$($last.Location)".Trim()) { "$($last.Location)".Trim() }
@@ -1094,8 +1104,10 @@ function Get-DeviceCondition([string]$AssetId) {
 
 function Test-SpareDevice([string]$AssetId) {
     # Back from a student, in service, and not handed out again.
+    # A device in a cart is the cart's, not a spare.
     return ($script:ReturnedAssets -and $script:ReturnedAssets.ContainsKey("$AssetId") -and
-            -not $script:IssuedByAsset.ContainsKey("$AssetId") -and -not (Get-DeviceCondition $AssetId))
+            -not $script:IssuedByAsset.ContainsKey("$AssetId") -and -not (Get-DeviceCondition $AssetId) -and
+            -not ($script:CartByAsset -and $script:CartByAsset.ContainsKey("$AssetId")))
 }
 
 function Get-ConditionLabel([string]$Status) {
