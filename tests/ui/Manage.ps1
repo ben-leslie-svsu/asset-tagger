@@ -419,5 +419,67 @@ if ($env:ASSET_TAGGER_UITEST_SHOTS) {
 }
 $u.Form.Dispose()
 
+# ---- Manage in the main window: a fourth mode, not a window
+$XClick = [System.Windows.Forms.Control].GetMethod('OnClick', [Reflection.BindingFlags]'NonPublic,Instance')
+$XMouseClick = [System.Windows.Forms.Control].GetMethod('OnMouseClick', [Reflection.BindingFlags]'NonPublic,Instance')
+function XMouse($c) {
+    $XClick.Invoke($c, @([EventArgs]::Empty))
+    $me = [System.Windows.Forms.MouseEventArgs]::new([System.Windows.Forms.MouseButtons]::Left, 1, 5, 5, 0)
+    $XMouseClick.Invoke($c, [object[]]@($me))
+}
+Set-ScanMode 'HandOut' -Quiet
+XCheck 'Manage off at start: panel hidden, nothing built' (-not $script:ManageOn -and -not (XIsOn $pnlManage) -and -not $script:ManageHost)
+$lvPool.SelectedItems.Clear(); $lvPool.Items[0].Selected = $true
+XMouse $btnManage
+$h = $script:ManageHost
+XCheck 'Manage button: Manage on, in the main window' ($script:ManageOn -and (XIsOn $pnlManage) -and $form.Controls.GetChildIndex($pnlManage) -eq 0 -and $h.Tabs.Parent -eq $pnlManage -and $h.Who.Parent -eq $pnlManage -and $h.Google.Parent -eq $pnlManage -and $h.Form -eq $form) "$($form.Controls.GetChildIndex($pnlManage))"
+XCheck '  under the top row, down to the bottom' ($pnlManage.Top -gt $btnManage.Bottom -and $pnlManage.Top -lt $txtSearch.Top -and $pnlManage.Bottom -eq $form.ClientSize.Height -and $pnlManage.Width -eq $form.ClientSize.Width) "$($pnlManage.Bounds)"
+XCheck '  tabs and sign-in fit, nothing overlaps' ($h.Tabs.Bottom -le $pnlManage.ClientSize.Height -and $h.Tabs.Right -le $pnlManage.ClientSize.Width -and $h.Google.Right -le $pnlManage.ClientSize.Width -and -not $h.Who.Bounds.IntersectsWith($h.Google.Bounds) -and $h.Tabs.Top -ge $h.Google.Bottom -and $h.Tabs.Height -ge 550) "$($h.Tabs.Bounds) in $($pnlManage.ClientSize)"
+XCheck '  tagging boxes hidden' (-not @(@($lblQual, $txtQual, $lblSchool, $cboSchool, $lblBatch, $txtBatch) | Where-Object { XIsOn $_ }).Count)
+XCheck '  no Close button' (-not @($pnlManage.Controls | Where-Object { $_.Text -eq 'Close' }).Count -and -not $h.Close)
+XCheck '  Manage filled, no mode button filled' ($btnManage.BackColor.ToArgb() -eq $script:ManageColour.ToArgb() -and -not @($script:ModeButtons | Where-Object { $_.BackColor.ToArgb() -ne [System.Drawing.Color]::White.ToArgb() }).Count)
+XCheck '  first time: the selected device looked up' ($h.Dev.Text -eq $lvPool.Items[0].SubItems[1].Text -or -not (Get-SelectedTaggedId)) "$($h.Dev.Text)"
+if ($env:ASSET_TAGGER_UITEST_SHOTS) {
+    # DrawToBitmap draws overlapping children in the wrong order, so the panel
+    # is drawn on its own and laid over the window's picture.
+    foreach ($i in 0..3) {
+        $h.Tabs.SelectedIndex = $i
+        $n = "main-manage-$($h.Tabs.TabPages[$i].Text.ToLower())"
+        Save-UiTestShot $n
+        $f = Join-Path $env:ASSET_TAGGER_UITEST_SHOTS "$n.png"
+        $img = [System.Drawing.Image]::FromFile($f); $bmp = New-Object System.Drawing.Bitmap $img; $img.Dispose()
+        $pb = New-Object System.Drawing.Bitmap $pnlManage.Width, $pnlManage.Height
+        $pnlManage.DrawToBitmap($pb, (New-Object System.Drawing.Rectangle 0, 0, $pnlManage.Width, $pnlManage.Height))
+        $o = $form.PointToScreen($pnlManage.Location)
+        $g = [System.Drawing.Graphics]::FromImage($bmp); $g.DrawImage($pb, ($o.X - $form.Left), ($o.Y - $form.Top)); $g.Dispose(); $pb.Dispose()
+        $bmp.Save($f, [System.Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
+    }
+    $h.Tabs.SelectedIndex = 0
+}
+$txtScan.Text = 'x'
+Reset-Input
+XCheck '  Reset-Input leaves the hidden scan box alone' ($txtScan.Text -eq 'x')
+$txtScan.Text = ''
+# A mode button raising Click without the mouse (focus) must not leave Manage.
+$XClick.Invoke($script:ModeButtons[0], @([EventArgs]::Empty))
+XCheck '  a focus click on a mode button: still in Manage' ($script:ManageOn -and $script:ScanMode -eq 'HandOut')
+$h.Dev.Text = $a3; & $h.DoFind
+XMouse $script:ModeButtons[2]
+XCheck 'a mode button leaves Manage: that mode, filled' (-not $script:ManageOn -and -not (XIsOn $pnlManage) -and $script:ScanMode -eq 'CheckIn' -and $script:ModeButtons[2].Checked -and $script:ModeButtons[2].BackColor.ToArgb() -eq $script:ModeColours.CheckIn.Button.ToArgb() -and $btnManage.BackColor.ToArgb() -eq [System.Drawing.Color]::White.ToArgb()) "$script:ScanMode"
+XMouse $btnManage
+XCheck 'back in Manage: the same tabs, what it showed last' ($script:ManageOn -and $script:ManageHost -eq $h -and $h.Dev.Text -eq $a3 -and $h.Station.Text -like "ASSET $a3*")
+XMouse $btnManage
+XCheck '  tagging boxes back (Check in: serial qualifier and batch)' ((XIsOn $txtQual) -and (XIsOn $txtBatch) -and -not (XIsOn $cboSchool))
+XCheck 'Manage again: back to the mode it left' (-not $script:ManageOn -and $script:ScanMode -eq 'CheckIn' -and $script:ModeButtons[2].BackColor.ToArgb() -eq $script:ModeColours.CheckIn.Button.ToArgb())
+# The list's selection is not reliable in a window never shown: the row
+# right-clicked is given directly.
+function Get-SelectedTaggedId { return $a2 }
+$miManage.PerformClick()
+XCheck 'right-click > Manage this device: that device' ($script:ManageOn -and $h.Dev.Text -eq $a2 -and $h.Tabs.SelectedIndex -eq 0 -and $h.Station.Text -like "ASSET $a2*") "$($h.Dev.Text)"
+$h.Tabs.SelectedIndex = 1
+XCheck '  dialogs open over the main window' ($script:ManUi.Form -eq $form)
+XMouse $script:ModeButtons[0]
+XCheck '  Tag devices: out of Manage' (-not $script:ManageOn -and $script:ScanMode -eq 'Tag')
+
 Remove-Item -LiteralPath $cf -ErrorAction SilentlyContinue
 Write-Host "$script:XPass passed, $script:XFail failed"

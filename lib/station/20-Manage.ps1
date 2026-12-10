@@ -1,6 +1,6 @@
 # Part of the Asset Tagging Station - dot-sourced by Scan-And-Print.ps1, in order.
-# The Manage window (the Manage button, top row): day-to-day Chromebook work,
-# apart from tagging and labels. Four tabs:
+# Manage (the Manage button, top row): day-to-day Chromebook work, apart from
+# tagging and labels, shown in the main window in place of the list. Four tabs:
 #   Device   one device: the station's record beside Google's; Update Google,
 #            carts, disable, re-enable, deprovision.
 #   Carts    carts and their slots; put devices in, take them out, audit, labels.
@@ -769,25 +769,132 @@ function Set-DecommissionedAfterDeprovision($Results) {
     return ($l -join "`r`n")
 }
 
-function Show-ManageWindow {
-    param($Owner, [string]$AssetId = '')
-    $u = New-ManageWindow -Device $AssetId
-    $u.Form.Add_Shown({
-        $script:ManUi.Dev.Focus() | Out-Null
-        if ($script:ManUi.Dev.Text) { & $script:ManUi.DoFind }
-    })
-    [void]$u.Form.ShowDialog($Owner)
-    $u.Form.Dispose()
-    $script:ManUi = $null
+# ---------------------------------------------------------------- Manage in the main window
+# Manage is a fourth mode. The Manage button swaps the banner, scan box, list
+# and print controls for the tabs, under the same top row; a mode button (or
+# Manage again) goes back. The tabs are built the first time, then kept, so a
+# list or report is still there on the way back. A scan lands in the open tab's
+# box: the device box, the cart scan box or the Batch list.
+
+$script:ManageOn = $false
+$script:ManageHost = $null
+$script:ManageColour = if ($script:Theme) { $script:Theme.Teal } else { [System.Drawing.Color]::FromArgb(14, 116, 128) }
+
+$pnlManage = New-Object System.Windows.Forms.Panel
+$pnlManage.Name = 'pnlManage'
+$pnlManage.Visible = $false
+$pnlManage.AutoScroll = $true
+$pnlManage.BackColor = if ($script:Theme) { $script:Theme.Mist } else { [System.Drawing.Color]::FromArgb(233, 237, 241) }
+$manTop = $script:ModeButtons[0].Bottom + 10
+$pnlManage.Location = New-Object System.Drawing.Point(0, $manTop)
+$pnlManage.Size = New-Object System.Drawing.Size($form.ClientSize.Width, ($form.ClientSize.Height - $manTop))
+$pnlManage.Anchor = 'Top,Bottom,Left,Right'
+$pnlManage.Add_Paint({
+    param($s, $e)
+    $pen = New-Object System.Drawing.Pen($(if ($script:Theme) { $script:Theme.Rule } else { [System.Drawing.Color]::Silver }))
+    $e.Graphics.DrawLine($pen, 0, 0, $s.ClientSize.Width, 0)
+    $pen.Dispose()
+})
+$form.Controls.Add($pnlManage)
+
+function Initialize-ManageHost {
+    # The tabs, built once and moved out of their (never shown) window into
+    # the main window. Dialogs from them open over the main window.
+    if ($script:ManageHost) { $script:ManUi = $script:ManageHost; return $script:ManageHost }
+    $u = New-ManageWindow
+    $old = $u.Form
+    $pnlManage.SuspendLayout()
+    foreach ($c in @($u.Who, $u.Google, $u.Tabs)) { $pnlManage.Controls.Add($c) }
+    $w = $pnlManage.ClientSize.Width; $h = $pnlManage.ClientSize.Height
+    $u.Google.Location = New-Object System.Drawing.Point(($w - 12 - $u.Google.Width), 12)
+    $u.Google.Anchor = 'Top,Right'
+    $u.Who.Location = New-Object System.Drawing.Point(12, 12)
+    $u.Who.Width = $u.Google.Left - 24
+    $u.Who.Anchor = 'Top,Left,Right'
+    $u.Tabs.Location = New-Object System.Drawing.Point(12, 54)
+    $u.Tabs.Size = New-Object System.Drawing.Size(($w - 24), ($h - 54 - 12))
+    # Smaller than this (a small window), the panel scrolls rather than cut tabs off.
+    $u.Tabs.MinimumSize = New-Object System.Drawing.Size(876, 550)
+    $u.Tabs.Anchor = 'Top,Bottom,Left,Right'
+    $pnlManage.ResumeLayout()
+    $u.Close = $null
+    $u.Form = $form
+    $old.Dispose()
+    $u.Tabs.Add_SelectedIndexChanged({ if ($script:ManageOn) { Set-ManageFocus -Tab } })
+    if (Get-Command Set-StationTheme -ErrorAction SilentlyContinue) {
+        Set-StationTheme $pnlManage
+        if ($script:ThemeReady) { [AssetTagger.Skin]::List($u.ReportList, 24, 2, 0, $script:FontId) }
+    }
+    $script:ManageHost = $u
+    return $u
+}
+
+function Set-ManageFocus {
+    # The open tab's box gets the cursor, so a scan lands there. Left alone
+    # when the cursor is already somewhere in Manage (-Tab: a new tab was picked).
+    param([switch]$Tab)
+    $u = $script:ManageHost
+    if (-not $u -or -not $script:ManageOn) { return }
+    if (-not $Tab -and $pnlManage.ContainsFocus) { return }
+    $t = switch ($u.Tabs.SelectedIndex) { 0 { $u.Dev } 1 { $u.CartScan } 2 { $u.List } default { $u.Tabs } }
+    $t.Focus() | Out-Null
+    if ($t -is [System.Windows.Forms.TextBox] -and -not $t.Multiline) { $t.SelectAll() }
+}
+
+function Enter-ManageMode {
+    # -AssetId: show this device on the Device tab (looked up in Google too).
+    param([string]$AssetId = '')
+    $u = Initialize-ManageHost
+    $script:ManageOn = $true
+    Update-ModeButtons
+    $btnManage.BackColor = $script:ManageColour
+    $btnManage.ForeColor = [System.Drawing.Color]::White
+    # The tagging boxes in the top row don't apply to Manage.
+    foreach ($c in @($lblQual, $txtQual, $lblSchool, $cboSchool, $lblBatch, $txtBatch)) { $c.Visible = $false }
+    $pnlManage.Visible = $true
+    $pnlManage.BringToFront()
+    & $u.FillCarts
+    & $u.Refresh
+    if ($AssetId) {
+        $u.Tabs.SelectedIndex = 0
+        $u.Dev.Text = $AssetId
+        & $u.DoFind
+    } elseif ($u.Target) {
+        # The station's side may have moved on (a hand-out, say) since.
+        $u.Station.Text = Get-ManageStationText $u.Target
+    }
+    Set-ManageFocus -Tab
+}
+
+function Exit-ManageMode {
+    if (-not $script:ManageOn) { return }
+    $script:ManageOn = $false
+    $pnlManage.Visible = $false
+    $btnManage.BackColor = [System.Drawing.Color]::White
+    $btnManage.ForeColor = $clrInk
+    $hand = ($script:ScanMode -eq 'HandOut')
+    $lblQual.Visible = -not $hand; $txtQual.Visible = -not $hand
+    $lblSchool.Visible = $hand; $cboSchool.Visible = $hand
+    $lblBatch.Visible = $true; $txtBatch.Visible = $true
+    Update-ModeButtons
+    # Carts, decommissions and the like show in the list and counters.
     if (Get-Command Update-Counters -ErrorAction SilentlyContinue) { Update-Counters }
 }
 
-# The Manage button, and right-click a device > Manage this device...
-$btnManage.Add_Click({ Show-ManageWindow -Owner $form -AssetId (Get-SelectedTaggedId); Reset-Input })
+# A scan must never go into the hidden scan box while Manage is on.
+$txtScan.Add_GotFocus({ if ($script:ManageOn) { Set-ManageFocus } })
+
+# The Manage button (again: back to the mode), and right-click a device >
+# Manage this device... The first time, the device selected in the list is
+# looked up; after that Manage shows what it showed last.
+$btnManage.Add_Click({
+    if ($script:ManageOn) { Exit-ManageMode; Reset-Input; return }
+    $id = if (-not $script:ManageHost -or -not $script:ManageHost.Dev.Text) { Get-SelectedTaggedId } else { '' }
+    Enter-ManageMode -AssetId $id
+})
 $miManage = New-Object System.Windows.Forms.ToolStripMenuItem 'Manage this device...'
 $miManage.Add_Click({
     $id = Get-SelectedTaggedId
-    if ($id) { Show-ManageWindow -Owner $form -AssetId $id }
-    Reset-Input
+    if ($id) { Enter-ManageMode -AssetId $id } else { Reset-Input }
 })
 [void]$cmPool.Items.Insert(2, $miManage)

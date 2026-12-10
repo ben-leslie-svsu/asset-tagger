@@ -228,7 +228,7 @@ if ($script:ThemeReady) {
     $sc['Available'] = $script:Theme.Rule; $sc['Old list'] = $script:Theme.Slate; $sc['Needs serial'] = $script:Theme.Amber
     $sc['Check import'] = $script:Theme.Violet; $sc['Broken'] = $script:Theme.Amber; $sc['Decommissioned'] = $script:Theme.Slate
     $sc['Not collected'] = $script:Theme.Teal
-    # Google's device states, in the Manage window's lists.
+    # Google's device states, in Manage's lists.
     $sc['ACTIVE'] = $script:Theme.Green; $sc['DISABLED'] = $script:Theme.Red; $sc['DEPROVISIONED'] = $script:Theme.Slate
 }
 

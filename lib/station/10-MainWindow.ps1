@@ -65,13 +65,24 @@ foreach ($m in @(@('Tag devices', 'Tag', 20, 92), @('Hand out', 'HandOut', 118, 
     # A RadioButton that gets focus without the mouse (the window coming back
     # to the front, say) raises Click. Only a real change of mode may reset
     # things, or a held student would be dropped. Esc drops a held student.
-    $b.Add_Click({ if ([string]$this.Tag -ne $script:ScanMode) { Set-ScanMode ([string]$this.Tag) }; Reset-Input })
+    # While Manage is on, only a real mouse click leaves it (MouseClick).
+    $b.Add_Click({
+        if ($script:ManageOn) { return }
+        if ([string]$this.Tag -ne $script:ScanMode) { Set-ScanMode ([string]$this.Tag) }; Reset-Input
+    })
+    $b.Add_MouseClick({
+        if (-not $script:ManageOn) { return }
+        Exit-ManageMode
+        if ([string]$this.Tag -ne $script:ScanMode) { Set-ScanMode ([string]$this.Tag) }
+        Reset-Input
+    })
     $form.Controls.Add($b)
     $script:ModeButtons += $b
 }
 
 # Manage: day-to-day Chromebook work (one device, carts, a scanned list,
-# reports) in a window of its own, apart from tagging and labels. 20-Manage.ps1.
+# reports). A fourth mode: its tabs take the place of the banner, scan box,
+# list and print controls until a mode button is clicked. 20-Manage.ps1.
 $btnManage = New-Object System.Windows.Forms.Button
 $btnManage.Name = 'btnManage'
 $btnManage.Text = 'Manage'
@@ -747,6 +758,8 @@ function Update-Counters {
 }
 
 function Reset-Input {
+    # In Manage the cursor goes to the open tab's box instead (20-Manage.ps1).
+    if ($script:ManageOn) { Set-ManageFocus; return }
     $txtScan.Clear()
     $txtScan.Focus() | Out-Null
 }

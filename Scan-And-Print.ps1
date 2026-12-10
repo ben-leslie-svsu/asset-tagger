@@ -553,6 +553,8 @@ if ($UiTest) {
         for ($j = $i + 1; $j -lt $ctls.Count; $j++) {
             $a = $ctls[$i]; $b = $ctls[$j]
             if (($shared -contains $a) -and ($shared -contains $b)) { continue }
+            # Manage's panel covers the scanning area on purpose, only while Manage is on.
+            if ($a -eq $pnlManage -or $b -eq $pnlManage) { continue }
             if ((($qualSide -contains $a) -and ($schoolSide -contains $b)) -or (($schoolSide -contains $a) -and ($qualSide -contains $b))) { continue }
             if ($a.Bounds.IntersectsWith($b.Bounds)) { $overlaps += "'$($a.Text)$($a.Name)' $($a.Bounds) x '$($b.Text)$($b.Name)' $($b.Bounds)" }
         }

@@ -69,6 +69,18 @@ function Update-StudentPrompt {
     $pnlScan.BackColor = if ($txtScan.Focused) { $script:ScanReadyColour } else { $clrScanAway }
 }
 
+function Update-ModeButtons {
+    # The current mode's button is filled in its colour; none while Manage is
+    # on (20-Manage.ps1), where the Manage button is.
+    foreach ($b in $script:ModeButtons) {
+        $sel = ([string]$b.Tag -eq $script:ScanMode)
+        if ($b.Checked -ne $sel) { $b.Checked = $sel }
+        $on = $sel -and -not $script:ManageOn
+        $b.BackColor = if ($on) { $script:ModeColours[[string]$b.Tag].Button } else { [System.Drawing.Color]::White }
+        $b.ForeColor = if ($on) { [System.Drawing.Color]::White } else { $clrInk }
+    }
+}
+
 function Set-ScanMode {
     param([string]$Mode, [switch]$Quiet)
     if ($Mode -notin 'Tag', 'HandOut', 'CheckIn') { $Mode = 'Tag' }
@@ -77,12 +89,7 @@ function Set-ScanMode {
     $script:PendingDevice = $null
     $script:LinkAsset = $null
     $script:OldHold = $null
-    foreach ($b in $script:ModeButtons) {
-        $on = ([string]$b.Tag -eq $Mode)
-        if ($b.Checked -ne $on) { $b.Checked = $on }
-        $b.BackColor = if ($on) { $script:ModeColours[[string]$b.Tag].Button } else { [System.Drawing.Color]::White }
-        $b.ForeColor = if ($on) { [System.Drawing.Color]::White } else { $clrInk }
-    }
+    Update-ModeButtons
     $txtScan.BackColor = $script:ModeColours[$Mode].Box
     # The serial qualifier only matters when tagging; the School box only when
     # handing out. They share a spot.

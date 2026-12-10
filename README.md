@@ -759,8 +759,10 @@ in the scan box.
 | Setup | Labels... (Ctrl+L), Students... (Ctrl+T), Print a student label with every hand-out, Bulk swap: check old devices in without asking, Bulk return: check devices in without the student |
 | Help | Help guide (F1), About... (version, folders, PC) |
 
-The **Manage** button beside the mode buttons is not a mode: it opens the
-Manage window (see [Manage](#manage-carts-batch-reports)) and the mode stays as it was.
+The **Manage** button beside the mode buttons works like a fourth mode: its
+tabs replace the banner, scan box, list and print controls (see
+[Manage](#manage-carts-batch-reports)). A mode button, or Manage again, goes
+back to the mode it left.
 
 - **Import asset IDs...** (File) — load or extend the pool from a file.
 - **Generate asset IDs...** (File) — build a sequential run from a starting number.
@@ -1514,8 +1516,14 @@ the tests never reach Google.
 ## Manage (carts, batch actions, reports)
 
 The **Manage** button in the top row (and right-click > **Manage this
-device...**) opens `New-ManageWindow` (`20-Manage.ps1`): day-to-day Chromebook
-work, kept apart from tagging and labels. Four tabs:
+device...**) switches the main window to Manage (`20-Manage.ps1`): day-to-day
+Chromebook work, kept apart from tagging and labels. `New-ManageWindow` builds
+the tabs once; `Initialize-ManageHost` moves them into `$pnlManage`, which
+covers everything under the top row while `$script:ManageOn` is set
+(`Enter-ManageMode` / `Exit-ManageMode`). The tagging boxes in the top row are
+hidden meanwhile. `Reset-Input` puts the cursor in the open tab's box rather
+than the hidden scan box, and only a real mouse click on a mode button leaves
+Manage (a RadioButton raises Click when it merely gets focus). Four tabs:
 
 - **Device**: the station's record beside Google's for one device, with
   Update Google..., Put in cart... / Take out of cart, Disable, Re-enable and
@@ -1793,7 +1801,7 @@ would:
 | `17-Google.ps1` | Google Admin: sign-in, the Chromebook look-up window, Update Google for one device, students' accounts and Sync students from Google |
 | `18-Carts.ps1` | Chromebook carts: carts, slots, the cart log, audits, slot labels |
 | `19-Fleet.ps1` | Google in bulk: disable, re-enable, deprovision, move, Update Google for a list; the copy of the Chromebook list and its reports |
-| `20-Manage.ps1` | The Manage window (Device, Carts, Batch, Reports) and the Manage button |
+| `20-Manage.ps1` | Manage (Device, Carts, Batch, Reports), shown in the main window as a fourth mode, and the Manage button |
 
 Rules for editing:
 
