@@ -97,8 +97,8 @@ function Format-OldListPlan($Plan) {
         & $add "- $nT devices with an asset ID and a serial: loaded as tagged and marked as from the old list. Scanning one says ALREADY TAGGED, so it never gets a second asset ID."
         if ($Plan.HandOuts) { & $add "    $($Plan.HandOuts) of them are handed out to the student on the list (no student labels print)." }
     }
-    if ($nS) { & $add "- $nS serials with no asset ID: they wait. Scanning one in Tag devices asks you to check the device for an asset label first - link the label it has, or scan again to print one." }
-    if ($nA) { & $add "- $nA asset IDs with no serial: they wait. In Tag devices, scan the asset label on the device, then its serial, to link them. Nothing prints." }
+    if ($nS) { & $add "- $nS serials with no asset ID: they wait. Scanning one in Tag new devices asks you to check the device for an asset label first - link the label it has, or scan again to print one." }
+    if ($nA) { & $add "- $nA asset IDs with no serial: they wait. In Tag new devices, scan the asset label on the device, then its serial, to link them. Nothing prints." }
     if ($Plan.FromPool) { & $add "- $($Plan.FromPool) of these asset IDs are still unused in this station's list. They are on devices already, so they come off the list and will never be printed for another device." }
     & $add ''
     & $add 'NOT LOADED, OR ONLY PARTLY'
@@ -195,6 +195,9 @@ function Invoke-ImportOldList {
         Initialize-Data; Initialize-Students; Build-PoolView; Update-NextPointer; Update-Counters
         return $null
     }
+    # Existing devices are not new: Tag new devices doesn't list them, so show
+    # them where they are used.
+    if ($script:ScanMode -eq 'Tag') { Set-ScanMode 'HandOut' -Quiet }
     Build-PoolView
     Update-MatchLabel
     Update-NextPointer
@@ -297,7 +300,9 @@ function Show-AddExistingDeviceDialog {
 }
 
 function Complete-AddExistingDevice($Result) {
-    # Refresh the main window and say what happened.
+    # Refresh the main window and say what happened. Existing devices are not
+    # new: Tag new devices doesn't list them, so show it where it is used.
+    if ($script:ScanMode -eq 'Tag') { Set-ScanMode 'HandOut' -Quiet }
     Build-PoolView; Update-MatchLabel; Update-NextPointer; Update-FreePointer; Update-Counters
     Select-DeviceRow $Result.AssetId
     $to = if ($Result.Student) { " It is handed out to $(Format-Student $Result.Student)." } else { ' Nobody has it yet - hand it out as usual.' }

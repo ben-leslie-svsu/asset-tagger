@@ -1160,8 +1160,29 @@ a spare or the next free device and `Get-IssuePlan` refuses it. It shows as
 separately as **Not collected** in the counters and the assignment report.
 `Test-NotCollected` tests for it. Setting `Spare` on it reports **COLLECTED**.
 
-The mode is not saved: the station always starts in **Tag devices**, so it can
-never wake up checking devices in. Switching mode drops a held student.
+The mode is not saved: the station always starts in **Hand out**
+(`$script:StartMode`; the UI self-tests set Tag), so it can never wake up
+checking devices in and tagging is a deliberate choice. Switching mode drops a
+held student.
+
+**Tag new devices** is the quieter button at the far right of the top row
+(`$script:ModeButtons` still lists Tag first). Its list is new devices only
+(`Get-ListIds`): the pool in its order, without the outside IDs (older-list
+devices) and without tagged devices whose serial is in the saved Google list
+(`Get-EnrolledSerials`, re-read only when `google-devices.csv` changes).
+Hand out and Check in list everything, as before. `Set-ScanMode` rebuilds the
+list when it switches to or from Tag; leaving Manage rebuilds it too, so a
+fresh Refresh from Google takes enrolled devices off at once. Import existing
+devices and Add an existing device switch Tag to Hand out (quietly) so the
+devices just added are listed; scanning old-list serials and labels in Tag
+still links them as before.
+
+The top rows show only what fits the mode (`Update-TopRowBoxes`): Serial must
+contain in Tag; School, **Student label** and Bulk swap in Hand out; Bulk return
+in Check in; Batch / PO in all three; none of them in Manage. The Student label
+box is the saved `PrintStudentLabel` setting (the Setup menu item, synced by
+`Set-StudentLabelPrinting`), so it is never amber. In Tag the idle banner is a
+plain **Ready**.
 
 **Typing a student.** In Hand out the scan box also takes a typed student ID
 or the start of a name. As you type, roster entries drop down (WinForms

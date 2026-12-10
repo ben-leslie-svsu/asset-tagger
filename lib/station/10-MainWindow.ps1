@@ -49,8 +49,10 @@ $script:PromptFontBold = New-Object System.Drawing.Font('Segoe UI', 10, [System.
 
 # What the next scan does: tag new boxes, hand devices out, or check them in.
 # See "scan modes" further down.
+# Hand out and Check in lead; Tag new devices (new boxes, not yet in Google)
+# is a quieter button at the far right. The array keeps Tag first.
 $script:ModeButtons = @()
-foreach ($m in @(@('Tag devices', 'Tag', 20, 92), @('Hand out', 'HandOut', 118, 82), @('Check in', 'CheckIn', 206, 82))) {
+foreach ($m in @(@('Tag new devices', 'Tag', 752, 128), @('Hand out', 'HandOut', 20, 86), @('Check in', 'CheckIn', 112, 86))) {
     $b = New-Object System.Windows.Forms.RadioButton
     $b.Appearance = 'Button'
     $b.TextAlign = 'MiddleCenter'
@@ -58,10 +60,10 @@ foreach ($m in @(@('Tag devices', 'Tag', 20, 92), @('Hand out', 'HandOut', 118, 
     $b.Tag = $m[1]
     $b.Location = New-Object System.Drawing.Point($m[2], 10)
     $b.Size = New-Object System.Drawing.Size($m[3], 30)
-    $b.Font = $script:FontSemibold
+    $b.Font = if ($m[1] -eq 'Tag') { New-Object System.Drawing.Font('Segoe UI', 9) } else { $script:FontSemibold }
     $b.FlatStyle = 'Flat'
     $b.TabStop = $false
-    $b.Anchor = 'Top,Left'
+    $b.Anchor = if ($m[1] -eq 'Tag') { 'Top,Right' } else { 'Top,Left' }
     # A RadioButton that gets focus without the mouse (the window coming back
     # to the front, say) raises Click. Only a real change of mode may reset
     # things, or a held student would be dropped. Esc drops a held student.
@@ -86,8 +88,8 @@ foreach ($m in @(@('Tag devices', 'Tag', 20, 92), @('Hand out', 'HandOut', 118, 
 $btnManage = New-Object System.Windows.Forms.Button
 $btnManage.Name = 'btnManage'
 $btnManage.Text = 'Manage'
-$btnManage.Location = New-Object System.Drawing.Point(300, 10)
-$btnManage.Size = New-Object System.Drawing.Size(80, 30)
+$btnManage.Location = New-Object System.Drawing.Point(204, 10)
+$btnManage.Size = New-Object System.Drawing.Size(84, 30)
 $btnManage.Font = $script:FontSemibold
 $btnManage.FlatStyle = 'Flat'
 $btnManage.BackColor = [System.Drawing.Color]::White
@@ -99,15 +101,15 @@ $form.Controls.Add($btnManage)
 $lblBatch = New-Object System.Windows.Forms.Label
 $lblBatch.Text = 'Batch / PO'
 $lblBatch.Font = New-Object System.Drawing.Font('Segoe UI', 9)
-$lblBatch.Location = New-Object System.Drawing.Point(660, 18)
+$lblBatch.Location = New-Object System.Drawing.Point(542, 18)
 $lblBatch.Size = New-Object System.Drawing.Size(70, 20)
 $lblBatch.Anchor = 'Top,Right'
 $form.Controls.Add($lblBatch)
 
 $txtBatch = New-Object System.Windows.Forms.TextBox
 $txtBatch.Font = New-Object System.Drawing.Font('Segoe UI', 9)
-$txtBatch.Location = New-Object System.Drawing.Point(732, 15)
-$txtBatch.Size = New-Object System.Drawing.Size(148, 22)
+$txtBatch.Location = New-Object System.Drawing.Point(614, 15)
+$txtBatch.Size = New-Object System.Drawing.Size(124, 22)
 $txtBatch.Anchor = 'Top,Right'
 $form.Controls.Add($txtBatch)
 
@@ -228,7 +230,7 @@ $form.Controls.Add($lblMatch)
 $lblQual = New-Object System.Windows.Forms.Label
 $lblQual.Text = 'Serial must contain'
 $lblQual.Font = New-Object System.Drawing.Font('Segoe UI', 9)
-$lblQual.Location = New-Object System.Drawing.Point(388, 18)
+$lblQual.Location = New-Object System.Drawing.Point(300, 18)
 $lblQual.Size = New-Object System.Drawing.Size(122, 20)
 $lblQual.TextAlign = 'TopRight'
 $lblQual.Anchor = 'Top,Right'
@@ -236,8 +238,8 @@ $form.Controls.Add($lblQual)
 
 $txtQual = New-Object System.Windows.Forms.TextBox
 $txtQual.Font = New-Object System.Drawing.Font('Consolas', 11)
-$txtQual.Location = New-Object System.Drawing.Point(514, 15)
-$txtQual.Size = New-Object System.Drawing.Size(136, 24)
+$txtQual.Location = New-Object System.Drawing.Point(424, 15)
+$txtQual.Size = New-Object System.Drawing.Size(110, 24)
 $txtQual.MaxLength = 60
 $txtQual.TabStop = $false
 $txtQual.Anchor = 'Top,Right'
@@ -249,7 +251,7 @@ $form.Controls.Add($txtQual)
 $lblSchool = New-Object System.Windows.Forms.Label
 $lblSchool.Text = 'School'
 $lblSchool.Font = New-Object System.Drawing.Font('Segoe UI', 9)
-$lblSchool.Location = New-Object System.Drawing.Point(388, 18)
+$lblSchool.Location = New-Object System.Drawing.Point(300, 18)
 $lblSchool.Size = New-Object System.Drawing.Size(52, 20)
 $lblSchool.TextAlign = 'TopRight'
 $lblSchool.Anchor = 'Top,Right'
@@ -259,8 +261,8 @@ $form.Controls.Add($lblSchool)
 $cboSchool = New-Object System.Windows.Forms.ComboBox
 $cboSchool.DropDownStyle = 'DropDown'
 $cboSchool.Font = New-Object System.Drawing.Font('Segoe UI', 10)
-$cboSchool.Location = New-Object System.Drawing.Point(444, 14)
-$cboSchool.Size = New-Object System.Drawing.Size(206, 26)
+$cboSchool.Location = New-Object System.Drawing.Point(354, 14)
+$cboSchool.Size = New-Object System.Drawing.Size(180, 26)
 $cboSchool.MaxLength = 80
 $cboSchool.TabStop = $false
 $cboSchool.Anchor = 'Top,Right'
@@ -621,9 +623,29 @@ function Test-RowMatch([string]$Id) {
     return ($hay.IndexOf($script:Filter, [System.StringComparison]::OrdinalIgnoreCase) -ge 0)
 }
 
+function Get-EnrolledSerials {
+    # Serials in the saved copy of Google's Chromebook list (Manage > Reports),
+    # read again only when that file changes. Empty when there is no copy.
+    $p = $script:GoogleDevicesPath
+    if (-not $p -or -not (Test-Path -LiteralPath $p)) { return @{} }
+    $t = (Get-Item -LiteralPath $p).LastWriteTimeUtc
+    if ($script:EnrolledCache -and $script:EnrolledCache.At -eq $t) { return $script:EnrolledCache.Set }
+    $set = @{}
+    foreach ($r in @(Import-Csv -LiteralPath $p)) { $s = "$($r.Serial)".Trim(); if ($s) { $set[$s] = $true } }
+    $script:EnrolledCache = @{ At = $t; Set = $set }
+    return $set
+}
+
 function Get-ListIds {
     # Every row of the list: the pool in its order, then - sorted - devices
     # from outside it: tagged from an older list, or waiting for their serial.
+    # Tag devices is for new devices only: the station's own pool, without the
+    # older devices and without devices the saved Google list shows enrolled.
+    if ($script:ScanMode -eq 'Tag') {
+        $enr = Get-EnrolledSerials
+        if (-not $enr.Count) { return @($script:Pool) }
+        return @($script:Pool | Where-Object { -not ($script:AssignedById.ContainsKey("$_") -and $enr.ContainsKey([string]$script:AssignedById["$_"])) })
+    }
     $inPool = @{}
     foreach ($x in $script:Pool) { $inPool["$x"] = $true }
     $extra = @(@($script:AssignedById.Keys) + @(Get-OldListAssetIds) | Where-Object { -not $inPool.ContainsKey("$_") } | Sort-Object -Unique)

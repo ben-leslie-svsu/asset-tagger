@@ -382,7 +382,7 @@ $lblPrintState.Add_Click({
 
 function Initialize-Ui {
     Update-QualifierLook
-    Set-ScanMode 'Tag' -Quiet
+    Set-ScanMode $script:StartMode -Quiet
     Build-PoolView
     Update-Counters
     Update-TemplateLabel
@@ -398,7 +398,8 @@ function Initialize-Ui {
         Set-Status 'PRINTER NOT FOUND' "'$($cfg.PrinterName)' is not installed on this PC. Pick one from the Printer list at the bottom." 'error'
     } else {
         $where = if ([string]::IsNullOrWhiteSpace($cfg.PrinterName)) { "the template's own printer" } else { $cfg.PrinterName }
-        Set-Status 'Ready' "Scan the serial barcode on the box. Printing to $where." 'idle'
+        # Tag devices: a plain Ready. Any other mode shows its own banner.
+        if ($script:ScanMode -eq 'Tag') { Set-Status 'Ready' "Labels print to $where." 'idle' } else { Set-ScanMode $script:ScanMode }
     }
     # A copy at every start, so even a station that is only ever switched on
     # and off again gets backed up.
@@ -592,6 +593,10 @@ function Sync-BulkBox($Box, [bool]$On) {
 }
 $chkBulkSwap = New-BulkBox 'chkBulkSwap' 'Bulk swap' 636 112 $miBulkSwap 'Setup > Bulk swap: in Hand out, a student who already has a device gets the new one without the question; the old one is marked Not collected. Off every time the station starts.'
 $chkBulkReturn = New-BulkBox 'chkBulkReturn' 'Bulk return' 754 126 $miBulkReturn 'Setup > Bulk return: Check in takes the device alone, no student scan. Off every time the station starts.'
+# Student label (Hand out): the saved Setup setting, not a session one, so it
+# is never amber. It shares the spot of Bulk return, which shows in Check in.
+$chkStudentLabel = New-BulkBox 'chkStudentLabel' 'Student label' 754 126 $miStudentLabels 'Setup > Print a student label with every hand-out: a student label prints on the Brother printer with each hand-out. Saved: it stays as it is after a restart.'
+$chkStudentLabel.Checked = [bool]$cfg.PrintStudentLabel
 $miBulkSwap.Add_CheckedChanged({ Sync-BulkBox $chkBulkSwap ([bool]$miBulkSwap.Checked) })
 $miBulkReturn.Add_CheckedChanged({ Sync-BulkBox $chkBulkReturn ([bool]$miBulkReturn.Checked) })
 Sync-BulkBox $chkBulkSwap $false; Sync-BulkBox $chkBulkReturn $false

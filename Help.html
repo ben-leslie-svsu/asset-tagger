@@ -104,18 +104,29 @@ closing the window, or a power cut, loses nothing.</p>
   </tbody>
 </table>
 <p>After you use the menu, the cursor goes straight back to the scan box, ready for the next scan.</p>
-<p>From the top down: the mode buttons and <a href="#manage"><span class="btn">Manage</span></a> (Manage swaps
-everything below the top row for its tabs), with <strong>Serial must contain</strong> (in Hand out,
-<a href="#school"><strong>School</strong></a> instead) and <strong>Batch / PO</strong> beside them, then <strong>Find</strong>, then the banner, then the <strong>scan box</strong> in its coloured frame,
-right above the list. The words beside the scan box say what to scan next.</p>
-<div class="tip">The scan box's frame shows whether a scan will land in it. <strong>Green</strong> (Tag devices),
+<p>From the top down: <span class="btn">Hand out</span>, <span class="btn">Check in</span> and
+<a href="#manage"><span class="btn">Manage</span></a> (Manage swaps everything below the top row for its tabs), with
+<span class="btn">Tag new devices</span> on its own at the far right. Beside them are the boxes for the mode you're in:
+<strong>Serial must contain</strong> in Tag new devices, <a href="#school"><strong>School</strong></a> in Hand out, and
+<strong>Batch / PO</strong> in all three. Then <strong>Find</strong>, with the <strong>Student label</strong> and
+<strong>Bulk swap</strong> boxes beside it in Hand out (<strong>Bulk return</strong> in Check in), then the banner, then
+the <strong>scan box</strong> in its coloured frame, right above the list.</p>
+<p>In <span class="btn">Tag new devices</span> the list shows <strong>new devices only</strong>: the station's own
+asset IDs, used and unused. Devices brought in from an older list are left out, and so is any device the saved copy
+of Google's Chromebook list (<a href="#manage-reports">Manage &rarr; Reports</a>, <span class="btn">Refresh from
+Google</span>) shows as enrolled. Hand out and Check in list every device the station knows. After
+<strong>File &rarr; Import existing devices...</strong> or <strong>Add an existing device...</strong> the station
+switches to Hand out, where those devices are listed. Scanning an older-list device in Tag new devices still links it
+as before; it just isn't listed there.</p>
+<p> The words beside the scan box say what to scan next.</p>
+<div class="tip">The scan box's frame shows whether a scan will land in it. <strong>Green</strong> (Tag new devices),
 <strong>blue</strong> (Hand out) or <strong>purple</strong> (Check in): the cursor is in the box, ready to scan.
 <strong>Amber</strong>: the cursor is somewhere else - click the box before scanning.</div>
 
 <h2 id="tag">2. Tagging a device</h2>
 <ol>
-  <li>Check <span class="btn">Tag devices</span> is picked at the top left (it always is when the station starts),
-      the banner says <strong>Ready</strong>, and the cursor is in the big box at the top.</li>
+  <li>Click <span class="btn">Tag new devices</span> at the top right (the station starts in Hand out), check the
+      banner says <strong>Ready</strong>, and the cursor is in the big box at the top.</li>
   <li>Scan the <strong>serial number</strong> barcode on the box or device. Not the model number, and not the UPC.
       On HP boxes the <strong>QR code</strong> works too, and is the safest one to scan: the station reads the serial
       number out of it.</li>
@@ -152,7 +163,7 @@ that contains any one of them is accepted.</p>
         Nothing printed and no new ID was used. To make a new copy of that label, press
         <span class="btn">Reprint a label...</span>.</td></tr>
     <tr><td><span class="sw" style="background:#17733f"></span>Green frame round the scan box</td>
-        <td>Tag devices, and the cursor is in the scan box - ready to scan.</td></tr>
+        <td>Tag new devices, and the cursor is in the scan box - ready to scan.</td></tr>
     <tr><td><span class="sw" style="background:#a86a00"></span>Amber frame round the scan box</td>
         <td>The cursor is not in the scan box, so a scan would go somewhere else. Click the scan box first.</td></tr>
     <tr><td><span class="sw" style="background:#1f5fbf"></span>Blue banner and scan box</td>
@@ -206,7 +217,7 @@ will be printed again for the next device.</p>
 anyone reading it later can see why. <span class="btn">Untag...</span> and <span class="btn">Exception: check in</span>
 ask for one too. A barcode scanned into the reason box by mistake is cleared, not saved, and the box says so.</p>
 <div class="warn"><span class="btn">Void last</span> only undoes the <strong>most recent tag</strong> (a scan in
-<span class="btn">Tag devices</span>). It never undoes a hand-out or check-in: for those use
+<span class="btn">Tag new devices</span>). It never undoes a hand-out or check-in: for those use
 <a href="#mistakes">Undo</a> on the banner or <strong>Fix &gt; Undo last hand-out / Undo last check-in</strong>. If
 the device has been handed out since it was tagged, Void last says <strong>NOT VOIDED</strong> and changes nothing:
 undo the hand-out first. For an
@@ -296,15 +307,15 @@ matches the name or ID of the student a device is issued to.</p>
 <h2 id="students">6. Students</h2>
 <p>The station can record which student has which device. This is kept separate from the asset ID and serial
 record: handing a device out, or checking it back in, never changes its asset tag.</p>
-<p>The three buttons at the top left choose what a scan does. Pick one before a stack of work, and every scan in
+<p>The three mode buttons choose what a scan does. Pick one before a stack of work, and every scan in
 that stack does the same job:</p>
 <table>
   <thead><tr><th scope="col">Button</th><th scope="col">A scan...</th></tr></thead>
   <tbody>
-    <tr><th scope="row"><span class="btn">Tag devices</span></th><td>tags a new box and prints its label. The station
-        always starts here.</td></tr>
+    <tr><th scope="row"><span class="btn">Tag new devices</span> (far right)</th><td>tags a new box and prints its
+        label. Only for new devices, not yet in Google.</td></tr>
     <tr><th scope="row"><span class="btn">Hand out</span></th><td>of a student card, then of a device, gives that
-        device to that student. The scan box turns blue.</td></tr>
+        device to that student. The scan box turns blue. The station always starts here.</td></tr>
     <tr><th scope="row"><span class="btn">Check in</span></th><td>of a device, then of the student returning it, checks
         it back in if that student had it. The scan box turns purple.</td></tr>
   </tbody>
@@ -332,7 +343,7 @@ that stack does the same job:</p>
       a No to either one leaves everyone as they were. Handing out a whole batch of new devices? See
       <a href="#bulkswap">Bulk hand-out</a> below.</li>
   <li>Hand out only takes devices that are already tagged. A new box is refused with <strong>NOT A TAGGED
-      DEVICE</strong> and nothing prints: tag it in <span class="btn">Tag devices</span> first.</li>
+      DEVICE</strong> and nothing prints: tag it in <span class="btn">Tag new devices</span> first.</li>
   <li>If the student already has that device, the station just says <strong>ALREADY HAS IT</strong>.</li>
   <li>If <strong>another</strong> student has it, the station asks whether to check it in from them and hand it out to
       the new student. <strong>No</strong> leaves it where it is.</li>
@@ -464,14 +475,14 @@ repaired (or something was marked by mistake), right-click it and choose <strong
 <code>decommissioned</code>, <code>spare</code> or <code>not collected</code> in Find to list them. The counts are along
 the bottom (<strong>Spares</strong>, <strong>Not collected</strong>, <strong>Out of service</strong>) and in the
 assignment report.</p>
-<h3>Scanning a tagged device in Tag devices</h3>
+<h3>Scanning a tagged device in Tag new devices</h3>
 <p>Scanning the asset tag (or serial) of a device that's already tagged shows it, and puts buttons in the banner:</p>
 <ul>
   <li>if a student has it: <span class="btn">Student label</span> prints their label again, and
       <span class="btn">Check in...</span> switches to Check in with that device, ready for the student;</li>
   <li>if nobody has it: <span class="btn">Hand out...</span> opens the Students window for that device.</li>
 </ul>
-<p>A student card scanned in Tag devices does nothing except say <strong>STUDENT CARD</strong>.</p>
+<p>A student card scanned in Tag new devices does nothing except say <strong>STUDENT CARD</strong>.</p>
 <h3>The Students window</h3>
 <p><strong>Setup &rarr; Students...</strong> (<kbd>Ctrl</kbd>+<kbd>T</kbd>) lets you type instead of scan.</p>
 <ul>
@@ -505,8 +516,9 @@ put it back (see <a href="#condition">Broken and decommissioned devices</a>).</p
 exception).</p>
 <p>Untagging a device, or voiding the last scan, also checks it in.</p>
 <h3 id="studentlabel">The student label</h3>
-<p>Turn on <strong>Setup &rarr; Print a student label with every hand-out</strong> (or tick <strong>Print a student
-label when handing out</strong> in the Students window - it's the same setting) to print a second, separate label
+<p>Turn on <strong>Setup &rarr; Print a student label with every hand-out</strong> (or tick the <strong>Student
+label</strong> box beside Find in Hand out, or <strong>Print a student label when handing out</strong> in the Students
+window - it's all the same setting) to print a second, separate label
 every time a student is given a device: in Hand out, in a bulk swap, in the Students and device windows, and with
 Hand back. It stays on until you turn it off, and the scan box shows <strong>LABELS PRINT</strong> in Hand out. It's about 2&frac14; inches long and shows, centred,
 the student's name, a barcode of their student ID, and the ID number, for the device's case or charger. In Hand out
@@ -520,7 +532,7 @@ every old device back in:</p>
       <a href="#studentlabel">student label</a> for each student when <strong>Setup &rarr; Print a student label with
       every hand-out</strong> is on.</li>
   <li>Print <a href="#sheets">student barcode sheets</a> for the grades or homerooms.</li>
-  <li>Tick the <strong>Bulk swap</strong> box at the top right of the main window (beside Find), or use <strong>Setup
+  <li>In <span class="btn">Hand out</span>, tick the <strong>Bulk swap</strong> box at the top right of the main window (beside Find), or use <strong>Setup
       &rarr; Bulk swap: check old devices in without asking</strong>. The box turns amber while it's on. If student labels are off,
       it asks whether to print one for every device: <strong>Yes</strong> turns them on. The scan box says
       <strong>BULK SWAP ON | LABELS PRINT</strong>, and the <a href="#livelist">live hand-out list</a> opens beside
@@ -564,8 +576,8 @@ column.</p>
 <p>For checking in a stack of devices without scanning each student - usually the old devices after a
 <a href="#bulkswap">bulk hand-out</a>:</p>
 <ol>
-  <li>Tick the <strong>Bulk return</strong> box at the top right of the main window, or use <strong>Setup &rarr; Bulk
-      return: check devices in without the student</strong>. The box turns amber while it's on. The station switches to
+  <li>In <span class="btn">Check in</span>, tick the <strong>Bulk return</strong> box at the top right of the main
+      window, or use <strong>Setup &rarr; Bulk return: check devices in without the student</strong> from any mode. The box turns amber while it's on. The station switches to
       <span class="btn">Check in</span> and the scan box says <strong>BULK RETURN</strong>.</li>
   <li>Scan each device's asset tag (or serial). No student scan, no clicks:
     <ul>
@@ -650,13 +662,13 @@ Download &rarr; Comma-separated values</strong>, which saves the tab you are on)
     <tr><td>Asset ID and serial</td><td>Loaded as tagged, marked <strong>Old list</strong> in the list. Scanning it
       says ALREADY TAGGED, so it never gets a second asset ID. If the student is on the roster, it is handed out to
       them.</td></tr>
-    <tr><td>Serial only</td><td>Waits. When you scan that serial in Tag devices the station stops with
+    <tr><td>Serial only</td><td>Waits. When you scan that serial in Tag new devices the station stops with
       <strong>ON THE OLD LIST</strong>. Look at the device: if it already has an asset label, click
       <span class="btn">It has a label...</span> and scan or type that asset ID - nothing prints. If it has no label,
       scan the serial again and it is tagged as usual. Either way it then goes to the student on the list.</td></tr>
     <tr><td>Asset ID only</td><td>Waits, shown as a lavender <strong>Check import</strong> row (<strong>Needs serial</strong> for one added by
       hand), and that asset ID is never printed
-      for another device. In Tag devices, scan the asset label on the device (<strong>NOW SCAN ITS SERIAL</strong>),
+      for another device. In Tag new devices, scan the asset label on the device (<strong>NOW SCAN ITS SERIAL</strong>),
       then its serial number. They are linked - nothing prints. <kbd>Esc</kbd> cancels.
       While it waits, <strong>Issued to</strong> starts with the student the old list has it with, for example
       <em>Willa Gabriel (1320134) - Import: ...</em>, or <em>'1317115' (not on the roster)</em>. Search finds the row by
@@ -810,7 +822,7 @@ report.</p>
 <p>The <span class="btn">Manage</span> button at the top (beside the mode buttons), or right-click a device &rarr;
 <strong>Manage this device...</strong>, switches the station to Manage: day-to-day Chromebook work, kept apart from
 tagging and printing labels. It works like a fourth mode. The Manage button turns teal, and four tabs take the place of
-the banner, scan box and list. To go back, click a mode button (<span class="btn">Tag devices</span>,
+the banner, scan box and list. To go back, click a mode button (<span class="btn">Tag new devices</span>,
 <span class="btn">Hand out</span>, <span class="btn">Check in</span>) or <span class="btn">Manage</span> again. The tabs
 keep what they showed, so a list or report is still there next time.</p>
 <p>A scan goes into the open tab's box: the device box on Device, the scan box on Carts, the list on Batch. The first
@@ -922,10 +934,10 @@ notes. It isn't backed up - Refresh makes it again.</div>
       barcode on the box. Find the S/N barcode and scan that. If you've moved on to a different delivery, clear the
       box (it's yellow while it's on) and press Enter.</dd>
   <dt>Which mode am I in?</dt>
-  <dd>The highlighted button at the top left. The frame round the scan box is green in Tag devices, blue in Hand out
-      and purple in Check in (amber whenever the cursor isn't in the box). The station always starts in Tag devices.</dd>
+  <dd>The highlighted button at the top. The frame round the scan box is green in Tag new devices, blue in Hand out
+      and purple in Check in (amber whenever the cursor isn't in the box). The station always starts in Hand out.</dd>
   <dt>It says STUDENT CARD.</dt>
-  <dd>You scanned a student card in Tag devices or Check in. Nothing was done. To hand them a device, click
+  <dd>You scanned a student card in Tag new devices or Check in. Nothing was done. To hand them a device, click
       <span class="btn">Hand out</span> first.</dd>
   <dt>It says ALREADY HAS A DEVICE.</dt>
   <dd>Each student can have one device. The banner shows the one they have. To swap it for another, scan the new
@@ -949,7 +961,7 @@ notes. It isn't backed up - Refresh makes it again.</div>
       card, or import a newer roster.</dd>
   <dt>It says NOT A TAGGED DEVICE.</dt>
   <dd>In Hand out or Check in, the scan wasn't the asset tag or serial of a device this station has tagged. A new box
-      has to be tagged in <span class="btn">Tag devices</span> first.</dd>
+      has to be tagged in <span class="btn">Tag new devices</span> first.</dd>
   <dt>It says STUDENT HOLD EXPIRED.</dt>
   <dd>A student ID was scanned more than two minutes ago. Nothing was done with the scan. Scan the student's ID again,
       then the device.</dd>

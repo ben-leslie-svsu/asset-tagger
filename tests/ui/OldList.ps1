@@ -85,9 +85,12 @@ XCheck '  old-list.csv written'                    ((@(Import-Csv -LiteralPath $
 XCheck '  rows in the list'                        ($script:ItemById['OLD-1001'].SubItems[3].Text -eq 'Old list' -and $script:ItemById['OLD-1004'].SubItems[3].Text -eq 'Check import' -and $script:ItemById[$reserve].SubItems[3].Text -eq 'Available')
 XCheck '  the counter says so'                     ($lblCount.Text -match "Old list: $($imp0 + 5) \(\+3 waiting\)") $lblCount.Text
 XCheck '  banner'                                  ($lblStatus.Text -eq 'EXISTING DEVICES IMPORTED') $lblStatus.Text
+XCheck '  shown in Hand out (not new devices)'     ($script:ScanMode -eq 'HandOut')
 Save-UiTestShot 'oldlist-imported'
 
 Write-Host "`n--- scanning them ---"
+Set-ScanMode 'Tag' -Quiet
+XCheck '  not in the Tag new devices list'         (-not $script:ItemById.ContainsKey('OLD-1001') -and -not $script:ItemById.ContainsKey('OLD-1004'))
 Invoke-Scan 'OLDSER0001'
 XCheck 'its serial: ALREADY TAGGED, old list'      ($lblStatus.Text -eq 'ALREADY TAGGED' -and $lblStatusSub.Text -match 'from the old list') $lblStatusSub.Text
 Invoke-Scan 'OLD-1001'
@@ -106,7 +109,8 @@ Invoke-BannerAction 0
 XCheck 'It has a label: linked, nothing used'      ($script:AssignedById['LBL-5555'] -eq 'OLDSER0017' -and $script:Queue.Count -eq $q1 -and $lblStatus.Text -eq 'LINKED LBL-5555') "$($lblStatus.Text) $($lblStatusSub.Text)"
 XCheck '  handed to Di'                            ($script:IssuedByAsset['LBL-5555'].StudentId -eq 'OS100005')
 XCheck '  Void last can''t reach it'               ($script:LastAssetId -eq $last)
-XCheck '  its row is in the list'                  ($script:ItemById.ContainsKey('LBL-5555'))
+Set-ScanMode 'HandOut' -Quiet
+XCheck '  its row is in the list (Hand out)'      ($script:ItemById.ContainsKey('LBL-5555'))
 # A waiting row says who the old list has it with; a student added to the
 # roster after the import still gets the device when it is linked.
 $script:OldByAsset['OLD-1004'].StudentText = 'OS100099'
@@ -121,6 +125,7 @@ XCheck '  added to the roster: shows the name'     ($who -like 'Zed Roe (OS10009
 $script:Filter = 'zed roe'
 XCheck '  search finds it by student'              (Test-RowMatch 'OLD-1004')
 $script:Filter = ''
+Set-ScanMode 'Tag' -Quiet
 Invoke-Scan 'OLD-1004'
 XCheck 'asset only: asks for the serial'           ($lblStatus.Text -eq 'NOW SCAN ITS SERIAL' -and $lblPrompt.Text -match 'OLD-1004') $lblPrompt.Text
 Save-UiTestShot 'oldlist-link'

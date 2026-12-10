@@ -54,7 +54,7 @@ $r = Show-AddExistingDeviceDialog $form
 $tm.Dispose()
 XCheck 'dialog: Add enabled once both are filled' ($script:DlgSeen -eq 'True') $script:DlgSeen
 XCheck 'dialog: added, serial cleaned to upper case' ($r -and $script:AssignedById['HAND0001'] -eq 'CND99HAND1' -and -not $script:IssuedByAsset.ContainsKey('HAND0001')) "$($script:AssignedById['HAND0001'])"
-XCheck '  banner ADDED, row selected, status Old list' ($lblStatus.Text -eq 'ADDED HAND0001' -and $script:ItemById['HAND0001'].Selected -and $script:ItemById['HAND0001'].SubItems[3].Text -eq 'Old list') "$($lblStatus.Text) | $($script:ItemById['HAND0001'].SubItems[3].Text)"
+XCheck '  banner ADDED, in Hand out, row selected, status Old list' ($script:ScanMode -eq 'HandOut' -and $lblStatus.Text -eq 'ADDED HAND0001' -and $script:ItemById['HAND0001'].Selected -and $script:ItemById['HAND0001'].SubItems[3].Text -eq 'Old list') "$($lblStatus.Text) | $($script:ItemById['HAND0001'].SubItems[3].Text)"
 $ar = @(Import-Csv -LiteralPath $script:AssignPath | Where-Object { $_.AssetID -eq 'HAND0001' })
 XCheck '  one Assigned row, noted hand entry, no Reprint' ($ar.Count -eq 1 -and $ar[0].Status -eq 'Assigned' -and $ar[0].Notes -like 'imported from hand entry HAND0001 (row 2) `[import *') "$($ar.Count) $($ar[0].Notes)"
 $im = @(Import-Csv -LiteralPath $script:ImportLogPath)

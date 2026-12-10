@@ -850,7 +850,7 @@ function Enter-ManageMode {
     $btnManage.BackColor = $script:ManageColour
     $btnManage.ForeColor = [System.Drawing.Color]::White
     # The tagging boxes in the top row don't apply to Manage.
-    foreach ($c in @($lblQual, $txtQual, $lblSchool, $cboSchool, $lblBatch, $txtBatch)) { $c.Visible = $false }
+    Update-TopRowBoxes
     $pnlManage.Visible = $true
     $pnlManage.BringToFront()
     & $u.FillCarts
@@ -872,13 +872,15 @@ function Exit-ManageMode {
     $pnlManage.Visible = $false
     $btnManage.BackColor = [System.Drawing.Color]::White
     $btnManage.ForeColor = $clrInk
-    $hand = ($script:ScanMode -eq 'HandOut')
-    $lblQual.Visible = -not $hand; $txtQual.Visible = -not $hand
-    $lblSchool.Visible = $hand; $cboSchool.Visible = $hand
-    $lblBatch.Visible = $true; $txtBatch.Visible = $true
+    Update-TopRowBoxes
     Update-ModeButtons
-    # Carts, decommissions and the like show in the list and counters.
-    if (Get-Command Update-Counters -ErrorAction SilentlyContinue) { Update-Counters }
+    # Carts, decommissions and a fresh copy of the Google list (which takes
+    # enrolled devices off Tag devices) show in the list and counters.
+    if (Get-Command Update-Counters -ErrorAction SilentlyContinue) {
+        Build-PoolView; Update-MatchLabel; Update-FreePointer
+        if ($script:ScanMode -eq 'HandOut') { Select-FreeDevice } else { Show-NextRow }
+        Update-Counters
+    }
 }
 
 # A scan must never go into the hidden scan box while Manage is on.

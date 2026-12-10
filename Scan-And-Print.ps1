@@ -276,6 +276,8 @@ try {
 
 if ($UiTest) {
     # Build and populate every control without ever showing the window.
+    # The self-tests were written for a station that starts in Tag devices.
+    $script:StartMode = 'Tag'
     Initialize-Ui
     # Optional pictures of the window at chosen steps: set
     # ASSET_TAGGER_UITEST_SHOTS to a folder.
@@ -544,9 +546,10 @@ if ($UiTest) {
     # Nothing on the window may sit on anything else at its design size. The
     # template caption and the two sheet buttons share one slot on purpose -
     # only one side is ever visible - so that pair is an exception. So is the
-    # serial qualifier and the School box: Tag devices shows one, Hand out the other.
+    # serial qualifier and the School box: Tag devices shows one, Hand out the other;
+    # and Student label (Hand out) and Bulk return (Check in).
     $shared = @($lblTemplate, $btnStart, $btnSheet)
-    $qualSide = @($lblQual, $txtQual); $schoolSide = @($lblSchool, $cboSchool)
+    $qualSide = @($lblQual, $txtQual, $chkStudentLabel); $schoolSide = @($lblSchool, $cboSchool, $chkBulkReturn)
     $ctls = @($form.Controls)
     $overlaps = @()
     for ($i = 0; $i -lt $ctls.Count; $i++) {

@@ -53,6 +53,8 @@ Start-Sleep -Milliseconds 1100
 $null = Invoke-Return -AssetId 'UN-2002' -Note ''                     # checked in since
 $null = Invoke-Return -AssetId 'UN-2004' -Note ''
 $null = Set-DeviceCondition -AssetId 'UN-2004' -Status 'Broken' -Note 'test'   # broken since
+XCheck '  shown in Hand out (not new devices)' ($script:ScanMode -eq 'HandOut')
+Set-ScanMode 'Tag' -Quiet                                               # old-list labels link in Tag
 Invoke-Scan 'UN-2006'; Invoke-Scan 'UNLINK2006'                         # linked since
 XCheck 'linked after the import' ($script:AssignedById['UN-2006'] -eq 'UNLINK2006') $lblStatus.Text
 $tagged0 = ($script:AssignedById.Keys | Where-Object { $_ -like 'UN-*' }).Count

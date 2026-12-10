@@ -21,9 +21,11 @@
 #             alone is enough: no student scan.
 #
 # Switching mode drops a held student. The mode is not saved: the station
-# always starts in Tag, so it can never wake up checking devices in.
+# always starts in Hand out ($script:StartMode), so it can never wake up
+# checking devices in, and tagging new boxes is a deliberate choice.
 
 $script:ScanMode = 'Tag'
+$script:StartMode = 'HandOut'
 $script:NextFreeId = $null
 $script:ModeColours = @{
     Tag     = @{ Button = $script:Theme.Ink;    Box = [System.Drawing.Color]::White }
@@ -81,9 +83,24 @@ function Update-ModeButtons {
     }
 }
 
+function Update-TopRowBoxes {
+    # The boxes at the top that fit the mode: the serial qualifier in Tag
+    # devices; the School box, student labels and bulk swap in Hand out; bulk
+    # return in Check in. Batch / PO (a note on every record) in all three.
+    # None while Manage is on.
+    $m = if ($script:ManageOn) { '' } else { $script:ScanMode }
+    $lblQual.Visible = ($m -eq 'Tag'); $txtQual.Visible = ($m -eq 'Tag')
+    $lblSchool.Visible = ($m -eq 'HandOut'); $cboSchool.Visible = ($m -eq 'HandOut')
+    $lblBatch.Visible = [bool]$m; $txtBatch.Visible = [bool]$m
+    if ($chkBulkSwap) { $chkBulkSwap.Visible = ($m -eq 'HandOut') }
+    if ($chkStudentLabel) { $chkStudentLabel.Visible = ($m -eq 'HandOut') }
+    if ($chkBulkReturn) { $chkBulkReturn.Visible = ($m -eq 'CheckIn') }
+}
+
 function Set-ScanMode {
     param([string]$Mode, [switch]$Quiet)
     if ($Mode -notin 'Tag', 'HandOut', 'CheckIn') { $Mode = 'Tag' }
+    $wasTag = ($script:ScanMode -eq 'Tag')
     $script:ScanMode = $Mode
     $script:PendingStudent = $null
     $script:PendingDevice = $null
@@ -91,12 +108,10 @@ function Set-ScanMode {
     $script:OldHold = $null
     Update-ModeButtons
     $txtScan.BackColor = $script:ModeColours[$Mode].Box
-    # The serial qualifier only matters when tagging; the School box only when
-    # handing out. They share a spot.
-    $hand = ($Mode -eq 'HandOut')
-    $lblQual.Visible = -not $hand; $txtQual.Visible = -not $hand
-    $lblSchool.Visible = $hand; $cboSchool.Visible = $hand
-    if ($hand) { Update-SchoolPicker }
+    Update-TopRowBoxes
+    if ($Mode -eq 'HandOut') { Update-SchoolPicker }
+    # Tag devices lists new devices only (Get-ListIds): a different list.
+    if ($wasTag -ne ($Mode -eq 'Tag') -and $lvPool) { Build-PoolView; Update-MatchLabel }
     Set-ScanSuggestions ($Mode -in 'HandOut', 'CheckIn')
     Update-StudentPrompt
     Update-FreePointer
@@ -115,7 +130,7 @@ function Set-ScanMode {
             if ($script:BulkReturn) { Set-Status 'BULK RETURN' (Get-BulkReturnText) 'warn'; return }
             Set-Status 'CHECK IN' 'Scan or type the asset tag (or serial) of the device being returned, then the card, student ID or name of the student returning it. It is checked in only if that student has it.' 'info'
         }
-        default   { Set-Status 'Ready' 'Tag devices: scan the serial barcode on the box.' 'idle' }
+        default   { Set-Status 'Ready' '' 'idle' }
     }
 }
 
@@ -163,6 +178,7 @@ function Set-StudentLabelPrinting([bool]$On) {
     $cfg['PrintStudentLabel'] = $On
     try { Save-Config } catch { }
     if ($miStudentLabels -and $miStudentLabels.Checked -ne $On) { $script:LabelMenuSync = $true; $miStudentLabels.Checked = $On; $script:LabelMenuSync = $false }
+    if ($chkStudentLabel) { $chkStudentLabel.Checked = $On }
     Update-StudentPrompt
 }
 
@@ -306,7 +322,7 @@ function Invoke-BannerAction([int]$Index) {
         }
         'problems' {
             Show-ProblemsDialog -Owner $form
-            if ((Update-RecordCheck) -eq 0) { Set-Status 'Ready' 'Scan the serial barcode on the box.' 'idle' }
+            if ((Update-RecordCheck) -eq 0) { Set-Status 'Ready' '' 'idle' }
         }
         'cancel-link' {
             Clear-OldListWait
@@ -686,7 +702,7 @@ function Invoke-HandOutScan([string]$Value) {
     }
     if ($d.State -ne 'tagged') {
         if (Test-UnknownStudent $Value) { return }
-        Set-Status 'NOT A TAGGED DEVICE' "'$Value' is not an asset tag or serial of a device this station has tagged. Nothing was done. Hand out works on tagged devices: tag new boxes in Tag devices first." 'error'
+        Set-Status 'NOT A TAGGED DEVICE' "'$Value' is not an asset tag or serial of a device this station has tagged. Nothing was done. Hand out works on tagged devices: tag new boxes in Tag new devices first." 'error'
         return
     }
     Select-DeviceRow $d.AssetId

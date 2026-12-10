@@ -469,7 +469,7 @@ XCheck 'a mode button leaves Manage: that mode, filled' (-not $script:ManageOn -
 XMouse $btnManage
 XCheck 'back in Manage: the same tabs, what it showed last' ($script:ManageOn -and $script:ManageHost -eq $h -and $h.Dev.Text -eq $a3 -and $h.Station.Text -like "ASSET $a3*")
 XMouse $btnManage
-XCheck '  tagging boxes back (Check in: serial qualifier and batch)' ((XIsOn $txtQual) -and (XIsOn $txtBatch) -and -not (XIsOn $cboSchool))
+XCheck '  top-row boxes back (Check in: batch and bulk return only)' ((XIsOn $txtBatch) -and (XIsOn $chkBulkReturn) -and -not (XIsOn $txtQual) -and -not (XIsOn $cboSchool) -and -not (XIsOn $chkStudentLabel))
 XCheck 'Manage again: back to the mode it left' (-not $script:ManageOn -and $script:ScanMode -eq 'CheckIn' -and $script:ModeButtons[2].BackColor.ToArgb() -eq $script:ModeColours.CheckIn.Button.ToArgb())
 # The list's selection is not reliable in a window never shown: the row
 # right-clicked is given directly.
