@@ -570,7 +570,7 @@ function New-BulkBox([string]$Name, [string]$Text, [int]$X, [int]$W, $Item, [str
     $c.Name = $Name
     $c.Text = $Text
     $c.Font = $script:FontSemibold
-    $c.Location = New-Object System.Drawing.Point($X, 44)
+    $c.Location = New-Object System.Drawing.Point($X, 52)
     $c.Size = New-Object System.Drawing.Size($W, 24)
     $c.Padding = New-Object System.Windows.Forms.Padding(6, 0, 0, 0)
     $c.Anchor = 'Top,Right'

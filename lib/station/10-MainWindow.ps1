@@ -56,7 +56,7 @@ foreach ($m in @(@('Tag devices', 'Tag', 20, 92), @('Hand out', 'HandOut', 118, 
     $b.TextAlign = 'MiddleCenter'
     $b.Text = $m[0]
     $b.Tag = $m[1]
-    $b.Location = New-Object System.Drawing.Point($m[2], 8)
+    $b.Location = New-Object System.Drawing.Point($m[2], 10)
     $b.Size = New-Object System.Drawing.Size($m[3], 30)
     $b.Font = $script:FontSemibold
     $b.FlatStyle = 'Flat'
@@ -75,7 +75,7 @@ foreach ($m in @(@('Tag devices', 'Tag', 20, 92), @('Hand out', 'HandOut', 118, 
 $btnManage = New-Object System.Windows.Forms.Button
 $btnManage.Name = 'btnManage'
 $btnManage.Text = 'Manage'
-$btnManage.Location = New-Object System.Drawing.Point(300, 8)
+$btnManage.Location = New-Object System.Drawing.Point(300, 10)
 $btnManage.Size = New-Object System.Drawing.Size(80, 30)
 $btnManage.Font = $script:FontSemibold
 $btnManage.FlatStyle = 'Flat'
@@ -88,14 +88,14 @@ $form.Controls.Add($btnManage)
 $lblBatch = New-Object System.Windows.Forms.Label
 $lblBatch.Text = 'Batch / PO'
 $lblBatch.Font = New-Object System.Drawing.Font('Segoe UI', 9)
-$lblBatch.Location = New-Object System.Drawing.Point(660, 16)
+$lblBatch.Location = New-Object System.Drawing.Point(660, 18)
 $lblBatch.Size = New-Object System.Drawing.Size(70, 20)
 $lblBatch.Anchor = 'Top,Right'
 $form.Controls.Add($lblBatch)
 
 $txtBatch = New-Object System.Windows.Forms.TextBox
 $txtBatch.Font = New-Object System.Drawing.Font('Segoe UI', 9)
-$txtBatch.Location = New-Object System.Drawing.Point(732, 13)
+$txtBatch.Location = New-Object System.Drawing.Point(732, 15)
 $txtBatch.Size = New-Object System.Drawing.Size(148, 22)
 $txtBatch.Anchor = 'Top,Right'
 $form.Controls.Add($txtBatch)
@@ -105,7 +105,7 @@ $form.Controls.Add($txtBatch)
 $btnHelp = New-Object System.Windows.Forms.Button
 $btnHelp.Text = 'Help'
 $btnHelp.Font = New-Object System.Drawing.Font('Segoe UI', 9)
-$btnHelp.Location = New-Object System.Drawing.Point(584, 11)
+$btnHelp.Location = New-Object System.Drawing.Point(584, 13)
 $btnHelp.Size = New-Object System.Drawing.Size(64, 26)
 $btnHelp.TabStop = $false
 $btnHelp.Anchor = 'Top,Right'
@@ -137,8 +137,8 @@ $pnlScan.Add_Click({ $txtScan.Focus() | Out-Null })
 $lblPrompt.Add_Click({ $txtScan.Focus() | Out-Null })
 
 $pnlStatus = New-Object System.Windows.Forms.Panel
-$pnlStatus.Location = New-Object System.Drawing.Point(20, 76)
-$pnlStatus.Size = New-Object System.Drawing.Size(860, 96)
+$pnlStatus.Location = New-Object System.Drawing.Point(20, 92)
+$pnlStatus.Size = New-Object System.Drawing.Size(860, 80)
 $pnlStatus.BackColor = $clrIdle
 $pnlStatus.Anchor = 'Top,Left,Right'
 $form.Controls.Add($pnlStatus)
@@ -146,16 +146,16 @@ $form.Controls.Add($pnlStatus)
 $lblStatus = New-Object System.Windows.Forms.Label
 # The headline reads like a printed tag: Bahnschrift (see 08b-Theme.ps1).
 $lblStatus.Font = $script:FontTag
-$lblStatus.Location = New-Object System.Drawing.Point(16, 10)
-$lblStatus.Size = New-Object System.Drawing.Size(828, 42)
+$lblStatus.Location = New-Object System.Drawing.Point(16, 6)
+$lblStatus.Size = New-Object System.Drawing.Size(828, 36)
 $lblStatus.ForeColor = $clrInk
 $lblStatus.Anchor = 'Top,Left,Right'
 $pnlStatus.Controls.Add($lblStatus)
 
 $lblStatusSub = New-Object System.Windows.Forms.Label
 $lblStatusSub.Font = New-Object System.Drawing.Font('Segoe UI', 10)
-$lblStatusSub.Location = New-Object System.Drawing.Point(18, 54)
-$lblStatusSub.Size = New-Object System.Drawing.Size(826, 36)
+$lblStatusSub.Location = New-Object System.Drawing.Point(18, 42)
+$lblStatusSub.Size = New-Object System.Drawing.Size(826, 34)
 $lblStatusSub.ForeColor = $clrInk
 $lblStatusSub.Anchor = 'Top,Left,Right'
 $pnlStatus.Controls.Add($lblStatusSub)
@@ -166,8 +166,8 @@ $pnlStatus.Controls.Add($lblStatusSub)
 $script:BannerButtons = @()
 foreach ($i in 0, 1, 2) {
     $b = New-Object System.Windows.Forms.Button
-    $b.Location = New-Object System.Drawing.Point(688, (12 + 40 * $i))
-    $b.Size = New-Object System.Drawing.Size(156, 32)
+    $b.Location = New-Object System.Drawing.Point(688, (6 + 36 * $i))
+    $b.Size = New-Object System.Drawing.Size(156, 30)
     $b.Font = $script:FontSemibold
     $b.BackColor = [System.Drawing.Color]::White
     $b.ForeColor = $clrInk
@@ -183,14 +183,14 @@ foreach ($i in 0, 1, 2) {
 $lblFind = New-Object System.Windows.Forms.Label
 $lblFind.Text = 'Find'
 $lblFind.Font = New-Object System.Drawing.Font('Segoe UI', 9)
-$lblFind.Location = New-Object System.Drawing.Point(20, 48)
+$lblFind.Location = New-Object System.Drawing.Point(20, 56)
 $lblFind.Size = New-Object System.Drawing.Size(34, 20)
 $lblFind.Anchor = 'Top,Left'
 $form.Controls.Add($lblFind)
 
 $txtSearch = New-Object System.Windows.Forms.TextBox
 $txtSearch.Font = New-Object System.Drawing.Font('Segoe UI', 10)
-$txtSearch.Location = New-Object System.Drawing.Point(58, 44)
+$txtSearch.Location = New-Object System.Drawing.Point(58, 52)
 $txtSearch.Size = New-Object System.Drawing.Size(280, 24)
 $txtSearch.Anchor = 'Top,Left'
 $form.Controls.Add($txtSearch)
@@ -198,7 +198,7 @@ $form.Controls.Add($txtSearch)
 $btnClearSearch = New-Object System.Windows.Forms.Button
 $btnClearSearch.Text = 'Clear'
 $btnClearSearch.Font = New-Object System.Drawing.Font('Segoe UI', 9)
-$btnClearSearch.Location = New-Object System.Drawing.Point(346, 43)
+$btnClearSearch.Location = New-Object System.Drawing.Point(346, 51)
 $btnClearSearch.Size = New-Object System.Drawing.Size(66, 26)
 $btnClearSearch.TabStop = $false
 $btnClearSearch.Anchor = 'Top,Left'
@@ -206,7 +206,7 @@ $form.Controls.Add($btnClearSearch)
 
 $lblMatch = New-Object System.Windows.Forms.Label
 $lblMatch.Font = New-Object System.Drawing.Font('Segoe UI', 9)
-$lblMatch.Location = New-Object System.Drawing.Point(424, 48)
+$lblMatch.Location = New-Object System.Drawing.Point(424, 56)
 $lblMatch.Size = New-Object System.Drawing.Size(206, 20)
 $lblMatch.AutoEllipsis = $true
 $lblMatch.ForeColor = [System.Drawing.Color]::FromArgb(70, 74, 80)
@@ -217,7 +217,7 @@ $form.Controls.Add($lblMatch)
 $lblQual = New-Object System.Windows.Forms.Label
 $lblQual.Text = 'Serial must contain'
 $lblQual.Font = New-Object System.Drawing.Font('Segoe UI', 9)
-$lblQual.Location = New-Object System.Drawing.Point(388, 16)
+$lblQual.Location = New-Object System.Drawing.Point(388, 18)
 $lblQual.Size = New-Object System.Drawing.Size(122, 20)
 $lblQual.TextAlign = 'TopRight'
 $lblQual.Anchor = 'Top,Right'
@@ -225,7 +225,7 @@ $form.Controls.Add($lblQual)
 
 $txtQual = New-Object System.Windows.Forms.TextBox
 $txtQual.Font = New-Object System.Drawing.Font('Consolas', 11)
-$txtQual.Location = New-Object System.Drawing.Point(514, 13)
+$txtQual.Location = New-Object System.Drawing.Point(514, 15)
 $txtQual.Size = New-Object System.Drawing.Size(136, 24)
 $txtQual.MaxLength = 60
 $txtQual.TabStop = $false
@@ -238,7 +238,7 @@ $form.Controls.Add($txtQual)
 $lblSchool = New-Object System.Windows.Forms.Label
 $lblSchool.Text = 'School'
 $lblSchool.Font = New-Object System.Drawing.Font('Segoe UI', 9)
-$lblSchool.Location = New-Object System.Drawing.Point(388, 16)
+$lblSchool.Location = New-Object System.Drawing.Point(388, 18)
 $lblSchool.Size = New-Object System.Drawing.Size(52, 20)
 $lblSchool.TextAlign = 'TopRight'
 $lblSchool.Anchor = 'Top,Right'
@@ -248,7 +248,7 @@ $form.Controls.Add($lblSchool)
 $cboSchool = New-Object System.Windows.Forms.ComboBox
 $cboSchool.DropDownStyle = 'DropDown'
 $cboSchool.Font = New-Object System.Drawing.Font('Segoe UI', 10)
-$cboSchool.Location = New-Object System.Drawing.Point(444, 12)
+$cboSchool.Location = New-Object System.Drawing.Point(444, 14)
 $cboSchool.Size = New-Object System.Drawing.Size(206, 26)
 $cboSchool.MaxLength = 80
 $cboSchool.TabStop = $false
@@ -262,7 +262,7 @@ $ttQual.SetToolTip($txtQual,'A few characters every serial in this batch has, su
 
 $lvPool = New-Object System.Windows.Forms.ListView
 $lvPool.Location = New-Object System.Drawing.Point(20, 244)
-$lvPool.Size = New-Object System.Drawing.Size(860, 326)
+$lvPool.Size = New-Object System.Drawing.Size(860, 314)
 $lvPool.View = 'Details'
 $lvPool.FullRowSelect = $true
 $lvPool.HideSelection = $false
@@ -288,8 +288,8 @@ if ($script:ThemeReady) {
         param($s, $e)
         $g = $e.Graphics
         $w = $form.ClientSize.Width
-        $top = $pnlStatus.Top - 6
-        $bottom = $lvPool.Bottom + 6
+        $top = $pnlStatus.Top - 8
+        $bottom = $lvPool.Bottom + 8
         $br = New-Object System.Drawing.SolidBrush($script:Theme.Mist)
         $g.FillRectangle($br, 0, $top, $w, $bottom - $top)
         $br.Dispose()

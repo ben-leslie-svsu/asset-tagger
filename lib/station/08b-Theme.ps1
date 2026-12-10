@@ -217,7 +217,7 @@ function New-ThemeFont([string]$Family, [single]$Size, [System.Drawing.FontStyle
     if ($f.Name -ne $Family) { $f.Dispose(); $f = New-Object System.Drawing.Font($Fallback, $Size, $Style) }
     return $f
 }
-$script:FontTag      = New-ThemeFont 'Bahnschrift SemiBold' 24 -Fallback 'Segoe UI Semibold'
+$script:FontTag      = New-ThemeFont 'Bahnschrift SemiBold' 22 -Fallback 'Segoe UI Semibold'
 $script:FontId       = New-ThemeFont 'Bahnschrift' 10
 $script:FontCount    = New-ThemeFont 'Bahnschrift' 10.5
 $script:FontSemibold = New-ThemeFont 'Segoe UI Semibold' 9

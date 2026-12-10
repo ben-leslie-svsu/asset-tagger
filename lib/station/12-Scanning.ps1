@@ -241,9 +241,9 @@ function Set-BannerActions($acts) {
     $acts = @($acts)
     $script:BannerActions = $acts
     # Two fit at full height; three are packed tighter.
-    $h = if ($acts.Count -gt 2) { 26 } else { 32 }
-    $step = if ($acts.Count -gt 2) { 29 } else { 40 }
-    $top = if ($acts.Count -gt 2) { 6 } else { 12 }
+    $h = if ($acts.Count -gt 2) { 23 } else { 30 }
+    $step = if ($acts.Count -gt 2) { 26 } else { 36 }
+    $top = if ($acts.Count -gt 2) { 2 } else { 6 }
     for ($i = 0; $i -lt $script:BannerButtons.Count; $i++) {
         $b = $script:BannerButtons[$i]
         $b.Size = New-Object System.Drawing.Size(156, $h)
