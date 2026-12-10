@@ -78,7 +78,7 @@ Press <kbd>F1</kbd> or choose <strong>Help &rarr; Help guide</strong> in the sta
   <span>The pairing is saved</span>
 </div>
 <p>The list in the window is the whole pool of asset IDs. The <strong>blue</strong> row is the next one to be
-used, and <strong>green</strong> rows are already on a device. Everything is saved the moment it happens, so
+used, and rows with a <strong>green mark</strong> in the Status column are already on a device. Everything is saved the moment it happens, so
 closing the window, or a power cut, loses nothing.</p>
 <h3 id="layout">Where things are</h3>
 <p>The buttons you need while scanning are along the bottom: <span class="btn">Reprint a label...</span>,
@@ -141,43 +141,44 @@ that contains any one of them is accepted.</p>
 <table>
   <thead><tr><th scope="col">You see</th><th scope="col">It means</th></tr></thead>
   <tbody>
-    <tr><td><span class="sw" style="background:#2e9e5b"></span>Green banner</td>
+    <tr><td><span class="sw" style="background:#17733f"></span>Green banner</td>
         <td>Done. The asset ID is assigned and the label printed.</td></tr>
-    <tr><td><span class="sw" style="background:#d39a2c"></span>Amber banner: <strong>ALREADY TAGGED</strong></td>
+    <tr><td><span class="sw" style="background:#a86a00"></span>Amber banner: <strong>ALREADY TAGGED</strong></td>
         <td>That serial already has an asset ID, which the banner shows. Nothing printed and no new ID was used.
         Usually it means the device was scanned twice.</td></tr>
-    <tr><td><span class="sw" style="background:#d39a2c"></span>Amber banner: <strong>ASSET TAG SCANNED</strong></td>
+    <tr><td><span class="sw" style="background:#a86a00"></span>Amber banner: <strong>ASSET TAG SCANNED</strong></td>
         <td>You scanned a printed asset tag, not the box. The banner shows which device it is on and selects its row.
         Nothing printed and no new ID was used. To make a new copy of that label, press
         <span class="btn">Reprint a label...</span>.</td></tr>
-    <tr><td><span class="sw" style="background:#1f7a3c"></span>Green frame round the scan box</td>
+    <tr><td><span class="sw" style="background:#17733f"></span>Green frame round the scan box</td>
         <td>Tag devices, and the cursor is in the scan box - ready to scan.</td></tr>
-    <tr><td><span class="sw" style="background:#ba8010"></span>Amber frame round the scan box</td>
+    <tr><td><span class="sw" style="background:#a86a00"></span>Amber frame round the scan box</td>
         <td>The cursor is not in the scan box, so a scan would go somewhere else. Click the scan box first.</td></tr>
-    <tr><td><span class="sw" style="background:#1d4ea0"></span>Blue banner and scan box</td>
+    <tr><td><span class="sw" style="background:#1f5fbf"></span>Blue banner and scan box</td>
         <td>The station is in <strong>Hand out</strong> mode. A blue <strong>STUDENT:</strong> banner means a student
         card was scanned and the next device goes to them. See <a href="#students">Students</a>.</td></tr>
-    <tr><td><span class="sw" style="background:#6d28d9"></span>Purple scan box</td>
+    <tr><td><span class="sw" style="background:#6b3fc9"></span>Purple scan box</td>
         <td>The station is in <strong>Check in</strong> mode. Every device scanned is checked back in.</td></tr>
     <tr><td>Buttons on the right of the banner</td>
         <td>After you scan a device that's already tagged, the banner offers what you can do with it:
         <span class="btn">Student label</span> and <span class="btn">Check in</span> if a student has it,
         <span class="btn">Hand out...</span> if nobody does. You can ignore them and keep scanning.</td></tr>
-    <tr><td><span class="sw" style="background:#c8423b"></span>Red banner</td>
+    <tr><td><span class="sw" style="background:#b3261e"></span>Red banner</td>
         <td>Something went wrong: an unreadable scan, a printer problem, or no IDs left. <strong>No asset ID was
         used.</strong> Read the message, fix the problem, and scan the same device again.</td></tr>
-    <tr><td><span class="sw" style="background:var(--blue)"></span>Blue row</td><td>The next asset ID to be used.</td></tr>
-    <tr><td><span class="sw" style="background:var(--green)"></span>Green row</td><td>Already on a device. The Status column
-      says <strong>Tagged</strong> for a new device, or <strong>Spare</strong> for one that has come back from a student.</td></tr>
-    <tr><td><span class="sw" style="background:#ffecc8"></span>Amber row: <strong>Broken</strong></td><td>Out of service until
+    <tr><td><span class="sw" style="background:#deeafa"></span>Blue row</td><td>The next asset ID to be used.</td></tr>
+    <tr><td><span class="sw" style="background:#17733f"></span>Green mark: <strong>Tagged</strong></td><td>Already on a device.
+      Tagged rows stay white, so the tinted rows below stand out. A <strong>teal</strong> mark says <strong>Spare</strong>:
+      a device that has come back from a student.</td></tr>
+    <tr><td><span class="sw" style="background:#fceed2"></span>Amber row: <strong>Broken</strong></td><td>Out of service until
       it's put back. It can't be handed out. See <a href="#condition">Broken and decommissioned devices</a>.</td></tr>
-    <tr><td><span class="sw" style="background:#d0ecf0"></span>Teal row: <strong>Not collected</strong></td><td>An old
+    <tr><td><span class="sw" style="background:#dbf0f2"></span>Teal row: <strong>Not collected</strong></td><td>An old
       device a <a href="#bulkswap">bulk swap</a> replaced: it's off the student's record, but you haven't got it back yet.
       <strong>Issued to</strong> says who had it. It isn't a spare and can't be handed out until you scan it in
       <a href="#bulkreturn">Bulk return</a>.</td></tr>
-    <tr><td><span class="sw" style="background:#e8e9ec"></span>Grey row: <strong>Decommissioned</strong></td><td>Retired for
+    <tr><td><span class="sw" style="background:#eef1f4"></span>Grey row: <strong>Decommissioned</strong></td><td>Retired for
       good. It can't be handed out.</td></tr>
-    <tr><td><span class="sw" style="background:#e9defa"></span>Lavender row: <strong>Check import</strong></td><td>Only
+    <tr><td><span class="sw" style="background:#eee7fb"></span>Lavender row: <strong>Check import</strong></td><td>Only
       <a href="#partly">partly imported</a> - for example the student isn't on the roster, or it was listed for two students.
       <strong>Issued to</strong> says why. It is never picked as the next free device. It turns back to normal once it is
       handed out, linked, marked broken or decommissioned, or untagged.</td></tr>
@@ -186,7 +187,7 @@ that contains any one of them is accepted.</p>
 
 <h2 id="mistakes">4. Fixing a mistake</h2>
 <h3 id="reprint">The label came out smudged, crooked or cut short, or I need another copy</h3>
-<p>Click the device's row in the list (a green, tagged row), then click <span class="btn">Reprint a label...</span>. The window
+<p>Click the device's row in the list (a tagged row), then click <span class="btn">Reprint a label...</span>. The window
 opens with that device's serial filled in and shows the asset ID it will print. Click
 <span class="btn">Print label</span>. It prints the <strong>same</strong> asset ID and serial again and uses up
 nothing. Throw the bad label away.</p>

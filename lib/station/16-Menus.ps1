@@ -437,7 +437,7 @@ $script:AppVersion = [regex]::Match(((Get-Content -LiteralPath $script:AppScript
 $mnuMain = New-Object System.Windows.Forms.MenuStrip
 $mnuMain.Name = 'mnuMain'
 $mnuMain.Font = New-Object System.Drawing.Font('Segoe UI', 9)
-$mnuMain.BackColor = [System.Drawing.Color]::FromArgb(236, 238, 241)
+$mnuMain.BackColor = [System.Drawing.Color]::White
 $ctrl = [System.Windows.Forms.Keys]::Control
 
 $mnuFile = New-Object System.Windows.Forms.ToolStripMenuItem '&File'
@@ -569,9 +569,9 @@ function New-BulkBox([string]$Name, [string]$Text, [int]$X, [int]$W, $Item, [str
     $c = New-Object System.Windows.Forms.CheckBox
     $c.Name = $Name
     $c.Text = $Text
-    $c.Font = New-Object System.Drawing.Font('Segoe UI', 9, [System.Drawing.FontStyle]::Bold)
+    $c.Font = $script:FontSemibold
     $c.Location = New-Object System.Drawing.Point($X, 44)
-    $c.Size = New-Object System.Drawing.Size($W, 26)
+    $c.Size = New-Object System.Drawing.Size($W, 24)
     $c.Padding = New-Object System.Windows.Forms.Padding(6, 0, 0, 0)
     $c.Anchor = 'Top,Right'
     $c.AutoCheck = $false
@@ -581,6 +581,8 @@ function New-BulkBox([string]$Name, [string]$Text, [int]$X, [int]$W, $Item, [str
     $script:BulkBoxTips.SetToolTip($c, $Tip)
     $form.Controls.Add($c)
     $c.BringToFront()
+    # Amber and rounded while on; plain on the white header while off.
+    if ($script:ThemeReady) { [AssetTagger.Skin]::RoundCorners($c, 7, [System.Drawing.Color]::White) }
     return $c
 }
 function Sync-BulkBox($Box, [bool]$On) {

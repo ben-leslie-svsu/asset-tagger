@@ -834,6 +834,7 @@ function New-GoogleDialog {
     # The Google Admin window, built but not shown (the tests use it as is).
     param([string]$Device = '')
     $dlg = New-Object System.Windows.Forms.Form
+    Register-StationForm $dlg
     $dlg.Text = 'Google Admin'
     $dlg.FormBorderStyle = 'FixedDialog'; $dlg.MaximizeBox = $false; $dlg.MinimizeBox = $false
     $dlg.StartPosition = 'CenterParent'; $dlg.ShowInTaskbar = $false
@@ -986,6 +987,7 @@ function New-GoogleUpdateDialog {
     param([string]$AssetId, $Device)
     $rows = Get-GoogleUpdatePlan -AssetId $AssetId -Device $Device
     $dlg = New-Object System.Windows.Forms.Form
+    Register-StationForm $dlg
     $dlg.Text = 'Update Google Admin'
     $dlg.FormBorderStyle = 'FixedDialog'; $dlg.MaximizeBox = $false; $dlg.MinimizeBox = $false
     $dlg.StartPosition = 'CenterParent'; $dlg.ShowInTaskbar = $false

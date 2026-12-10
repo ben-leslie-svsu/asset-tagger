@@ -12,6 +12,7 @@ function Show-OldListColumnsDialog {
     $guess = Find-OldListColumns $Data.Columns
     $none = '(none)'
     $dlg = New-Object System.Windows.Forms.Form
+    Register-StationForm $dlg
     $dlg.Text = 'Import existing devices'
     $dlg.FormBorderStyle = 'FixedDialog'; $dlg.MaximizeBox = $false; $dlg.MinimizeBox = $false
     $dlg.StartPosition = 'CenterParent'; $dlg.ShowInTaskbar = $false
@@ -123,6 +124,7 @@ function Show-OldListPlanDialog {
     if ($script:DialogAnswers.Count) { return ([string]$script:DialogAnswers.Dequeue() -eq 'yes') }
     $n = @($Plan.Tag).Count + @($Plan.WaitSerial).Count + @($Plan.WaitAsset).Count
     $dlg = New-Object System.Windows.Forms.Form
+    Register-StationForm $dlg
     $dlg.Text = "Import existing devices - $FileName"
     $dlg.StartPosition = 'CenterParent'; $dlg.ShowInTaskbar = $false; $dlg.MinimizeBox = $false
     $dlg.ClientSize = New-Object System.Drawing.Size(720, 480)
@@ -215,6 +217,7 @@ function Show-AddExistingDeviceDialog {
     param($Owner)
     if (-not $Owner) { $Owner = $form }
     $dlg = New-Object System.Windows.Forms.Form
+    Register-StationForm $dlg
     $dlg.Text = 'Add an existing device'
     $dlg.FormBorderStyle = 'FixedDialog'; $dlg.MaximizeBox = $false; $dlg.MinimizeBox = $false
     $dlg.StartPosition = 'CenterParent'; $dlg.ShowInTaskbar = $false

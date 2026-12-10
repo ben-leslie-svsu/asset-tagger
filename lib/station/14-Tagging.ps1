@@ -594,6 +594,7 @@ function Show-ReplaceLabelDialog {
     $clrGood = [System.Drawing.Color]::FromArgb(223, 243, 228)
 
     $dlg = New-Object System.Windows.Forms.Form
+    Register-StationForm $dlg
     $dlg.Text = 'Reprint a label'
     $dlg.FormBorderStyle = 'FixedDialog'
     $dlg.MaximizeBox = $false; $dlg.MinimizeBox = $false
@@ -756,6 +757,7 @@ function Show-ReassignDialog {
     $clrGood = [System.Drawing.Color]::FromArgb(223, 243, 228)
 
     $dlg = New-Object System.Windows.Forms.Form
+    Register-StationForm $dlg
     $dlg.Text = 'Reassign an asset ID'
     $dlg.FormBorderStyle = 'FixedDialog'
     $dlg.MaximizeBox = $false; $dlg.MinimizeBox = $false

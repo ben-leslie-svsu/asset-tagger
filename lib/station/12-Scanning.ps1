@@ -26,9 +26,9 @@
 $script:ScanMode = 'Tag'
 $script:NextFreeId = $null
 $script:ModeColours = @{
-    Tag     = @{ Button = [System.Drawing.Color]::FromArgb(55, 58, 62);  Box = [System.Drawing.Color]::White }
-    HandOut = @{ Button = [System.Drawing.Color]::FromArgb(29, 78, 160); Box = [System.Drawing.Color]::FromArgb(234, 242, 251) }
-    CheckIn = @{ Button = [System.Drawing.Color]::FromArgb(109, 40, 217); Box = [System.Drawing.Color]::FromArgb(243, 236, 253) }
+    Tag     = @{ Button = $script:Theme.Ink;    Box = [System.Drawing.Color]::White }
+    HandOut = @{ Button = $script:Theme.Cobalt; Box = [System.Drawing.Color]::FromArgb(236, 243, 252) }
+    CheckIn = @{ Button = $script:Theme.Violet; Box = [System.Drawing.Color]::FromArgb(244, 239, 253) }
 }
 $script:SwapAnswerOverride = $null
 $script:SwapAnswers = New-Object System.Collections.Queue   # self-test answers, in order
@@ -59,7 +59,7 @@ function Update-StudentPrompt {
             $lblPrompt.Text = if ($script:LinkAsset) { "Now scan the serial of $($script:LinkAsset.AssetId) (Esc cancels)" }
                               elseif ($script:OldHold) { "Scan $($script:OldHold.Serial) again to tag it (Esc cancels)" }
                               else { $script:PromptText }
-            $script:ScanReadyColour = [System.Drawing.Color]::FromArgb(31, 122, 60)
+            $script:ScanReadyColour = $script:Theme.Green
             $lblPrompt.Font = $script:PromptFont
         }
     }
@@ -80,7 +80,7 @@ function Set-ScanMode {
     foreach ($b in $script:ModeButtons) {
         $on = ([string]$b.Tag -eq $Mode)
         if ($b.Checked -ne $on) { $b.Checked = $on }
-        $b.BackColor = if ($on) { $script:ModeColours[[string]$b.Tag].Button } else { [System.Drawing.SystemColors]::Control }
+        $b.BackColor = if ($on) { $script:ModeColours[[string]$b.Tag].Button } else { [System.Drawing.Color]::White }
         $b.ForeColor = if ($on) { [System.Drawing.Color]::White } else { $clrInk }
     }
     $txtScan.BackColor = $script:ModeColours[$Mode].Box
@@ -401,6 +401,7 @@ function Read-SwapAnswer([string]$Text, [string]$Title = 'Device is checked out'
     if (-not $Test -and $script:SwapAnswers -and $script:SwapAnswers.Count) { return [bool]$script:SwapAnswers.Dequeue() }
     if ($null -ne $script:SwapAnswerOverride -and -not $Test) { return [bool]$script:SwapAnswerOverride }
     $dlg = New-Object System.Windows.Forms.Form
+    Register-StationForm $dlg
     $dlg.Text = $Title
     $dlg.FormBorderStyle = 'FixedDialog'; $dlg.MaximizeBox = $false; $dlg.MinimizeBox = $false
     $dlg.StartPosition = 'CenterParent'; $dlg.ShowInTaskbar = $false

@@ -67,6 +67,7 @@ function New-DeprovisionDialog([int]$Count) {
     # Why, whether to mark the devices decommissioned here too, and the word
     # DEPROVISION typed out. Built, not shown.
     $dlg = New-Object System.Windows.Forms.Form
+    Register-StationForm $dlg
     $dlg.Text = 'Deprovision in Google'
     $dlg.FormBorderStyle = 'FixedDialog'; $dlg.MaximizeBox = $false; $dlg.MinimizeBox = $false
     $dlg.StartPosition = 'CenterParent'; $dlg.ShowInTaskbar = $false
@@ -90,7 +91,7 @@ function New-DeprovisionDialog([int]$Count) {
     $dlg.Controls.Add($chk)
     $null = New-ManLabel $dlg 'Type DEPROVISION to go ahead' 16 184 488
     $txt = New-ManText $dlg 'txtConfirm' 16 204 220 26 -MonoSize 11
-    $ok = New-ManButton $dlg 'btnOk' 'Deprovision' 300 280 110 32
+    $ok = New-ManButton $dlg 'btnDeprovisionOk' 'Deprovision' 300 280 110 32
     $ok.Enabled = $false
     $ok.DialogResult = [System.Windows.Forms.DialogResult]::OK
     $cancel = New-ManButton $dlg 'btnCancel' 'Cancel' 418 280 86 32
@@ -115,6 +116,7 @@ function Read-ManageCart([string]$Title = 'Put in a cart') {
     # Which cart and slot: @{ CartId; Slot (0 = the next empty one) }, or $null.
     if (-not @($script:Carts.Keys).Count) { [void][System.Windows.Forms.MessageBox]::Show('There are no carts yet. Make one on the Carts tab.', $Title); return $null }
     $dlg = New-Object System.Windows.Forms.Form
+    Register-StationForm $dlg
     $dlg.Text = $Title
     $dlg.FormBorderStyle = 'FixedDialog'; $dlg.MaximizeBox = $false; $dlg.MinimizeBox = $false
     $dlg.StartPosition = 'CenterParent'; $dlg.ShowInTaskbar = $false
@@ -152,6 +154,7 @@ function Read-ManageCart([string]$Title = 'Put in a cart') {
 function New-CartDialog($Cart = $null) {
     # New cart, or edit one. Built, not shown. DoSave saves and closes.
     $dlg = New-Object System.Windows.Forms.Form
+    Register-StationForm $dlg
     $dlg.Text = if ($Cart) { "Cart $($Cart.Id)" } else { 'New cart' }
     $dlg.FormBorderStyle = 'FixedDialog'; $dlg.MaximizeBox = $false; $dlg.MinimizeBox = $false
     $dlg.StartPosition = 'CenterParent'; $dlg.ShowInTaskbar = $false
@@ -231,6 +234,7 @@ function New-ManageWindow {
     # Built but not shown (the tests use it as is). -Device: look this one up first.
     param([string]$Device = '')
     $dlg = New-Object System.Windows.Forms.Form
+    Register-StationForm $dlg
     $dlg.Text = 'Manage Chromebooks'
     $dlg.FormBorderStyle = 'FixedDialog'; $dlg.MaximizeBox = $false; $dlg.MinimizeBox = $false
     $dlg.StartPosition = 'CenterParent'; $dlg.ShowInTaskbar = $false

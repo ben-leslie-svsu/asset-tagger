@@ -222,6 +222,8 @@ if (-not $NoRelaunch -and -not $UiTest -and -not $cfg.DryRun -and [IntPtr]::Size
 
 . (Get-StationPart '08-WindowBase.ps1')
 
+. (Get-StationPart '08b-Theme.ps1')
+
 if (-not $UiTest) {
     $held = Lock-Station
     if ($held -and $ImportExisting) {

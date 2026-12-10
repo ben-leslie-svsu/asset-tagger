@@ -12,6 +12,8 @@ Add-Type -AssemblyName System.Drawing
 $App = if ($env:ASSET_TAGGER_TEST_APP) { $env:ASSET_TAGGER_TEST_APP } else { Split-Path -Parent (Split-Path -Parent $PSScriptRoot) }
 $src = ((@((Join-Path $App 'Scan-And-Print.ps1')) + @(Get-ChildItem -LiteralPath (Join-Path $App 'lib\station') -Filter '*.ps1' | Sort-Object Name | ForEach-Object { $_.FullName })) | ForEach-Object { Get-Content -LiteralPath $_ -Raw }) -join "`n"
 $script:AppRoot = $App
+# The windows here are built without the look (08b-Theme.ps1).
+function Register-StationForm($Form) { }
 
 function Get-FunctionText {
     param([string]$Text, [string]$Name)

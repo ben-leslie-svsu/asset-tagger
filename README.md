@@ -303,8 +303,8 @@ The window lists your whole pool. The next ID up is highlighted in blue. Then,
 per device:
 
 1. Scan the serial barcode on the box
-2. The serial lands on the next row, the label prints automatically, the row
-   turns green
+2. The serial lands on the next row, the label prints automatically, and the
+   row's Status says **Tagged** with a green mark
 3. Peel, apply to the **device** (not the box — cardboard gets recycled)
 4. Next
 
@@ -317,7 +317,8 @@ to touch.
 | Colour | Meaning |
 | --- | --- |
 | Blue row | Next ID up |
-| Green row | Tagged |
+| Green mark in the Status column | Tagged (teal: Spare; amber: Broken; violet: Check import or In cart) |
+| Tinted row | Needs a look: red exception, amber Broken, teal Not collected, lavender Check import, grey Decommissioned |
 | Green banner | Assigned and printed |
 | Amber banner | Already tagged — shows the existing asset ID, prints nothing, consumes nothing |
 | Amber banner | Asset tag scanned — a printed asset tag, not a serial: selects that device's row, prints nothing, consumes nothing |
@@ -1780,6 +1781,7 @@ would:
 | `06-AssetImport.ps1` | Reading asset-ID lists (CSV, TSV, XLS, XLSX) |
 | `07-Printing.ps1` | b-PAC (Brother), DYMO and Avery printing; the barcode fit check |
 | `08-WindowBase.ps1` | WinForms set-up, app icon, crash banner, the station lock function |
+| `08b-Theme.ps1` | The look of every window: palette, Bahnschrift for the banner, IDs and counters, rounded buttons and panels, the list drawing with status marks. Falls back to the plain look if it can't compile |
 | `09-Dialogs.ps1` | Typed serials, record check windows, check-up report |
 | `10-MainWindow.ps1` | The main window and the device list |
 | `11-LabelSetup.ps1` | Asset-ID import and generate windows, templates, printers, label manager |

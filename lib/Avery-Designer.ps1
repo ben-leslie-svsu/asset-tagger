@@ -156,6 +156,7 @@ function Show-AveryDesigner {
 
     # ----------------------------------------------------------------- form
     $dlg = New-Object System.Windows.Forms.Form
+    if (Get-Command Register-StationForm -ErrorAction SilentlyContinue) { Register-StationForm $dlg }
     $dlg.Text = "Design label - Avery $($layout.Product)  ($($layout.LabelWidth) x $($layout.LabelHeight) $($layout.Unit))"
     $dlg.StartPosition = 'CenterParent'
     $dlg.ClientSize = New-Object System.Drawing.Size(1010, 620)

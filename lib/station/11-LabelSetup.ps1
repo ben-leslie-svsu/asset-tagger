@@ -8,6 +8,7 @@ function Show-ImportDialog {
     param([string]$FilePath, [string[]]$Columns, [object[]]$Rows, [string]$Detected)
 
     $dlg = New-Object System.Windows.Forms.Form
+    Register-StationForm $dlg
     $dlg.Text = 'Import asset IDs'
     $dlg.ClientSize = New-Object System.Drawing.Size(540, 540)
     $dlg.StartPosition = 'CenterParent'
@@ -125,6 +126,7 @@ function Show-ImportDialog {
 
 function Show-GenerateDialog {
     $dlg = New-Object System.Windows.Forms.Form
+    Register-StationForm $dlg
     $dlg.Text = 'Generate asset IDs'
     $dlg.ClientSize = New-Object System.Drawing.Size(500, 440)
     $dlg.StartPosition = 'CenterParent'
@@ -299,6 +301,7 @@ function Show-TemplateDialog {
     param([string]$FilePath, [string[]]$Names, [string]$Method, [string]$Problem)
 
     $dlg = New-Object System.Windows.Forms.Form
+    Register-StationForm $dlg
     $dlg.Text = 'Use label template'
     $dlg.ClientSize = New-Object System.Drawing.Size(560, 452)
     $dlg.StartPosition = 'CenterParent'
@@ -721,6 +724,7 @@ function Show-DymoRollDialog {
     )
 
     $dlg = New-Object System.Windows.Forms.Form
+    Register-StationForm $dlg
     $dlg.Text = 'Which roll?'
     $dlg.FormBorderStyle = 'FixedDialog'
     $dlg.MaximizeBox = $false; $dlg.MinimizeBox = $false
@@ -788,6 +792,7 @@ function Show-NamePrompt {
     param($Owner, [string]$Title, [string]$Prompt, [string]$Default = '', [string[]]$Taken = @())
 
     $dlg = New-Object System.Windows.Forms.Form
+    Register-StationForm $dlg
     $dlg.Text = $Title
     $dlg.FormBorderStyle = 'FixedDialog'
     $dlg.MaximizeBox = $false; $dlg.MinimizeBox = $false
@@ -901,6 +906,7 @@ function Show-LabelManager {
     param($Owner)
 
     $dlg = New-Object System.Windows.Forms.Form
+    Register-StationForm $dlg
     $dlg.Text = 'Labels'
     $dlg.FormBorderStyle = 'FixedDialog'
     $dlg.MaximizeBox = $false; $dlg.MinimizeBox = $false
@@ -1312,6 +1318,7 @@ function Show-LabelKindDialog {
     $cardH = 84; $gap = 10; $cardW = 488
 
     $dlg = New-Object System.Windows.Forms.Form
+    Register-StationForm $dlg
     $dlg.Text = 'What kind of label?'
     $dlg.FormBorderStyle = 'FixedDialog'
     $dlg.MaximizeBox = $false

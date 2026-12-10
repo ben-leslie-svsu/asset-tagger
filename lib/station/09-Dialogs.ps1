@@ -53,6 +53,7 @@ function Confirm-TypedSerial {
         return ((Get-CleanSerial $t) -eq $Serial)
     }
     $dlg = New-Object System.Windows.Forms.Form
+    Register-StationForm $dlg
     $dlg.Text = 'Confirm a typed serial'
     $dlg.FormBorderStyle = 'FixedDialog'; $dlg.MaximizeBox = $false; $dlg.MinimizeBox = $false
     $dlg.StartPosition = 'CenterParent'; $dlg.ShowInTaskbar = $false
@@ -111,6 +112,7 @@ function Read-Reason {
         return $a.Trim()
     }
     $dlg = New-Object System.Windows.Forms.Form
+    Register-StationForm $dlg
     $dlg.Text = $Title
     $dlg.FormBorderStyle = 'FixedDialog'; $dlg.MaximizeBox = $false; $dlg.MinimizeBox = $false
     $dlg.StartPosition = 'CenterParent'; $dlg.ShowInTaskbar = $false
@@ -215,6 +217,7 @@ function Show-ProblemsDialog {
     <# The record check, as a list. Changes no log; can mark problems reviewed. #>
     param($Owner)
     $dlg = New-Object System.Windows.Forms.Form
+    Register-StationForm $dlg
     $dlg.Text = 'Check the records'
     $dlg.StartPosition = 'CenterParent'; $dlg.ShowInTaskbar = $false
     $dlg.MinimizeBox = $false
@@ -551,6 +554,7 @@ function Show-StudentSheetsDialog {
                 Group-Object | Sort-Object @{ Expression = { Get-GradeSortKey $_.Name } }, Name)
     $hasGrades = @($grades | Where-Object { $_.Name }).Count -gt 0
     $dlg = New-Object System.Windows.Forms.Form
+    Register-StationForm $dlg
     $dlg.Text = 'Student barcode sheets'
     $dlg.FormBorderStyle = 'FixedDialog'; $dlg.MaximizeBox = $false; $dlg.MinimizeBox = $false
     $dlg.StartPosition = 'CenterParent'; $dlg.ShowInTaskbar = $false
@@ -622,6 +626,7 @@ function Show-StudentSheetsDialog {
 function Show-CheckupDialog {
     param($Owner)
     $dlg = New-Object System.Windows.Forms.Form
+    Register-StationForm $dlg
     $dlg.Text = 'Check-up report'
     $dlg.FormBorderStyle = 'FixedDialog'; $dlg.MaximizeBox = $false; $dlg.MinimizeBox = $false
     $dlg.StartPosition = 'CenterParent'; $dlg.ShowInTaskbar = $false

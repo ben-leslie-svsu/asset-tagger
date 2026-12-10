@@ -615,6 +615,7 @@ function Show-AverySlotPicker {
     $st = @{ Start = $Start; Hover = 0; Geo = $geo; Cap = $cap; Queued = $Queued }
 
     $dlg = New-Object System.Windows.Forms.Form
+    if (Get-Command Register-StationForm -ErrorAction SilentlyContinue) { Register-StationForm $dlg }
     $dlg.Text = "Start position - Avery $($layout.Product)"
     $dlg.FormBorderStyle = 'FixedDialog'
     $dlg.MaximizeBox = $false
@@ -826,6 +827,7 @@ function Show-AveryProfileDialog {
 
     $products = Get-AveryProductList
     $dlg = New-Object System.Windows.Forms.Form
+    if (Get-Command Register-StationForm -ErrorAction SilentlyContinue) { Register-StationForm $dlg }
     $dlg.Text = 'Avery sheet label'
     $dlg.FormBorderStyle = 'FixedDialog'
     $dlg.MaximizeBox = $false; $dlg.MinimizeBox = $false

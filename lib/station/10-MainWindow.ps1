@@ -2,20 +2,23 @@
 # The main window: layout, the device list and its helpers.
 # Not run on its own. (Lines 3869-4506 of the single-file version.)
 
-$clrOk      = [System.Drawing.Color]::FromArgb(31, 122, 60)
-$clrWarn    = [System.Drawing.Color]::FromArgb(186, 128, 16)
-$clrErr     = [System.Drawing.Color]::FromArgb(178, 42, 42)
-$clrIdle    = [System.Drawing.Color]::FromArgb(222, 226, 231)
-$clrInk     = [System.Drawing.Color]::FromArgb(55, 58, 62)
-$clrRowDone = [System.Drawing.Color]::FromArgb(223, 243, 228)
-$clrRowNext = [System.Drawing.Color]::FromArgb(209, 231, 255)
-$clrRowFlag = [System.Drawing.Color]::FromArgb(250, 205, 205)
-$clrRowBroken  = [System.Drawing.Color]::FromArgb(255, 236, 200)
-$clrRowRetired = [System.Drawing.Color]::FromArgb(232, 233, 236)
-$clrRowImport  = [System.Drawing.Color]::FromArgb(233, 222, 250)
-$clrRowUncollected = [System.Drawing.Color]::FromArgb(208, 236, 240)
+# The palette is in 08b-Theme.ps1.
+$clrOk      = $script:Theme.Green
+$clrWarn    = $script:Theme.Amber
+$clrErr     = $script:Theme.Red
+$clrIdle    = [System.Drawing.Color]::White
+$clrInk     = $script:Theme.Ink
+# Tagged rows are plain: the Status column's mark says Tagged. Tinted rows
+# are the ones to look at.
+$clrRowDone = [System.Drawing.Color]::White
+$clrRowNext = [System.Drawing.Color]::FromArgb(222, 234, 250)
+$clrRowFlag = [System.Drawing.Color]::FromArgb(250, 222, 220)
+$clrRowBroken  = [System.Drawing.Color]::FromArgb(252, 238, 210)
+$clrRowRetired = [System.Drawing.Color]::FromArgb(238, 241, 244)
+$clrRowImport  = [System.Drawing.Color]::FromArgb(238, 231, 251)
+$clrRowUncollected = [System.Drawing.Color]::FromArgb(219, 240, 242)
 # A student is being held for the next device (banner and prompt).
-$clrInfo    = [System.Drawing.Color]::FromArgb(29, 78, 160)
+$clrInfo    = $script:Theme.Cobalt
 
 $fontRow     = New-Object System.Drawing.Font('Segoe UI', 9)
 $fontRowBold = New-Object System.Drawing.Font('Segoe UI', 9, [System.Drawing.FontStyle]::Bold)
@@ -26,7 +29,9 @@ if ($script:AppIcon) { $form.Icon = $script:AppIcon }
 $form.ClientSize = New-Object System.Drawing.Size(900, 756)
 $form.MinimumSize = New-Object System.Drawing.Size(760, 540)
 $form.StartPosition = 'CenterScreen'
-$form.BackColor = [System.Drawing.Color]::FromArgb(246, 247, 249)
+# White header and footer; the banner, scan box and list sit on a grey band
+# painted between them (see the Paint handler after the list).
+$form.BackColor = [System.Drawing.Color]::White
 
 $lblPrompt = New-Object System.Windows.Forms.Label
 $lblPrompt.Text = 'Scan the serial barcode on the box'
@@ -45,15 +50,15 @@ $script:PromptFontBold = New-Object System.Drawing.Font('Segoe UI', 10, [System.
 # What the next scan does: tag new boxes, hand devices out, or check them in.
 # See "scan modes" further down.
 $script:ModeButtons = @()
-foreach ($m in @(@('Tag devices', 'Tag', 20, 94), @('Hand out', 'HandOut', 118, 84), @('Check in', 'CheckIn', 206, 84))) {
+foreach ($m in @(@('Tag devices', 'Tag', 20, 92), @('Hand out', 'HandOut', 118, 82), @('Check in', 'CheckIn', 206, 82))) {
     $b = New-Object System.Windows.Forms.RadioButton
     $b.Appearance = 'Button'
     $b.TextAlign = 'MiddleCenter'
     $b.Text = $m[0]
     $b.Tag = $m[1]
-    $b.Location = New-Object System.Drawing.Point($m[2], 9)
-    $b.Size = New-Object System.Drawing.Size($m[3], 28)
-    $b.Font = New-Object System.Drawing.Font('Segoe UI', 9, [System.Drawing.FontStyle]::Bold)
+    $b.Location = New-Object System.Drawing.Point($m[2], 8)
+    $b.Size = New-Object System.Drawing.Size($m[3], 30)
+    $b.Font = $script:FontSemibold
     $b.FlatStyle = 'Flat'
     $b.TabStop = $false
     $b.Anchor = 'Top,Left'
@@ -70,11 +75,11 @@ foreach ($m in @(@('Tag devices', 'Tag', 20, 94), @('Hand out', 'HandOut', 118, 
 $btnManage = New-Object System.Windows.Forms.Button
 $btnManage.Name = 'btnManage'
 $btnManage.Text = 'Manage'
-$btnManage.Location = New-Object System.Drawing.Point(300, 9)
-$btnManage.Size = New-Object System.Drawing.Size(80, 28)
-$btnManage.Font = New-Object System.Drawing.Font('Segoe UI', 9, [System.Drawing.FontStyle]::Bold)
+$btnManage.Location = New-Object System.Drawing.Point(300, 8)
+$btnManage.Size = New-Object System.Drawing.Size(80, 30)
+$btnManage.Font = $script:FontSemibold
 $btnManage.FlatStyle = 'Flat'
-$btnManage.BackColor = [System.Drawing.SystemColors]::Control
+$btnManage.BackColor = [System.Drawing.Color]::White
 if ($clrInk) { $btnManage.ForeColor = $clrInk }
 $btnManage.TabStop = $false
 $btnManage.Anchor = 'Top,Left'
@@ -109,8 +114,8 @@ $btnHelp.Anchor = 'Top,Right'
 # beside it. Blue while it has the cursor (a scan will land in it); amber when
 # the cursor is somewhere else, so it is obvious a scan would go astray.
 # The ready colour follows the mode (see Update-StudentPrompt).
-$script:ScanReadyColour = [System.Drawing.Color]::FromArgb(31, 122, 60)
-$clrScanAway  = [System.Drawing.Color]::FromArgb(186, 128, 16)
+$script:ScanReadyColour = $script:Theme.Green
+$clrScanAway  = $script:Theme.Amber
 $pnlScan = New-Object System.Windows.Forms.Panel
 $pnlScan.Name = 'pnlScan'
 $pnlScan.Location = New-Object System.Drawing.Point(20, 180)
@@ -139,7 +144,8 @@ $pnlStatus.Anchor = 'Top,Left,Right'
 $form.Controls.Add($pnlStatus)
 
 $lblStatus = New-Object System.Windows.Forms.Label
-$lblStatus.Font = New-Object System.Drawing.Font('Segoe UI', 22, [System.Drawing.FontStyle]::Bold)
+# The headline reads like a printed tag: Bahnschrift (see 08b-Theme.ps1).
+$lblStatus.Font = $script:FontTag
 $lblStatus.Location = New-Object System.Drawing.Point(16, 10)
 $lblStatus.Size = New-Object System.Drawing.Size(828, 42)
 $lblStatus.ForeColor = $clrInk
@@ -162,7 +168,7 @@ foreach ($i in 0, 1, 2) {
     $b = New-Object System.Windows.Forms.Button
     $b.Location = New-Object System.Drawing.Point(688, (12 + 40 * $i))
     $b.Size = New-Object System.Drawing.Size(156, 32)
-    $b.Font = New-Object System.Drawing.Font('Segoe UI', 9, [System.Drawing.FontStyle]::Bold)
+    $b.Font = $script:FontSemibold
     $b.BackColor = [System.Drawing.Color]::White
     $b.ForeColor = $clrInk
     $b.TabStop = $false
@@ -270,8 +276,34 @@ $lvPool.Anchor = 'Top,Bottom,Left,Right'
 [void]$lvPool.Columns.Add('Issued to', 184)
 $form.Controls.Add($lvPool)
 
+# The look (08b-Theme.ps1): rounded banner and scan box on a grey band, the
+# list drawn with a status mark and the asset ID set like the printed tag.
+Register-StationForm $form
+if ($script:ThemeReady) {
+    $lvPool.BorderStyle = 'None'
+    [AssetTagger.Skin]::List($lvPool, 26, 3, 1, $script:FontId)
+    [AssetTagger.Skin]::RoundCorners($pnlStatus, 12, $script:Theme.Mist)
+    [AssetTagger.Skin]::RoundCorners($pnlScan, 12, $script:Theme.Mist)
+    $form.Add_Paint({
+        param($s, $e)
+        $g = $e.Graphics
+        $w = $form.ClientSize.Width
+        $top = $pnlStatus.Top - 6
+        $bottom = $lvPool.Bottom + 6
+        $br = New-Object System.Drawing.SolidBrush($script:Theme.Mist)
+        $g.FillRectangle($br, 0, $top, $w, $bottom - $top)
+        $br.Dispose()
+        $pen = New-Object System.Drawing.Pen($script:Theme.Rule)
+        $g.DrawLine($pen, 0, $top, $w, $top)
+        $g.DrawLine($pen, 0, $bottom, $w, $bottom)
+        $g.DrawRectangle($pen, $lvPool.Left - 1, $lvPool.Top - 1, $lvPool.Width + 1, $lvPool.Height + 1)
+        $pen.Dispose()
+    })
+    $form.Add_Resize({ $form.Invalidate() })
+}
+
 $lblCount = New-Object System.Windows.Forms.Label
-$lblCount.Font = New-Object System.Drawing.Font('Segoe UI', 10)
+$lblCount.Font = $script:FontCount
 # Two lines: the pool on the first; old list, imports to check, spares and
 # out of service on the second, so none of them is cut off.
 $lblCount.Location = New-Object System.Drawing.Point(20, 578)
@@ -297,6 +329,7 @@ $lblTemplate.Font = New-Object System.Drawing.Font('Segoe UI', 9)
 $lblTemplate.Location = New-Object System.Drawing.Point(636, 626)
 $lblTemplate.Size = New-Object System.Drawing.Size(244, 22)
 $lblTemplate.TextAlign = 'MiddleRight'
+$lblTemplate.AutoEllipsis = $true
 $lblTemplate.Anchor = 'Bottom,Right'
 $form.Controls.Add($lblTemplate)
 

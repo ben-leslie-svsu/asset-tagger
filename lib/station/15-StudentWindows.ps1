@@ -13,6 +13,7 @@ function Show-RosterColumnsDialog {
     $none = '(none)'
 
     $dlg = New-Object System.Windows.Forms.Form
+    Register-StationForm $dlg
     $dlg.Text = 'Import a student roster'
     $dlg.FormBorderStyle = 'FixedDialog'
     $dlg.MaximizeBox = $false; $dlg.MinimizeBox = $false
@@ -205,6 +206,7 @@ function Show-StudentsDialog {
     $clrGood   = [System.Drawing.Color]::FromArgb(223, 243, 228)
 
     $dlg = New-Object System.Windows.Forms.Form
+    Register-StationForm $dlg
     $dlg.Text = 'Students'
     $dlg.FormBorderStyle = 'FixedDialog'
     $dlg.MaximizeBox = $false; $dlg.MinimizeBox = $false
@@ -446,6 +448,7 @@ function Show-DeviceDialog {
     $st = @{ AssetId = $AssetId; CheckIn = $false }
 
     $dlg = New-Object System.Windows.Forms.Form
+    Register-StationForm $dlg
     $dlg.Text = "Device $AssetId"
     $dlg.FormBorderStyle = 'FixedDialog'
     $dlg.MaximizeBox = $false; $dlg.MinimizeBox = $false
@@ -734,6 +737,7 @@ function Show-LiveHandOuts {
         return $script:LiveForm
     }
     $f = New-Object System.Windows.Forms.Form
+    Register-StationForm $f
     $f.Text = "Today's hand-outs (live)"
     $f.StartPosition = 'Manual'
     $wa = [System.Windows.Forms.Screen]::FromControl($form).WorkingArea
