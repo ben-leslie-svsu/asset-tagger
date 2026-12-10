@@ -109,7 +109,7 @@ XCheck 'Hand out: OUs... and Update Google' ((XIsOn $btnOus) -and (XIsOn $chkUpd
 $ho = @($lblMatch, $btnOus, $btnClearSearch, $chkBulkSwap, $chkStudentLabel, $chkUpdateGoogle)
 $hit = @(for ($i = 0; $i -lt $ho.Count; $i++) { for ($j = $i + 1; $j -lt $ho.Count; $j++) { if ($ho[$i].Bounds.IntersectsWith($ho[$j].Bounds)) { "$($ho[$i].Name)$($ho[$i].Text) x $($ho[$j].Name)$($ho[$j].Text)" } } })
 XCheck '  nothing on the Find row overlaps' (-not $hit.Count) ($hit -join '; ')
-XCheck '  Update Google fits its text and the window' ($chkUpdateGoogle.Width -ge ([System.Windows.Forms.TextRenderer]::MeasureText('Update Google', $chkUpdateGoogle.Font).Width + 24) -and $chkUpdateGoogle.Right -le $form.ClientSize.Width)
+XCheck '  Update Google fits its text and the window' ($chkUpdateGoogle.Width -ge $chkUpdateGoogle.PreferredSize.Width -and $chkUpdateGoogle.Right -le $form.ClientSize.Width)
 Set-ScanMode 'CheckIn' -Quiet
 XCheck 'Check in: OUs..., Update Google, Bulk return' ((XIsOn $btnOus) -and (XIsOn $chkUpdateGoogle) -and (XIsOn $chkBulkReturn) -and -not $chkBulkReturn.Bounds.IntersectsWith($chkUpdateGoogle.Bounds))
 $miUpdateGoogle.Checked = $true
@@ -136,7 +136,7 @@ $cancel = Show-OuPicker -Test { param($dlg) [System.Windows.Forms.DialogResult]:
 XCheck 'Cancel changes nothing' ($null -eq $cancel)
 Set-DistributionOus $got
 XCheck 'saved and shown on the button' ((@(Get-DistributionOus) -join ';') -eq $fisherTop -and $btnOus.Text -eq 'OUs: Fisher Elementary' -and ((Get-Content -LiteralPath $ConfigPath -Raw) -match 'DistributionOus')) $btnOus.Text
-XCheck 'the list adds Fisher''s Chromebooks the station doesn''t have' ($script:ItemById.ContainsKey('WS-1001') -and $script:ItemById.ContainsKey('WSDEV0002') -and $script:ItemById.ContainsKey('WS-1004') -and $script:ItemById.ContainsKey('WS-1006') -and -not $script:ItemById.ContainsKey('WS-1003') -and $lvPool.Items.Count -eq $before + 4) "$before -> $($lvPool.Items.Count)"
+XCheck 'the list adds Fisher''s Chromebooks the station doesn''t have' ($script:ItemById.ContainsKey('WS-1001') -and $script:ItemById.ContainsKey('WSDEV0002') -and $script:ItemById.ContainsKey('WS-1004') -and $script:ItemById.ContainsKey('WS-1006') -and -not $script:ItemById.ContainsKey('WS-1003') -and @($script:WorkspaceIds).Count -eq 4) "$(@($script:WorkspaceIds).Count)"
 XCheck '  station devices are not listed twice' (-not $script:ItemById.ContainsKey($sn[$s1]) -and $script:ItemById.ContainsKey($s1))
 $r1 = $script:ItemById['WS-1001']; $r2 = $script:ItemById['WSDEV0002']; $r4 = $script:ItemById['WS-1004']
 XCheck '  states: in Google / no asset ID / disabled' ($r1.SubItems[3].Text -eq 'In Google' -and $r2.SubItems[3].Text -eq 'No asset ID' -and $r4.SubItems[3].Text -eq 'Disabled in Google') "$($r1.SubItems[3].Text) | $($r2.SubItems[3].Text) | $($r4.SubItems[3].Text)"
@@ -158,7 +158,14 @@ $keepOus = @(Get-DistributionOus)
 Set-DistributionOus @()
 Set-HandOutSchool 'Fisher Elementary'
 XCheck 'school Fisher: Fisher''s Chromebooks listed, not AMHS''s' ($btnOus.Text -eq 'OUs: Fisher Elementary' -and $script:ItemById.ContainsKey('WS-1001') -and $script:ItemById.ContainsKey('WS-1006') -and -not $script:ItemById.ContainsKey('WS-1003')) $btnOus.Text
+$unused = @($script:Pool | Where-Object { -not $script:AssignedById.ContainsKey("$_") } | Select-Object -First 1)
+XCheck '  the station''s own Fisher devices listed, Available (yellow)' ($script:ItemById.ContainsKey($s1) -and $script:ItemById[$s1].SubItems[3].Text -eq 'Available' -and [AssetTagger.Skin]::StatusColours['Available'].ToArgb() -eq $script:Theme.Yellow.ToArgb())
+XCheck '  an asset ID with no device isn''t' (-not $unused.Count -or -not $script:ItemById.ContainsKey("$($unused[0])"))
 Set-HandOutSchool 'AMHS'
+XCheck '  AMHS: the station''s Fisher devices aren''t listed' (-not $script:ItemById.ContainsKey($s1) -and -not $script:ItemById.ContainsKey($s2))
+Set-Filter $sn[$s1]
+XCheck '  but Find reaches them' ($script:ItemById.ContainsKey($s1))
+Clear-Filter
 XCheck 'school AMHS: AMHS''s listed, not Fisher''s' ($btnOus.Text -eq 'OUs: AMHS' -and $script:ItemById.ContainsKey('WS-1003') -and -not $script:ItemById.ContainsKey('WS-1001') -and -not $script:ItemById.ContainsKey('WS-1006')) $btnOus.Text
 Set-DistributionOus @($fisherTop)
 XCheck '  plus a picked OU: both listed' ($btnOus.Text -eq 'OUs: AMHS + 1' -and $script:ItemById.ContainsKey('WS-1003') -and $script:ItemById.ContainsKey('WS-1001')) $btnOus.Text

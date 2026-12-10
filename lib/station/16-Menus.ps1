@@ -579,14 +579,17 @@ $miBulkReturn.Add_CheckedChanged({
 # obvious when one is on: amber while on. A click flips the menu item, which
 # does the work; the menu item keeps the box in step.
 $script:BulkBoxTips = New-Object System.Windows.Forms.ToolTip
-function New-BulkBox([string]$Name, [string]$Text, [int]$X, [int]$W, $Item, [string]$Tip) {
+function New-BulkBox([string]$Name, [string]$Text, [int]$Right, $Item, [string]$Tip) {
+    # A box on the Find row ending at $Right, as wide as its text needs (a
+    # fixed width wrapped the text when the font came out wider).
     $c = New-Object System.Windows.Forms.CheckBox
     $c.Name = $Name
     $c.Text = $Text
     $c.Font = $script:FontSemibold
-    $c.Location = New-Object System.Drawing.Point($X, 52)
-    $c.Size = New-Object System.Drawing.Size($W, 24)
     $c.Padding = New-Object System.Windows.Forms.Padding(6, 0, 0, 0)
+    $w = $c.PreferredSize.Width + 4
+    $c.Location = New-Object System.Drawing.Point(($Right - $w), 52)
+    $c.Size = New-Object System.Drawing.Size($w, 24)
     $c.Anchor = 'Top,Right'
     $c.AutoCheck = $false
     $c.TabStop = $false
@@ -604,15 +607,16 @@ function Sync-BulkBox($Box, [bool]$On) {
     if ($On) { $Box.BackColor = $clrWarn; $Box.ForeColor = [System.Drawing.Color]::White }
     else { $Box.BackColor = [System.Drawing.Color]::Transparent; $Box.ForeColor = $clrInk }
 }
-$chkBulkSwap = New-BulkBox 'chkBulkSwap' 'Bulk swap' 562 92 $miBulkSwap 'Setup > Bulk swap: in Hand out, a student who already has a device gets the new one without the question; the old one is marked Not collected. Off every time the station starts.'
-$chkBulkReturn = New-BulkBox 'chkBulkReturn' 'Bulk return' 656 106 $miBulkReturn 'Setup > Bulk return: Check in takes the device alone, no student scan. Off every time the station starts.'
+# Laid out right to left, each as wide as its text needs.
+# Update Google (Hand out and Check in): saved, like Student label.
+$chkUpdateGoogle = New-BulkBox 'chkUpdateGoogle' 'Update Google' 880 $miUpdateGoogle 'Setup > Update Google with each hand-out and check-in: a hand-out moves the Chromebook to the student''s OU and sets its location, asset ID and user (the student ID); a check-in clears the user. Saved: it stays as it is after a restart.'
+$chkUpdateGoogle.Checked = [bool]$cfg.UpdateGoogleOnHandOut
+$chkBulkReturn = New-BulkBox 'chkBulkReturn' 'Bulk return' ($chkUpdateGoogle.Left - 4) $miBulkReturn 'Setup > Bulk return: Check in takes the device alone, no student scan. Off every time the station starts.'
 # Student label (Hand out): the saved Setup setting, not a session one, so it
 # is never amber. It shares the spot of Bulk return, which shows in Check in.
-$chkStudentLabel = New-BulkBox 'chkStudentLabel' 'Student label' 660 102 $miStudentLabels 'Setup > Print a student label with every hand-out: a student label prints on the Brother printer with each hand-out. Saved: it stays as it is after a restart.'
+$chkStudentLabel = New-BulkBox 'chkStudentLabel' 'Student label' ($chkUpdateGoogle.Left - 4) $miStudentLabels 'Setup > Print a student label with every hand-out: a student label prints on the Brother printer with each hand-out. Saved: it stays as it is after a restart.'
 $chkStudentLabel.Checked = [bool]$cfg.PrintStudentLabel
-# Update Google (Hand out and Check in): saved, like Student label.
-$chkUpdateGoogle = New-BulkBox 'chkUpdateGoogle' 'Update Google' 768 112 $miUpdateGoogle 'Setup > Update Google with each hand-out and check-in: a hand-out moves the Chromebook to the student''s OU and sets its location, asset ID and user (the student ID); a check-in clears the user. Saved: it stays as it is after a restart.'
-$chkUpdateGoogle.Checked = [bool]$cfg.UpdateGoogleOnHandOut
+$chkBulkSwap = New-BulkBox 'chkBulkSwap' 'Bulk swap' ($chkStudentLabel.Left - 4) $miBulkSwap 'Setup > Bulk swap: in Hand out, a student who already has a device gets the new one without the question; the old one is marked Not collected. Off every time the station starts.'
 $miBulkSwap.Add_CheckedChanged({ Sync-BulkBox $chkBulkSwap ([bool]$miBulkSwap.Checked) })
 $miBulkReturn.Add_CheckedChanged({ Sync-BulkBox $chkBulkReturn ([bool]$miBulkReturn.Checked) })
 Sync-BulkBox $chkBulkSwap $false; Sync-BulkBox $chkBulkReturn $false

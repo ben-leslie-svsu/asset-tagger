@@ -59,7 +59,7 @@ XCheck 'Tag: serial qualifier and batch; no school, no hand-out boxes' ((XIsOn $
 Set-ScanMode 'HandOut' -Quiet
 XCheck 'Hand out: school, batch, student label, bulk swap' ((XIsOn $cboSchool) -and (XIsOn $txtBatch) -and (XIsOn $chkStudentLabel) -and (XIsOn $chkBulkSwap) -and -not (XIsOn $txtQual) -and -not (XIsOn $chkBulkReturn))
 Set-ScanMode 'CheckIn' -Quiet
-XCheck 'Check in: batch and bulk return' ((XIsOn $txtBatch) -and (XIsOn $chkBulkReturn) -and -not (XIsOn $txtQual) -and -not (XIsOn $cboSchool) -and -not (XIsOn $chkStudentLabel) -and -not (XIsOn $chkBulkSwap))
+XCheck 'Check in: batch, school and bulk return' ((XIsOn $txtBatch) -and (XIsOn $chkBulkReturn) -and -not (XIsOn $txtQual) -and (XIsOn $cboSchool) -and -not (XIsOn $chkStudentLabel) -and -not (XIsOn $chkBulkSwap))
 XCheck 'Student label and Bulk swap side by side, clear of Find' (-not $chkStudentLabel.Bounds.IntersectsWith($chkBulkSwap.Bounds) -and -not $chkBulkSwap.Bounds.IntersectsWith($lblMatch.Bounds) -and $chkStudentLabel.Top -eq $chkBulkSwap.Top -and $chkStudentLabel.Right -le $form.ClientSize.Width)
 $w = [System.Windows.Forms.TextRenderer]::MeasureText('Student label', $chkStudentLabel.Font).Width + 24
 XCheck '  its text fits' ($chkStudentLabel.Width -ge $w) "$($chkStudentLabel.Width) < $w"

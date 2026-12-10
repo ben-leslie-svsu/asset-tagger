@@ -291,6 +291,44 @@ function Show-OuPicker {
     } finally { $dlg.Dispose() }
 }
 
+# ---------------------------------------------------------------- the station's own rows, by school
+
+function Get-SchoolListFilter {
+    # Hand out and Check in list only the devices of the School box's school
+    # (and the OUs picked): @{ Ous; Ix }, or $null when the list isn't
+    # filtered (another mode, no school or OU, or Find has text - Find and
+    # scanning reach every device).
+    if ($script:ScanMode -notin 'HandOut', 'CheckIn') { return $null }
+    if ("$($script:Filter)".Trim()) { return $null }
+    $ous = @(Get-ListOus)
+    if (-not $ous.Count) { return $null }
+    return @{ Ous = $ous; Ix = (Get-WorkspaceIndex) }
+}
+
+function Test-OuInList([string]$Ou, $Ous) {
+    foreach ($o in @($Ous)) { if (Test-OuUnder $Ou $o) { return $true } }
+    return $false
+}
+
+function Test-StationRowListed([string]$Id, $Filter) {
+    # Whether a station row belongs to the listed OUs: by its OU in the saved
+    # copy of Google's list; else by where the station last recorded it (its
+    # OU, or its school's OU). A device neither knows is listed (so a newly
+    # tagged one doesn't vanish); an asset ID with no device isn't.
+    $sn = if ($script:AssignedById.ContainsKey($Id)) { [string]$script:AssignedById[$Id] } else { '' }
+    if ($sn -and $Filter.Ix) {
+        $g = $Filter.Ix.BySerial[(ConvertTo-SerialKey $sn)]
+        if ($g -and "$($g.OU)".Trim()) { return (Test-OuInList "$($g.OU)" $Filter.Ous) }
+    }
+    $p = if ($script:PlaceByAsset) { $script:PlaceByAsset[$Id] } else { $null }
+    if ($p) {
+        if ("$($p.OU)".Trim()) { return (Test-OuInList "$($p.OU)" $Filter.Ous) }
+        $s = Find-School "$($p.School)"
+        if ($s -and "$($s.Top)".Trim()) { return (Test-OuInList "$($s.Top)" $Filter.Ous) }
+    }
+    return [bool]$sn
+}
+
 # ---------------------------------------------------------------- the list
 
 function Get-WorkspaceListIds {

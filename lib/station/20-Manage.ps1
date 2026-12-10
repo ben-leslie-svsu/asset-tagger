@@ -63,6 +63,14 @@ function Confirm-ManageAction([string]$Title, [string]$Text) {
     return ($r -eq [System.Windows.Forms.DialogResult]::Yes)
 }
 
+function Get-DeviceCommandQuestion([string]$Command, [string]$What) {
+    # The Yes/No question before Wipe users or Reboot ($What: a device, or 'N devices').
+    if ($Command -eq 'WipeUsers') {
+        return "Wipe users on $($What)?`r`n`r`nEvery account is removed from the Chromebook, with its local files (Downloads) and settings. Google Drive and the accounts themselves aren't touched. It stays enrolled, with its policies.`r`n`r`nIt runs the next time the Chromebook is online, and the Chromebook restarts. It can't be undone."
+    }
+    return "Reboot $($What)?`r`n`r`nIt restarts the next time it is online (ChromeOS 113 or later); anyone using it loses unsaved work. An OS update it has downloaded is applied."
+}
+
 function New-DeprovisionDialog([int]$Count) {
     # Why, whether to mark the devices decommissioned here too, and the word
     # DEPROVISION typed out. Built, not shown.
@@ -208,7 +216,7 @@ function New-CartDialog($Cart = $null) {
 function Get-ManageStationText($Target) {
     if (-not $Target.Tagged) {
         $t = if ($Target.Note) { $Target.Note } else { 'Not tagged at this station.' }
-        return "NOT TAGGED AT THIS STATION`r`n`r`n$t`r`n`r`nDisable, re-enable and deprovision still work in Google by the serial."
+        return "NOT TAGGED AT THIS STATION`r`n`r`n$t`r`n`r`nDisable, re-enable, deprovision, wipe users and reboot still work in Google by the serial."
     }
     $a = $Target.AssetId
     $l = New-Object System.Collections.ArrayList
@@ -278,6 +286,8 @@ function New-ManageWindow {
     $bDis = New-ManButton $pDev 'btnDevDisable' 'Disable' 392 390 86
     $bRe = New-ManButton $pDev 'btnDevReenable' 'Re-enable' 484 390 92
     $bDep = New-ManButton $pDev 'btnDevDeprovision' 'Deprovision...' 582 390 112
+    $bWipe = New-ManButton $pDev 'btnDevWipeUsers' 'Wipe users' 700 390 88
+    $bBoot = New-ManButton $pDev 'btnDevReboot' 'Reboot' 794 390 62
     $txtDr = New-ManText $pDev 'txtDevResult' 10 428 846 80 -Multi -ReadOnly -MonoSize 9
 
     # ---- Carts
@@ -319,6 +329,8 @@ function New-ManageWindow {
         'Disable in Google'                          = 'Disable'
         'Re-enable in Google'                        = 'Reenable'
         'Deprovision in Google...'                   = 'Deprovision'
+        'Wipe users in Google'                       = 'WipeUsers'
+        'Reboot in Google'                           = 'Reboot'
         'Put in a cart (next empty slots)'           = 'CartIn'
         'Take out of their carts'                    = 'CartOut'
     }
@@ -360,7 +372,7 @@ function New-ManageWindow {
     $script:ManUi = @{
         Form = $dlg; Who = $who; Google = $btnG; Tabs = $tabs; Close = $close
         Dev = $txtDev; Find = $btnFind; Station = $txtSt; GoogleDev = $txtGd; DevResult = $txtDr
-        DevUpdate = $bUpd; DevCartIn = $bIn; DevCartOut = $bOut; DevDisable = $bDis; DevReenable = $bRe; DevDeprovision = $bDep
+        DevUpdate = $bUpd; DevCartIn = $bIn; DevCartOut = $bOut; DevDisable = $bDis; DevReenable = $bRe; DevDeprovision = $bDep; DevWipeUsers = $bWipe; DevReboot = $bBoot
         Carts = $lvC; CartNew = $bNew; CartEdit = $bEdit; CartDelete = $bDel; CartLabels = $bLab; Slots = $lvS; SlotOut = $bSOut
         CartScan = $txtCs; CartSlot = $numS; CartPut = $bPut; Audit = $txtAu; AuditRun = $bAud; AuditClear = $bAuC; CartResult = $txtCr
         List = $txtL; ListCount = $lblN; ListClear = $bClr; Action = $cboA; Run = $bRun; ParamLabel = $lblP; Ou = $txtOu; Cart = $cboC; BatchResult = $txtBr
@@ -388,6 +400,8 @@ function New-ManageWindow {
         $u.DevDisable.Enabled = $signed -and $one -and $st -eq 'ACTIVE'
         $u.DevReenable.Enabled = $signed -and $one -and $st -eq 'DISABLED'
         $u.DevDeprovision.Enabled = $signed -and $one -and ($script:GoogleStatusActions.Deprovision.From -contains $st)
+        $u.DevWipeUsers.Enabled = $signed -and $one -and $st -eq 'ACTIVE'
+        $u.DevReboot.Enabled = $signed -and $one -and $st -eq 'ACTIVE'
         $u.CacheRefresh.Enabled = $signed
         $u.CacheLabel.Text = Format-CacheAge (Read-GoogleDeviceCache)
     }
@@ -409,7 +423,11 @@ function New-ManageWindow {
                 $found = Find-GoogleDevice $t.Serial
                 $devs = @($found)
                 $u.GoogleDev.Text = Format-GoogleLookup -Serial $t.Serial -AssetId $t.AssetId -Devices $devs
-                if ($devs.Count -eq 1) { $u.Live = @{ Device = $devs[0] } }
+                if ($devs.Count -eq 1) {
+                    $u.Live = @{ Device = $devs[0] }
+                    $lc = Get-GoogleLastCommand $devs[0]
+                    if ($lc) { $u.GoogleDev.Text += "`r`n`r`n$lc" }
+                }
                 elseif ($devs.Count -gt 1) { $u.GoogleDev.Text += "`r`n`r`nSeveral devices have this serial: change them in the Admin console." }
             } catch { $u.GoogleDev.Text = "COULD NOT LOOK IT UP`r`n`r`n$($_.Exception.Message)" }
         }
@@ -474,6 +492,18 @@ function New-ManageWindow {
             $u.DevResult.Text = $txt
         } catch { $u.DevResult.Text = "NOTHING SENT: $($_.Exception.Message)"; & $u.Refresh }
     }
+    $script:ManUi.DoDevCommand = {
+        param([string]$Command)
+        $u = $script:ManUi
+        $name = Format-TargetName $u.Target
+        if (-not (Confirm-ManageAction "$($script:GoogleDeviceCommands[$Command].Title) in Google" (Get-DeviceCommandQuestion $Command $name))) { return }
+        & $u.Say $u.DevResult 'Sending to Google...'
+        try {
+            $r = Invoke-GoogleDeviceCommand -Targets @($u.Target) -Command $Command
+            & $u.DoFind
+            $u.DevResult.Text = $r.Text
+        } catch { $u.DevResult.Text = "NOTHING SENT: $($_.Exception.Message)"; & $u.Refresh }
+    }
     $btnFind.Add_Click({ & $script:ManUi.DoFind })
     $txtDev.Add_KeyDown({ param($s, $e) if ($e.KeyCode -eq 'Return') { $e.SuppressKeyPress = $true; & $script:ManUi.DoFind } })
     $bUpd.Add_Click({ $null = & $script:ManUi.DoDevUpdate })
@@ -482,6 +512,8 @@ function New-ManageWindow {
     $bDis.Add_Click({ & $script:ManUi.DoDevStatus 'Disable' })
     $bRe.Add_Click({ & $script:ManUi.DoDevStatus 'Reenable' })
     $bDep.Add_Click({ & $script:ManUi.DoDevStatus 'Deprovision' })
+    $bWipe.Add_Click({ & $script:ManUi.DoDevCommand 'WipeUsers' })
+    $bBoot.Add_Click({ & $script:ManUi.DoDevCommand 'Reboot' })
 
     # ---------------- Carts
     $script:ManUi.SelectedCart = {
@@ -625,6 +657,8 @@ function New-ManageWindow {
             'CartIn' { 'The cart (they go in the next empty slots, in the order scanned)' }
             'UpdateGoogle' { 'Sends asset ID, location, user and OU where the station is sure. School box guesses are left out.' }
             'Deprovision' { 'You will be asked why, and to type DEPROVISION.' }
+            'WipeUsers' { 'Removes every account and its local files from each Chromebook; it stays enrolled. Each runs when it is next online.' }
+            'Reboot' { 'Restarts each Chromebook when it is next online (ChromeOS 113 or later), applying a downloaded update.' }
             'CartOut' { 'Station records only: Google is not changed. Update Google afterwards.' }
             default { '' }
         }
@@ -660,6 +694,8 @@ function New-ManageWindow {
             'CartOut' { if (-not (Confirm-ManageAction 'Take out of carts' "Take $what out of their carts?")) { return } }
             'Disable' { if (-not (Confirm-ManageAction 'Disable in Google' "Disable $what in Google?`r`n`r`nEach shows a 'disabled' screen until it is re-enabled.")) { return } }
             'Reenable' { if (-not (Confirm-ManageAction 'Re-enable in Google' "Re-enable $what in Google?")) { return } }
+            'WipeUsers' { if (-not (Confirm-ManageAction 'Wipe users in Google' (Get-DeviceCommandQuestion 'WipeUsers' $what))) { return } }
+            'Reboot' { if (-not (Confirm-ManageAction 'Reboot in Google' (Get-DeviceCommandQuestion 'Reboot' $what))) { return } }
             'UpdateGoogle' { if (-not (Confirm-ManageAction 'Update Google' "Update Google for $what, from the station's records?")) { return } }
         }
         $u.Run.Enabled = $false
@@ -670,6 +706,8 @@ function New-ManageWindow {
                 'Move' { Invoke-GoogleBulkMove -Targets $targets -Ou $ou -Progress $prog }
                 'CartIn' { Invoke-CartBatch -Targets $targets -CartId $cartId }
                 'CartOut' { Invoke-CartBatch -Targets $targets -Out }
+                'WipeUsers' { Invoke-GoogleDeviceCommand -Targets $targets -Command 'WipeUsers' -Progress $prog }
+                'Reboot' { Invoke-GoogleDeviceCommand -Targets $targets -Command 'Reboot' -Progress $prog }
                 default { Invoke-GoogleStatusChange -Targets $targets -Action $k -Reason $reason -Progress $prog }
             }
             $txt = $r.Text

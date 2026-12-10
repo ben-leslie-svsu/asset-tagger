@@ -242,7 +242,7 @@ $btnOus.Add_Click({
 $lblMatch = New-Object System.Windows.Forms.Label
 $lblMatch.Font = New-Object System.Drawing.Font('Segoe UI', 9)
 $lblMatch.Location = New-Object System.Drawing.Point(438, 56)
-$lblMatch.Size = New-Object System.Drawing.Size(118, 20)
+$lblMatch.Size = New-Object System.Drawing.Size(110, 20)
 $lblMatch.AutoEllipsis = $true
 $lblMatch.ForeColor = [System.Drawing.Color]::FromArgb(70, 74, 80)
 $lblMatch.Anchor = 'Top,Left,Right'
@@ -596,8 +596,18 @@ function Update-RowContent([string]$Id) {
     $item.SubItems[2].Text = if ($assigned) { $script:AssignedById[$Id] } else { '' }
     $cond = if ($assigned) { Get-DeviceCondition $Id } else { $null }
     $fu = if ($script:FollowUpEntries -and $script:FollowUpEntries.Count) { Get-DeviceFollowUp $Id } else { $null }
+    $issued = [bool]($assigned -and $script:IssuedByAsset -and $script:IssuedByAsset.ContainsKey($Id))
     $item.SubItems[3].Text = if ($cond) { Get-ConditionLabel $cond.Status }
                              elseif ($fu) { 'Check import' }
+                             # Hand out and Check in: where the device is. Assigned (a student
+                             # has it), Available (here, ready to hand out), or an ID with no
+                             # device yet. Tag new devices keeps the tagging states below.
+                             elseif ($script:ScanMode -in 'HandOut', 'CheckIn') {
+                                 if ($issued) { 'Assigned' }
+                                 elseif ($assigned) { 'Available' }
+                                 elseif ($script:OldByAsset -and $script:OldByAsset.ContainsKey($Id)) { 'Needs serial' }
+                                 else { 'Not tagged' }
+                             }
                              elseif ($assigned -and (Test-SpareDevice $Id)) { 'Spare' }
                              elseif ($assigned -and $script:CartByAsset -and $script:CartByAsset.ContainsKey($Id) -and -not ($script:IssuedByAsset -and $script:IssuedByAsset.ContainsKey($Id))) { 'In cart' }
                              elseif ($assigned) { if ($script:ImportedIds -and $script:ImportedIds.ContainsKey($Id)) { 'Old list' } else { 'Tagged' } }
@@ -681,7 +691,14 @@ function Get-ListIds {
     # Hand out and Check in: then the Chromebooks of the picked OUs from the
     # saved copy of Google's list, that the station doesn't have.
     $ws = if (Get-Command Get-WorkspaceListIds -ErrorAction SilentlyContinue) { @(Get-WorkspaceListIds) } else { @() }
-    return @(@($script:Pool) + $extra + $ws)
+    $own = @(@($script:Pool) + $extra)
+    # Only the School box's school's devices (and the OUs picked), unless Find
+    # has text (21-Workspace.ps1).
+    if (Get-Command Get-SchoolListFilter -ErrorAction SilentlyContinue) {
+        $f = Get-SchoolListFilter
+        if ($f) { $own = @($own | Where-Object { Test-StationRowListed "$_" $f }) }
+    }
+    return @($own + $ws)
 }
 
 function Build-PoolView {

@@ -25,6 +25,8 @@ $others = @($lblMatch, $btnClearSearch, $txtSearch, $txtBatch, $txtQual, $pnlSta
 XCheck 'no overlap with Find row, batch box or banner' (-not ($others | Where-Object { $_.Bounds.IntersectsWith($r1) -or $_.Bounds.IntersectsWith($r2) }) -and -not $r1.IntersectsWith($r2)) "$r1 $r2"
 $w = [System.Windows.Forms.TextRenderer]::MeasureText('Bulk return', $chkBulkReturn.Font).Width + 24
 XCheck 'text fits in the box' ($chkBulkReturn.Width -ge $w -and $chkBulkSwap.Width -ge ([System.Windows.Forms.TextRenderer]::MeasureText('Bulk swap', $chkBulkSwap.Font).Width + 24))
+$narrow = @($chkBulkSwap, $chkBulkReturn, $chkStudentLabel, $chkUpdateGoogle | Where-Object { $_.Width -lt $_.PreferredSize.Width } | ForEach-Object { "$($_.Text) $($_.Width) < $($_.PreferredSize.Width)" })
+XCheck 'every box as wide as its text needs (no wrapping)' (-not $narrow.Count) ($narrow -join '; ')
 XCheck 'never takes the cursor' (-not $chkBulkSwap.TabStop -and -not $chkBulkReturn.TabStop)
 
 # Bulk swap from the box.

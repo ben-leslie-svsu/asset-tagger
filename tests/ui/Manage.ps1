@@ -47,6 +47,7 @@ $script:FakeDevs = [ordered]@{
 }
 $script:Calls = New-Object System.Collections.ArrayList
 $script:FailIds = @()
+$script:CmdN = 100; $script:CmdState = 'PENDING'; $script:CmdResult = $null; $script:FailCommand = $false
 function Invoke-GoogleRequest {
     param([string]$Method, [string]$Uri, $Body = $null, [string]$Token = '', [switch]$Json)
     [void]$script:Calls.Add(@{ Method = $Method; Uri = $Uri; Body = $Body; Json = [bool]$Json })
@@ -65,6 +66,16 @@ function Invoke-GoogleRequest {
         $ou = [Uri]::UnescapeDataString(([regex]::Match($Uri, 'orgUnitPath=([^&]*)')).Groups[1].Value)
         foreach ($id in @($Body.deviceIds)) { $script:FakeDevs[$id].orgUnitPath = $ou }
         return $null
+    }
+    if ($Uri -like '*/devices/chromeos/*:issueCommand') {
+        if ($Method -ne 'Post' -or -not $Json) { throw 'command: wrong call' }
+        if ($script:FailCommand) { $e = New-Object System.Exception('Google said (400): Invalid value'); $e.Data['Status'] = 400; throw $e }
+        $script:CmdN++
+        return [pscustomobject]@{ commandId = "$script:CmdN" }
+    }
+    if ($Uri -match '/devices/chromeos/[^/]+/commands/(\d+)$') {
+        if ($Method -ne 'Get') { throw 'command state: only reads' }
+        return [pscustomobject]@{ commandId = $Matches[1]; state = $script:CmdState; commandResult = $script:CmdResult }
     }
     if ($Method -eq 'Patch') {
         $id = ([regex]::Match($Uri, '/devices/chromeos/([^?]+)\?')).Groups[1].Value
@@ -209,8 +220,28 @@ $script:Calls.Clear()
 $res = Invoke-GoogleStatusChange -Targets (Get-ManageTargets @('ZZUNTAGGED1')) -Action 'Deprovision' -Reason 'Retiring the device'
 $b = @($script:Calls | Where-Object { $_.Uri -like '*:batchChangeStatus' })[0]
 XCheck 'deprovision by serial, with the reason' ($b.Body.deprovisionReason -eq 'DEPROVISION_REASON_RETIRING_DEVICE' -and $script:FakeDevs.d9.status -eq 'DEPROVISIONED' -and $res.Results[0].Result -eq 'done') $res.Text
+# ---- commands: wipe users, reboot (d1 is disabled now)
+$script:Calls.Clear()
+$res = Invoke-GoogleDeviceCommand -Targets (Get-ManageTargets @($a2, $a1, 'NOTINGOOGLE9')) -Command 'WipeUsers'
+$cc = @($script:Calls | Where-Object { $_.Uri -like '*:issueCommand' })
+XCheck 'wipe users: one command, only to the active device' ($cc.Count -eq 1 -and $cc[0].Uri -like '*/customer/my_customer/devices/chromeos/d2:issueCommand' -and $cc[0].Body.commandType -eq 'WIPE_USERS') "$($cc.Count)"
+XCheck 'wipe users: results' ((@($res.Results | ForEach-Object { $_.Result }) -join ',') -eq 'done,skipped,skipped' -and $res.Text -like 'Wipe users in Google: 1 done, 0 failed, 2 skipped.*' -and $res.Text -like '*Wipe users queued: it runs the next time*' -and $res.Text -like '*only active Chromebooks take commands*') $res.Text
+$chg = @(Import-Csv -LiteralPath $script:GoogleChangesPath | Where-Object { $_.Field -eq 'Command' })
+XCheck '  logged with the command ID' ($chg.Count -eq 1 -and $chg[0].AssetID -eq $a2 -and $chg[0].DeviceID -eq 'd2' -and $chg[0].After -eq 'WIPE_USERS' -and $chg[0].Result -eq "sent (command $script:CmdN)") "$($chg.Count)"
+$last = Get-GoogleLastCommand (ConvertTo-GoogleDevice $script:FakeDevs.d2)
+XCheck '  its state from Google: waiting' ($last -like 'Last command from this station: Wipe users, sent * - waiting for the Chromebook to come online.' -and @($script:Calls | Where-Object { $_.Uri -like "*/devices/chromeos/d2/commands/$script:CmdN" -and $_.Method -eq 'Get' }).Count -eq 1) $last
+$script:CmdState = 'EXECUTED_BY_CLIENT'; $script:CmdResult = [pscustomobject]@{ result = 'SUCCESS' }
+$last = Get-GoogleLastCommand (ConvertTo-GoogleDevice $script:FakeDevs.d2)
+XCheck '  then done' ($last -like '*Wipe users, sent * - done (success).') $last
+XCheck '  a device never sent one: nothing to say' ((Get-GoogleLastCommand (ConvertTo-GoogleDevice $script:FakeDevs.d4)) -eq '')
+$script:FailCommand = $true
+$res = Invoke-GoogleDeviceCommand -Targets (Get-ManageTargets @($a2)) -Command 'Reboot'
+$script:FailCommand = $false
+XCheck 'reboot refused: failed, said why, logged' ($res.Results[0].Result -eq 'failed' -and $res.Text -like '*Invalid value*' -and @(Import-Csv -LiteralPath $script:GoogleChangesPath | Where-Object { $_.Field -eq 'Command' -and $_.After -eq 'REBOOT' -and $_.Result -like 'failed*' }).Count -eq 1) $res.Text
+XCheck 'unknown command' ((XErr { Invoke-GoogleDeviceCommand -Targets (Get-ManageTargets @($a2)) -Command 'Powerwash' }) -like '*Unknown command*')
 Save-GoogleSignIn -RefreshToken 'RT-test' -Email 'tech@svsu.org' -Scope 'openid email https://www.googleapis.com/auth/admin.directory.device.chromeos.readonly'
 $script:Calls.Clear()
+XCheck 'look-up-only sign-in: no command sent' ((XErr { Invoke-GoogleDeviceCommand -Targets (Get-ManageTargets @($a2)) -Command 'Reboot' }) -like '*only allows look-ups*' -and -not $script:Calls.Count)
 XCheck 'look-up-only sign-in: nothing sent' ((XErr { Invoke-GoogleStatusChange -Targets (Get-ManageTargets @($a1)) -Action 'Reenable' }) -like '*only allows look-ups*' -and -not $script:Calls.Count)
 Save-GoogleSignIn -RefreshToken 'RT-test' -Email 'tech@svsu.org' -Scope $full
 $null = Invoke-GoogleStatusChange -Targets (Get-ManageTargets @($a1)) -Action 'Reenable'
@@ -304,7 +335,13 @@ XCheck 'window: button captions fit' (-not $tight.Count) ($tight -join ', ')
 XCheck 'window: tabs' ((@($u.Tabs.TabPages | ForEach-Object { $_.Text }) -join ',') -eq 'Device,Carts,Batch,Reports')
 & $u.DoFind
 XCheck 'device: station and Google side by side' ($u.Station.Text -like "ASSET $a1*" -and $u.Station.Text -like '*Cart:       Room 114 Cart A #1 (cart A114, Fisher Elementary)*' -and $u.GoogleDev.Text -like 'IN GOOGLE ADMIN*') $u.Station.Text
-XCheck 'device: buttons for an active device' ($u.DevUpdate.Enabled -and $u.DevDisable.Enabled -and -not $u.DevReenable.Enabled -and $u.DevDeprovision.Enabled -and $u.DevCartOut.Enabled -and $u.DevCartIn.Enabled)
+XCheck 'device: buttons for an active device' ($u.DevUpdate.Enabled -and $u.DevDisable.Enabled -and -not $u.DevReenable.Enabled -and $u.DevDeprovision.Enabled -and $u.DevCartOut.Enabled -and $u.DevCartIn.Enabled -and $u.DevWipeUsers.Enabled -and $u.DevReboot.Enabled)
+$script:Answer = $false; $script:Calls.Clear()
+& $u.DoDevCommand 'WipeUsers'
+XCheck 'device: wipe users asks first; no sends nothing' ($script:Asked -like "Wipe users in Google|Wipe users on $a1 (*stays enrolled*can't be undone*" -and -not @($script:Calls | Where-Object { $_.Uri -like '*:issueCommand' }).Count) $script:Asked
+$script:Answer = $true; $script:CmdState = 'PENDING'; $script:CmdResult = $null
+& $u.DoDevCommand 'Reboot'
+XCheck 'device: reboot queued, and its state shown' ($u.DevResult.Text -like 'Reboot in Google: 1 done*' -and $u.GoogleDev.Text -like '*Last command from this station: Reboot, sent * - waiting for the Chromebook to come online.*' -and $script:Asked -like "Reboot in Google|Reboot $a1 (*") $u.DevResult.Text
 $w = & $u.DoDevUpdate -NoShow
 XCheck 'device: Update Google window opens' ($w -and $w.Rows.Count -eq 4)
 $w.Dialog.Dispose()
@@ -314,6 +351,7 @@ XCheck 'device: disable, said no: nothing sent' ($script:FakeDevs.d1.status -eq 
 $script:Answer = $true
 & $u.DoDevStatus 'Disable'
 XCheck 'device: disabled, and looked up again' ($script:FakeDevs.d1.status -eq 'DISABLED' -and $u.DevResult.Text -like '*1 done*' -and $u.DevReenable.Enabled -and -not $u.DevDisable.Enabled) $u.DevResult.Text
+XCheck 'device: disabled: no wipe users or reboot' (-not $u.DevWipeUsers.Enabled -and -not $u.DevReboot.Enabled)
 & $u.DoDevStatus 'Reenable'
 XCheck 'device: re-enabled' ($script:FakeDevs.d1.status -eq 'ACTIVE')
 & $u.DoDevCartOut
@@ -396,6 +434,14 @@ XCheck 'batch: said no: nothing sent' ($script:FakeDevs.d2.status -eq 'DISABLED'
 $script:Answer = $true
 & $u.DoBatch
 XCheck 'batch: re-enabled' ($script:FakeDevs.d2.status -eq 'ACTIVE')
+$u.Action.SelectedItem = 'Wipe users in Google'
+XCheck 'batch: wipe users explained, no parameter box' ($u.ParamLabel.Text -like '*stays enrolled*' -and -not $u.Ou.Visible -and -not $u.Cart.Visible) $u.ParamLabel.Text
+$script:Calls.Clear()
+& $u.DoBatch
+XCheck 'batch: wipe users sent to the active ones' ($u.BatchResult.Text -like 'Wipe users in Google: *' -and $script:Asked -like 'Wipe users in Google|Wipe users on 2 devices?*' -and @($script:Calls | Where-Object { $_.Uri -like '*:issueCommand' -and $_.Body.commandType -eq 'WIPE_USERS' }).Count -ge 1) $u.BatchResult.Text
+$u.Action.SelectedItem = 'Reboot in Google'
+& $u.DoBatch
+XCheck 'batch: reboot' ($u.BatchResult.Text -like 'Reboot in Google: *' -and $u.ParamLabel.Text -like '*ChromeOS 113*') $u.BatchResult.Text
 $u.List.Text = ''
 & $u.DoBatch
 XCheck 'batch: empty list' ($u.BatchResult.Text -like 'The list is empty*')
@@ -476,7 +522,7 @@ XCheck 'a mode button leaves Manage: that mode, filled' (-not $script:ManageOn -
 XMouse $btnManage
 XCheck 'back in Manage: the same tabs, what it showed last' ($script:ManageOn -and $script:ManageHost -eq $h -and $h.Dev.Text -eq $a3 -and $h.Station.Text -like "ASSET $a3*")
 XMouse $btnManage
-XCheck '  top-row boxes back (Check in: batch and bulk return only)' ((XIsOn $txtBatch) -and (XIsOn $chkBulkReturn) -and -not (XIsOn $txtQual) -and -not (XIsOn $cboSchool) -and -not (XIsOn $chkStudentLabel))
+XCheck '  top-row boxes back (Check in: batch, school and bulk return)' ((XIsOn $txtBatch) -and (XIsOn $chkBulkReturn) -and -not (XIsOn $txtQual) -and (XIsOn $cboSchool) -and -not (XIsOn $chkStudentLabel))
 XCheck 'Manage again: back to the mode it left' (-not $script:ManageOn -and $script:ScanMode -eq 'CheckIn' -and $script:ModeButtons[2].BackColor.ToArgb() -eq $script:ModeColours.CheckIn.Button.ToArgb())
 # The list's selection is not reliable in a window never shown: the row
 # right-clicked is given directly.

@@ -25,7 +25,7 @@ Invoke-BannerAction 0
 XCheck '  Undo: back with the student' ($lblStatus.Text -eq "UNDONE $X" -and $script:IssuedByAsset.ContainsKey($X) -and $script:IssuedByAsset[$X].StudentId -eq $S -and -not (Test-SpareDevice $X)) "$($lblStatus.Text) | $($lblStatusSub.Text)"
 $last = @(Import-Csv -LiteralPath $script:IssuePath | Where-Object { $_.AssetID -eq $X })[-1]
 XCheck '  logged as an Issued row with the reason' ($last.Action -eq 'Issued' -and $last.StudentID -eq $S -and $last.Notes -like 'check-in undone: undone right after it was scanned; it was checked in *') "$($last.Action) $($last.Notes)"
-XCheck '  status column back to Tagged/Old list' ($script:ItemById[$X].SubItems[3].Text -in 'Tagged', 'Old list' -and $script:ItemById[$X].SubItems[5].Text -like "*($S)") "$($script:ItemById[$X].SubItems[3].Text) / $($script:ItemById[$X].SubItems[5].Text)"
+XCheck '  status column back to Assigned' ($script:ItemById[$X].SubItems[3].Text -eq 'Assigned' -and $script:ItemById[$X].SubItems[5].Text -like "*($S)") "$($script:ItemById[$X].SubItems[3].Text) / $($script:ItemById[$X].SubItems[5].Text)"
 Invoke-Scan $X; Invoke-Scan $S
 Invoke-UndoLastReturn
 XCheck 'Fix > Undo last check-in' ($lblStatus.Text -eq "UNDONE $X" -and $script:IssuedByAsset[$X].StudentId -eq $S -and $lblStatusSub.Text -match 'Undo last check-in') "$($lblStatus.Text) | $($lblStatusSub.Text)"

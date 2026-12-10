@@ -85,13 +85,15 @@ function Update-ModeButtons {
 
 function Update-TopRowBoxes {
     # The boxes at the top that fit the mode: the serial qualifier in Tag
-    # devices; the School box, student labels and bulk swap in Hand out; bulk
-    # return in Check in; OUs... and Update Google in both. Batch / PO (a note
+    # devices; student labels and bulk swap in Hand out; bulk return in Check
+    # in; the School box (the list shows its devices), OUs... and Update
+    # Google in both. Batch / PO (a note
     # on every record) in all three.
     # None while Manage is on.
     $m = if ($script:ManageOn) { '' } else { $script:ScanMode }
     $lblQual.Visible = ($m -eq 'Tag'); $txtQual.Visible = ($m -eq 'Tag')
-    $lblSchool.Visible = ($m -eq 'HandOut'); $cboSchool.Visible = ($m -eq 'HandOut')
+    $lblSchool.Visible = ($m -in 'HandOut', 'CheckIn'); $cboSchool.Visible = ($m -in 'HandOut', 'CheckIn')
+    Set-StatusColoursForMode $m
     $lblBatch.Visible = [bool]$m; $txtBatch.Visible = [bool]$m
     if ($chkBulkSwap) { $chkBulkSwap.Visible = ($m -eq 'HandOut') }
     if ($chkStudentLabel) { $chkStudentLabel.Visible = ($m -eq 'HandOut') }
@@ -112,7 +114,7 @@ function Set-ScanMode {
     Update-ModeButtons
     $txtScan.BackColor = $script:ModeColours[$Mode].Box
     Update-TopRowBoxes
-    if ($Mode -eq 'HandOut') { Update-SchoolPicker }
+    if ($Mode -in 'HandOut', 'CheckIn') { Update-SchoolPicker }
     # Tag devices lists new devices only (Get-ListIds): a different list.
     if ($wasTag -ne ($Mode -eq 'Tag') -and $lvPool) { Build-PoolView; Update-MatchLabel }
     Set-ScanSuggestions ($Mode -in 'HandOut', 'CheckIn')
@@ -162,6 +164,9 @@ function Confirm-SchoolPicker {
                 elseif ($s) { " Hand-outs record it as the location, with the student's grade OU." }
                 else { ' It is not in schools.csv: hand-outs record it as the location, with no OU.' }
         Set-Status 'SCHOOL' "School: $where.$note" $(if ($s -or -not ($script:Schools -and $script:Schools.Count)) { 'info' } else { 'warn' })
+    } elseif ($script:ScanMode -eq 'CheckIn') {
+        $where = if ("$($script:HandOutSchool)".Trim()) { $script:HandOutSchool } else { '(none)' }
+        Set-Status 'SCHOOL' "School: $where. The list shows its devices; a device from any school can still be scanned in." 'info'
     }
     $txtScan.Focus() | Out-Null
 }

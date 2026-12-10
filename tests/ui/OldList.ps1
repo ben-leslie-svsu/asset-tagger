@@ -82,7 +82,7 @@ XCheck '  handed out to Ann'                       ($script:IssuedByAsset['OLD-1
 XCheck '  the shared one to nobody'                (-not $script:IssuedByAsset.ContainsKey('OLD-1007'))
 XCheck '  pool IDs untouched'                      ($script:Queue.Contains($fromPool) -and $script:Queue.Contains($reserve) -and $script:Queue.Count -eq $q0) "$q0 -> $($script:Queue.Count)"
 XCheck '  old-list.csv written'                    ((@(Import-Csv -LiteralPath $script:OldListPath)).Count -eq 3)
-XCheck '  rows in the list'                        ($script:ItemById['OLD-1001'].SubItems[3].Text -eq 'Old list' -and $script:ItemById['OLD-1004'].SubItems[3].Text -eq 'Check import' -and $script:ItemById[$reserve].SubItems[3].Text -eq 'Available')
+XCheck '  rows in the list'                        ($script:ItemById['OLD-1001'].SubItems[3].Text -eq 'Assigned' -and $script:ItemById['OLD-1004'].SubItems[3].Text -eq 'Check import' -and $script:ItemById[$reserve].SubItems[3].Text -eq 'Not tagged') "$script:ScanMode | $(@('OLD-1001', 'OLD-1004', $reserve | ForEach-Object { if ($script:ItemById.ContainsKey($_)) { $script:ItemById[$_].SubItems[3].Text } else { '(no row)' } }) -join ' | ')"
 XCheck '  the counter says so'                     ($lblCount.Text -match "Old list: $($imp0 + 5) \(\+3 waiting\)") $lblCount.Text
 XCheck '  banner'                                  ($lblStatus.Text -eq 'EXISTING DEVICES IMPORTED') $lblStatus.Text
 XCheck '  shown in Hand out (not new devices)'     ($script:ScanMode -eq 'HandOut')

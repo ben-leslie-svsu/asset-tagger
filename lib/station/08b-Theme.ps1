@@ -209,6 +209,7 @@ $script:Theme = @{
     Cobalt = [System.Drawing.Color]::FromArgb(31, 95, 191)
     Violet = [System.Drawing.Color]::FromArgb(107, 63, 201)
     Teal   = [System.Drawing.Color]::FromArgb(14, 116, 128)
+    Yellow = [System.Drawing.Color]::FromArgb(230, 172, 0)
 }
 
 function New-ThemeFont([string]$Family, [single]$Size, [System.Drawing.FontStyle]$Style = [System.Drawing.FontStyle]::Regular, [string]$Fallback = 'Segoe UI') {
@@ -226,10 +227,21 @@ if ($script:ThemeReady) {
     $sc = [AssetTagger.Skin]::StatusColours
     $sc['Tagged'] = $script:Theme.Green; $sc['Spare'] = $script:Theme.Teal; $sc['In cart'] = $script:Theme.Violet
     $sc['Available'] = $script:Theme.Rule; $sc['Old list'] = $script:Theme.Slate; $sc['Needs serial'] = $script:Theme.Amber
-    $sc['Check import'] = $script:Theme.Violet; $sc['Broken'] = $script:Theme.Amber; $sc['Decommissioned'] = $script:Theme.Slate
-    $sc['Not collected'] = $script:Theme.Teal
+    $sc['Check import'] = $script:Theme.Violet
+    # Hand out and Check in: Assigned green, Available yellow, Broken and
+    # Decommissioned black, Not collected (a student hasn't returned it) red.
+    $sc['Assigned'] = $script:Theme.Green; $sc['Not tagged'] = $script:Theme.Rule
+    $sc['Broken'] = $script:Theme.Ink; $sc['Decommissioned'] = $script:Theme.Ink
+    $sc['Not collected'] = $script:Theme.Red
     # Google's device states, in Manage's lists.
     $sc['ACTIVE'] = $script:Theme.Green; $sc['DISABLED'] = $script:Theme.Red; $sc['DEPROVISIONED'] = $script:Theme.Slate
+}
+
+function Set-StatusColoursForMode([string]$Mode) {
+    # 'Available' is an unused asset ID in Tag new devices (grey), and a device
+    # ready to hand out in Hand out and Check in (yellow).
+    if (-not $script:ThemeReady) { return }
+    [AssetTagger.Skin]::StatusColours['Available'] = if ($Mode -in 'HandOut', 'CheckIn') { $script:Theme.Yellow } else { $script:Theme.Rule }
 }
 
 # Buttons that are the main action of their window (besides each window's

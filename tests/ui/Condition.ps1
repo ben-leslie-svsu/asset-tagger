@@ -24,7 +24,7 @@ Invoke-Scan 'OS100001'
 XCheck 'checked in' ($lblStatus.Text -eq "CHECKED IN $d1") $lblStatus.Text
 XCheck 'banner says spare' ($lblStatusSub.Text -like '*now a spare*') $lblStatusSub.Text
 XCheck 'banner offers Undo, Broken, Decommission' ((@(Get-BannerActionText) -join ',') -eq 'Undo,Broken...,Decommission...') (@(Get-BannerActionText) -join ',')
-XCheck 'list says Spare' ((RowStatus $d1) -eq 'Spare') (RowStatus $d1)
+XCheck 'list says Available (Hand out and Check in), Spare elsewhere' ((RowStatus $d1) -eq $(if ($script:ScanMode -in 'HandOut', 'CheckIn') { 'Available' } else { 'Spare' })) (RowStatus $d1)
 XCheck 'counter shows spares' ($lblCount.Text -like '*Spares: *') $lblCount.Text
 if ($env:ASSET_TAGGER_UITEST_SHOTS) { Save-UiTestShot 'checkin-spare' }
 
@@ -93,7 +93,7 @@ Show-DeviceDialog -Owner $form -AssetId $d1 -Test {
 }
 $script:DialogAnswers.Enqueue('Repaired')
 $null = Request-DeviceCondition -AssetId $d1 -Status 'Spare'
-XCheck 'back in service as a spare' (-not (Get-DeviceCondition $d1) -and (RowStatus $d1) -eq 'Spare' -and $lblStatus.Text -eq "BACK IN SERVICE $d1") "$(RowStatus $d1) $($lblStatus.Text)"
+XCheck 'back in service as a spare' (-not (Get-DeviceCondition $d1) -and (RowStatus $d1) -eq $(if ($script:ScanMode -in 'HandOut', 'CheckIn') { 'Available' } else { 'Spare' }) -and $lblStatus.Text -eq "BACK IN SERVICE $d1") "$(RowStatus $d1) $($lblStatus.Text)"
 XCheck 'can be handed out again' ((Get-IssuePlan -StudentId 'OS100004' -Device $d1).Action -eq 'issue')
 Show-DeviceDialog -Owner $form -AssetId $d1 -Test {
     XCheck 'device window says spare' ($lblNow.Text -like '*a spare, ready to hand out*') $lblNow.Text

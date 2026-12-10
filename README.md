@@ -317,7 +317,8 @@ to touch.
 | Colour | Meaning |
 | --- | --- |
 | Blue row | Next ID up |
-| Green mark in the Status column | Tagged (teal: Spare; amber: Broken; violet: Check import or In cart) |
+| Mark in the Status column, Hand out and Check in | Assigned green, Available yellow, Not collected red, Broken or Decommissioned black, Not tagged grey (`Update-RowContent`; `Set-StatusColoursForMode` swaps Available's colour by mode) |
+| Mark in the Status column, Tag new devices | Tagged green (teal: Spare; violet: Check import or In cart; grey Available: an unused asset ID) |
 | Tinted row | Needs a look: red exception, amber Broken, teal Not collected, lavender Check import, grey Decommissioned |
 | Green banner | Assigned and printed |
 | Amber banner | Already tagged — shows the existing asset ID, prints nothing, consumes nothing |
@@ -1555,17 +1556,17 @@ than the hidden scan box, and only a real mouse click on a mode button leaves
 Manage (a RadioButton raises Click when it merely gets focus). Four tabs:
 
 - **Device**: the station's record beside Google's for one device, with
-  Update Google..., Put in cart... / Take out of cart, Disable, Re-enable and
-  Deprovision.... A serial the station never tagged can still be disabled,
-  re-enabled or deprovisioned.
+  Update Google..., Put in cart... / Take out of cart, Disable, Re-enable,
+  Deprovision..., Wipe users and Reboot. A serial the station never tagged can
+  still be disabled, re-enabled, deprovisioned, wiped or rebooted.
 - **Carts**: the carts and their slots; New / Edit / Delete (the OU is a
   drop-down of the school's OUs, `New-OuCombo` / `Set-OuComboItems`, and can
   still be typed); scan devices in
   (next empty slot, or a chosen one; scanning `CART-<id>` picks the cart);
   Take out; Audit; Print labels.
 - **Batch**: a scanned list (repeats dropped) and one action: Update Google,
-  Move to an OU, Disable, Re-enable, Deprovision, Put in a cart, Take out of
-  carts. One result line per device: DONE, FAILED or SKIPPED.
+  Move to an OU, Disable, Re-enable, Deprovision, Wipe users, Reboot, Put in a
+  cart, Take out of carts. One result line per device: DONE, FAILED or SKIPPED.
 - **Reports**: a copy of the Chromebook list, and reports from it; Export CSV
   and Send to Batch list.
 
@@ -1613,6 +1614,18 @@ the copy, and writes a row to `google-changes.csv` (`Field` `Status` or `OU`).
   `changeChromeOsDeviceStatusResults`. Devices already in that state, or not in
   Google, are skipped before anything is sent. The old
   `chromeosdevices.action` call is deprecated and not used.
+- **Wipe users / Reboot** (`Invoke-GoogleDeviceCommand`,
+  `$script:GoogleDeviceCommands`): one
+  `POST .../customer/my_customer/devices/chromeos/<deviceId>:issueCommand` per
+  device with `{"commandType":"WIPE_USERS"}` or `"REBOOT"`; active devices
+  only. Google queues it until the Chromebook is next online. The returned
+  `commandId` goes in `google-changes.csv` (`Field` `Command`, `After` the
+  command, `Result` `sent (command <id>)`). On the Device tab a look-up adds
+  the last command this station sent and its state
+  (`Get-GoogleLastCommand`: `GET .../chromeos/<deviceId>/commands/<id>`,
+  `state` and `commandResult`). The sign-in's
+  `admin.directory.device.chromeos` scope covers both. Remote powerwash is
+  left out on purpose: a device not set to re-enroll falls out of management.
 - **Move** (`Invoke-GoogleBulkMove`): `moveDevicesToOu`, 50 at a time.
 - **Update Google for a list** (`Invoke-GoogleBulkUpdate`): `Get-GoogleUpdatePlan`
   per device, sending only the rows it ticks itself (no School box guesses).
@@ -1730,8 +1743,12 @@ not only on devices tagged or imported here.
 - **The list.** `Get-ListOus` is the School box's school's top-level OU
   (`Get-SchoolListOu`, from schools.csv; `Set-HandOutSchool` calls
   `Update-WorkspaceList`) plus any OUs picked with the button beside Find
-  (`$btnOus`, saved as `DistributionOus` in `config.json`). Check in uses the
-  same school (`HandOutSchool`). `Get-ListIds` then appends
+  (`$btnOus`, saved as `DistributionOus` in `config.json`). The School box shows
+  in Check in too (same `HandOutSchool`). `Get-ListIds` keeps only the
+  station's own rows in those OUs (`Get-SchoolListFilter`,
+  `Test-StationRowListed`: the device's OU in the copy, else its last
+  `PlaceByAsset` OU or school; a device neither knows is kept, an asset ID with
+  no device isn't; no filtering while Find has text), then appends
   `Get-WorkspaceListIds`: the Chromebooks of those OUs (children included,
   `Test-OuUnder`) in the saved copy `data\google-devices.csv` that the station
   doesn't have, plus any whose serial or asset ID contains the Find text (four
@@ -1881,7 +1898,7 @@ would:
 | `16-Menus.ps1` | Help, backup status, print status, start-up, the menu bar |
 | `17-Google.ps1` | Google Admin: sign-in, the Chromebook look-up window, Update Google for one device, students' accounts and Sync students from Google |
 | `18-Carts.ps1` | Chromebook carts: carts, slots, the cart log, audits, slot labels |
-| `19-Fleet.ps1` | Google in bulk: disable, re-enable, deprovision, move, Update Google for a list; the copy of the Chromebook list and its reports |
+| `19-Fleet.ps1` | Google in bulk: disable, re-enable, deprovision, wipe users, reboot, move, Update Google for a list; the copy of the Chromebook list and its reports |
 | `20-Manage.ps1` | Manage (Device, Carts, Batch, Reports), shown in the main window as a fourth mode, and the Manage button |
 | `21-Workspace.ps1` | Chromebooks from Google Workspace in Hand out and Check in (OUs..., safeguards), Update Google on each hand-out and check-in, the retry list, Needs reconciling |
 

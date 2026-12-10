@@ -1,6 +1,6 @@
 # Part of the Asset Tagging Station - dot-sourced by Scan-And-Print.ps1, in order.
 # Managing Chromebooks in Google Admin in bulk: disable, re-enable,
-# deprovision, move to an OU, Update Google for a list, and the reports made
+# deprovision, wipe users, reboot, move to an OU, Update Google for a list, and the reports made
 # from a copy of the Chromebook list. Not run on its own.
 #
 # Every change reads the device from Google first, so it acts on what Google
@@ -158,6 +158,88 @@ function Invoke-GoogleStatusChange {
     $order = @{}; $i = 0; foreach ($t in @($Targets)) { $order[[string]$t.Input] = $i++ }
     $sorted = @($results | Sort-Object { $order[[string]$_.Target.Input] })
     return @{ Results = $sorted; Text = (Format-BatchResults "$Action in Google" $sorted) }
+}
+
+# ---------------------------------------------------------------- commands: wipe users, reboot
+
+# Commands Google queues for a Chromebook (issueCommand). The Chromebook runs
+# one the next time it is online and checks in; only active ones take them.
+$script:GoogleDeviceCommands = [ordered]@{
+    WipeUsers = @{ Api = 'WIPE_USERS'; Title = 'Wipe users'; Done = 'Wipe users queued' }
+    Reboot    = @{ Api = 'REBOOT'; Title = 'Reboot'; Done = 'Reboot queued' }
+}
+# What Google says of a command it queued.
+$script:GoogleCommandStates = @{
+    PENDING            = 'waiting for the Chromebook to come online'
+    SENT_TO_CLIENT     = 'sent to the Chromebook'
+    ACKED_BY_CLIENT    = 'the Chromebook has it'
+    EXECUTED_BY_CLIENT = 'done'
+    EXPIRED            = 'expired: the Chromebook did not come online in time'
+    CANCELLED          = 'cancelled'
+}
+
+function Invoke-GoogleDeviceCommand {
+    <#
+        Sends Wipe users or Reboot ($script:GoogleDeviceCommands) to each
+        device, one at a time. Devices not in Google, or not active, are
+        skipped. Each is a row in google-changes.csv (Field Command, After the
+        command, Result 'sent (command <id>)'). Returns @{ Results; Text }.
+    #>
+    param($Targets, [string]$Command, [scriptblock]$Progress = $null)
+    $c = $script:GoogleDeviceCommands[$Command]
+    if (-not $c) { throw "Unknown command '$Command'." }
+    Assert-GoogleCanWrite
+    $results = New-Object System.Collections.ArrayList
+    $n = 0
+    foreach ($t in @($Targets)) {
+        $n++
+        if ($Progress) { & $Progress "Sending $n of $(@($Targets).Count) to Google..." }
+        try { $g = Get-LiveGoogleDevice $t } catch { [void]$results.Add((New-BatchResult $t 'failed' $_.Exception.Message)); continue }
+        if (-not $g.Device) { [void]$results.Add((New-BatchResult $t 'skipped' $g.Problem)); continue }
+        $d = $g.Device
+        if ("$($d.Status)" -ne 'ACTIVE') { [void]$results.Add((New-BatchResult $t 'skipped' "Google has it as $($d.Status); only active Chromebooks take commands." $d)); continue }
+        $row = @{ Field = 'Command'; Now = ''; New = $c.Api }
+        try {
+            $token = Get-GoogleAccessToken
+            $uri = "$script:GoogleApiRoot/customer/my_customer/devices/chromeos/$([Uri]::EscapeDataString([string]$d.DeviceId)):issueCommand"
+            $r = Invoke-GoogleRequest -Method Post -Uri $uri -Body @{ commandType = $c.Api } -Json -Token $token
+            try { Write-GoogleChange -AssetId $t.AssetId -Device $d -Row $row -Result "sent (command $($r.commandId))" } catch { }
+            [void]$results.Add((New-BatchResult $t 'done' "$($c.Done): it runs the next time the Chromebook is online." $d))
+        } catch {
+            $m = "$($_.Exception.Message)$(Get-GoogleWriteHint $_.Exception)"
+            try { Write-GoogleChange -AssetId $t.AssetId -Device $d -Row $row -Result "failed: $m" } catch { }
+            [void]$results.Add((New-BatchResult $t 'failed' $m $d))
+        }
+    }
+    return @{ Results = @($results); Text = (Format-BatchResults "$($c.Title) in Google" $results) }
+}
+
+function Get-GoogleLastCommand($Device) {
+    # The last command this station sent to the Chromebook (from
+    # google-changes.csv) and what Google says of it now, as one line; '' when
+    # there is none or Google can't be asked. Never throws.
+    try {
+        if (-not "$($Device.DeviceId)" -or -not (Test-Path -LiteralPath $script:GoogleChangesPath)) { return '' }
+        $last = @(Import-Csv -LiteralPath $script:GoogleChangesPath | Where-Object { $_.Field -eq 'Command' -and $_.DeviceID -eq "$($Device.DeviceId)" -and $_.Result -like 'sent (command *)' }) | Select-Object -Last 1
+        if (-not $last) { return '' }
+        $id = ([regex]::Match("$($last.Result)", '\(command (\d+)\)')).Groups[1].Value
+        if (-not $id) { return '' }
+        $name = "$($last.After)"
+        foreach ($v in @($script:GoogleDeviceCommands.Values)) { if ($v.Api -eq $last.After) { $name = $v.Title } }
+        $when = "$($last.TimestampUtc)"
+        try { $when = ([DateTime]::Parse($when, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal)).ToLocalTime().ToString('yyyy-MM-dd h:mm tt') } catch { }
+        $token = Get-GoogleAccessToken
+        $r = Invoke-GoogleRequest -Method Get -Uri "$script:GoogleApiRoot/customer/my_customer/devices/chromeos/$([Uri]::EscapeDataString([string]$Device.DeviceId))/commands/$id" -Token $token
+        $state = "$($r.state)"
+        $txt = if ($script:GoogleCommandStates.ContainsKey($state)) { $script:GoogleCommandStates[$state] } else { $state.ToLowerInvariant() }
+        $res = "$($r.commandResult.result)"
+        if ($res) {
+            $txt += " ($($res.ToLowerInvariant())"
+            if ("$($r.commandResult.errorMessage)") { $txt += ": $($r.commandResult.errorMessage)" }
+            $txt += ')'
+        }
+        return "Last command from this station: $name, sent $when - $txt."
+    } catch { return '' }
 }
 
 # ---------------------------------------------------------------- move

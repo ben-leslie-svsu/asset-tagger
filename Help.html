@@ -183,9 +183,21 @@ that contains any one of them is accepted.</p>
         <td>Something went wrong: an unreadable scan, a printer problem, or no IDs left. <strong>No asset ID was
         used.</strong> Read the message, fix the problem, and scan the same device again.</td></tr>
     <tr><td><span class="sw" style="background:#deeafa"></span>Blue row</td><td>The next asset ID to be used.</td></tr>
-    <tr><td><span class="sw" style="background:#17733f"></span>Green mark: <strong>Tagged</strong></td><td>Already on a device.
-      Tagged rows stay white, so the tinted rows below stand out. A <strong>teal</strong> mark says <strong>Spare</strong>:
-      a device that has come back from a student.</td></tr>
+    <tr><td>The mark in the <strong>Status</strong> column, in <strong>Hand out</strong> and <strong>Check in</strong></td>
+      <td><span class="sw" style="background:#17733f"></span><strong>Assigned</strong> (green): a student has it;
+      <strong>Issued to</strong> says who.<br>
+      <span class="sw" style="background:#e6ac00"></span><strong>Available</strong> (yellow): here and ready to hand out -
+      never handed out, or checked in and not broken or decommissioned.<br>
+      <span class="sw" style="background:#b3261e"></span><strong>Not collected</strong> (red): a student hasn't returned it
+      (see below).<br>
+      <span class="sw" style="background:#1e2328"></span><strong>Broken</strong> or <strong>Decommissioned</strong> (black):
+      out of service.<br>
+      <span class="sw" style="background:#cdd3da"></span><strong>Not tagged</strong> (grey): an asset ID that isn't on a
+      device yet.</td></tr>
+    <tr><td><span class="sw" style="background:#17733f"></span>In <strong>Tag new devices</strong>: green mark
+      <strong>Tagged</strong></td><td>The tagging state instead: <strong>Tagged</strong>, or <strong>Available</strong>
+      (grey) for an asset ID not used yet. A <strong>teal</strong> mark says <strong>Spare</strong>: a device that has come
+      back from a student. Tagged rows stay white, so the tinted rows below stand out.</td></tr>
     <tr><td><span class="sw" style="background:#fceed2"></span>Amber row: <strong>Broken</strong></td><td>Out of service until
       it's put back. It can't be handed out. See <a href="#condition">Broken and decommissioned devices</a>.</td></tr>
     <tr><td><span class="sw" style="background:#dbf0f2"></span>Teal row: <strong>Not collected</strong></td><td>An old
@@ -362,8 +374,11 @@ that stack does the same job:</p>
       device is never given to a student who walked away.</li>
 </ul>
 <h3 id="school">The School box: location and OU</h3>
-<p>In <span class="btn">Hand out</span>, the <strong>School</strong> box sits at the top where
-<strong>Serial must contain</strong> is when tagging. Pick the school the devices are going to (every school with student OUs in
+<p>In <span class="btn">Hand out</span> and <span class="btn">Check in</span>, the <strong>School</strong> box sits at the
+top where <strong>Serial must contain</strong> is when tagging. The list shows that school's devices only: those in its
+OUs in Google (from the saved copy of Google's list), or, for a device the copy doesn't have, where the station last
+recorded it. A device neither knows about is still listed. Typing in <strong>Find</strong>, or scanning, reaches a device
+from any school. Pick the school the devices are going to (every school with student OUs in
 Google Workspace is listed, from <code>schools.csv</code>), or type any location, and press <kbd>Enter</kbd>; the cursor goes back to the scan box. The station
 remembers it, even after a restart, so set it once per school.</p>
 <ul>
@@ -388,9 +403,9 @@ Google</strong></a> ticked they go to Google with each hand-out and check-in; ot
 in Google Workspace - moved from another school, or put in the wrong OU - can be handed out or checked in as it
 is.</p>
 <ul>
-  <li><strong>The list follows the <a href="#school">School</a> box.</strong> Beside the station's own devices, it
-      shows the Chromebooks in Google in that school's OU (and every OU inside it): pick Fisher Elementary and you
-      see Fisher's, pick AMHS and you see AMHS's. Check in lists the same school's, the one last picked in Hand out.
+  <li><strong>The list follows the <a href="#school">School</a> box</strong> (in Hand out and Check in alike). It shows
+      the station's own devices in that school's OU (and every OU inside it), and the Chromebooks in Google there that
+      the station doesn't have yet: pick Fisher Elementary and you see Fisher's, pick AMHS and you see AMHS's.
       The button beside Find names it, for example <span class="btn">OUs: AMHS</span>.</li>
   <li>Click that button to list <strong>other OUs too</strong> (a cart's OU, another school's): tick them and the
       button says, for example, <span class="btn">OUs: AMHS + 1</span>. The choice is saved. A typed location that
@@ -783,7 +798,7 @@ Run it again to undo the import before that. After an undo, the same file can be
       <span class="btn">Add</span> (or <kbd>Enter</kbd> in the last box).</li>
 </ol>
 <p>Nothing prints - the device already has its label. A typed serial has to be typed twice, as when tagging. The
-device then works like any other: it's in the list (Status <strong>Old list</strong>), it can be handed out, checked
+device then works like any other: it's in the list (Status <strong>Old list</strong>, or <strong>Handed out</strong> once a student has it), it can be handed out, checked
 in, and so on. It's recorded the same way as an imported device, so <strong>File &rarr; Undo last import...</strong>
 takes it back if you got it wrong.</p>
 <p>It refuses, and says why, when: the serial or asset ID is already on another device here; the asset ID is one of
@@ -921,8 +936,19 @@ location, user, ChromeOS version, the date its automatic updates end, last sync)
       The station asks why (Google records it), and you type <strong>DEPROVISION</strong> to go ahead. Leave
       <strong>Also mark them Decommissioned at the station</strong> ticked to take it out of service here too (and out of
       its cart). A device a student still has is not marked: check it in first.</li>
+  <li><span class="btn">Wipe users</span>: removes every account from the Chromebook, with its local files (Downloads)
+      and settings, so it's clean for the next student. Google Drive and the accounts themselves aren't touched, and the
+      Chromebook stays enrolled with its policies. It can't be undone.</li>
+  <li><span class="btn">Reboot</span>: restarts the Chromebook, and applies an OS update it has already downloaded.
+      Anyone using it loses unsaved work. Needs ChromeOS 113 or later.</li>
 </ul>
-<p>A serial the station never tagged can still be looked up, disabled, re-enabled or deprovisioned.</p>
+<p>Wipe users and Reboot work on active Chromebooks only, and ask first. Google holds the command until the Chromebook
+is next online and checks in, so it isn't instant: a Chromebook in a cart that's switched off gets it when it's turned
+on. Look the device up again later and the right side ends with <strong>Last command from this station</strong> and
+what Google says of it: waiting for the Chromebook to come online, sent, done, or expired (it didn't come online in
+time; send it again). There's no command to make a Chromebook update its OS now: updates follow the OU's update
+settings in the Admin console, and Reboot applies one that has downloaded.</p>
+<p>A serial the station never tagged can still be looked up, disabled, re-enabled, deprovisioned, wiped or rebooted.</p>
 
 <h3 id="carts">Carts</h3>
 <p>For classrooms that keep Chromebooks in a cart rather than giving one to each student. Each cart has numbered
@@ -962,6 +988,8 @@ not in Google).</p>
       as <a href="#google-update">Update Google</a> would tick them. School box guesses are left out.</li>
   <li><strong>Move to an OU</strong>: pick the OU from the drop-down, or type the full OU path, starting with <code>/</code>.</li>
   <li><strong>Disable</strong>, <strong>Re-enable</strong>, <strong>Deprovision...</strong>: as on the Device tab, 50 at a time.</li>
+  <li><strong>Wipe users</strong>, <strong>Reboot</strong>: as on the Device tab, sent to each active Chromebook on the
+      list; each runs when that Chromebook is next online.</li>
   <li><strong>Put in a cart</strong> (next empty slots, in the order scanned) and <strong>Take out of their carts</strong>:
       the station's records only. Run Update Google afterwards.</li>
 </ul>
@@ -1206,7 +1234,8 @@ to take them away. It only changes your own Start menu, and doesn't need admin r
       user on this PC. Not backed up; Sign out deletes it.</td></tr>
     <tr><th scope="row"><code>data\google-changes.csv</code></th><td>Every field <a href="#google-update">Update Google</a>
       sent: the device, the field, before and after, whether it worked, and who. Status changes (disable, re-enable,
-      deprovision) and OU moves from <a href="#manage">Manage</a> too. Add-only.</td></tr>
+      deprovision), wipe users and reboot (with Google's command number), and OU moves from <a href="#manage">Manage</a>
+      too. Add-only.</td></tr>
     <tr><th scope="row"><code>data\carts.csv</code></th><td>The <a href="#carts">carts</a>: ID, school, name, OU, slots.</td></tr>
     <tr><th scope="row"><code>data\cart-log.csv</code></th><td>Every device put in or taken out of a cart, with the slot and who. Add-only.</td></tr>
     <tr><th scope="row"><code>data\google-devices.csv</code></th><td>The copy of the Chromebook list for <a href="#manage-reports">Manage &rarr; Reports</a> and <a href="#workspace">the OUs in Hand out</a>. Not backed up.</td></tr>
