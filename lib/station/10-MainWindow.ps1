@@ -27,7 +27,9 @@ $form = New-Object System.Windows.Forms.Form
 $form.Text = 'Asset Tagging Station'
 if ($script:AppIcon) { $form.Icon = $script:AppIcon }
 $form.ClientSize = New-Object System.Drawing.Size(900, 756)
-$form.MinimumSize = New-Object System.Drawing.Size(760, 540)
+# Wide enough that the boxes right of Find stay clear of OUs... (they keep
+# to the right edge).
+$form.MinimumSize = New-Object System.Drawing.Size(820, 540)
 $form.StartPosition = 'CenterScreen'
 # White header and footer; the banner, scan box and list sit on a grey band
 # painted between them (see the Paint handler after the list).
@@ -204,23 +206,43 @@ $form.Controls.Add($lblFind)
 $txtSearch = New-Object System.Windows.Forms.TextBox
 $txtSearch.Font = New-Object System.Drawing.Font('Segoe UI', 10)
 $txtSearch.Location = New-Object System.Drawing.Point(58, 52)
-$txtSearch.Size = New-Object System.Drawing.Size(280, 24)
+$txtSearch.Size = New-Object System.Drawing.Size(180, 24)
 $txtSearch.Anchor = 'Top,Left'
 $form.Controls.Add($txtSearch)
 
 $btnClearSearch = New-Object System.Windows.Forms.Button
 $btnClearSearch.Text = 'Clear'
 $btnClearSearch.Font = New-Object System.Drawing.Font('Segoe UI', 9)
-$btnClearSearch.Location = New-Object System.Drawing.Point(346, 51)
-$btnClearSearch.Size = New-Object System.Drawing.Size(66, 26)
+$btnClearSearch.Location = New-Object System.Drawing.Point(244, 51)
+$btnClearSearch.Size = New-Object System.Drawing.Size(60, 26)
 $btnClearSearch.TabStop = $false
 $btnClearSearch.Anchor = 'Top,Left'
 $form.Controls.Add($btnClearSearch)
 
+# Hand out and Check in: the list also shows the Chromebooks (from the saved
+# copy of Google's list) in the School box's school's OU, and in any other OUs
+# picked here. See 21-Workspace.ps1.
+$btnOus = New-Object System.Windows.Forms.Button
+$btnOus.Name = 'btnOus'
+$btnOus.Text = 'OUs: none'
+$btnOus.Font = New-Object System.Drawing.Font('Segoe UI', 9)
+$btnOus.Location = New-Object System.Drawing.Point(312, 51)
+$btnOus.Size = New-Object System.Drawing.Size(120, 26)
+$btnOus.TabStop = $false
+$btnOus.Anchor = 'Top,Left'
+$btnOus.AutoEllipsis = $true
+$form.Controls.Add($btnOus)
+(New-Object System.Windows.Forms.ToolTip).SetToolTip($btnOus, 'The list shows the Chromebooks in Google (from the saved copy) in the School box''s school''s OU. Click to list other OUs too. A device outside them is handed out only after you say Yes.')
+$btnOus.Add_Click({
+    $picked = Show-OuPicker
+    if ($null -ne $picked) { Set-DistributionOus $picked }
+    Reset-Input
+})
+
 $lblMatch = New-Object System.Windows.Forms.Label
 $lblMatch.Font = New-Object System.Drawing.Font('Segoe UI', 9)
-$lblMatch.Location = New-Object System.Drawing.Point(424, 56)
-$lblMatch.Size = New-Object System.Drawing.Size(206, 20)
+$lblMatch.Location = New-Object System.Drawing.Point(438, 56)
+$lblMatch.Size = New-Object System.Drawing.Size(118, 20)
 $lblMatch.AutoEllipsis = $true
 $lblMatch.ForeColor = [System.Drawing.Color]::FromArgb(70, 74, 80)
 $lblMatch.Anchor = 'Top,Left,Right'
@@ -522,6 +544,7 @@ function Set-Status([string]$Main, [string]$Sub, [string]$Kind) {
 }
 
 function Set-RowStyle($Item, [string]$Id) {
+    if ((Get-Command Test-WorkspaceRow -ErrorAction SilentlyContinue) -and (Test-WorkspaceRow $Id)) { Update-WorkspaceRow $Item $Id; return }
     $Item.ForeColor = [System.Drawing.SystemColors]::WindowText
     $cond = if ($script:AssignedById.ContainsKey($Id)) { Get-DeviceCondition $Id } else { $null }
     if ($cond) {
@@ -567,6 +590,8 @@ function Set-RowStyle($Item, [string]$Id) {
 function Update-RowContent([string]$Id) {
     if (-not $script:ItemById.ContainsKey($Id)) { return }
     $item = $script:ItemById[$Id]
+    # A Chromebook from Google the station doesn't have (21-Workspace.ps1).
+    if ((Get-Command Test-WorkspaceRow -ErrorAction SilentlyContinue) -and (Test-WorkspaceRow $Id)) { Update-WorkspaceRow $item $Id; return }
     $assigned = $script:AssignedById.ContainsKey($Id)
     $item.SubItems[2].Text = if ($assigned) { $script:AssignedById[$Id] } else { '' }
     $cond = if ($assigned) { Get-DeviceCondition $Id } else { $null }
@@ -607,6 +632,9 @@ function Update-NextPointer {
 
 function Test-RowMatch([string]$Id) {
     if ($script:Filter -eq '') { return $true }
+    if ((Get-Command Test-WorkspaceRow -ErrorAction SilentlyContinue) -and (Test-WorkspaceRow $Id)) {
+        return ((Get-WorkspaceRowText $Id).IndexOf($script:Filter, [System.StringComparison]::OrdinalIgnoreCase) -ge 0)
+    }
     $serial = if ($script:AssignedById.ContainsKey($Id)) { $script:AssignedById[$Id] } else { '' }
     $iss = if ($script:IssuedByAsset -and $script:IssuedByAsset.ContainsKey($Id)) { $script:IssuedByAsset[$Id] } else { $null }
     $hay = if ($iss) { "$Id $serial $($iss.StudentId) $($iss.Name)" } else { "$Id $serial" }
@@ -629,6 +657,7 @@ function Get-EnrolledSerials {
     $p = $script:GoogleDevicesPath
     if (-not $p -or -not (Test-Path -LiteralPath $p)) { return @{} }
     $t = (Get-Item -LiteralPath $p).LastWriteTimeUtc
+    $t = "$($t.Ticks)|$script:GoogleCacheVersion"
     if ($script:EnrolledCache -and $script:EnrolledCache.At -eq $t) { return $script:EnrolledCache.Set }
     $set = @{}
     foreach ($r in @(Import-Csv -LiteralPath $p)) { $s = "$($r.Serial)".Trim(); if ($s) { $set[$s] = $true } }
@@ -649,7 +678,10 @@ function Get-ListIds {
     $inPool = @{}
     foreach ($x in $script:Pool) { $inPool["$x"] = $true }
     $extra = @(@($script:AssignedById.Keys) + @(Get-OldListAssetIds) | Where-Object { -not $inPool.ContainsKey("$_") } | Sort-Object -Unique)
-    return @(@($script:Pool) + $extra)
+    # Hand out and Check in: then the Chromebooks of the picked OUs from the
+    # saved copy of Google's list, that the station doesn't have.
+    $ws = if (Get-Command Get-WorkspaceListIds -ErrorAction SilentlyContinue) { @(Get-WorkspaceListIds) } else { @() }
+    return @(@($script:Pool) + $extra + $ws)
 }
 
 function Build-PoolView {
@@ -772,6 +804,9 @@ function Update-Counters {
     if ($out -gt 0) { $svc += "     Out of service: $out" }
     $chk = if ($script:FollowUpEntries -and $script:FollowUpEntries.Count) { @(Get-OpenImportFollowUps).Count } else { 0 }
     if ($chk -gt 0) { $svc += "     Check import: $chk" }
+    if ($script:ScanMode -in 'HandOut', 'CheckIn' -and @($script:WorkspaceIds).Count) { $svc += "     From Google: $(@($script:WorkspaceIds).Count)" }
+    $pend = if (Get-Command Get-GooglePending -ErrorAction SilentlyContinue) { (Get-GooglePending).Count } else { 0 }
+    if ($pend -gt 0) { $svc += "     Google not updated: $pend" }
     # Line 1: the pool and the old list. Line 2: what state devices are in.
     $line2 = ($svc -replace '^\s+', '')
     $lblCount.Text = "Pool: $total    Tagged: $done    Remaining: $left    Next ID: $next$($old -replace '^\s+', '    ')" + $(if ($line2) { "`r`n$line2" } else { '' })

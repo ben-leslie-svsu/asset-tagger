@@ -837,6 +837,8 @@ function Set-HandOutSchool([string]$Name) {
     $script:HandOutSchool = $n
     $cfg['HandOutSchool'] = $n
     try { Save-Config } catch { }
+    # The list shows the school's Chromebooks in Google (21-Workspace.ps1).
+    if (Get-Command Update-WorkspaceList -ErrorAction SilentlyContinue) { Update-WorkspaceList }
 }
 
 function Resolve-Device([string]$Value) {

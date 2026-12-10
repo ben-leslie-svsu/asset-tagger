@@ -176,8 +176,9 @@ function New-CartDialog($Cart = $null) {
     $num.Name = 'numSlots'; $num.Minimum = 1; $num.Maximum = 60; $num.Value = 30
     $num.Location = New-Object System.Drawing.Point(330, 140); $num.Size = New-Object System.Drawing.Size(70, 24)
     $dlg.Controls.Add($num)
-    $null = New-ManLabel $dlg "OU in Google (blank: the school's top-level OU)" 16 174 488
-    $ou = New-ManText $dlg 'txtCartOu' 16 194 488 24
+    $null = New-ManLabel $dlg "OU in Google: pick one of the school's, or type one (blank: the school's top-level OU)" 16 174 488
+    # The school's OUs, from schools.csv and the saved copy of Google's list.
+    $ou = New-OuCombo $dlg 'cboCartOu' 16 194 488
     $err = New-ManLabel $dlg '' 16 224 488 36
     $err.ForeColor = [System.Drawing.Color]::Firebrick
     $save = New-ManButton $dlg 'btnSave' 'Save' 316 260 90 32
@@ -188,6 +189,8 @@ function New-CartDialog($Cart = $null) {
         $id.Text = $Cart.Id; $id.ReadOnly = $true
         $nm.Text = $Cart.Name; $sc.Text = $Cart.School; $num.Value = [Math]::Max(1, [Math]::Min(60, [int]$Cart.Slots)); $ou.Text = $Cart.Ou
     } else { $sc.Text = "$($script:HandOutSchool)" }
+    Set-OuComboItems $ou $sc.Text
+    $sc.Add_TextChanged({ Set-OuComboItems $script:CartEd.Ou $script:CartEd.School.Text })
     $script:CartEd = @{ Dialog = $dlg; Id = $id; Name = $nm; School = $sc; Slots = $num; Ou = $ou; Error = $err; Saved = $null }
     $script:CartEd.DoSave = {
         try {
@@ -324,7 +327,7 @@ function New-ManageWindow {
     $pBat.Controls.Add($cboA)
     $bRun = New-ManButton $pBat 'btnBatchRun' 'Run on the list...' 696 28 160 30
     $lblP = New-ManLabel $pBat '' 326 64 530
-    $txtOu = New-ManText $pBat 'txtBatchOu' 326 84 530 24
+    $txtOu = New-OuCombo $pBat 'cboBatchOu' 326 84 530
     $cboC = New-Object System.Windows.Forms.ComboBox
     $cboC.Name = 'cboBatchCart'; $cboC.DropDownStyle = 'DropDownList'
     $cboC.Location = New-Object System.Drawing.Point(326, 84); $cboC.Size = New-Object System.Drawing.Size(360, 24)
@@ -347,6 +350,8 @@ function New-ManageWindow {
     $numR.Location = New-Object System.Drawing.Point(548, 52); $numR.Size = New-Object System.Drawing.Size(64, 24)
     $pRep.Controls.Add($numR)
     $bShow = New-ManButton $pRep 'btnReportShow' 'Show' 620 50 80
+    # Needs reconciling: the hand-outs and check-ins Google wasn't told about, again.
+    $bRetry = New-ManButton $pRep 'btnRetryGoogle' 'Retry Google updates' 706 50 150
     $lvR = New-ManList $pRep 'lvReport' 10 86 846 386 @('Asset', 64, 'Serial', 110, 'Status', 96, 'OU', 170, 'Location', 130, 'User', 80, 'Last sync', 86, 'Updates to', 80, 'Issue', 320)
     $lblRc = New-ManLabel $pRep '' 10 482 540 24
     $bExp = New-ManButton $pRep 'btnReportExport' 'Export CSV' 560 478 130
@@ -359,7 +364,7 @@ function New-ManageWindow {
         Carts = $lvC; CartNew = $bNew; CartEdit = $bEdit; CartDelete = $bDel; CartLabels = $bLab; Slots = $lvS; SlotOut = $bSOut
         CartScan = $txtCs; CartSlot = $numS; CartPut = $bPut; Audit = $txtAu; AuditRun = $bAud; AuditClear = $bAuC; CartResult = $txtCr
         List = $txtL; ListCount = $lblN; ListClear = $bClr; Action = $cboA; Run = $bRun; ParamLabel = $lblP; Ou = $txtOu; Cart = $cboC; BatchResult = $txtBr
-        CacheLabel = $lblCache; CacheRefresh = $bRef; Report = $cboR; NumLabel = $lblNum; Number = $numR; Show = $bShow; ReportList = $lvR; ReportCount = $lblRc; Export = $bExp; ToBatch = $bTo
+        CacheLabel = $lblCache; CacheRefresh = $bRef; Report = $cboR; NumLabel = $lblNum; Number = $numR; Show = $bShow; Retry = $bRetry; ReportList = $lvR; ReportCount = $lblRc; Export = $bExp; ToBatch = $bTo
         Target = $null; Live = $null; ReportRows = @(); ReportKind = ''; LastExport = ''
     }
 
@@ -613,9 +618,10 @@ function New-ManageWindow {
         $u = $script:ManUi
         $k = & $u.ActionKey
         $u.Ou.Visible = ($k -eq 'Move')
+        if ($k -eq 'Move') { Set-OuComboItems $u.Ou }
         $u.Cart.Visible = ($k -eq 'CartIn')
         $u.ParamLabel.Text = switch ($k) {
-            'Move' { 'The OU to move them to, for example /Users and Groups/Students/Fisher Elementary' }
+            'Move' { 'The OU to move them to: pick one, or type it (for example /Users and Groups/Students/Fisher Elementary)' }
             'CartIn' { 'The cart (they go in the next empty slots, in the order scanned)' }
             'UpdateGoogle' { 'Sends asset ID, location, user and OU where the station is sure. School box guesses are left out.' }
             'Deprovision' { 'You will be asked why, and to type DEPROVISION.' }
@@ -688,6 +694,23 @@ function New-ManageWindow {
         $u.NumLabel.Visible = $u.Number.Visible
         if ($k -eq 'NotSynced') { $u.NumLabel.Text = 'Days'; $u.Number.Value = 30 }
         if ($k -eq 'EndOfUpdates') { $u.NumLabel.Text = 'Months'; $u.Number.Value = 6 }
+        $u.Retry.Visible = ($k -eq 'Reconcile')
+    }
+    $script:ManUi.DoRetry = {
+        $u = $script:ManUi
+        $n = (Get-GooglePending).Count
+        if (-not $n) { $u.ReportCount.Text = 'Nothing is waiting for Google.'; return }
+        $u.Retry.Enabled = $false
+        & $u.Say $u.ReportCount "Telling Google about $n device$(if ($n -ne 1) { 's' })..."
+        try {
+            $lines = @(Invoke-GooglePendingRetry)
+            $left = (Get-GooglePending).Count
+            & $u.DoReport
+            $u.ReportCount.Text = "Retried $($lines.Count): $($lines.Count - $left) done, $left still waiting."
+            if ($left) { $u.ReportCount.Text += " $(@($lines | Where-Object { $_ -like '*NOT UPDATED*' } | Select-Object -First 1))" }
+        } catch { $u.ReportCount.Text = "NOT RETRIED: $($_.Exception.Message)" }
+        $u.Retry.Enabled = $true
+        if (Get-Command Update-Counters -ErrorAction SilentlyContinue) { Update-Counters }
     }
     $script:ManUi.DoRefreshCache = {
         $u = $script:ManUi
@@ -732,6 +755,7 @@ function New-ManageWindow {
     $cboR.Add_SelectedIndexChanged({ & $script:ManUi.ShowNumber })
     $bRef.Add_Click({ & $script:ManUi.DoRefreshCache })
     $bShow.Add_Click({ & $script:ManUi.DoReport })
+    $bRetry.Add_Click({ & $script:ManUi.DoRetry })
     $bExp.Add_Click({ & $script:ManUi.DoExport })
     $bTo.Add_Click({ & $script:ManUi.DoToBatch })
 

@@ -96,6 +96,7 @@ closing the window, or a power cut, loses nothing.</p>
       <a href="#mistakes">Undo last hand-out, Undo last check-in, Void a check-in...</a>, Reassign or untag an asset ID... (asset IDs shouldn't be reused, so this one is only in the menu)</td></tr>
     <tr><td><strong>Setup</strong></td><td>Labels... (<kbd>Ctrl</kbd>+<kbd>L</kbd>), Students... (<kbd>Ctrl</kbd>+<kbd>T</kbd>),
       <a href="#studentlabel">Print a student label with every hand-out</a>,
+      <a href="#updategoogle">Update Google with each hand-out and check-in</a>,
       <a href="#bulkswap">Bulk swap: check old devices in without asking</a>,
       <a href="#bulkreturn">Bulk return: check devices in without the student</a> (these two are also the
       <strong>Bulk swap</strong> and <strong>Bulk return</strong> boxes on the main window),
@@ -108,13 +109,16 @@ closing the window, or a power cut, loses nothing.</p>
 <a href="#manage"><span class="btn">Manage</span></a> (Manage swaps everything below the top row for its tabs), with
 <span class="btn">Tag new devices</span> on its own at the far right. Beside them are the boxes for the mode you're in:
 <strong>Serial must contain</strong> in Tag new devices, <a href="#school"><strong>School</strong></a> in Hand out, and
-<strong>Batch / PO</strong> in all three. Then <strong>Find</strong>, with the <strong>Student label</strong> and
-<strong>Bulk swap</strong> boxes beside it in Hand out (<strong>Bulk return</strong> in Check in), then the banner, then
-the <strong>scan box</strong> in its coloured frame, right above the list.</p>
+<strong>Batch / PO</strong> in all three. Then <strong>Find</strong>, with <a href="#workspace"><span class="btn">OUs...</span></a>
+beside it in Hand out and Check in, and the boxes for the mode: <strong>Bulk swap</strong>, <strong>Student label</strong>
+and <a href="#updategoogle"><strong>Update Google</strong></a> in Hand out; <strong>Bulk return</strong> and
+<strong>Update Google</strong> in Check in. Then the banner, then the <strong>scan box</strong> in its coloured frame,
+right above the list.</p>
 <p>In <span class="btn">Tag new devices</span> the list shows <strong>new devices only</strong>: the station's own
 asset IDs, used and unused. Devices brought in from an older list are left out, and so is any device the saved copy
 of Google's Chromebook list (<a href="#manage-reports">Manage &rarr; Reports</a>, <span class="btn">Refresh from
-Google</span>) shows as enrolled. Hand out and Check in list every device the station knows. After
+Google</span>) shows as enrolled. Hand out and Check in list every device the station knows, plus - when you
+<a href="#workspace">pick OUs</a> - the Chromebooks Google has in those OUs. After
 <strong>File &rarr; Import existing devices...</strong> or <strong>Add an existing device...</strong> the station
 switches to Hand out, where those devices are listed. Scanning an older-list device in Tag new devices still links it
 as before; it just isn't listed there.</p>
@@ -342,8 +346,10 @@ that stack does the same job:</p>
       <strong>another</strong> student, that question comes too, <strong>before</strong> anything is checked in, so
       a No to either one leaves everyone as they were. Handing out a whole batch of new devices? See
       <a href="#bulkswap">Bulk hand-out</a> below.</li>
-  <li>Hand out only takes devices that are already tagged. A new box is refused with <strong>NOT A TAGGED
-      DEVICE</strong> and nothing prints: tag it in <span class="btn">Tag new devices</span> first.</li>
+  <li>A device the station doesn't know is looked up in Google. A Chromebook already in Google Workspace - a
+      transfer from another school, say - can be handed out as it is: see <a href="#workspace">Chromebooks already in
+      Google</a>. One Google doesn't know either (a new box) is refused with <strong>NOT A TAGGED DEVICE</strong>
+      and nothing prints: tag it in <span class="btn">Tag new devices</span> first.</li>
   <li>If the student already has that device, the station just says <strong>ALREADY HAS IT</strong>.</li>
   <li>If <strong>another</strong> student has it, the station asks whether to check it in from them and hand it out to
       the new student. <strong>No</strong> leaves it where it is.</li>
@@ -357,8 +363,8 @@ that stack does the same job:</p>
 </ul>
 <h3 id="school">The School box: location and OU</h3>
 <p>In <span class="btn">Hand out</span>, the <strong>School</strong> box sits at the top where
-<strong>Serial must contain</strong> is when tagging. Pick the school the devices are going to (AMHS or Fisher
-Elementary), or type any location, and press <kbd>Enter</kbd>; the cursor goes back to the scan box. The station
+<strong>Serial must contain</strong> is when tagging. Pick the school the devices are going to (every school with student OUs in
+Google Workspace is listed, from <code>schools.csv</code>), or type any location, and press <kbd>Enter</kbd>; the cursor goes back to the scan box. The station
 remembers it, even after a restart, so set it once per school.</p>
 <ul>
   <li>Every hand-out records the school as the device's <strong>location</strong>, and an <strong>OU</strong>: the
@@ -373,9 +379,77 @@ remembers it, even after a restart, so set it once per school.</p>
       different school from the School box (check the box), or no school was picked.</li>
   <li><strong>NO SCHOOL PICKED</strong> beside the scan box means the School box is empty.</li>
 </ul>
-<p>Nothing goes to Google by itself. The station keeps these in <code>data\device-places.csv</code>; to put them
-on the device's record in Google Admin (location, OU and student ID), look the device up and use
+<p>The station keeps these in <code>data\device-places.csv</code>. With <a href="#updategoogle"><strong>Update
+Google</strong></a> ticked they go to Google with each hand-out and check-in; otherwise, look the device up and use
 <a href="#google-update">Update Google</a>. Only the student ID is ever sent, never names.</p>
+
+<h3 id="workspace">Chromebooks already in Google (transfers, other OUs)</h3>
+<p>Hand out and Check in aren't limited to devices tagged or imported here. A Chromebook that is already enrolled
+in Google Workspace - moved from another school, or put in the wrong OU - can be handed out or checked in as it
+is.</p>
+<ul>
+  <li><strong>The list follows the <a href="#school">School</a> box.</strong> Beside the station's own devices, it
+      shows the Chromebooks in Google in that school's OU (and every OU inside it): pick Fisher Elementary and you
+      see Fisher's, pick AMHS and you see AMHS's. Check in lists the same school's, the one last picked in Hand out.
+      The button beside Find names it, for example <span class="btn">OUs: AMHS</span>.</li>
+  <li>Click that button to list <strong>other OUs too</strong> (a cart's OU, another school's): tick them and the
+      button says, for example, <span class="btn">OUs: AMHS + 1</span>. The choice is saved. A typed location that
+      isn't in schools.csv lists only the OUs you ticked.</li>
+  <li>The list is read from the saved copy of Google's list (<a href="#manage-reports">Manage &rarr; Reports</a>,
+      <span class="btn">Refresh from Google</span>), so it works even when Google can't be reached: refresh the copy
+      before a big day. With no copy yet, the list shows the station's own devices only.</li>
+  <li>Those rows have <strong>grey text</strong> and say <strong>In Google</strong>, with the OU in the last column.
+      An <strong>amber</strong> row can't be handed out yet: <strong>No asset ID</strong>, <strong>Asset ID
+      clash</strong>, or <strong>Disabled in Google</strong>. Google's user is never shown: who has a device is what
+      the station records.</li>
+  <li>Typing four or more characters of a serial or asset ID in <strong>Find</strong> shows a Chromebook from the copy
+      whatever its OU.</li>
+  <li>Scanning its asset tag or serial works whatever its OU: the station looks in the copy, then (signed in) asks
+      Google. Scan the student first, then the device: it is added to the station (<em>Added ... from Google</em> on
+      the banner) and handed out as usual. In Check in, a Chromebook the station doesn't know is added as available;
+      there is nothing to check in.</li>
+</ul>
+<p>Safeguards, for every hand-out:</p>
+<ul>
+  <li><strong>Who has it is never taken from Google.</strong> It goes to the student you scanned. The user field in
+      Google is only ever written, never read into the station.</li>
+  <li><strong>Only active Chromebooks.</strong> A disabled or deprovisioned one is refused (<strong>NOT ACTIVE IN
+      GOOGLE</strong>): re-enable it in Manage first.</li>
+  <li><strong>The asset IDs must agree.</strong> When Google has a different asset ID from the station's, or the same
+      asset ID on two Chromebooks, nothing is done (<strong>ASSET ID MISMATCH</strong>). A Chromebook the station
+      doesn't know must have an asset ID in Google (<strong>NO ASSET ID IN GOOGLE</strong>). Each of these goes on
+      the <a href="#manage-reports">Needs reconciling</a> report. A refusal from the copy is checked again in Google
+      itself, so one you've just fixed goes through.</li>
+  <li><strong>Outside the school's OU (and any others ticked), you're asked.</strong> <em>... is in &lt;OU&gt; in
+      Google, not in &lt;the OUs listed&gt;. Hand it out anyway?</em> Yes hands it out (and, with Update Google, moves it to the student's
+      OU); No changes nothing and keeps the student waiting.</li>
+</ul>
+
+<h3 id="updategoogle">Update Google with each hand-out and check-in</h3>
+<p>The <strong>Update Google</strong> box (Hand out and Check in; also <strong>Setup &rarr; Update Google with each
+hand-out and check-in</strong>) is on to start with, and saved. While it's ticked:</p>
+<ul>
+  <li>A <strong>hand-out</strong> moves the Chromebook to the student's OU and sets its location (the School box),
+      asset ID and user - the <strong>student ID</strong> only, never the name. The banner ends with what was sent,
+      for example <em>Google updated: asset ID, location, user, OU Grade 3.</em></li>
+  <li>A <strong>check-in</strong> clears the user and leaves the OU (and fills in an asset ID Google lacks). So does
+      undoing a hand-out (or, if the device goes back to the student who had it, it is set to them again).</li>
+  <li><strong>Only a device scanned back in is cleared.</strong> In a swap, the old device keeps the student in Google
+      until it is scanned in - in <span class="btn">Check in</span>, or in <a href="#bulkreturn">Bulk return</a> for
+      one a bulk swap left Not collected.</li>
+  <li>Each hand-out waits a second or two for Google (the banner says <strong>UPDATING GOOGLE...</strong>). When
+      Google doesn't answer at all, the station stops asking for two minutes so scanning stays quick; hand-outs in
+      that time go straight on the retry list.</li>
+  <li>This is the main window's Hand out and Check in. Hand-outs from the Students window are recorded here only:
+      send them with <a href="#google-update">Update Google</a> in Manage.</li>
+  <li>When Google can't be told - no network, not signed in, the Chromebook isn't enrolled yet - the hand-out or
+      check-in still counts. The banner turns <strong>amber</strong> with <strong>GOOGLE NOT UPDATED</strong>, the
+      device goes on the retry list, and the footer counts <strong>Google not updated</strong>. Send them later
+      from <a href="#manage-reports">Manage &rarr; Reports &rarr; Needs reconciling</a> with
+      <span class="btn">Retry Google updates</span>.</li>
+</ul>
+<p>Untick it to record hand-outs here only (for example with no network all day); use
+<a href="#google-update">Update Google</a> in Manage afterwards.</p>
 <h3>Checking devices in</h3>
 <ol>
   <li>Click <span class="btn">Check in</span>.</li>
@@ -540,7 +614,8 @@ every old device back in:</p>
   <li>In <span class="btn">Hand out</span>, scan a student's barcode on the sheet, then the new device. A student who
       already has a device gets the new one without the question: their old one comes off their record and is marked
       <strong>Not collected</strong> (a teal row) - <strong>not</strong> a spare, so it can't be handed out by
-      mistake. Tick the box on the sheet. The new hand-out appears at the top of the live list, matching the
+      mistake. With <a href="#updategoogle">Update Google</a> on, the new device gets the student in Google; the old
+      one keeps them until it is scanned in Bulk return. Tick the box on the sheet. The new hand-out appears at the top of the live list, matching the
       student label that just came out, so you can stick it on the right device.</li>
   <li>When the old devices are collected, scan them all in <a href="#bulkreturn">Bulk return</a>. Each one becomes a
       <strong>Spare</strong>.</li>
@@ -581,7 +656,8 @@ column.</p>
       <span class="btn">Check in</span> and the scan box says <strong>BULK RETURN</strong>.</li>
   <li>Scan each device's asset tag (or serial). No student scan, no clicks:
     <ul>
-      <li>a <strong>Not collected</strong> device: green <strong>COLLECTED</strong> - it's a <strong>Spare</strong> now;</li>
+      <li>a <strong>Not collected</strong> device: green <strong>COLLECTED</strong> - it's a <strong>Spare</strong> now,
+          and with <a href="#updategoogle">Update Google</a> on, the student comes off it in Google;</li>
       <li>a device still checked out to a student: <strong>CHECKED IN</strong> from that student, and the log notes the
           student wasn't scanned;</li>
       <li>a device handed out <strong>today</strong>: refused with <strong>HANDED OUT TODAY</strong> - it's probably a
@@ -626,7 +702,7 @@ first. It points out:</p>
 <p>Answer <strong>No</strong> to keep the current list unchanged.</p>
 <h4 id="syncstudents">Sync students from Google (instead of a roster file)</h4>
 <p><strong>File &rarr; Sync students from Google...</strong> reads the student list straight from Google Admin: every
-student account under each school's top-level OU in <code>schools.csv</code> (AMHS and Fisher Elementary). It needs the
+student account under each school's top-level OU in <code>schools.csv</code> (every school in the district). It needs the
 <a href="#google">Google Admin sign-in</a>, with reading user accounts allowed.</p>
 <ul>
   <li>A student's ID is their account's email before the <code>@</code> (<code>1234567@svsu.org</code> is student
@@ -854,7 +930,9 @@ slots, and each device sits in one.</p>
 <ol>
   <li><strong>Carts</strong> tab &rarr; <span class="btn">New cart...</span>. Give it an ID (letters, digits and dashes,
       for example <code>A114</code>; it goes on the cart's barcode), a name (<em>Room 114 Cart A</em>), its school, how many
-      slots, and optionally an OU for its devices. With no OU, they go in the school's top-level OU.</li>
+      slots, and optionally an OU for its devices: pick it from the drop-down (the school's OUs, from
+      <code>schools.csv</code> and the saved copy of Google's list) or type one. With no OU, they go in the school's
+      top-level OU.</li>
   <li><span class="btn">Print labels...</span> makes a page with the cart's barcode (<code>CART-A114</code>) and a label
       for each slot. Print it from the browser, cut the slot labels apart and stick each on its slot.</li>
   <li>Scan devices into the box under the list: each goes in the next empty slot, or the slot number you set. Scanning
@@ -882,7 +960,7 @@ not in Google).</p>
 <ul>
   <li><strong>Update Google</strong>: sends what the station is sure of for each device - asset ID, location, user and OU,
       as <a href="#google-update">Update Google</a> would tick them. School box guesses are left out.</li>
-  <li><strong>Move to an OU</strong>: type the full OU path, starting with <code>/</code>.</li>
+  <li><strong>Move to an OU</strong>: pick the OU from the drop-down, or type the full OU path, starting with <code>/</code>.</li>
   <li><strong>Disable</strong>, <strong>Re-enable</strong>, <strong>Deprovision...</strong>: as on the Device tab, 50 at a time.</li>
   <li><strong>Put in a cart</strong> (next empty slots, in the order scanned) and <strong>Take out of their carts</strong>:
       the station's records only. Run Update Google afterwards.</li>
@@ -891,8 +969,13 @@ not in Google).</p>
 <h3 id="manage-reports">Reports</h3>
 <p><span class="btn">Refresh from Google</span> reads every Chromebook in your schools' OUs (and your carts' OUs) and
 keeps a copy in <code>data\google-devices.csv</code>. The line at the top says how old the copy is; refresh it before
-you rely on a report. The copy is only for reports: anything that changes a device reads Google again first.</p>
+you rely on a report. The copy is for reports and for the <a href="#workspace">OUs in Hand out and Check in</a>:
+anything that changes a device in Google reads Google again first.</p>
 <ul>
+  <li><strong>Needs reconciling</strong>: Chromebooks with no asset ID in Google; ones where Google and the station
+      disagree on the asset ID (or Google has one asset ID on two devices); Chromebooks refused at a scan for those
+      reasons; and hand-outs and check-ins Google <a href="#updategoogle">wasn't told about</a>.
+      <span class="btn">Retry Google updates</span> sends those again, with what the station says now.</li>
   <li><strong>Haven't synced in N days</strong>: lost, broken, or sitting in a drawer.</li>
   <li><strong>No more ChromeOS updates within N months</strong>: plan their replacement.</li>
   <li><strong>Google doesn't match the station</strong>: what Update Google would change, field by field.</li>
@@ -1126,7 +1209,9 @@ to take them away. It only changes your own Start menu, and doesn't need admin r
       deprovision) and OU moves from <a href="#manage">Manage</a> too. Add-only.</td></tr>
     <tr><th scope="row"><code>data\carts.csv</code></th><td>The <a href="#carts">carts</a>: ID, school, name, OU, slots.</td></tr>
     <tr><th scope="row"><code>data\cart-log.csv</code></th><td>Every device put in or taken out of a cart, with the slot and who. Add-only.</td></tr>
-    <tr><th scope="row"><code>data\google-devices.csv</code></th><td>The copy of the Chromebook list for <a href="#manage-reports">Manage &rarr; Reports</a>. Not backed up.</td></tr>
+    <tr><th scope="row"><code>data\google-devices.csv</code></th><td>The copy of the Chromebook list for <a href="#manage-reports">Manage &rarr; Reports</a> and <a href="#workspace">the OUs in Hand out</a>. Not backed up.</td></tr>
+    <tr><th scope="row"><code>data\google-pending.csv</code></th><td>Hand-outs and check-ins <a href="#updategoogle">Google wasn't told about</a> yet, and when each was sent later. Add-only.</td></tr>
+    <tr><th scope="row"><code>data\google-exceptions.csv</code></th><td>Chromebooks from Google refused at a scan (no asset ID, or the asset IDs disagree), for the Needs reconciling report. Add-only.</td></tr>
     <tr><th scope="row"><code>schools.csv</code></th><td>The schools in the School box and their OUs, one row per OU:
       <code>School,Grade,OU</code>. A blank Grade is the school's top-level OU (spares). Grades match the roster however
       either writes them (<code>02</code>, <code>2</code>, <code>2nd</code>; <code>K</code>, <code>KG</code>). In the

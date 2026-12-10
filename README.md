@@ -1179,7 +1179,8 @@ still links them as before.
 
 The top rows show only what fits the mode (`Update-TopRowBoxes`): Serial must
 contain in Tag; School, **Student label** and Bulk swap in Hand out; Bulk return
-in Check in; Batch / PO in all three; none of them in Manage. The Student label
+in Check in; **OUs...** and **Update Google** in Hand out and Check in; Batch /
+PO in all three; none of them in Manage. The Student label
 box is the saved `PrintStudentLabel` setting (the Setup menu item, synced by
 `Set-StudentLabelPrinting`), so it is never amber. In Tag the idle banner is a
 plain **Ready**.
@@ -1426,10 +1427,14 @@ Fisher Elementary,2,/Users and Groups/Students/Fisher Elementary/2nd. Grade
 
 A blank Grade is the school's top-level OU, where spares go. Grades are
 compared by `ConvertTo-GradeKey`, so `02`, `2`, `2nd` and `Grade 2` are the
-same grade, and `K`, `KG` and `Kindergarten` are K. The shipped file has AMHS
-(6 to 12) and Fisher Elementary (K to 4), taken from a Google Admin device
-export; OUs with no devices in that export (Fisher 5th grade, if it exists)
-aren't in it. Once the station is linked to Google, the full OU list can come
+same grade, and `K`, `KG` and `Kindergarten` are K. The shipped file has every
+school with student OUs in Google Workspace - AMHS, Bennington, Fisher, MAUHS,
+MAUMS, Molly Stark, Monument, Pownal, Shaftsbury and Woodford - taken from a
+Google Admin device export (Dec 2026). Grade rows are the `Grade K` and
+`<n>th. Grade` OUs that had devices in that export; MAUHS (carts and racks) and
+MAUMS (teams, not grades) have their top-level OU only, and programs (After
+School, EarlyEd, On Point) are left out. An OU with no devices in the export
+isn't in it. The test suites use only the AMHS and Fisher rows. Once the station is linked to Google, the full OU list can come
 from the Admin SDK (`orgunits.list`) instead. An OU that doesn't start with `/`
 is skipped, and Hand out's banner says which row.
 
@@ -1550,7 +1555,9 @@ Manage (a RadioButton raises Click when it merely gets focus). Four tabs:
   Update Google..., Put in cart... / Take out of cart, Disable, Re-enable and
   Deprovision.... A serial the station never tagged can still be disabled,
   re-enabled or deprovisioned.
-- **Carts**: the carts and their slots; New / Edit / Delete; scan devices in
+- **Carts**: the carts and their slots; New / Edit / Delete (the OU is a
+  drop-down of the school's OUs, `New-OuCombo` / `Set-OuComboItems`, and can
+  still be typed); scan devices in
   (next empty slot, or a chosen one; scanning `CART-<id>` picks the cart);
   Take out; Audit; Print labels.
 - **Batch**: a scanned list (repeats dropped) and one action: Update Google,
@@ -1712,6 +1719,55 @@ asset list. `old-list.csv` (`AssetID,Serial,StudentID,StudentName,StudentText,So
 is add-only and backed up; whether an entry still waits is worked out from
 `assignments.csv`.
 
+## Workspace devices and Google on hand-out (`21-Workspace.ps1`)
+
+Hand out and Check in work on Chromebooks already enrolled in Google Workspace,
+not only on devices tagged or imported here.
+
+- **The list.** `Get-ListOus` is the School box's school's top-level OU
+  (`Get-SchoolListOu`, from schools.csv; `Set-HandOutSchool` calls
+  `Update-WorkspaceList`) plus any OUs picked with the button beside Find
+  (`$btnOus`, saved as `DistributionOus` in `config.json`). Check in uses the
+  same school (`HandOutSchool`). `Get-ListIds` then appends
+  `Get-WorkspaceListIds`: the Chromebooks of those OUs (children included,
+  `Test-OuUnder`) in the saved copy `data\google-devices.csv` that the station
+  doesn't have, plus any whose serial or asset ID contains the Find text (four
+  characters or more). A row's ID is Google's asset ID, or the serial when
+  Google has none or the ID is taken; `$script:WorkspaceRows` maps it to the
+  record. `Update-RowContent`, `Set-RowStyle` and `Test-RowMatch` hand those
+  rows to `Update-WorkspaceRow` / `Get-WorkspaceRowText`. Google's
+  `annotatedUser` is never shown or read into the station. The copy is indexed
+  once per change (`Get-WorkspaceIndex`); `Set-GoogleCacheDevice` puts a live
+  answer into it and keeps the file's date (the age of the last full read).
+- **A scan.** A value that isn't a station device goes to
+  `Invoke-WorkspaceScan`: `Find-WorkspaceDevice` looks in the copy, then
+  (signed in) in Google (`Find-GoogleDevice`, then `Find-GoogleDeviceByAsset`,
+  query `asset_id:`), whatever the OU. A hand-out then adds it
+  (`Add-WorkspaceDevice`: an `Assigned` row noted `from Google Workspace (<OU>)`)
+  and carries on in `Invoke-HandOutDevice`. Check in adds it as available.
+- **Safeguards** (`Get-WorkspaceCheck`; `Get-StationDeviceCheck` for station
+  devices, re-checked live when signed in): only `ACTIVE`; Google's asset ID
+  must equal the station's, appear on one Chromebook only, and - for a device
+  the station doesn't know - exist and not be one of the station's IDs;
+  outside the listed OUs needs a Yes (`Read-SwapAnswer`). Refusals are logged
+  in `data\google-exceptions.csv`.
+- **Update Google** (`UpdateGoogleOnHandOut`, default on; the `Update Google`
+  box and Setup menu item). After a hand-out, `Invoke-GoogleAfterScan` calls
+  `Invoke-StationGoogleSync`, which reads the device live and sends the rows
+  `Get-GoogleUpdatePlan` ticks (asset ID, location, user = student ID, OU)
+  through `Invoke-GoogleUpdate`. A check-in (verified, exception, bulk return)
+  sends only the cleared user (and a missing asset ID). A swapped-out device is
+  not cleared until it is scanned in. A failure never undoes the hand-out: a
+  `pending` row goes in `data\google-pending.csv` (`done` when it is sent later;
+  the last row per device wins, `Get-GooglePending`).
+- **Needs reconciling** (`Reconcile` in `$script:FleetReports`,
+  `Get-ReconcileRows`): no asset ID in Google, asset IDs that disagree, scan
+  refusals not in the copy, and the retry list. `Retry Google updates`
+  (`Invoke-GooglePendingRetry`) resends with the station's current state.
+
+The `-UiTest` sandbox starts with `UpdateGoogleOnHandOut` off and no OUs; the
+`Workspace` suite turns them on with Google replaced.
+
 ## Folder layout
 
 ```
@@ -1727,6 +1783,7 @@ asset-tagger\
               device-status.csv, imports.csv, import-followups.csv, device-places.csv,
               client_secret_*.json (Google), google-signin.dat (encrypted), google-changes.csv,
               carts.csv, cart-log.csv, google-devices.csv (Manage),
+              google-pending.csv, google-exceptions.csv (Workspace devices),
               records-reviewed.txt, errors.log, station.lock,
               backups\, reports\, exports\
   lib\        Avery-Engine.ps1, Dymo-Engine.ps1, Avery-Designer.ps1,
@@ -1823,6 +1880,7 @@ would:
 | `18-Carts.ps1` | Chromebook carts: carts, slots, the cart log, audits, slot labels |
 | `19-Fleet.ps1` | Google in bulk: disable, re-enable, deprovision, move, Update Google for a list; the copy of the Chromebook list and its reports |
 | `20-Manage.ps1` | Manage (Device, Carts, Batch, Reports), shown in the main window as a fourth mode, and the Manage button |
+| `21-Workspace.ps1` | Chromebooks from Google Workspace in Hand out and Check in (OUs..., safeguards), Update Google on each hand-out and check-in, the retry list, Needs reconciling |
 
 Rules for editing:
 

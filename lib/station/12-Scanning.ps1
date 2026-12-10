@@ -86,7 +86,8 @@ function Update-ModeButtons {
 function Update-TopRowBoxes {
     # The boxes at the top that fit the mode: the serial qualifier in Tag
     # devices; the School box, student labels and bulk swap in Hand out; bulk
-    # return in Check in. Batch / PO (a note on every record) in all three.
+    # return in Check in; OUs... and Update Google in both. Batch / PO (a note
+    # on every record) in all three.
     # None while Manage is on.
     $m = if ($script:ManageOn) { '' } else { $script:ScanMode }
     $lblQual.Visible = ($m -eq 'Tag'); $txtQual.Visible = ($m -eq 'Tag')
@@ -95,6 +96,8 @@ function Update-TopRowBoxes {
     if ($chkBulkSwap) { $chkBulkSwap.Visible = ($m -eq 'HandOut') }
     if ($chkStudentLabel) { $chkStudentLabel.Visible = ($m -eq 'HandOut') }
     if ($chkBulkReturn) { $chkBulkReturn.Visible = ($m -eq 'CheckIn') }
+    if ($chkUpdateGoogle) { $chkUpdateGoogle.Visible = ($m -in 'HandOut', 'CheckIn') }
+    if ($btnOus) { $btnOus.Visible = ($m -in 'HandOut', 'CheckIn') }
 }
 
 function Set-ScanMode {
@@ -355,7 +358,9 @@ function Invoke-HandOutUndoAction {
     catch { Set-Status 'NOT UNDONE' "$($_.Exception.Message) Nothing changed." 'error'; return $false }
     if ($script:HandOutUndoStack) { while ($script:HandOutUndoStack.Contains("$AssetId")) { $script:HandOutUndoStack.Remove("$AssetId") } }
     Select-DeviceRow $AssetId
-    Set-Status $r.Main $r.Sub $r.Kind
+    # Google: back with the student who had it before, or nobody's.
+    $g = if ($script:IssuedByAsset.ContainsKey("$AssetId")) { Invoke-GoogleAfterScan -HandedOut $AssetId } else { Invoke-GoogleAfterScan -CheckedIn @($AssetId) }
+    Set-Status $r.Main "$($r.Sub)$($g.Text)" $r.Kind
     return $true
 }
 
@@ -493,12 +498,13 @@ function Get-HeldQuestion([string]$AssetId, $Holder, $Student) {
     return "$AssetId is checked out to $(Format-Student $Holder)$since.`r`n`r`nCheck it in from $($Holder.Name) and hand it out to $(Format-Student $Student)?"
 }
 
-function Invoke-HandOutDevice([string]$AssetId) {
-    # The held student gets this tagged device.
+function Invoke-HandOutDevice([string]$AssetId, [string]$Prefix = '') {
+    # The held student gets this tagged device. -Prefix starts the banner.
     $s = $script:PendingStudent
     $plan = Get-IssuePlan -StudentId $s.Id -Device $AssetId
-    $prefix = ''
+    $prefix = $Prefix
     $heldAsked = $false
+    $done = @()
     if ($plan.Action -eq 'has-device') {
         # The student has another device: a swap, if the operator says so.
         $owned = @(Get-StudentDevices $s.Id)
@@ -522,7 +528,6 @@ function Invoke-HandOutDevice([string]$AssetId) {
             $heldAsked = $true
         }
         $why = if ($script:BulkSwap) { "returned on the record: replaced by $AssetId in a bulk hand-out (old device not collected yet)" } else { "returned: swapped for $AssetId" }
-        $done = @()
         try {
             foreach ($o in $owned) {
                 $null = Invoke-Return -AssetId $o -Note $why
@@ -559,7 +564,11 @@ function Invoke-HandOutDevice([string]$AssetId) {
             }
             Clear-PendingStudent
             Select-FreeDevice
-            Set-Status $r.Main "$prefix$($r.Sub)$(Get-FreeDeviceText)" $r.Kind
+            # Google: this device to the student. A device swapped out keeps
+            # the student in Google until it is scanned back in.
+            $g = Invoke-GoogleAfterScan -HandedOut $AssetId
+            $kind = if ($g.Warn -and $r.Kind -eq 'ok') { 'warn' } else { $r.Kind }
+            Set-Status $r.Main "$prefix$($r.Sub)$($g.Text)$(Get-FreeDeviceText)" $kind
             Show-HandOutActions $AssetId
         }
         'already' {
@@ -701,8 +710,9 @@ function Invoke-HandOutScan([string]$Value) {
         return
     }
     if ($d.State -ne 'tagged') {
-        if (Test-UnknownStudent $Value) { return }
-        Set-Status 'NOT A TAGGED DEVICE' "'$Value' is not an asset tag or serial of a device this station has tagged. Nothing was done. Hand out works on tagged devices: tag new boxes in Tag new devices first." 'error'
+        # A Chromebook in Google Workspace the station doesn't have yet.
+        if (Invoke-WorkspaceScan $Value 'HandOut') { return }
+        Set-Status 'NOT A TAGGED DEVICE' "'$Value' is not an asset tag or serial of a device this station has, and not a Chromebook in Google either. Nothing was done. Tag new boxes in Tag new devices first." 'error'
         return
     }
     Select-DeviceRow $d.AssetId
@@ -713,6 +723,14 @@ function Invoke-HandOutScan([string]$Value) {
                 elseif (Test-SpareDevice $d.AssetId) { 'Nobody has it: it is a spare.' } elseif ((Get-Command Format-DeviceCart -ErrorAction SilentlyContinue) -and (Format-DeviceCart $d.AssetId)) { "Nobody has it: it is in $(Format-DeviceCart $d.AssetId)." } else { 'Nobody has it.' }
         Set-Status 'SCAN THE STUDENT FIRST' "$($d.AssetId) (serial $($d.Serial)). $with Scan the student's card first, then the device." 'warn'
         Show-DeviceActions $d.AssetId
+        return
+    }
+    # What Google says about it (the saved copy): active, the same asset ID,
+    # and in the picked OUs - or a Yes.
+    $chk = Get-StationDeviceCheck $d.AssetId
+    if ($chk.Title) { Set-Status $chk.Title $chk.Text 'error'; return }
+    if ($chk.Question -and -not (Read-SwapAnswer $chk.Question 'Device is in another OU')) {
+        Set-Status 'NOT HANDED OUT' "$($d.AssetId) stays where it is. Still holding $(Format-Student $script:PendingStudent) for their device." 'warn'
         return
     }
     Invoke-HandOutDevice $d.AssetId
@@ -751,7 +769,8 @@ function Invoke-BulkReturnScan([string]$Value) {
         }
         $r = Invoke-Return -AssetId $a -Note 'bulk return: student not scanned'
         $script:BulkReturnCount++
-        Set-Status $r.Main "$($r.Sub) The student was not scanned (bulk return). Checked in this session: $($script:BulkReturnCount)." 'ok'
+        $g = Invoke-GoogleAfterScan -CheckedIn @($a)
+        Set-Status $r.Main "$($r.Sub) The student was not scanned (bulk return).$($g.Text) Checked in this session: $($script:BulkReturnCount)." $(if ($g.Warn) { 'warn' } else { 'ok' })
         Show-ReturnActions $a -Just
         return
     }
@@ -760,7 +779,9 @@ function Invoke-BulkReturnScan([string]$Value) {
         try { $r = Set-DeviceCondition -AssetId $a -Status 'Spare' -Note 'collected in bulk return' }
         catch { Set-Status 'NOT CHANGED' "$($_.Exception.Message)" 'error'; return }
         $script:BulkReturnCount++
-        Set-Status $r.Main "$($r.Sub) Checked in this session: $($script:BulkReturnCount)." 'ok'
+        # Back in hand: now the student comes off it in Google.
+        $g = Invoke-GoogleAfterScan -CheckedIn @($a)
+        Set-Status $r.Main "$($r.Sub)$($g.Text) Checked in this session: $($script:BulkReturnCount)." $(if ($g.Warn) { 'warn' } else { 'ok' })
         Show-ReturnActions $a -Just
         return
     }
@@ -803,8 +824,9 @@ function Invoke-CheckInScan([string]$Value) {
             Show-ExceptionAction "'$Value' (not in the roster)"
             return
         }
-        if (Test-UnknownStudent $Value) { return }
-        Set-Status 'NOT A TAGGED DEVICE' "'$Value' is not an asset tag or serial of a device this station has tagged. Nothing was checked in." 'error'
+        # A Chromebook in Google Workspace the station doesn't have yet: added.
+        if (Invoke-WorkspaceScan $Value 'CheckIn') { return }
+        Set-Status 'NOT A TAGGED DEVICE' "'$Value' is not an asset tag or serial of a device this station has, and not a Chromebook in Google either. Nothing was checked in." 'error'
         return
     }
     Select-DeviceRow $d.AssetId
@@ -847,7 +869,9 @@ function Confirm-CheckInStudent($Student) {
     if ([string]$h.StudentId -eq [string]$Student.Id) {
         $r = Invoke-Return -AssetId $pd.AssetId -Note ("$($txtBatch.Text)".Trim())
         Clear-PendingDevice
-        Set-Status $r.Main "$($r.Sub) Verified: $(Format-Student $Student) is the student it was checked out to." $r.Kind
+        $g = Invoke-GoogleAfterScan -CheckedIn @($pd.AssetId)
+        $kind = if ($g.Warn -and $r.Kind -eq 'ok') { 'warn' } else { $r.Kind }
+        Set-Status $r.Main "$($r.Sub) Verified: $(Format-Student $Student) is the student it was checked out to.$($g.Text)" $kind
         Show-ReturnActions $pd.AssetId -Just
         return
     }
@@ -879,7 +903,8 @@ function Invoke-CheckInException($Action) {
     Clear-PendingDevice
     # Unselected, so the red shows (a selected row is drawn grey).
     if ($script:ItemById.ContainsKey($a)) { $script:ItemById[$a].Selected = $false; $script:ItemById[$a].EnsureVisible() }
-    Set-Status "EXCEPTION $a" "Checked in anyway and flagged red in the list. Returned by $($Action.By); it was checked out to $($h.Name) ($($h.StudentId))." 'warn'
+    $g = Invoke-GoogleAfterScan -CheckedIn @($a)
+    Set-Status "EXCEPTION $a" "Checked in anyway and flagged red in the list. Returned by $($Action.By); it was checked out to $($h.Name) ($($h.StudentId)).$($g.Text)" 'warn'
     Show-ReturnActions $a -Just
 }
 

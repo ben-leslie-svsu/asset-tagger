@@ -13,7 +13,8 @@ Write-Host "`n=== Manage: carts, Google fleet, the window ==="
 
 # ---- setup: schools, a Google sign-in, five free tagged devices
 $script:SchoolsPath = Join-Path $script:UiTestSandbox 'schools.csv'
-Copy-Item -LiteralPath (Join-Path $script:AppRoot 'schools.csv') -Destination $script:SchoolsPath
+# The two schools this suite was written for, from the shipped schools.csv.
+Set-Content -LiteralPath $script:SchoolsPath -Value @(Get-Content -LiteralPath (Join-Path $script:AppRoot 'schools.csv') | Where-Object { $_ -match '^(School|AMHS|Fisher Elementary),' }) -Encoding UTF8
 Initialize-Students
 $fisherTop = (Find-School 'Fisher Elementary').Top
 $amhsTop = (Find-School 'AMHS').Top
@@ -340,6 +341,11 @@ $d.Dialog.Dispose()
 # Carts tab.
 $e = & $u.DoCartEdit -New -NoShow
 $e.Id.Text = 'C-9'; $e.Name.Text = ''; $e.School.Text = 'AMHS'
+$ous = @($e.Ou.Items | ForEach-Object { [string]$_ })
+XCheck 'cart editor: OU is a drop-down of the school''s OUs' ($e.Ou -is [System.Windows.Forms.ComboBox] -and $e.Ou.DropDownStyle -eq 'DropDown' -and ($ous -contains $amhsTop) -and -not @($ous | Where-Object { -not (Test-OuUnder $_ $amhsTop) }).Count) "$($ous.Count)"
+$e.School.Text = 'Fisher Elementary'
+XCheck '  follows the School box' (@($e.Ou.Items) -contains $fisherTop -and -not (@($e.Ou.Items) -contains $amhsTop))
+$e.School.Text = 'AMHS'
 & $e.DoSave
 XCheck 'cart editor: error shown, not saved' ($e.Error.Text -like '*name*' -and -not (Find-Cart 'C-9'))
 $e.Name.Text = 'Science Cart'; $e.Slots.Value = 3
@@ -371,7 +377,7 @@ XCheck 'batch: no parameter box for disable' (-not $u.Ou.Visible -and -not $u.Ca
 & $u.DoBatch
 XCheck 'batch: disable' ($script:FakeDevs.d2.status -eq 'DISABLED' -and $u.BatchResult.Text -like 'Disable in Google: 1 done, 0 failed, 1 skipped.*') $u.BatchResult.Text
 $u.Action.SelectedItem = 'Move to an OU in Google'
-XCheck 'batch: OU box for a move' ((XIsOn $u.Ou) -and -not (XIsOn $u.Cart))
+XCheck 'batch: OU box for a move, a drop-down of OUs' ((XIsOn $u.Ou) -and -not (XIsOn $u.Cart) -and (@($u.Ou.Items) -contains $fisherTop) -and (@($u.Ou.Items) -contains $amhsTop))
 $u.Ou.Text = ''
 & $u.DoBatch
 XCheck 'batch: move needs an OU' ($u.BatchResult.Text -like 'Type the OU*')

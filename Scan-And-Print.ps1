@@ -274,6 +274,8 @@ try {
 
 . (Get-StationPart '20-Manage.ps1')
 
+. (Get-StationPart '21-Workspace.ps1')
+
 if ($UiTest) {
     # Build and populate every control without ever showing the window.
     # The self-tests were written for a station that starts in Tag devices.
@@ -546,10 +548,14 @@ if ($UiTest) {
     # Nothing on the window may sit on anything else at its design size. The
     # template caption and the two sheet buttons share one slot on purpose -
     # only one side is ever visible - so that pair is an exception. So is the
-    # serial qualifier and the School box: Tag devices shows one, Hand out the other;
-    # and Student label (Hand out) and Bulk return (Check in).
+    # top-row boxes of different modes, which are never shown together (the
+    # serial qualifier in Tag; School, Bulk swap and Student label in Hand out;
+    # Bulk return in Check in).
     $shared = @($lblTemplate, $btnStart, $btnSheet)
-    $qualSide = @($lblQual, $txtQual, $chkStudentLabel); $schoolSide = @($lblSchool, $cboSchool, $chkBulkReturn)
+    $modeOf = @{}
+    foreach ($c in @($lblQual, $txtQual)) { $modeOf[$c] = 'Tag' }
+    foreach ($c in @($lblSchool, $cboSchool, $chkBulkSwap, $chkStudentLabel)) { $modeOf[$c] = 'HandOut' }
+    $modeOf[$chkBulkReturn] = 'CheckIn'
     $ctls = @($form.Controls)
     $overlaps = @()
     for ($i = 0; $i -lt $ctls.Count; $i++) {
@@ -558,7 +564,7 @@ if ($UiTest) {
             if (($shared -contains $a) -and ($shared -contains $b)) { continue }
             # Manage's panel covers the scanning area on purpose, only while Manage is on.
             if ($a -eq $pnlManage -or $b -eq $pnlManage) { continue }
-            if ((($qualSide -contains $a) -and ($schoolSide -contains $b)) -or (($schoolSide -contains $a) -and ($qualSide -contains $b))) { continue }
+            if ($modeOf.ContainsKey($a) -and $modeOf.ContainsKey($b) -and $modeOf[$a] -ne $modeOf[$b]) { continue }
             if ($a.Bounds.IntersectsWith($b.Bounds)) { $overlaps += "'$($a.Text)$($a.Name)' $($a.Bounds) x '$($b.Text)$($b.Name)' $($b.Bounds)" }
         }
     }

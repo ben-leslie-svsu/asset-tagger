@@ -337,6 +337,7 @@ function Format-CacheAge($Cache) {
 # ---------------------------------------------------------------- reports
 
 $script:FleetReports = [ordered]@{
+    Reconcile    = 'Needs reconciling: no asset ID in Google, Google and the station disagree, or Google not updated'
     NotSynced    = "Haven't synced in N days (lost, broken or in a drawer)"
     EndOfUpdates = 'No more ChromeOS updates within N months'
     NeedsUpdate  = "Google doesn't match the station (Update Google would change it)"
@@ -358,6 +359,7 @@ function Get-FleetReport {
     param([string]$Kind, $Cache, [int]$Number = 0)
     if (-not $script:FleetReports.Contains($Kind)) { throw "Unknown report '$Kind'." }
     $devs = if ($Cache) { @($Cache.Devices) } else { @() }
+    if ($Kind -eq 'Reconcile') { return @(Get-ReconcileRows -Cache $Cache) }
     if ($Kind -ne 'Carts' -and -not $Cache) { throw 'No copy of the Chromebook list yet: press Refresh from Google.' }
     $stationBySerial = @{}
     foreach ($a in @($script:AssignedById.Keys)) { $stationBySerial[(ConvertTo-SerialKey $script:AssignedById[$a])] = [string]$a }

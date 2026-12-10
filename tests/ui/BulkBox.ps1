@@ -65,7 +65,7 @@ XCheck 'menu off -> box unticked' (-not $chkBulkReturn.Checked)
 # Smallest window: still clear of the Clear button.
 $old = $form.Size
 $form.Size = $form.MinimumSize; [System.Windows.Forms.Application]::DoEvents()
-XCheck 'smallest window: boxes clear of Find/Clear and inside' (-not $chkBulkSwap.Bounds.IntersectsWith($btnClearSearch.Bounds) -and $chkBulkReturn.Right -le $form.ClientSize.Width) "$($chkBulkSwap.Bounds) $($btnClearSearch.Bounds)"
+XCheck 'smallest window: boxes clear of Find/Clear/OUs and inside' (-not $chkBulkSwap.Bounds.IntersectsWith($btnClearSearch.Bounds) -and -not $chkBulkSwap.Bounds.IntersectsWith($btnOus.Bounds) -and $chkBulkReturn.Right -le $form.ClientSize.Width) "$($chkBulkSwap.Bounds) $($btnClearSearch.Bounds)"
 $form.Size = $old
 $script:SwapAnswerOverride = $null
 Set-StudentLabelPrinting $false

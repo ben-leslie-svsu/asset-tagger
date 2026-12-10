@@ -17,11 +17,13 @@ $txtBatch.Text = ''
 $keys = @('01', '1', '1st', '1st.', 'Grade 1', '6th. Grade', '12', 'K', 'KG', 'Grade K', 'PK3', 'ee4') | ForEach-Object { ConvertTo-GradeKey $_ }
 XCheck 'grade spellings' (($keys -join ',') -eq '1,1,1,1,1,6,12,K,K,K,PK3,EE4') ($keys -join ',')
 
-# The shipped schools.csv: AMHS and Fisher Elementary, a top OU each.
+# The shipped schools.csv, cut to the two schools this suite was written for:
+# AMHS and Fisher Elementary, a top OU and grades each.
 $shipped = Join-Path $script:AppRoot 'schools.csv'
 XCheck 'schools.csv ships beside the script' (Test-Path -LiteralPath $shipped)
+XCheck '  with every school, not only the two tested here' (@(Import-Csv -LiteralPath $shipped | ForEach-Object { $_.School } | Sort-Object -Unique).Count -ge 10)
 $script:SchoolsPath = Join-Path $script:UiTestSandbox 'schools.csv'
-$lines = @(Get-Content -LiteralPath $shipped) + @('Bad School,1,Students/Bad School/1st Grade')
+$lines = @(Get-Content -LiteralPath (Join-Path $script:AppRoot 'schools.csv') | Where-Object { $_ -match '^(School|AMHS|Fisher Elementary),' }) + @('Bad School,1,Students/Bad School/1st Grade')
 Set-Content -LiteralPath $script:SchoolsPath -Value $lines -Encoding UTF8
 if (Test-Path -LiteralPath $script:PlacesPath) { Remove-Item -LiteralPath $script:PlacesPath }
 Set-Content -LiteralPath $script:StudentsPath -Value @(

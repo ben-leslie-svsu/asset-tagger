@@ -537,8 +537,20 @@ $miStudentLabels.Add_CheckedChanged({
     else { Set-Status 'STUDENT LABELS OFF' 'Hand-outs no longer print a student label. Print one when needed with Student label on the banner or in the device window.' 'ok' }
     Reset-Input
 })
-$mnuSetup.Add_DropDownOpening({ $script:LabelMenuSync = $true; $miStudentLabels.Checked = [bool]$cfg.PrintStudentLabel; $script:LabelMenuSync = $false })
+$mnuSetup.Add_DropDownOpening({ $script:LabelMenuSync = $true; $miStudentLabels.Checked = [bool]$cfg.PrintStudentLabel; $miUpdateGoogle.Checked = [bool]$cfg.UpdateGoogleOnHandOut; $script:LabelMenuSync = $false })
 [void]$mnuSetup.DropDownItems.Add($miStudentLabels)
+# Update Google with each hand-out and check-in: saved, on to start with.
+$miUpdateGoogle = New-Object System.Windows.Forms.ToolStripMenuItem 'Update Google with each hand-out and check-in'
+$miUpdateGoogle.CheckOnClick = $true
+$miUpdateGoogle.Checked = [bool]$cfg.UpdateGoogleOnHandOut
+$miUpdateGoogle.Add_CheckedChanged({
+    if ($script:LabelMenuSync) { return }
+    Set-GoogleUpdating ([bool]$miUpdateGoogle.Checked)
+    if ($chkUpdateGoogle) { $chkUpdateGoogle.Checked = [bool]$miUpdateGoogle.Checked }
+    if ($miUpdateGoogle.Checked) { Set-Status 'GOOGLE UPDATES ON' 'Each hand-out moves the Chromebook to the student''s OU and sets its location, asset ID and user (the student ID); each check-in clears the user. When Google can''t be reached, the device goes on the retry list (Manage > Reports).' 'ok' }
+    else { Set-Status 'GOOGLE UPDATES OFF' 'Hand-outs and check-ins are recorded here only. Send them later with Manage > Update Google.' 'warn' }
+    Reset-Input
+})
 [void]$mnuSetup.DropDownItems.Add($miBulkSwap)
 # Bulk return: for the pile of old devices after a bulk swap. Check in then takes
 # the device alone. Never saved, like bulk swap.
@@ -561,6 +573,7 @@ $miBulkReturn.Add_CheckedChanged({
     Reset-Input
 })
 [void]$mnuSetup.DropDownItems.Add($miBulkReturn)
+[void]$mnuSetup.DropDownItems.Add($miUpdateGoogle)
 
 # The same two switches as boxes on the main window (right of Find), so it is
 # obvious when one is on: amber while on. A click flips the menu item, which
@@ -591,12 +604,15 @@ function Sync-BulkBox($Box, [bool]$On) {
     if ($On) { $Box.BackColor = $clrWarn; $Box.ForeColor = [System.Drawing.Color]::White }
     else { $Box.BackColor = [System.Drawing.Color]::Transparent; $Box.ForeColor = $clrInk }
 }
-$chkBulkSwap = New-BulkBox 'chkBulkSwap' 'Bulk swap' 636 112 $miBulkSwap 'Setup > Bulk swap: in Hand out, a student who already has a device gets the new one without the question; the old one is marked Not collected. Off every time the station starts.'
-$chkBulkReturn = New-BulkBox 'chkBulkReturn' 'Bulk return' 754 126 $miBulkReturn 'Setup > Bulk return: Check in takes the device alone, no student scan. Off every time the station starts.'
+$chkBulkSwap = New-BulkBox 'chkBulkSwap' 'Bulk swap' 562 92 $miBulkSwap 'Setup > Bulk swap: in Hand out, a student who already has a device gets the new one without the question; the old one is marked Not collected. Off every time the station starts.'
+$chkBulkReturn = New-BulkBox 'chkBulkReturn' 'Bulk return' 656 106 $miBulkReturn 'Setup > Bulk return: Check in takes the device alone, no student scan. Off every time the station starts.'
 # Student label (Hand out): the saved Setup setting, not a session one, so it
 # is never amber. It shares the spot of Bulk return, which shows in Check in.
-$chkStudentLabel = New-BulkBox 'chkStudentLabel' 'Student label' 754 126 $miStudentLabels 'Setup > Print a student label with every hand-out: a student label prints on the Brother printer with each hand-out. Saved: it stays as it is after a restart.'
+$chkStudentLabel = New-BulkBox 'chkStudentLabel' 'Student label' 660 102 $miStudentLabels 'Setup > Print a student label with every hand-out: a student label prints on the Brother printer with each hand-out. Saved: it stays as it is after a restart.'
 $chkStudentLabel.Checked = [bool]$cfg.PrintStudentLabel
+# Update Google (Hand out and Check in): saved, like Student label.
+$chkUpdateGoogle = New-BulkBox 'chkUpdateGoogle' 'Update Google' 768 112 $miUpdateGoogle 'Setup > Update Google with each hand-out and check-in: a hand-out moves the Chromebook to the student''s OU and sets its location, asset ID and user (the student ID); a check-in clears the user. Saved: it stays as it is after a restart.'
+$chkUpdateGoogle.Checked = [bool]$cfg.UpdateGoogleOnHandOut
 $miBulkSwap.Add_CheckedChanged({ Sync-BulkBox $chkBulkSwap ([bool]$miBulkSwap.Checked) })
 $miBulkReturn.Add_CheckedChanged({ Sync-BulkBox $chkBulkReturn ([bool]$miBulkReturn.Checked) })
 Sync-BulkBox $chkBulkSwap $false; Sync-BulkBox $chkBulkReturn $false

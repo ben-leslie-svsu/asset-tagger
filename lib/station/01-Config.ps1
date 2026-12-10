@@ -55,6 +55,13 @@ $defaults = @{
     # Students' Google accounts are <student ID>@<this>. Empty: the domain of
     # the account signed in to Google Admin.
     StudentEmailDomain       = ''
+    # Hand out and Check in: the OUs whose Chromebooks the list shows from the
+    # saved copy of Google's list, beside the station's own devices. Empty:
+    # the station's own devices only. Picked with the OUs... button.
+    DistributionOus          = @()
+    # Update Google with each hand-out (OU, location, asset ID, student ID)
+    # and check-in (the student is cleared). The box in Hand out and Check in.
+    UpdateGoogleOnHandOut    = $true
 }
 
 if (-not $ConfigPath) { $ConfigPath = Join-Path $script:AppRoot 'config.json' }
@@ -115,6 +122,11 @@ $script:CartLogPath = Join-Path (Split-Path -Parent $script:AssignPath) 'cart-lo
 # A copy of the Chromebook list from Google Admin (Manage > Reports). Not backed
 # up: Refresh reads it again.
 $script:GoogleDevicesPath = Join-Path (Split-Path -Parent $script:AssignPath) 'google-devices.csv'
+# Hand-outs and check-ins Google could not be told about yet (retried from
+# Manage > Reports), and Workspace devices refused at a scan (no asset ID in
+# Google, or Google and the station disagree). See 21-Workspace.ps1.
+$script:GooglePendingPath = Join-Path (Split-Path -Parent $script:AssignPath) 'google-pending.csv'
+$script:GoogleExceptionsPath = Join-Path (Split-Path -Parent $script:AssignPath) 'google-exceptions.csv'
 
 # -UiTest simulates real scans and saves config. Pointed at the station's own
 # files it consumes real asset IDs (six were lost that way before this guard)
@@ -132,6 +144,8 @@ if ($UiTest) {
     $script:CartsPath = Join-Path $sandbox 'carts.csv'
     $script:CartLogPath = Join-Path $sandbox 'cart-log.csv'
     $script:GoogleDevicesPath = Join-Path $sandbox 'google-devices.csv'
+    $script:GooglePendingPath = Join-Path $sandbox 'google-pending.csv'
+    $script:GoogleExceptionsPath = Join-Path $sandbox 'google-exceptions.csv'
     $script:AssetCsvPath = Join-Path $sandbox ([System.IO.Path]::GetFileName($script:AssetCsvPath))
     $script:AssignPath   = Join-Path $sandbox ([System.IO.Path]::GetFileName($script:AssignPath))
     $script:StudentsPath = Join-Path $sandbox ([System.IO.Path]::GetFileName($script:StudentsPath))
@@ -148,6 +162,10 @@ if ($UiTest) {
     # The simulated scans use made-up serials; a qualifier set on the station
     # would refuse them all. It is tested on its own further down.
     $cfg['SerialMustContain'] = ''
+    # Never tell Google about a simulated hand-out; the suites that test it
+    # turn it on with Google itself replaced.
+    $cfg['UpdateGoogleOnHandOut'] = $false
+    $cfg['DistributionOus'] = @()
     $script:UiTestSandbox = $sandbox
     Write-Host "UiTest sandbox   : $sandbox (the station's own files are not touched)"
 }
@@ -233,7 +251,7 @@ function Save-Config {
         'SerialPattern', 'StripPrefixes', 'SerialMustContain', 'DryRun', 'LowStockWarning',
         'BackupFolder', 'BackupKeep', 'BackupKeepDays', 'BackupEveryMinutes',
         'StudentsCsv', 'IssuesCsv', 'StudentLabelTemplate', 'PrintStudentLabel', 'StudentHoldSeconds',
-        'SchoolsCsv', 'HandOutSchool'
+        'SchoolsCsv', 'HandOutSchool', 'DistributionOus', 'UpdateGoogleOnHandOut'
     )
     $out = [ordered]@{}
     foreach ($k in $order) { if ($cfg.Contains($k)) { $out[$k] = $cfg[$k] } }
