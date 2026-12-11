@@ -372,6 +372,7 @@ function ConvertTo-GoogleDevice($d) {
         User = [string]$d.annotatedUser; LastSync = [string]$d.lastSync; Enrolled = [string]$d.lastEnrollmentTime
         OsVersion = [string]$d.osVersion; AutoUpdateThrough = [string]$d.autoUpdateThrough
         LastUser = (Get-GoogleLastUser $d.recentUsers)
+        BootMode = [string]$d.bootMode; UpdateState = [string]$d.osUpdateStatus.state
     }
 }
 

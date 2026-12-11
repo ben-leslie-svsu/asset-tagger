@@ -728,9 +728,9 @@ function New-ManageWindow {
     $script:ManUi.ShowNumber = {
         $u = $script:ManUi
         $k = & $u.ReportKey
-        $u.Number.Visible = $k -in 'NotSynced', 'EndOfUpdates'
+        $u.Number.Visible = $k -in 'NotSynced', 'EndOfUpdates', 'NeedsAttention'
         $u.NumLabel.Visible = $u.Number.Visible
-        if ($k -eq 'NotSynced') { $u.NumLabel.Text = 'Days'; $u.Number.Value = 30 }
+        if ($k -in 'NotSynced', 'NeedsAttention') { $u.NumLabel.Text = 'Days'; $u.Number.Value = 30 }
         if ($k -eq 'EndOfUpdates') { $u.NumLabel.Text = 'Months'; $u.Number.Value = 6 }
         $u.Retry.Visible = ($k -eq 'Reconcile')
     }

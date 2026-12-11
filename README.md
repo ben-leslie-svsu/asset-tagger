@@ -1672,7 +1672,10 @@ a row's `LastUser` when the device it writes came from a look-up without it.
 **Reports** (`Get-FleetReport`, `$script:FleetReports`): `NotSynced` (N days),
 `EndOfUpdates` (within N months), `NeedsUpdate` (what Update Google would
 change; student OUs from the synced list only, so no call per student),
-`NotTagged`, `NotInGoogle`, `Status` (disabled or deprovisioned, or
+`NeedsAttention` (active devices in developer mode, with an update waiting
+for a restart, past their last update, or not synced in N days; reads
+`bootMode` and `osUpdateStatus.state`, which Google already reports, so no OU
+setting changes), `NotTagged`, `NotInGoogle`, `Status` (disabled or deprovisioned, or
 decommissioned/broken here but active in Google), `Carts`.
 `Export-FleetReport` writes `data\exports\chromebooks-<report>-<stamp>.csv`.
 

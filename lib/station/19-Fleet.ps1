@@ -366,7 +366,7 @@ function Invoke-CartBatch {
 
 # LastUser: the most recent account signed in (Google's recentUsers), for the
 # list in Hand out and Check in. Local only: the copy is not backed up.
-$script:GoogleCacheColumns = @('DeviceId', 'Serial', 'AssetId', 'Location', 'User', 'OU', 'Status', 'Model', 'OsVersion', 'AutoUpdateThrough', 'LastSync', 'Enrolled', 'LastUser')
+$script:GoogleCacheColumns = @('DeviceId', 'Serial', 'AssetId', 'Location', 'User', 'OU', 'Status', 'Model', 'OsVersion', 'AutoUpdateThrough', 'LastSync', 'Enrolled', 'LastUser', 'BootMode', 'UpdateState')
 
 function Get-FleetOus {
     # The OUs to read: each school's top-level OU and each cart's OU, without
@@ -391,7 +391,7 @@ function Update-GoogleDeviceCache {
     $ous = @(Get-FleetOus)
     if (-not $ous.Count) { throw 'schools.csv has no top-level OUs (and no cart has an OU), so the station does not know which Chromebooks are yours. Add the schools first.' }
     $token = Get-GoogleAccessToken
-    $fields = 'chromeosdevices(deviceId,serialNumber,status,model,orgUnitPath,annotatedAssetId,annotatedLocation,annotatedUser,lastSync,lastEnrollmentTime,osVersion,autoUpdateThrough,recentUsers(type,email)),nextPageToken'
+    $fields = 'chromeosdevices(deviceId,serialNumber,status,model,orgUnitPath,annotatedAssetId,annotatedLocation,annotatedUser,lastSync,lastEnrollmentTime,osVersion,autoUpdateThrough,recentUsers(type,email),bootMode,osUpdateStatus(state)),nextPageToken'
     $seen = @{}
     $rows = New-Object System.Collections.ArrayList
     foreach ($o in $ous) {
@@ -425,7 +425,8 @@ function Read-GoogleDeviceCache {
     $list = foreach ($r in @(Import-Csv -LiteralPath $script:GoogleDevicesPath)) {
         @{ DeviceId = "$($r.DeviceId)"; Serial = "$($r.Serial)"; AssetId = "$($r.AssetId)"; Location = "$($r.Location)"; User = "$($r.User)"
            OU = "$($r.OU)"; Status = "$($r.Status)"; Model = "$($r.Model)"; OsVersion = "$($r.OsVersion)"; AutoUpdateThrough = "$($r.AutoUpdateThrough)"
-           LastSync = "$($r.LastSync)"; Enrolled = "$($r.Enrolled)"; LastUser = "$($r.LastUser)" }
+           LastSync = "$($r.LastSync)"; Enrolled = "$($r.Enrolled)"; LastUser = "$($r.LastUser)"
+           BootMode = "$($r.BootMode)"; UpdateState = "$($r.UpdateState)" }
     }
     return @{ Devices = @($list); At = (Get-Item -LiteralPath $script:GoogleDevicesPath).LastWriteTime }
 }
@@ -448,6 +449,7 @@ $script:FleetReports = [ordered]@{
     NeedsUpdate  = "Google doesn't match the station (Update Google would change it)"
     NotTagged    = 'In Google, not tagged at this station'
     NotInGoogle  = 'Tagged at this station, not in Google'
+    NeedsAttention = 'Needs attention: developer mode, update waiting for a reboot, no more updates, not synced in N days'
     Status       = 'Disabled or deprovisioned, or decommissioned here but active in Google'
     Carts        = 'Every device in a cart, by cart and slot'
 }
@@ -506,6 +508,26 @@ function Get-FleetReport {
                 [void]$out.Add((& $row $d $stationBySerial[(ConvertTo-SerialKey $d.Serial)] $iss))
             }
             return @($out | Sort-Object { "$($_.UpdatesTo)" })
+        }
+        'NeedsAttention' {
+            # Only Directory API fields that Google already reports: no OU setting changes needed.
+            $days = if ($Number -gt 0) { $Number } else { 30 }
+            $cut = [DateTime]::UtcNow.AddDays(-$days)
+            $today = (Get-Date).Date
+            foreach ($d in $devs) {
+                if ($d.Status -ne 'ACTIVE') { continue }
+                $why = [System.Collections.Generic.List[string]]::new()
+                if ("$($d.BootMode)" -eq 'Dev') { $why.Add('Developer mode is on.') }
+                if ("$($d.UpdateState)" -eq 'updateStateNeedReboot') { $why.Add('Update downloaded: needs a restart.') }
+                $aue = & $parse $d.AutoUpdateThrough
+                if ($aue -and $aue.Date -lt $today) { $why.Add("No more updates since $($aue.ToString('yyyy-MM-dd')).") }
+                $at = & $parse $d.LastSync
+                if (-not $at) { $why.Add('Never synced.') }
+                elseif ($at -lt $cut) { $why.Add("Last synced $([int]([DateTime]::UtcNow - $at).TotalDays) days ago.") }
+                if ($why.Count -eq 0) { continue }
+                [void]$out.Add((& $row $d $stationBySerial[(ConvertTo-SerialKey $d.Serial)] ($why -join ' ')))
+            }
+            return @($out)
         }
         'NeedsUpdate' {
             $script:GoogleStudentsFromList = $true

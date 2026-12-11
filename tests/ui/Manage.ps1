@@ -271,6 +271,8 @@ XCheck 'OUs to read: the school tops (a cart OU inside one is not read twice)' (
 XCheck 'no copy yet' ((Format-CacheAge (Read-GoogleDeviceCache)) -like 'No copy*')
 $script:Calls.Clear()
 $script:FakeDevs.d1 | Add-Member -NotePropertyName recentUsers -NotePropertyValue @([pscustomobject]@{ type = 'USER_TYPE_MANAGED'; email = 'made-up-1@example.org' }) -Force
+$script:FakeDevs.d1 | Add-Member -NotePropertyName bootMode -NotePropertyValue 'Dev' -Force
+$script:FakeDevs.d2 | Add-Member -NotePropertyName osUpdateStatus -NotePropertyValue ([pscustomobject]@{ state = 'updateStateNeedReboot' }) -Force
 $cr = Update-GoogleDeviceCache
 $lists = @($script:Calls | Where-Object { $_.Uri -like '*/devices/chromeos?*' })
 XCheck 'refresh: per OU, paged, without the leading slash' ($cr.Count -eq 5 -and @($lists | Where-Object { $_.Uri -like '*pageToken=p2*' }).Count -ge 1 -and @($lists | Where-Object { $_.Uri -notlike '*maxResults=300*' -or $_.Uri -notlike '*includeChildOrgunits=true*' -or $_.Uri -notlike '*projection=FULL*' -or $_.Uri -like '*orgUnitPath=%2F*' }).Count -eq 0) "$($cr.Count) $($lists.Count)"
@@ -278,13 +280,20 @@ XCheck 'refresh: the last user asked for, never IP addresses or notes' (@($lists
 $cache = Read-GoogleDeviceCache
 XCheck 'copy read back' (@($cache.Devices).Count -eq 5 -and (Format-CacheAge $cache) -like '5 Chromebooks, read from Google just now*') (Format-CacheAge $cache)
 $s = Get-Content -LiteralPath $script:GoogleDevicesPath -TotalCount 1
-XCheck 'copy columns' ($s -eq 'DeviceId,Serial,AssetId,Location,User,OU,Status,Model,OsVersion,AutoUpdateThrough,LastSync,Enrolled,LastUser') $s
+XCheck 'copy columns' ($s -eq 'DeviceId,Serial,AssetId,Location,User,OU,Status,Model,OsVersion,AutoUpdateThrough,LastSync,Enrolled,LastUser,BootMode,UpdateState') $s
 XCheck '  the last user kept in the copy' (@($cache.Devices | Where-Object { $_.DeviceId -eq 'd1' -and $_.LastUser -eq 'made-up-1@example.org' }).Count -eq 1 -and @($cache.Devices | Where-Object { $_.DeviceId -eq 'd2' -and $_.LastUser -eq '' }).Count -eq 1)
 
 # ---- reports
 $rows = @(Get-FleetReport -Kind 'NotSynced' -Cache $cache -Number 30)
 XCheck 'report: not synced in 30 days' ($rows.Count -eq 1 -and $rows[0].AssetId -eq $a4 -and $rows[0].Issue -like 'Last synced 120 days ago*') "$($rows.Count)"
 XCheck 'report: not synced in 200 days: none' (@(Get-FleetReport -Kind 'NotSynced' -Cache $cache -Number 200).Count -eq 0)
+XCheck 'refresh asks for boot mode and update state' ($lists[0].Uri -like '*bootMode*' -and $lists[0].Uri -like '*osUpdateStatus(state)*') $lists[0].Uri
+$rows = @(Get-FleetReport -Kind 'NeedsAttention' -Cache $cache -Number 30)
+$na = @{}; foreach ($r in $rows) { $na[$r.Serial] = $r.Issue }
+XCheck 'needs attention: developer mode' (@($rows | Where-Object { $_.Issue -like '*Developer mode*' }).Count -eq 1) ($rows | ForEach-Object { $_.Issue }) 
+XCheck 'needs attention: restart for an update' (@($rows | Where-Object { $_.Issue -like '*needs a restart*' }).Count -eq 1)
+XCheck 'needs attention: old and unsynced in one line' (@($rows | Where-Object { $_.AssetId -eq $a4 -and $_.Issue -like '*No more updates since*' -and $_.Issue -like '*Last synced 120 days ago*' }).Count -eq 1)
+XCheck 'needs attention: three devices, none deprovisioned' ($rows.Count -eq 3) "$($rows.Count)"
 $rows = @(Get-FleetReport -Kind 'EndOfUpdates' -Cache $cache -Number 6)
 XCheck 'report: end of updates' ($rows.Count -eq 1 -and $rows[0].AssetId -eq $a4 -and $rows[0].Issue -like 'No more updates since 2025-06-01*') "$($rows.Count)"
 $rows = @(Get-FleetReport -Kind 'NotTagged' -Cache $cache)
