@@ -828,6 +828,38 @@ function Build-PoolView {
     }
 }
 
+function Export-PoolList {
+    <#
+        The list as it is on screen - the rows Find shows, in the order sorted,
+        the columns that are open - as a CSV in data\exports (it holds
+        students' names: it stays on this PC). Returns @{ Path; Count }.
+    #>
+    $dir = Join-Path ([System.IO.Path]::GetDirectoryName($script:AssignPath)) 'exports'
+    if (-not (Test-Path -LiteralPath $dir)) { [void](New-Item -ItemType Directory -Path $dir) }
+    $cols = @(for ($i = 0; $i -lt $lvPool.Columns.Count; $i++) { if ($lvPool.Columns[$i].Width -gt 0) { $i } })
+    $mode = switch ($script:ScanMode) { 'HandOut' { 'hand-out' } 'CheckIn' { 'check-in' } default { 'tag' } }
+    $lab = if (${function:ConvertTo-FileLabel}) { ConvertTo-FileLabel $script:Filter } else { '' }
+    $path = Join-Path $dir ('list-{0}{1}-{2}.csv' -f $mode, $(if ($lab) { "-$lab" } else { '' }), (Get-Date -Format 'yyyyMMdd-HHmmss'))
+    $lines = [System.Collections.Generic.List[string]]::new()
+    $lines.Add((@(foreach ($i in $cols) { ConvertTo-CsvField $lvPool.Columns[$i].Text }) -join ','))
+    foreach ($it in $lvPool.Items) {
+        $lines.Add((@(foreach ($i in $cols) { ConvertTo-CsvField $(if ($i -lt $it.SubItems.Count) { $it.SubItems[$i].Text } else { '' }) }) -join ','))
+    }
+    Set-Content -LiteralPath $path -Value $lines -Encoding UTF8
+    return @{ Path = $path; Count = $lvPool.Items.Count }
+}
+
+function Invoke-PoolListExport {
+    # Reports > Export this list (CSV): saves it, says where, and opens it.
+    try {
+        $r = Export-PoolList
+        $script:LastListExport = $r.Path
+        Set-Status 'LIST EXPORTED' "$($r.Count) row$(if ($r.Count -ne 1) { 's' }) saved to $($r.Path)" 'idle'
+        if (-not $UiTest) { try { Invoke-Item -LiteralPath $r.Path } catch { } }
+    } catch { Set-Status 'NOT EXPORTED' "$($_.Exception.Message)" 'error' }
+    Reset-Input
+}
+
 function Update-MatchLabel {
     if ($script:Filter -eq '') {
         $lblMatch.Text = ''

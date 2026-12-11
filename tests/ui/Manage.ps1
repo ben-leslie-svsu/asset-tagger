@@ -513,6 +513,49 @@ XCheck 'reports: exported' ($u.LastExport -and (Test-Path $u.LastExport)) $u.Rep
 & $u.DoToBatch
 XCheck 'reports: sent to the batch list' ($u.List.Text -eq $a4 -and $u.Tabs.SelectedIndex -eq 2)
 
+# Filters, sorting, and what's shown is what's exported, copied and sent.
+$fr = @(
+    @{ AssetId = 'A1'; Serial = 'S1'; Status = 'ACTIVE'; Model = 'Lenovo 100e'; OU = "$amhsTop/Grade 9"; Location = ''; User = ''; LastSync = ''; UpdatesTo = ''; Issue = 'x' },
+    @{ AssetId = 'A2'; Serial = 'S2'; Status = 'DISABLED'; Model = 'HP G9'; OU = $fisherTop; Location = 'Room 4'; User = ''; LastSync = ''; UpdatesTo = ''; Issue = 'y' }
+)
+XCheck 'report filter: words, status, model, school, OU' ((Test-ReportRowMatch $fr[0] @{ Text = 'lenovo grade' }) -and -not (Test-ReportRowMatch $fr[1] @{ Text = 'lenovo' }) -and (Test-ReportRowMatch $fr[1] @{ Status = 'DISABLED' }) -and -not (Test-ReportRowMatch $fr[0] @{ Model = 'HP G9' }) -and (Test-ReportRowMatch $fr[0] @{ Place = 'School: AMHS' }) -and -not (Test-ReportRowMatch $fr[1] @{ Place = 'School: AMHS' }) -and (Test-ReportRowMatch $fr[0] @{ Place = $amhsTop }) -and (Test-ReportRowMatch $fr[0] @{}))
+$ch = Get-ReportChoices $fr
+XCheck '  choices: schools first, then OUs; statuses; models' ($ch.Places[0] -like 'School: *' -and ($ch.Places -contains "$amhsTop/Grade 9") -and ($ch.Statuses -join ',') -eq 'ACTIVE,DISABLED' -and $ch.Models.Count -eq 2) ($ch.Places -join ' | ')
+XCheck '  copy text: a header and a line per row, tabs' (((ConvertTo-ReportTsv $fr) -split "`r`n").Count -eq 3 -and (ConvertTo-ReportTsv $fr).StartsWith("AssetId`tSerial`tStatus"))
+XCheck '  file label' ((ConvertTo-FileLabel 'School: AMHS DISABLED') -eq 'amhs-disabled')
+# A report with rows from both schools (the real reports are tested above).
+$origReport = ${function:Get-FleetReport}
+function Get-FleetReport { param($Kind, $Cache, $Number) return @(
+    @{ AssetId = $a4; Serial = $sn[$a4]; Status = 'ACTIVE'; Model = 'HP G9'; OU = $amhsTop; Location = ''; User = ''; LastSync = '2026-01-01'; UpdatesTo = ''; Issue = 'a' },
+    @{ AssetId = 'B1'; Serial = 'SB1'; Status = 'ACTIVE'; Model = 'Lenovo 100e'; OU = $fisherTop; Location = ''; User = ''; LastSync = '2026-02-01'; UpdatesTo = ''; Issue = 'b' },
+    @{ AssetId = 'B2'; Serial = 'SB2'; Status = 'DISABLED'; Model = 'Lenovo 100e'; OU = "$fisherTop/Grade K"; Location = ''; User = ''; LastSync = '2026-03-01'; UpdatesTo = ''; Issue = 'c' }) }
+& $u.DoReport
+$nAll = $u.ReportList.Items.Count
+XCheck 'report: drop-downs filled from its rows' ($nAll -ge 2 -and $u.ReportStatus.Items[0] -eq 'Any status' -and $u.ReportPlace.Items.Count -ge 2 -and $u.ReportModel.Items.Count -ge 2 -and $u.ReportCount.Text -eq "$nAll devices.") "$nAll $($u.ReportCount.Text)"
+$u.ReportPlace.SelectedIndex = [Math]::Max(1, $u.ReportPlace.Items.IndexOf("School: Fisher Elementary"))
+$nF = $u.ReportList.Items.Count
+XCheck 'report: a school picked, fewer shown, the count says so' ($nF -ge 1 -and $nF -lt $nAll -and $u.ReportCount.Text -eq "Showing $nF of $nAll devices." -and -not @($u.ReportList.Items | Where-Object { -not (Test-OuUnder $_.Tag.OU $fisherTop) }).Count) $u.ReportCount.Text
+& $u.DoReportCopy
+XCheck '  copy: the rows shown' ((($u.LastCopy -split "`r`n").Count - 1) -eq $nF -and $u.ReportCount.Text -like "Copied $nF row*")
+& $u.DoExport
+XCheck '  export: the rows shown, the filter in the file name, Open on' (((Get-Content -LiteralPath $u.LastExport).Count - 1) -eq $nF -and $u.LastExport -like '*-fisher-elementary-*' -and $u.ReportOpen.Enabled) $u.LastExport
+& $u.DoReportOpen
+XCheck '  Open (a test opens nothing)' ($u.ReportCount.Text -like 'Would open *')
+& $u.DoToBatch
+XCheck '  send to Batch: the rows shown' (@($u.List.Text -split "`r`n" | Where-Object { $_ }).Count -eq $nF)
+& $u.DoReportClearFilter
+$u.ReportFind.Text = $a4; & $u.FillReport
+XCheck 'report: Find text' ($u.ReportList.Items.Count -eq 1 -and $u.ReportList.Items[0].Text -eq $a4) "$($u.ReportList.Items.Count)"
+& $u.DoReportClearFilter
+XCheck '  Clear: every row again' ($u.ReportList.Items.Count -eq $nAll -and $u.ReportFind.Text -eq '')
+$null = $u.ReportList.Handle
+& $u.DoReportSort 0; & $u.DoReportSort 0
+$first = @($u.ReportList.Items | ForEach-Object { $_.Text })
+XCheck 'report: a heading click sorts, again reverses; Model is a column' (($first -join ',') -eq (@($first | Sort-Object -Descending) -join ',') -and $u.ReportSort.Desc -and $u.ReportList.Columns[9].Text -eq 'Model') ($first -join ',')
+& $u.DoReport
+XCheck '  the sort stays for the next Show' ((@($u.ReportList.Items | ForEach-Object { $_.Text }) -join ',') -eq ($first -join ','))
+Set-Item -Path function:Get-FleetReport -Value $origReport
+
 if ($env:ASSET_TAGGER_UITEST_SHOTS) {
     $u.Dev.Text = $a2; & $u.DoFind
     $u.Form.StartPosition = 'Manual'; $u.Form.Location = New-Object System.Drawing.Point(-4000, -4000); $u.Form.Opacity = 0

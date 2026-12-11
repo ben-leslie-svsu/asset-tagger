@@ -574,6 +574,7 @@ $miRptCheckup.ShortcutKeys = $ctrl -bor [System.Windows.Forms.Keys]::K
 [void]$mnuReports.DropDownItems.Add((New-MenuItem "Today's hand-outs (live)" { $null = Show-LiveHandOuts; Reset-Input } ($ctrl -bor [System.Windows.Forms.Keys]::H)))
 [void]$mnuReports.DropDownItems.Add((New-Object System.Windows.Forms.ToolStripSeparator))
 [void]$mnuReports.DropDownItems.Add((New-MenuItem 'Export CSV for the asset system' { Invoke-MenuButton $btnExport } ($ctrl -bor [System.Windows.Forms.Keys]::E)))
+[void]$mnuReports.DropDownItems.Add((New-MenuItem 'Export this list (CSV)' { Invoke-PoolListExport }))
 
 # Fixing a label or a pairing. Reassign lives only here: asset IDs are not
 # meant to be reused, so it is a deliberate trip to the menu.

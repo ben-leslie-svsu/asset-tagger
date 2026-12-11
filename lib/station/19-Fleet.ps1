@@ -597,13 +597,73 @@ function Get-FleetReport {
     }
 }
 
+# ---------------------------------------------------------------- report filters
+# Manage > Reports: the rows a report found, narrowed by Find text, a school
+# or OU, a status and a model. @{ Text; Place; Status; Model } - Place is
+# 'School: <name>' (every OU under its top-level OU) or an OU (it and the
+# OUs inside it). Blank parts match everything.
+$script:ReportColumns = @('AssetId', 'Serial', 'Status', 'Model', 'OU', 'Location', 'User', 'LastSync', 'UpdatesTo', 'Issue')
+
+function Get-ReportRowText($Row) {
+    return (@(foreach ($c in $script:ReportColumns) { "$($Row[$c])" }) -join ' ')
+}
+
+function Test-ReportRowMatch($Row, $Filter, [string]$Text = '') {
+    # -Text: the row's search text, worked out once (Get-ReportRowText).
+    if (-not $Filter) { return $true }
+    if ("$($Filter.Text)".Trim()) {
+        $t = if ($Text) { $Text } else { Get-ReportRowText $Row }
+        foreach ($w in ("$($Filter.Text)".Trim() -split '\s+')) { if ($t.IndexOf($w, [StringComparison]::OrdinalIgnoreCase) -lt 0) { return $false } }
+    }
+    if ($Filter.Status -and "$($Row.Status)" -ne $Filter.Status) { return $false }
+    if ($Filter.Model -and "$($Row.Model)" -ne $Filter.Model) { return $false }
+    if ($Filter.Place) {
+        if ("$($Filter.Place)".StartsWith('School: ')) {
+            $s = Find-School ("$($Filter.Place)".Substring(8))
+            if (-not ($s -and $s.Top -and (Test-OuUnder "$($Row.OU)" $s.Top))) { return $false }
+        } elseif (-not (Test-OuUnder "$($Row.OU)" $Filter.Place)) { return $false }
+    }
+    return $true
+}
+
+function Get-ReportChoices($Rows) {
+    # The drop-downs' items, from the rows a report found: @{ Places; Statuses; Models }.
+    $ous = @{}; $st = @{}; $md = @{}
+    foreach ($r in @($Rows)) {
+        $o = "$($r.OU)".Trim().TrimEnd('/'); if ($o) { $ous[$o] = $true }
+        if ("$($r.Status)") { $st["$($r.Status)"] = $true }
+        if ("$($r.Model)") { $md["$($r.Model)"] = $true }
+    }
+    $schools = @($(foreach ($s in @($script:Schools.Values)) {
+        if ($s.Top -and @($ous.Keys | Where-Object { Test-OuUnder $_ $s.Top }).Count) { "School: $($s.Name)" }
+    }) | Sort-Object)
+    return @{ Places = @($schools + @($ous.Keys | Sort-Object)); Statuses = @($st.Keys | Sort-Object); Models = @($md.Keys | Sort-Object) }
+}
+
+function ConvertTo-ReportTsv($Rows) {
+    # The rows as tab-separated text with a header, to paste into a sheet or an email.
+    $lines = [System.Collections.Generic.List[string]]::new()
+    $lines.Add($script:ReportColumns -join "`t")
+    foreach ($r in @($Rows)) { $lines.Add((@(foreach ($c in $script:ReportColumns) { ("$($r[$c])" -replace '[\t\r\n]+', ' ') }) -join "`t")) }
+    return ($lines -join "`r`n")
+}
+
+function ConvertTo-FileLabel([string]$Text) {
+    # A filter as part of a file name: letters, digits and dashes, at most 40.
+    $t = ("$Text" -replace '^School: ', '' -replace '[^A-Za-z0-9]+', '-').Trim('-').ToLowerInvariant()
+    if ($t.Length -gt 40) { $t = $t.Substring(0, 40).Trim('-') }
+    return $t
+}
+
 function Export-FleetReport {
-    # Saves report rows as a CSV in data\exports. Returns the path.
-    param([string]$Kind, $Rows)
+    # Saves report rows as a CSV in data\exports. Returns the path. -Label
+    # (the filter) goes in the file name.
+    param([string]$Kind, $Rows, [string]$Label = '')
     $dir = Join-Path ([System.IO.Path]::GetDirectoryName($script:AssignPath)) 'exports'
     if (-not (Test-Path -LiteralPath $dir)) { [void](New-Item -ItemType Directory -Path $dir) }
-    $path = Join-Path $dir ('chromebooks-{0}-{1}.csv' -f $Kind.ToLowerInvariant(), (Get-Date -Format 'yyyyMMdd-HHmmss'))
-    $cols = @('AssetId', 'Serial', 'Status', 'Model', 'OU', 'Location', 'User', 'LastSync', 'UpdatesTo', 'Issue')
+    $lab = ConvertTo-FileLabel $Label
+    $path = Join-Path $dir ('chromebooks-{0}{1}-{2}.csv' -f $Kind.ToLowerInvariant(), $(if ($lab) { "-$lab" } else { '' }), (Get-Date -Format 'yyyyMMdd-HHmmss'))
+    $cols = $script:ReportColumns
     $lines = New-Object System.Collections.ArrayList
     [void]$lines.Add($cols -join ',')
     foreach ($r in @($Rows)) { [void]$lines.Add((($cols | ForEach-Object { ConvertTo-CsvField ([string]$r[$_]) }) -join ',')) }

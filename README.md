@@ -755,7 +755,7 @@ in the scan box.
 | Menu | Items |
 | --- | --- |
 | File | Import asset IDs... (Ctrl+I), Generate asset IDs..., Import student roster..., Import existing devices..., Add an existing device..., Undo last import..., Open the station folder, Back up now, Exit |
-| Reports | Assignment report (Ctrl+P), Check-up report... (Ctrl+K), Check the records..., Student barcode sheets..., Today's hand-outs (live) (Ctrl+H), Export CSV for the asset system (Ctrl+E) |
+| Reports | Assignment report (Ctrl+P), Check-up report... (Ctrl+K), Check the records..., Student barcode sheets..., Today's hand-outs (live) (Ctrl+H), Export CSV for the asset system (Ctrl+E), Export this list (CSV) |
 | Fix | Reprint a label... (Ctrl+R), Void last, Undo last hand-out, Undo last check-in, Void a check-in..., Reassign or untag an asset ID... |
 | Setup | Labels... (Ctrl+L), Students... (Ctrl+T), Print a student label with every hand-out, Bulk swap: check old devices in without asking, Bulk return: check devices in without the student |
 | Help | Help guide (F1), About... (version, folders, PC) |
@@ -1691,7 +1691,20 @@ for a restart, past their last update, or not synced in N days; reads
 `bootMode` and `osUpdateStatus.state`, which Google already reports, so no OU
 setting changes), `NotTagged`, `NotInGoogle`, `Status` (disabled or deprovisioned, or
 decommissioned/broken here but active in Google), `Carts`.
-`Export-FleetReport` writes `data\exports\chromebooks-<report>-<stamp>.csv`.
+`Export-FleetReport` writes `data\exports\chromebooks-<report>[-<filter>]-<stamp>.csv`.
+
+**Report filters** (`$script:ReportColumns`, `Test-ReportRowMatch`,
+`Get-ReportChoices`): Find words (all must appear), a school (`School: <name>`,
+every OU under its top) or an OU, a status, a model. `DoReport` builds the
+ListViewItems once per Show (`ReportItems`, with each row's search text);
+`FillReport` filters them with `AddRange` and re-applies the column sort
+(`ReportSort`, `AssetTagger.ListSorter`). Export, Copy rows
+(`ConvertTo-ReportTsv`) and Send to Batch take `ShownReportRows`: the rows on
+screen, in that order.
+
+**Export this list** (Reports menu, `Export-PoolList` in 10-MainWindow.ps1):
+the main list's shown rows and open columns (width above 0) to
+`data\exports\list-<mode>[-<search>]-<stamp>.csv`, then opens it.
 
 ## Existing devices (old list)
 

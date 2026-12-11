@@ -91,7 +91,7 @@ closing the window, or a power cut, loses nothing.</p>
       Import student roster..., <a href="#syncstudents">Sync students from Google...</a>, Import existing devices..., <a href="#adddevice">Add an existing device...</a>,
       Undo last import..., Open the station folder, Back up now, Exit</td></tr>
     <tr><td><strong>Reports</strong></td><td>Assignment report (<kbd>Ctrl</kbd>+<kbd>P</kbd>), Check-up report...
-      (<kbd>Ctrl</kbd>+<kbd>K</kbd>), Check the records..., Student barcode sheets..., <a href="#livelist">Today's hand-outs (live)</a> (<kbd>Ctrl</kbd>+<kbd>H</kbd>), Export CSV for the asset system (<kbd>Ctrl</kbd>+<kbd>E</kbd>)</td></tr>
+      (<kbd>Ctrl</kbd>+<kbd>K</kbd>), Check the records..., Student barcode sheets..., <a href="#livelist">Today's hand-outs (live)</a> (<kbd>Ctrl</kbd>+<kbd>H</kbd>), Export CSV for the asset system (<kbd>Ctrl</kbd>+<kbd>E</kbd>), Export this list (CSV)</td></tr>
     <tr><td><strong>Fix</strong></td><td>Reprint a label... (<kbd>Ctrl</kbd>+<kbd>R</kbd>), Void last,
       <a href="#mistakes">Undo last hand-out, Undo last check-in, Void a check-in...</a>, Reassign or untag an asset ID... (asset IDs shouldn't be reused, so this one is only in the menu)</td></tr>
     <tr><td><strong>Setup</strong></td><td>Labels... (<kbd>Ctrl</kbd>+<kbd>L</kbd>), Students... (<kbd>Ctrl</kbd>+<kbd>T</kbd>),
@@ -936,6 +936,10 @@ are waiting.</p>
       Print it or save it as a PDF.</li>
   <li><strong>Reports &rarr; Export CSV for the asset system</strong> saves a two-column file (serial, asset number) for importing into the
       asset system.</li>
+  <li><strong>Reports &rarr; Export this list (CSV)</strong> saves the main list as it is on screen - the rows the search
+      box shows, in the order you sorted, with the columns that are open (Issued to and the Google columns too) - in
+      <code>data\exports\</code> and opens it. For example: search a school's name in Check in, sort by Issued to, then
+      export. It holds students' names, so it stays on this PC.</li>
 </ul>
 <p>Both make a new dated file each time and never overwrite an old one. Both reflect what is current: a voided
 device is left out of the export and listed separately in the report.</p>
@@ -1105,8 +1109,16 @@ anything that changes a device in Google reads Google again first.</p>
   <li><strong>Disabled or deprovisioned</strong>, and devices decommissioned here that are still active in Google.</li>
   <li><strong>Every device in a cart</strong>, by cart and slot.</li>
 </ul>
-<p><span class="btn">Export CSV</span> saves the report in <code>data\exports\</code>. <span class="btn">Send to Batch list</span>
-puts its devices on the Batch tab - for example, to disable everything that hasn't synced in 90 days.</p>
+<p><strong>Narrow and sort a report.</strong> Under the report picker: <em>Filter</em> (any words, in any column), a
+school or OU (a school takes every OU under its top-level OU), a status and a model - the drop-downs list only what
+the report found. The count says <em>Showing 12 of 310 devices</em>; <span class="btn">Clear</span> shows them all
+again. Click a column heading to sort (again to reverse); the sort stays for the next <span class="btn">Show</span>.</p>
+<p>Everything below works on <strong>the rows shown, in the order shown</strong>:
+<span class="btn">Export CSV</span> saves them in <code>data\exports\</code>, with the filter in the file name
+(<em>chromebooks-needsattention-amhs-...csv</em>), and <span class="btn">Open</span> opens that file (in Excel, say).
+<span class="btn">Copy rows</span> copies them with a header row, to paste into a sheet, an email or a ticket.
+<span class="btn">Send to Batch list</span> puts their devices on the Batch tab - for example, to disable everything at
+one school that hasn't synced in 90 days.</p>
 <div class="tip">The copy holds only what the reports need: serial, asset ID, location, user (a student ID or slot
 label), OU, status, model, ChromeOS version, update end date, last sync, and the account last signed in to each
 Chromebook (for the <a href="#googlecolumns">list's Last sign-in column</a>). No IP addresses, notes or usage. It stays

@@ -456,10 +456,27 @@ function New-ManageWindow {
     $bShow = New-ManButton $pRep 'btnReportShow' 'Show' 620 50 80
     # Needs reconciling: the hand-outs and check-ins Google wasn't told about, again.
     $bRetry = New-ManButton $pRep 'btnRetryGoogle' 'Retry Google updates' 706 50 150
-    $lvR = New-ManList $pRep 'lvReport' 10 86 846 386 @('Asset', 64, 'Serial', 110, 'Status', 96, 'OU', 170, 'Location', 130, 'User', 80, 'Last sync', 86, 'Updates to', 80, 'Issue', 320)
-    $lblRc = New-ManLabel $pRep '' 10 482 540 24
-    $bExp = New-ManButton $pRep 'btnReportExport' 'Export CSV' 560 478 130
-    $bTo = New-ManButton $pRep 'btnReportToBatch' 'Send to Batch list' 700 478 156
+    # Filters: Find text, a school or OU, a status, a model.
+    $null = New-ManLabel $pRep 'Filter' 10 92 40
+    $txtRf = New-ManText $pRep 'txtReportFind' 50 88 156 24
+    $cboRp = New-Object System.Windows.Forms.ComboBox
+    $cboRp.Name = 'cboReportPlace'; $cboRp.DropDownStyle = 'DropDownList'; $cboRp.MaxDropDownItems = 20
+    $cboRp.Location = New-Object System.Drawing.Point(212, 88); $cboRp.Size = New-Object System.Drawing.Size(250, 24)
+    $cboRs = New-Object System.Windows.Forms.ComboBox
+    $cboRs.Name = 'cboReportStatus'; $cboRs.DropDownStyle = 'DropDownList'
+    $cboRs.Location = New-Object System.Drawing.Point(468, 88); $cboRs.Size = New-Object System.Drawing.Size(126, 24)
+    $cboRm = New-Object System.Windows.Forms.ComboBox
+    $cboRm.Name = 'cboReportModel'; $cboRm.DropDownStyle = 'DropDownList'; $cboRm.MaxDropDownItems = 20
+    $cboRm.Location = New-Object System.Drawing.Point(600, 88); $cboRm.Size = New-Object System.Drawing.Size(180, 24)
+    foreach ($c in @($cboRp, $cboRs, $cboRm)) { $pRep.Controls.Add($c) }
+    $bRclr = New-ManButton $pRep 'btnReportClearFilter' 'Clear' 786 86 70 28
+    $lvR = New-ManList $pRep 'lvReport' 10 120 846 352 @('Asset', 64, 'Serial', 110, 'Status', 96, 'OU', 170, 'Location', 130, 'User', 80, 'Last sync', 86, 'Updates to', 80, 'Issue', 320, 'Model', 150)
+    $lblRc = New-ManLabel $pRep '' 10 482 300 24
+    $bOpen = New-ManButton $pRep 'btnReportOpen' 'Open' 316 478 60
+    $bCopy = New-ManButton $pRep 'btnReportCopy' 'Copy rows' 382 478 90
+    $bExp = New-ManButton $pRep 'btnReportExport' 'Export CSV' 478 478 110
+    $bTo = New-ManButton $pRep 'btnReportToBatch' 'Send to Batch list' 594 478 150
+    $bExp.Width = 110; $bTo.Left = 594
 
     $script:ManUi = @{
         Form = $dlg; Who = $who; Google = $btnG; Tabs = $tabs; Close = $close
@@ -469,7 +486,8 @@ function New-ManageWindow {
         CartScan = $txtCs; CartSlot = $numS; CartPut = $bPut; Audit = $txtAu; AuditRun = $bAud; AuditClear = $bAuC; CartResult = $txtCr
         List = $txtL; ListCount = $lblN; ListClear = $bClr; Action = $cboA; Run = $bRun; ParamLabel = $lblP; Ou = $txtOu; Cart = $cboC; BatchResult = $txtBr
         CacheLabel = $lblCache; CacheRefresh = $bRef; Report = $cboR; NumLabel = $lblNum; Number = $numR; Show = $bShow; Retry = $bRetry; ReportList = $lvR; ReportCount = $lblRc; Export = $bExp; ToBatch = $bTo
-        Target = $null; Live = $null; ReportRows = @(); ReportKind = ''; LastExport = ''
+        ReportFind = $txtRf; ReportPlace = $cboRp; ReportStatus = $cboRs; ReportModel = $cboRm; ReportClear = $bRclr; ReportCopy = $bCopy; ReportOpen = $bOpen
+        Target = $null; Live = $null; ReportRows = @(); ReportKind = ''; LastExport = ''; ReportItems = @(); ReportSort = $null; ReportFilling = $false
     }
 
     # ---------------- shared
@@ -859,28 +877,109 @@ function New-ManageWindow {
     $script:ManUi.DoReport = {
         $u = $script:ManUi
         $k = & $u.ReportKey
-        $u.ReportList.BeginUpdate(); $u.ReportList.Items.Clear()
+        $items = [System.Collections.Generic.List[object]]::new()
         try {
             $rows = @(Get-FleetReport -Kind $k -Cache (Read-GoogleDeviceCache) -Number ([int]$u.Number.Value))
             $u.ReportRows = $rows; $u.ReportKind = $k
             foreach ($r in $rows) {
                 $sync = if ($r.LastSync -and "$($r.LastSync)".Length -ge 10) { "$($r.LastSync)".Substring(0, 10) } else { '' }
-                [void]$u.ReportList.Items.Add((New-ManItem @($r.AssetId, $r.Serial, $r.Status, $r.OU, $r.Location, $r.User, $sync, $r.UpdatesTo, $r.Issue) $r))
+                $it = New-ManItem @($r.AssetId, $r.Serial, $r.Status, $r.OU, $r.Location, $r.User, $sync, $r.UpdatesTo, $r.Issue, $r.Model) $r
+                $items.Add(@{ Item = $it; Row = $r; Text = (Get-ReportRowText $r) })
             }
-            $u.ReportCount.Text = "$($rows.Count) device$(if ($rows.Count -ne 1) { 's' })."
-        } catch { $u.ReportRows = @(); $u.ReportCount.Text = $_.Exception.Message }
-        $u.ReportList.EndUpdate()
-        $u.Export.Enabled = [bool]@($u.ReportRows).Count; $u.ToBatch.Enabled = $u.Export.Enabled
+        } catch { $u.ReportRows = @(); $u.ReportItems = @(); $u.ReportList.Items.Clear(); $u.ReportCount.Text = $_.Exception.Message; & $u.ReportButtons; return }
+        $u.ReportItems = $items.ToArray()
+        & $u.FillReportChoices
+        & $u.FillReport
+    }
+    $script:ManUi.FillReportChoices = {
+        # The drop-downs from this report's rows; a pick still there is kept.
+        $u = $script:ManUi
+        $ch = Get-ReportChoices $u.ReportRows
+        $u.ReportFilling = $true
+        try {
+            foreach ($p in @(@($u.ReportPlace, 'Every school and OU', $ch.Places), @($u.ReportStatus, 'Any status', $ch.Statuses), @($u.ReportModel, 'Any model', $ch.Models))) {
+                $c = $p[0]; $keep = [string]$c.SelectedItem
+                $c.BeginUpdate(); $c.Items.Clear(); [void]$c.Items.Add($p[1]); foreach ($x in @($p[2])) { [void]$c.Items.Add([string]$x) }; $c.EndUpdate()
+                $i = $c.Items.IndexOf($keep); $c.SelectedIndex = [Math]::Max(0, $i)
+            }
+        } finally { $u.ReportFilling = $false }
+    }
+    $script:ManUi.ReportFilter = {
+        $u = $script:ManUi
+        $pick = { param($c) if ($c.SelectedIndex -gt 0) { [string]$c.SelectedItem } else { '' } }
+        return @{ Text = $u.ReportFind.Text.Trim(); Place = (& $pick $u.ReportPlace); Status = (& $pick $u.ReportStatus); Model = (& $pick $u.ReportModel) }
+    }
+    $script:ManUi.FillReport = {
+        # The report's rows that pass the filters, in the sort picked.
+        $u = $script:ManUi
+        if ($u.ReportFilling) { return }
+        $f = & $u.ReportFilter
+        $show = [System.Collections.Generic.List[System.Windows.Forms.ListViewItem]]::new()
+        foreach ($x in @($u.ReportItems)) { if (Test-ReportRowMatch $x.Row $f $x.Text) { $show.Add($x.Item) } }
+        $u.ReportList.BeginUpdate()
+        try {
+            if ($u.ReportList.ListViewItemSorter) { $u.ReportList.ListViewItemSorter = $null }
+            $u.ReportList.Items.Clear()
+            $u.ReportList.Items.AddRange($show.ToArray())
+            if ($u.ReportSort -and ('AssetTagger.ListSorter' -as [type])) { [void][AssetTagger.ListSorter]::Apply($u.ReportList, $u.ReportSort.Column, $u.ReportSort.Desc) }
+        } finally { $u.ReportList.EndUpdate() }
+        $all = @($u.ReportItems).Count
+        $u.ReportCount.Text = if ($show.Count -ne $all) { "Showing $($show.Count) of $all device$(if ($all -ne 1) { 's' })." } else { "$all device$(if ($all -ne 1) { 's' })." }
+        & $u.ReportButtons
+    }
+    $script:ManUi.ReportButtons = {
+        $u = $script:ManUi
+        $on = [bool]$u.ReportList.Items.Count
+        $u.Export.Enabled = $on; $u.ToBatch.Enabled = $on; $u.ReportCopy.Enabled = $on
+        $u.ReportOpen.Enabled = [bool]($u.LastExport -and [IO.File]::Exists($u.LastExport))
+    }
+    $script:ManUi.ShownReportRows = {
+        # The rows on screen, in the order shown.
+        return @($script:ManUi.ReportList.Items | ForEach-Object { $_.Tag })
+    }
+    $script:ManUi.DoReportSort = {
+        param([int]$Column)
+        $u = $script:ManUi
+        if (-not ('AssetTagger.ListSorter' -as [type])) { return }
+        $desc = [bool]($u.ReportSort -and $u.ReportSort.Column -eq $Column -and -not $u.ReportSort.Desc)
+        $u.ReportSort = @{ Column = $Column; Desc = $desc }
+        [void][AssetTagger.ListSorter]::Apply($u.ReportList, $Column, $desc)
+    }
+    $script:ManUi.DoReportClearFilter = {
+        $u = $script:ManUi
+        $u.ReportFilling = $true
+        try { $u.ReportFind.Text = ''; foreach ($c in @($u.ReportPlace, $u.ReportStatus, $u.ReportModel)) { if ($c.Items.Count) { $c.SelectedIndex = 0 } } } finally { $u.ReportFilling = $false }
+        & $u.FillReport
     }
     $script:ManUi.DoExport = {
         $u = $script:ManUi
-        if (-not @($u.ReportRows).Count) { return }
-        try { $u.LastExport = Export-FleetReport -Kind $u.ReportKind -Rows $u.ReportRows; $u.ReportCount.Text = "Saved to $($u.LastExport)" }
+        $rows = & $u.ShownReportRows
+        if (-not $rows.Count) { return }
+        $f = & $u.ReportFilter
+        $label = (@($f.Place, $f.Status, $f.Model, $f.Text) | Where-Object { $_ }) -join ' '
+        try { $u.LastExport = Export-FleetReport -Kind $u.ReportKind -Rows $rows -Label $label; $u.ReportCount.Text = "Saved $($rows.Count) row$(if ($rows.Count -ne 1) { 's' }) to $($u.LastExport)" }
         catch { $u.ReportCount.Text = "NOT SAVED: $($_.Exception.Message)" }
+        & $u.ReportButtons
+    }
+    $script:ManUi.DoReportOpen = {
+        $u = $script:ManUi
+        if (-not ($u.LastExport -and [IO.File]::Exists($u.LastExport))) { return }
+        if ($UiTest) { $u.ReportCount.Text = "Would open $($u.LastExport)"; return }
+        try { Invoke-Item -LiteralPath $u.LastExport } catch { $u.ReportCount.Text = "COULD NOT OPEN: $($_.Exception.Message)" }
+    }
+    $script:ManUi.DoReportCopy = {
+        $u = $script:ManUi
+        $rows = & $u.ShownReportRows
+        if (-not $rows.Count) { return }
+        $u.LastCopy = ConvertTo-ReportTsv $rows
+        try {
+            if (-not $UiTest) { [System.Windows.Forms.Clipboard]::SetText($u.LastCopy) }
+            $u.ReportCount.Text = "Copied $($rows.Count) row$(if ($rows.Count -ne 1) { 's' }): paste into a sheet or an email."
+        } catch { $u.ReportCount.Text = "NOT COPIED: $($_.Exception.Message)" }
     }
     $script:ManUi.DoToBatch = {
         $u = $script:ManUi
-        $lines = @($u.ReportRows | ForEach-Object { if ($_.AssetId) { $_.AssetId } else { $_.Serial } } | Where-Object { $_ })
+        $lines = @((& $u.ShownReportRows) | ForEach-Object { if ($_.AssetId) { $_.AssetId } else { $_.Serial } } | Where-Object { $_ })
         if (-not $lines.Count) { return }
         $u.List.Text = ($lines -join "`r`n")
         $u.Tabs.SelectedIndex = 2
@@ -892,6 +991,16 @@ function New-ManageWindow {
     $bRetry.Add_Click({ & $script:ManUi.DoRetry })
     $bExp.Add_Click({ & $script:ManUi.DoExport })
     $bTo.Add_Click({ & $script:ManUi.DoToBatch })
+    $bCopy.Add_Click({ & $script:ManUi.DoReportCopy })
+    $bOpen.Add_Click({ & $script:ManUi.DoReportOpen })
+    $bRclr.Add_Click({ & $script:ManUi.DoReportClearFilter })
+    $lvR.Add_ColumnClick({ param($s, $e) & $script:ManUi.DoReportSort $e.Column })
+    foreach ($c in @($cboRp, $cboRs, $cboRm)) { $c.Add_SelectedIndexChanged({ & $script:ManUi.FillReport }) }
+    # Find text: once typing stops for a moment.
+    $script:ReportFindTimer = New-Object System.Windows.Forms.Timer
+    $script:ReportFindTimer.Interval = 300
+    $script:ReportFindTimer.Add_Tick({ $script:ReportFindTimer.Stop(); & $script:ManUi.FillReport })
+    $txtRf.Add_TextChanged({ $script:ReportFindTimer.Stop(); $script:ReportFindTimer.Start() })
 
     $btnG.Add_Click({
         Show-GoogleDialog -Owner $script:ManUi.Form
