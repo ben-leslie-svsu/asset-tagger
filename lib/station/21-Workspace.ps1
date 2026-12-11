@@ -71,11 +71,13 @@ function Get-WorkspaceIndex {
     $c = Read-GoogleDeviceCache
     $bySerial = @{}; $byAsset = @{}
     foreach ($d in @($c.Devices)) {
-        $s = ConvertTo-SerialKey $d.Serial
+        # Inline, not ConvertTo-SerialKey: thousands of rows.
+        $s = "$($d.Serial)".Trim().ToUpperInvariant()
         if ($s) { $bySerial[$s] = $d }
-        $a = ConvertTo-SerialKey $d.AssetId
+        $a = "$($d.AssetId)".Trim().ToUpperInvariant()
         if ($a -and "$($d.Status)" -ne 'DEPROVISIONED') {
-            if (-not $byAsset.ContainsKey($a)) { $byAsset[$a] = New-Object System.Collections.ArrayList }
+            # ::new, not New-Object: thousands of rows.
+            if (-not $byAsset.ContainsKey($a)) { $byAsset[$a] = [System.Collections.ArrayList]::new() }
             [void]$byAsset[$a].Add($d)
         }
     }
@@ -163,8 +165,10 @@ function Get-ListOus {
     return @(Get-DistributionOus)
 }
 
-function Test-InDistributionOus([string]$Ou) {
-    foreach ($o in @(Get-ListOus)) { if (Test-OuUnder $Ou $o) { return $true } }
+function Test-InDistributionOus([string]$Ou, $Ous = $null) {
+    # -Ous: the list OUs, worked out once by a caller asking for many devices.
+    $list = if ($null -ne $Ous) { $Ous } else { @(Get-ListOus) }
+    foreach ($o in @($list)) { if (Test-OuUnder $Ou $o) { return $true } }
     return $false
 }
 
@@ -308,7 +312,7 @@ function Test-StationRowListed([string]$Id, $Filter) {
     # OU. A device none of these knows is listed (so a newly tagged one
     # doesn't vanish); an asset ID with no device isn't.
     $sn = if ($script:AssignedById.ContainsKey($Id)) { [string]$script:AssignedById[$Id] } else { '' }
-    $staging = [bool](Get-Command Get-StagedSchool -ErrorAction SilentlyContinue)
+    $staging = [bool]${function:Get-StagedSchool}
     $st = if ($sn -and $staging) { Find-School (Get-StagedSchool $Id) } else { $null }
     $stTop = if ($st) { "$($st.Top)".Trim() } else { '' }
     $out = $script:IssuedByAsset -and $script:IssuedByAsset.ContainsKey($Id)
@@ -342,16 +346,23 @@ function Get-WorkspaceListIds {
     $memo = "$($ix.Key)|$($ous -join ';')|$($script:AssignedById.Count)|$(if ($f.Length -ge 4) { $f })"
     if ($script:WorkspaceMemo -eq $memo) { return $script:WorkspaceIds }
     $have = @{}
-    foreach ($s in @($script:AssignedBySerial.Keys)) { $have[(ConvertTo-SerialKey $s)] = $true }
+    foreach ($s in @($script:AssignedBySerial.Keys)) { $have["$s".Trim().ToUpperInvariant()] = $true }
+    # Thousands of Chromebooks share a few dozen OUs: each OU is checked once.
+    $inOu = @{}
     $taken = @{}
     foreach ($x in @($script:Pool) + @($script:AssignedById.Keys)) { $taken["$x"] = $true }
     if ($script:OldByAsset) { foreach ($x in @($script:OldByAsset.Keys)) { $taken["$x"] = $true } }
     $rows = @{}
     foreach ($d in $ix.Devices) {
         if ("$($d.Status)" -eq 'DEPROVISIONED') { continue }
-        $sk = ConvertTo-SerialKey $d.Serial
+        $sk = "$($d.Serial)".Trim().ToUpperInvariant()
         if (-not $sk -or $have.ContainsKey($sk)) { continue }
-        $show = ($ous.Count -and (Test-InDistributionOus $d.OU))
+        $show = $false
+        if ($ous.Count) {
+            $ou = "$($d.OU)"
+            if (-not $inOu.ContainsKey($ou)) { $inOu[$ou] = (Test-InDistributionOus $ou $ous) }
+            $show = $inOu[$ou]
+        }
         if (-not $show -and $f.Length -ge 4) {
             $show = ("$($d.Serial)".IndexOf($f, [StringComparison]::OrdinalIgnoreCase) -ge 0) -or ("$($d.AssetId)".IndexOf($f, [StringComparison]::OrdinalIgnoreCase) -ge 0)
         }
@@ -375,7 +386,7 @@ function Get-WorkspaceRowState($Device) {
     # What a Workspace row says in the Status column.
     if ("$($Device.Status)" -ne 'ACTIVE') { return "$("$($Device.Status)".Substring(0, 1))$("$($Device.Status)".Substring(1).ToLowerInvariant()) in Google" }
     if (-not "$($Device.AssetId)".Trim()) { return 'No asset ID' }
-    $ix = Get-WorkspaceIndex
+    $ix = if ($script:GoogleRowCtx) { $script:GoogleRowCtx.Ix } else { Get-WorkspaceIndex }
     $k = ConvertTo-SerialKey $Device.AssetId
     if ((Find-TaggedAssetId $Device.AssetId) -or (Get-AssetIdMatch $Device.AssetId) -or ($ix -and $ix.ByAsset.ContainsKey($k) -and @($ix.ByAsset[$k]).Count -gt 1)) { return 'Asset ID clash' }
     return 'In Google'
@@ -500,7 +511,7 @@ function Get-WorkspaceCheck {
     if (-not $ous.Count) { return $r }
     $picked = if ($ous.Count -eq 1) { $ous[0] } else { "the $($ous.Count) OUs listed ($(@($ous | ForEach-Object { Format-OuName $_ }) -join ', '))" }
     # A staged device goes by its school, not where Google has it yet.
-    if ($AssetId -and (Get-Command Test-StagingCurrent -ErrorAction SilentlyContinue) -and (Test-StagingCurrent $AssetId)) {
+    if ($AssetId -and ${function:Test-StagingCurrent} -and (Test-StagingCurrent $AssetId)) {
         $sc = Find-School (Get-StagedSchool $AssetId)
         if ($sc -and "$($sc.Top)".Trim()) {
             if (-not (Test-InDistributionOus $sc.Top)) { $r.Question = "$name is staged for $($sc.Name), whose OU`r`n$($sc.Top)`r`nis not in $picked.`r`n`r`nHand it out anyway?" }
@@ -617,8 +628,8 @@ function Get-GooglePending {
     # changed by the caller.
     $p = $script:GooglePendingPath
     if (-not $p -or -not [IO.File]::Exists($p)) { return @{} }
-    $fi = New-Object IO.FileInfo $p
-    $key = "$($fi.LastWriteTimeUtc.Ticks)|$($fi.Length)"
+    # The station's own writes clear the cache (Add-GooglePendingRow).
+    $key = [IO.File]::GetLastWriteTimeUtc($p).Ticks
     if ($script:GooglePendingCache -and $script:GooglePendingCache.Key -eq $key) { return $script:GooglePendingCache.Items }
     $out = @{}
     foreach ($r in @(Import-Csv -LiteralPath $p)) {
@@ -675,16 +686,21 @@ function Format-ShortTime([string]$Utc) {
     $styles = [System.Globalization.DateTimeStyles]::AssumeUniversal -bor [System.Globalization.DateTimeStyles]::AdjustToUniversal
     if (-not [DateTime]::TryParse("$Utc", [System.Globalization.CultureInfo]::InvariantCulture, $styles, [ref]$d)) { return '' }
     $l = $d.ToLocalTime()
-    $fmt = if ($l.Year -eq (Get-Date).Year) { 'MMM d h:mm tt' } else { 'yyyy-MM-dd h:mm tt' }
+    $fmt = if ($l.Year -eq [DateTime]::Now.Year) { 'MMM d h:mm tt' } else { 'yyyy-MM-dd h:mm tt' }
     return $l.ToString($fmt, [System.Globalization.CultureInfo]::InvariantCulture)
 }
+
+# While Build-PoolView fills the list: the retry list, the sent index and the
+# saved copy, looked up once for all its rows ($null otherwise).
+$script:GoogleRowCtx = $null
 
 function Get-GoogleUpdatedText([string]$AssetId) {
     # The Google updated column for a station device.
     if (-not $AssetId) { return '' }
-    $p = Get-GooglePending
+    $c = $script:GoogleRowCtx
+    $p = if ($c) { $c.Pending } else { Get-GooglePending }
     if ($p.ContainsKey($AssetId)) { return "Waiting since $(Format-ShortTime $p[$AssetId].At)" }
-    $s = Get-GoogleSentIndex
+    $s = if ($c) { $c.Sent } else { Get-GoogleSentIndex }
     if ($s.ContainsKey($AssetId)) { return "$($s[$AssetId].Kind) $(Format-ShortTime $s[$AssetId].At)" }
     return ''
 }
@@ -697,7 +713,7 @@ function Get-GoogleCopyCells($Device) {
 
 function Get-GoogleCopyBySerial([string]$Serial) {
     if (-not "$Serial".Trim()) { return $null }
-    $ix = Get-WorkspaceIndex
+    $ix = if ($script:GoogleRowCtx) { $script:GoogleRowCtx.Ix } else { Get-WorkspaceIndex }
     if (-not $ix) { return $null }
     $k = ConvertTo-SerialKey $Serial
     if ($ix.BySerial.ContainsKey($k)) { return $ix.BySerial[$k] }
@@ -706,7 +722,7 @@ function Get-GoogleCopyBySerial([string]$Serial) {
 
 function Update-GoogleRows([string[]]$AssetIds) {
     # The list rows of devices Google was just told about.
-    if (-not (Get-Command Update-RowContent -ErrorAction SilentlyContinue)) { return }
+    if (-not ${function:Update-RowContent}) { return }
     foreach ($a in @($AssetIds | Where-Object { $_ })) { try { Update-RowContent $a } catch { } }
 }
 
@@ -795,7 +811,7 @@ function Invoke-GoogleAfterScan {
         [void]$parts.Add($r.Text)
     }
     # The footer counts the devices waiting for Google; the rows show when.
-    if (Get-Command Update-Counters -ErrorAction SilentlyContinue) { Update-Counters }
+    if (${function:Update-Counters}) { Update-Counters }
     Update-GoogleRows (@($CheckedIn) + @($HandedOut))
     return @{ Text = (' ' + (@($parts) -join ' ')).TrimEnd(); Warn = $warn }
 }
@@ -899,7 +915,7 @@ function Invoke-GoogleRetryTick {
     $script:GoogleRetryRunAt = Get-Date
     $done = @(Invoke-GooglePendingAutoRetry)
     if (-not $done.Count) { return }
-    if (Get-Command Update-Counters -ErrorAction SilentlyContinue) { Update-Counters }
+    if (${function:Update-Counters}) { Update-Counters }
     $ok = @($done | Where-Object { $_.Ok })
     if ($ok.Count -and -not $script:ManageOn -and $pnlStatus.BackColor -eq $clrIdle) {
         $what = @($ok | ForEach-Object { "$($_.AssetId): $($_.Text)" }) -join ' '

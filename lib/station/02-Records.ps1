@@ -93,7 +93,7 @@ function Initialize-Data {
         }
     }
 
-    if (Get-Command Initialize-OldList -ErrorAction SilentlyContinue) { Initialize-OldList }
+    if (${function:Initialize-OldList}) { Initialize-OldList }
 
     # An asset ID the old list says is on a device already is never printed for
     # another one, even before its serial is known.

@@ -562,7 +562,7 @@ function Set-Status([string]$Main, [string]$Sub, [string]$Kind) {
 }
 
 function Set-RowStyle($Item, [string]$Id) {
-    if ((Get-Command Test-WorkspaceRow -ErrorAction SilentlyContinue) -and (Test-WorkspaceRow $Id)) { Update-WorkspaceRow $Item $Id; return }
+    if (${function:Test-WorkspaceRow} -and (Test-WorkspaceRow $Id)) { Update-WorkspaceRow $Item $Id; return }
     $Item.ForeColor = [System.Drawing.SystemColors]::WindowText
     $cond = if ($script:AssignedById.ContainsKey($Id)) { Get-DeviceCondition $Id } else { $null }
     if ($cond) {
@@ -609,7 +609,7 @@ function Update-RowContent([string]$Id) {
     if (-not $script:ItemById.ContainsKey($Id)) { return }
     $item = $script:ItemById[$Id]
     # A Chromebook from Google the station doesn't have (21-Workspace.ps1).
-    if ((Get-Command Test-WorkspaceRow -ErrorAction SilentlyContinue) -and (Test-WorkspaceRow $Id)) { Update-WorkspaceRow $item $Id; return }
+    if (${function:Test-WorkspaceRow} -and (Test-WorkspaceRow $Id)) { Update-WorkspaceRow $item $Id; return }
     $assigned = $script:AssignedById.ContainsKey($Id)
     $item.SubItems[2].Text = if ($assigned) { $script:AssignedById[$Id] } else { '' }
     $cond = if ($assigned) { Get-DeviceCondition $Id } else { $null }
@@ -632,15 +632,15 @@ function Update-RowContent([string]$Id) {
                              elseif ($script:OldByAsset -and $script:OldByAsset.ContainsKey($Id)) { 'Needs serial' }
                              else { 'Available' }
     $google = ($script:ScanMode -in 'HandOut', 'CheckIn')
-    $item.SubItems[4].Text = if ($google) { if ($assigned -and (Get-Command Get-GoogleUpdatedText -ErrorAction SilentlyContinue)) { Get-GoogleUpdatedText $Id } else { '' } }
+    $item.SubItems[4].Text = if ($google) { if ($assigned -and ${function:Get-GoogleUpdatedText}) { Get-GoogleUpdatedText $Id } else { '' } }
                              elseif ($assigned -and $script:AssignedAt.ContainsKey($Id)) { $script:AssignedAt[$Id] } else { '' }
     if ($item.SubItems.Count -gt 7) {
-        $g = if ($google -and $assigned -and (Get-Command Get-GoogleCopyBySerial -ErrorAction SilentlyContinue)) { @(Get-GoogleCopyCells (Get-GoogleCopyBySerial ([string]$script:AssignedById[$Id]))) } else { @('', '') }
+        $g = if ($google -and $assigned -and ${function:Get-GoogleCopyBySerial}) { @(Get-GoogleCopyCells (Get-GoogleCopyBySerial ([string]$script:AssignedById[$Id]))) } else { @('', '') }
         $item.SubItems[6].Text = $g[0]; $item.SubItems[7].Text = $g[1]
     }
     if ($item.SubItems.Count -gt 5) {
         $iss = if ($script:IssuedByAsset -and $script:IssuedByAsset.ContainsKey($Id)) { $script:IssuedByAsset[$Id] } else { $null }
-        $cartText = if ($script:CartByAsset -and $script:CartByAsset.ContainsKey($Id) -and (Get-Command Format-DeviceCart -ErrorAction SilentlyContinue)) { Format-DeviceCart $Id } else { '' }
+        $cartText = if ($script:CartByAsset -and $script:CartByAsset.ContainsKey($Id) -and ${function:Format-DeviceCart}) { Format-DeviceCart $Id } else { '' }
         $item.SubItems[5].Text = if ($iss) { "$($iss.Name) ($($iss.StudentId))$(if ($cartText) { " - $cartText" })" }
                                  elseif ($cond) { Format-DeviceCondition $cond }
                                  elseif ($cartText) { $cartText }
@@ -666,14 +666,14 @@ function Update-NextPointer {
 
 function Test-RowMatch([string]$Id) {
     if ($script:Filter -eq '') { return $true }
-    if ((Get-Command Test-WorkspaceRow -ErrorAction SilentlyContinue) -and (Test-WorkspaceRow $Id)) {
+    if (${function:Test-WorkspaceRow} -and (Test-WorkspaceRow $Id)) {
         return ((Get-WorkspaceRowText $Id).IndexOf($script:Filter, [System.StringComparison]::OrdinalIgnoreCase) -ge 0)
     }
     $serial = if ($script:AssignedById.ContainsKey($Id)) { $script:AssignedById[$Id] } else { '' }
     $iss = if ($script:IssuedByAsset -and $script:IssuedByAsset.ContainsKey($Id)) { $script:IssuedByAsset[$Id] } else { $null }
     $hay = if ($iss) { "$Id $serial $($iss.StudentId) $($iss.Name)" } else { "$Id $serial" }
     if ($script:FlaggedAssets -and $script:FlaggedAssets.ContainsKey($Id)) { $hay += " $($script:FlaggedAssets[$Id])" }
-    if ($script:CartByAsset -and $script:CartByAsset.ContainsKey($Id) -and (Get-Command Format-DeviceCart -ErrorAction SilentlyContinue)) { $hay += " In cart $(Format-DeviceCart $Id)" }
+    if ($script:CartByAsset -and $script:CartByAsset.ContainsKey($Id) -and ${function:Format-DeviceCart}) { $hay += " In cart $(Format-DeviceCart $Id)" }
     if (-not $serial -and $script:OldByAsset -and $script:OldByAsset.ContainsKey($Id)) {
         # A waiting asset ID can be found by the student the old list has it with.
         $o = $script:OldByAsset[$Id]; $hay += " $($o.StudentName) $($o.StudentText) $(Get-OldStudentText $Id)"
@@ -714,17 +714,19 @@ function Get-ListIds {
     $extra = @(@($script:AssignedById.Keys) + @(Get-OldListAssetIds) | Where-Object { -not $inPool.ContainsKey("$_") } | Sort-Object -Unique)
     # Hand out and Check in: then the Chromebooks of the picked OUs from the
     # saved copy of Google's list, that the station doesn't have.
-    $ws = if (Get-Command Get-WorkspaceListIds -ErrorAction SilentlyContinue) { @(Get-WorkspaceListIds) } else { @() }
+    $ws = if (${function:Get-WorkspaceListIds}) { @(Get-WorkspaceListIds) } else { @() }
     $own = @(@($script:Pool) + $extra)
     # Only the devices of the OUs picked, unless Find has text (21-Workspace.ps1).
-    if (Get-Command Get-SchoolListFilter -ErrorAction SilentlyContinue) {
+    if (${function:Get-SchoolListFilter}) {
         $f = Get-SchoolListFilter
         if ($f) { $own = @($own | Where-Object { Test-StationRowListed "$_" $f }) }
     }
     return @($own + $ws)
 }
 
+$script:PoolBuilds = 0
 function Build-PoolView {
+    $script:PoolBuilds++
     $lvPool.BeginUpdate()
     try {
         $lvPool.Items.Clear()
@@ -744,8 +746,13 @@ function Build-PoolView {
             $script:ItemById[$id] = $item
         }
         $script:ShownCount = $lvPool.Items.Count
+        # The Google columns' sources, looked up once for every row.
+        if ($script:ScanMode -in 'HandOut', 'CheckIn' -and ${function:Get-GoogleSentIndex}) {
+            $script:GoogleRowCtx = @{ Pending = (Get-GooglePending); Sent = (Get-GoogleSentIndex); Ix = (Get-WorkspaceIndex) }
+        }
         foreach ($id in @($script:ItemById.Keys)) { Update-RowContent $id }
     } finally {
+        $script:GoogleRowCtx = $null
         $lvPool.EndUpdate()
     }
 }
@@ -828,7 +835,7 @@ function Update-Counters {
     # Devices from an older list: those tagged (outside the pool), and those
     # still waiting for a scan.
     $outside = $script:AssignedById.Count - $done
-    $wait = if (Get-Command Get-OldListWaitingCount -ErrorAction SilentlyContinue) { Get-OldListWaitingCount } else { 0 }
+    $wait = if (${function:Get-OldListWaitingCount}) { Get-OldListWaitingCount } else { 0 }
     $old = if ($outside -gt 0 -or $wait -gt 0) { "     Old list: $outside" + $(if ($wait) { " (+$wait waiting)" } else { '' }) } else { '' }
     $spare = 0; $out = 0; $unc = 0
     foreach ($k in @($script:AssignedById.Keys)) {
@@ -842,7 +849,7 @@ function Update-Counters {
     $chk = if ($script:FollowUpEntries -and $script:FollowUpEntries.Count) { @(Get-OpenImportFollowUps).Count } else { 0 }
     if ($chk -gt 0) { $svc += "     Check import: $chk" }
     if ($script:ScanMode -in 'HandOut', 'CheckIn' -and @($script:WorkspaceIds).Count) { $svc += "     From Google: $(@($script:WorkspaceIds).Count)" }
-    $pend = if (Get-Command Get-GooglePending -ErrorAction SilentlyContinue) { (Get-GooglePending).Count } else { 0 }
+    $pend = if (${function:Get-GooglePending}) { (Get-GooglePending).Count } else { 0 }
     if ($pend -gt 0) { $svc += "     Google not updated: $pend" }
     # Line 1: the pool and the old list. Line 2: what state devices are in.
     $line2 = ($svc -replace '^\s+', '')

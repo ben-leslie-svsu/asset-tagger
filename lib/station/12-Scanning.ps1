@@ -113,7 +113,7 @@ function Set-ScanMode {
     $txtScan.BackColor = $script:ModeColours[$Mode].Box
     Update-TopRowBoxes
     if ($Mode -eq 'Tag') { Update-SchoolPicker }
-    if (Get-Command Update-PoolColumns -ErrorAction SilentlyContinue) { Update-PoolColumns }
+    if (${function:Update-PoolColumns}) { Update-PoolColumns }
     # Tag devices lists new devices only (Get-ListIds): a different list.
     if ($wasTag -ne ($Mode -eq 'Tag') -and $lvPool) { Build-PoolView; Update-MatchLabel }
     Set-ScanSuggestions ($Mode -in 'HandOut', 'CheckIn')
@@ -298,7 +298,7 @@ function Invoke-StudentLabelReprint([string]$AssetId) {
         Invoke-PrintStudentLabel -Student $s -AssetId $AssetId
         if ($null -eq $script:LabelLog) { $script:LabelLog = @{} }
         $script:LabelLog["$AssetId|$($s.Id)"] = 'reprinted'
-        if (Get-Command Update-LiveHandOuts -ErrorAction SilentlyContinue) { Update-LiveHandOuts }
+        if (${function:Update-LiveHandOuts}) { Update-LiveHandOuts }
         $dry = if ($cfg.DryRun) { ' [DRY RUN - nothing actually printed]' } else { '' }
         Set-Status 'STUDENT LABEL' "Printed for $(Format-Student $s), device $AssetId.$dry" 'ok'
     } catch {
@@ -722,7 +722,7 @@ function Invoke-HandOutScan([string]$Value) {
         $cond = Get-DeviceCondition $d.AssetId
         $with = if ($script:IssuedByAsset.ContainsKey($d.AssetId)) { "It is with $($script:IssuedByAsset[$d.AssetId].Name) ($($script:IssuedByAsset[$d.AssetId].StudentId))." }
                 elseif ($cond) { "It is $(Format-DeviceCondition $cond) - it can't be handed out." }
-                elseif (Test-SpareDevice $d.AssetId) { 'Nobody has it: it is a spare.' } elseif ((Get-Command Format-DeviceCart -ErrorAction SilentlyContinue) -and (Format-DeviceCart $d.AssetId)) { "Nobody has it: it is in $(Format-DeviceCart $d.AssetId)." } else { 'Nobody has it.' }
+                elseif (Test-SpareDevice $d.AssetId) { 'Nobody has it: it is a spare.' } elseif (${function:Format-DeviceCart} -and (Format-DeviceCart $d.AssetId)) { "Nobody has it: it is in $(Format-DeviceCart $d.AssetId)." } else { 'Nobody has it.' }
         Set-Status 'SCAN THE STUDENT FIRST' "$($d.AssetId) (serial $($d.Serial)). $with Scan the student's card first, then the device." 'warn'
         Show-DeviceActions $d.AssetId
         return

@@ -331,7 +331,7 @@ function Invoke-OldListImport {
     #>
     param($Plan, [string]$Source)
     $src = [System.IO.Path]::GetFileName("$Source")
-    if (Get-Command Invoke-Backup -ErrorAction SilentlyContinue) { try { $null = Invoke-Backup -Wait } catch { } }
+    if (${function:Invoke-Backup}) { try { $null = Invoke-Backup -Wait } catch { } }
     $nowD = [DateTime]::UtcNow
     $now = $nowD.ToString('yyyy-MM-ddTHH:mm:ssZ')
     # Every row this import writes carries its ID, so Undo last import can find them.
@@ -556,7 +556,7 @@ function Invoke-UndoImport($Plan) {
     # Carries out Get-UndoImportPlan. Returns @{ Voided; Returned; Waiting; Kept }.
     $imp = $Plan.Import
     $mark = "[import $($imp.ImportId)]"
-    if (Get-Command Invoke-Backup -ErrorAction SilentlyContinue) { try { $null = Invoke-Backup -Wait } catch { } }
+    if (${function:Invoke-Backup}) { try { $null = Invoke-Backup -Wait } catch { } }
     $now = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')
     $note = "import undone $mark"
     $iLines = @(foreach ($e in @($Plan.Return)) {

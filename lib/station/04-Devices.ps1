@@ -162,8 +162,10 @@ function Find-TaggedAssetId([string]$AssetId) {
     # Typed IDs may differ in case from the pool's spelling.
     $a = "$AssetId".Trim()
     if ($a -eq '') { return '' }
-    $hit = @($script:AssignedById.Keys | Where-Object { $_ -eq $a } | Select-Object -First 1)
-    if ($hit.Count -gt 0) { return [string]$hit[0] }
+    # The table ignores case: a miss is a miss without looking at every key
+    # (the list asks for every row). A hit: the spelling the station stores.
+    if (-not $script:AssignedById.ContainsKey($a)) { return '' }
+    foreach ($k in $script:AssignedById.Keys) { if ($k -eq $a) { return [string]$k } }
     return ''
 }
 
@@ -175,11 +177,9 @@ function Get-AssetIdMatch([string]$Value) {
     if ($v -eq '') { return '' }
     $key = Find-TaggedAssetId $v
     if ($key) { return $key }
-    $hit = @($script:Pool | Where-Object { $_ -eq $v } | Select-Object -First 1)
-    if ($hit.Count -gt 0) { return [string]$hit[0] }
-    if ($script:OldByAsset) {
-        $hit = @($script:OldByAsset.Keys | Where-Object { $_ -eq $v } | Select-Object -First 1)
-        if ($hit.Count -gt 0) { return [string]$hit[0] }
+    foreach ($x in $script:Pool) { if ($x -eq $v) { return [string]$x } }
+    if ($script:OldByAsset -and $script:OldByAsset.ContainsKey($v)) {
+        foreach ($k in $script:OldByAsset.Keys) { if ($k -eq $v) { return [string]$k } }
     }
     return ''
 }
@@ -444,10 +444,10 @@ function Initialize-Students {
         }
     }
     Initialize-Conditions
-    if (Get-Command Initialize-Schools -ErrorAction SilentlyContinue) { Initialize-Schools; Initialize-Places; Initialize-Staging }
-    if (Get-Command Initialize-Carts -ErrorAction SilentlyContinue) { Initialize-Carts }
+    if (${function:Initialize-Schools}) { Initialize-Schools; Initialize-Places; Initialize-Staging }
+    if (${function:Initialize-Carts}) { Initialize-Carts }
     # Partly imported devices (import-followups.csv), marked in the list.
-    if (Get-Command Initialize-ImportFollowUps -ErrorAction SilentlyContinue) { Initialize-ImportFollowUps }
+    if (${function:Initialize-ImportFollowUps}) { Initialize-ImportFollowUps }
 }
 
 function Find-Student([string]$Value) {
@@ -718,6 +718,7 @@ function Find-School([string]$Name) {
     # The school in schools.csv with this name (any capitals), or $null.
     $t = "$Name".Trim()
     if (-not $t -or -not $script:Schools) { return $null }
+    if ($script:Schools.Contains($t)) { return $script:Schools[$t] }
     foreach ($k in @($script:Schools.Keys)) { if ([string]$k -eq $t) { return $script:Schools[$k] } }
     return $null
 }
@@ -783,7 +784,7 @@ function Get-ReturnPlace([string]$AssetId) {
     # Where a checked-in device belongs: the top-level OU of the school it was
     # handed out at (or the school it is staged for, if that is not known). A
     # device in a cart goes back to its cart.
-    if (Get-Command Get-DeviceCart -ErrorAction SilentlyContinue) {
+    if (${function:Get-DeviceCart}) {
         $dc = Get-DeviceCart $AssetId
         if ($dc) {
             $cp = Get-CartPlace $dc.Cart
@@ -1122,8 +1123,8 @@ function Invoke-Issue {
     if ($script:FlaggedAssets) { $script:FlaggedAssets.Remove($a) | Out-Null }
     if ($script:ReturnedAssets) { $script:ReturnedAssets.Remove($a) | Out-Null }
     Update-RowContent $a
-    if (Get-Command Update-FreePointer -ErrorAction SilentlyContinue) { Update-FreePointer }
-    if (Get-Command Update-Counters -ErrorAction SilentlyContinue) { Update-Counters }
+    if (${function:Update-FreePointer}) { Update-FreePointer }
+    if (${function:Update-Counters}) { Update-Counters }
     $sub = "$a (serial $($Plan.Serial)) is handed out to $(Format-Student $s).$(Format-PlaceText $script:LastPlace)"
     $kind = 'ok'
     # No OU because no school was picked, or the school or grade isn't in
@@ -1141,7 +1142,7 @@ function Invoke-Issue {
             $script:LabelLog["$a|$($s.Id)"] = 'FAILED'
         }
     }
-    if (Get-Command Update-LiveHandOuts -ErrorAction SilentlyContinue) { Update-LiveHandOuts }
+    if (${function:Update-LiveHandOuts}) { Update-LiveHandOuts }
     $others = @(Get-StudentDevices $s.Id | Where-Object { $_ -ne $a })
     if ($others.Count) { $sub += " They also have $($others -join ', ')." }
     return @{ Main = "HANDED OUT $a"; Sub = $sub; Kind = $kind }
@@ -1160,9 +1161,9 @@ function Invoke-Return {
     $script:ReturnedAssets[$a] = $true
     if ("$Note" -like 'EXCEPTION:*') { $script:FlaggedAssets[$a] = "$Note" } else { $script:FlaggedAssets.Remove($a) | Out-Null }
     Update-RowContent $a
-    if (Get-Command Update-FreePointer -ErrorAction SilentlyContinue) { Update-FreePointer }
-    if (Get-Command Update-Counters -ErrorAction SilentlyContinue) { Update-Counters }
-    if (Get-Command Update-LiveHandOuts -ErrorAction SilentlyContinue) { Update-LiveHandOuts }
+    if (${function:Update-FreePointer}) { Update-FreePointer }
+    if (${function:Update-Counters}) { Update-Counters }
+    if (${function:Update-LiveHandOuts}) { Update-LiveHandOuts }
     return @{ Main = "CHECKED IN $a"; Sub = "$a (serial $sn) is checked in from $($h.Name) ($($h.StudentId)) and is now a spare, ready to hand out again.$(Format-PlaceText $script:LastPlace)"; Kind = 'ok' }
 }
 
@@ -1256,8 +1257,8 @@ function Set-DeviceCondition {
         $script:ConditionByAsset[$a] = @{ Status = $Status; Serial = $sn; Note = "$Note".Trim(); At = $now; By = $env:USERNAME }
     }
     Update-RowContent $a
-    if (Get-Command Update-FreePointer -ErrorAction SilentlyContinue) { Update-FreePointer }
-    if (Get-Command Update-Counters -ErrorAction SilentlyContinue) { Update-Counters }
+    if (${function:Update-FreePointer}) { Update-FreePointer }
+    if (${function:Update-Counters}) { Update-Counters }
     $why = if ("$Note".Trim()) { " ($("$Note".Trim()))" } else { '' }
     switch ($Status) {
         'Broken'         { return @{ Main = "BROKEN $a"; Sub = "$a (serial $sn) is marked broken$why. It won't be handed out until it is put back in service."; Kind = 'warn' } }
@@ -1395,8 +1396,8 @@ function Invoke-UndoReturn {
     if ($script:ReturnedAssets) { $script:ReturnedAssets.Remove($a) | Out-Null }
     if ($script:FlaggedAssets) { $script:FlaggedAssets.Remove($a) | Out-Null }
     Update-RowContent $a
-    if (Get-Command Update-FreePointer -ErrorAction SilentlyContinue) { Update-FreePointer }
-    if (Get-Command Update-Counters -ErrorAction SilentlyContinue) { Update-Counters }
+    if (${function:Update-FreePointer}) { Update-FreePointer }
+    if (${function:Update-Counters}) { Update-Counters }
     $tail = if ($why) { " ($why)" } else { '' }
     return @{ Main = "UNDONE $a"; Sub = "$a (serial $sn) is checked out to $($u.Name) ($($u.StudentId)) again, as before the check-in$tail."; Kind = 'warn' }
 }

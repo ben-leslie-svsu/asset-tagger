@@ -68,7 +68,7 @@ function Invoke-StageDevices {
     $what = if ($n -eq 1) { $ids[0] } else { "$n devices" }
     $s = Find-School $pick
     $name = if ($s) { [string]$s.Name } else { $pick }
-    if (Get-Command Update-WorkspaceList -ErrorAction SilentlyContinue) { Update-WorkspaceList }
+    if (${function:Update-WorkspaceList}) { Update-WorkspaceList }
     if ($script:ScanMode -eq 'Tag' -and $lvPool) { Build-PoolView; Update-MatchLabel }
     if (-not $name) { Set-Status 'UNSTAGED' "$what no longer staged for a school." 'info'; return }
     $tail = if ($s -and "$($s.Top)".Trim()) { " Hand out and Check in list $(if ($n -eq 1) { 'it' } else { 'them' }) when $(Format-OuName $s.Top) is ticked in OUs...." }
@@ -472,8 +472,10 @@ $lblPrintState.Add_Click({
 
 function Initialize-Ui {
     Update-QualifierLook
+    # Set-ScanMode builds the list when it changes it; not twice.
+    $built = $script:PoolBuilds
     Set-ScanMode $script:StartMode -Quiet
-    Build-PoolView
+    if ($script:PoolBuilds -eq $built) { Build-PoolView }
     Update-Counters
     Update-TemplateLabel
     Update-ProfileList

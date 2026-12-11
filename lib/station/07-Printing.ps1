@@ -471,9 +471,9 @@ function Invoke-PrintLabel {
 # shows the count, and warns when it stops going down.
 function Assert-PrinterReady([string]$PrinterName = '') {
     if ($cfg.DryRun) { return }
-    if (-not (Get-Command Get-PrinterState -ErrorAction SilentlyContinue)) { return }
+    if (-not ${function:Get-PrinterState}) { return }
     $name = "$PrinterName".Trim()
-    if (-not $name -and (Get-Command Get-WatchedPrinterName -ErrorAction SilentlyContinue)) { $name = [string](Get-WatchedPrinterName).Name }
+    if (-not $name -and ${function:Get-WatchedPrinterName}) { $name = [string](Get-WatchedPrinterName).Name }
     if (-not $name) { return }
     # If Windows can't be asked, don't stand in the way: b-PAC still reports
     # the failures it can see.

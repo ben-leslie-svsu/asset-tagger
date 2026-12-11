@@ -263,8 +263,10 @@ function Show-RecycleWindow {
         param($Target)
         foreach ($it in $script:RecycleUi.List.Items) {
             $t = $it.Tag.Target
+            if ($t.Input -eq $Target.Input) { return $it }
             if ($Target.Serial -and $t.Serial -and $t.Serial.ToUpperInvariant() -eq $Target.Serial.ToUpperInvariant()) { return $it }
-            if (-not $Target.Serial -and $t.Input -eq $Target.Input) { return $it }
+            # Found in Google by its asset ID: that ID, or its serial, again.
+            if ($t.AssetId -and $t.AssetId -eq $Target.Input) { return $it }
         }
         return $null
     }
@@ -332,7 +334,7 @@ function Show-RecycleWindow {
             & $u.Say $r.Text
         } catch { & $u.Say "NOTHING DONE: $($_.Exception.Message)" }
         & $u.UpdateCount
-        if (Get-Command Update-Counters -ErrorAction SilentlyContinue) { Update-Counters }
+        if (${function:Update-Counters}) { Update-Counters }
     }
 
     $txtScan.Add_KeyDown({

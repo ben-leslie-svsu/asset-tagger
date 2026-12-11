@@ -196,7 +196,7 @@ function Add-DeviceToCart {
     $moved = ''
     if ($was) { Add-CartLogRow -AssetId $a -CartId $was.Cart.Id -Slot $was.Slot -Action 'Out' -Notes "moved to $($c.Id) slot $Slot"; $moved = Format-SlotLabel $was.Cart $was.Slot }
     Add-CartLogRow -AssetId $a -CartId $c.Id -Slot $Slot -Action 'In'
-    if (Get-Command Update-RowContent -ErrorAction SilentlyContinue) { try { Update-RowContent $a } catch { } }
+    if (${function:Update-RowContent}) { try { Update-RowContent $a } catch { } }
     $t = "$a is in $(Format-SlotLabel $c $Slot)."
     if ($moved) { $t += " It was in $moved." }
     if ($script:IssuedByAsset -and $script:IssuedByAsset.ContainsKey($a)) { $h = $script:IssuedByAsset[$a]; $t += " It is still handed out to $($h.Name) ($($h.StudentId))." }
@@ -211,7 +211,7 @@ function Remove-DeviceFromCart {
     $dc = Get-DeviceCart $d.AssetId
     if (-not $dc) { throw "$($d.AssetId) is not in a cart." }
     Add-CartLogRow -AssetId $d.AssetId -CartId $dc.Cart.Id -Slot $dc.Slot -Action 'Out' -Notes $Notes
-    if (Get-Command Update-RowContent -ErrorAction SilentlyContinue) { try { Update-RowContent $d.AssetId } catch { } }
+    if (${function:Update-RowContent}) { try { Update-RowContent $d.AssetId } catch { } }
     return "$($d.AssetId) is out of $(Format-SlotLabel $dc.Cart $dc.Slot)."
 }
 
@@ -263,7 +263,7 @@ function Export-CartLabels {
     param([string]$CartId)
     $c = Resolve-CartScan $CartId
     if (-not $c) { throw "There is no cart $CartId." }
-    if (-not (Get-Command Get-BarcodeSvg -ErrorAction SilentlyContinue) -or -not (Get-Command Get-Code128Modules -ErrorAction SilentlyContinue)) { throw 'The barcode engine (lib\Avery-Engine.ps1) is missing.' }
+    if (-not ${function:Get-BarcodeSvg} -or -not ${function:Get-Code128Modules}) { throw 'The barcode engine (lib\Avery-Engine.ps1) is missing.' }
     function Get-H([string]$s) { return [System.Net.WebUtility]::HtmlEncode($s) }
     $sb = New-Object System.Text.StringBuilder
     [void]$sb.AppendLine("<!DOCTYPE html><html lang=""en""><head><meta charset=""utf-8""><title>Cart $(Get-H $c.Id) labels</title><style>")

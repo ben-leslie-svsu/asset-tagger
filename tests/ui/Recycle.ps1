@@ -34,7 +34,10 @@ $script:FakeDevs = [ordered]@{
     d2 = New-FakeDev 'd2' $sn[$a2] 'ACTIVE' '' @() @()
     d3 = New-FakeDev 'd3' $sn[$a3] 'DISABLED' '' @([pscustomobject]@{ type = 'USER_TYPE_UNMANAGED' }) @()
     d4 = New-FakeDev 'd4' $sn[$a4] 'ACTIVE' '' @() @()
+    d5 = New-FakeDev 'd5' 'ZZGOOGLE5' 'ACTIVE' '' @() @()
 }
+# Tagged somewhere else: Google has an asset ID the station never used.
+$script:FakeDevs['d5'].annotatedAssetId = 'G-4214'
 $script:Calls = New-Object System.Collections.ArrayList
 $script:FailNotes = $false
 function Invoke-GoogleRequest {
@@ -56,6 +59,7 @@ function Invoke-GoogleRequest {
     if ($Method -eq 'Get' -and $Uri -match '/devices/chromeos/([^/?:]+)\?') { return $script:FakeDevs[$Matches[1]] }
     if ($Uri -like '*/devices/chromeos?*') {
         $q = [Uri]::UnescapeDataString(([regex]::Match($Uri, '[?&]query=([^&]*)')).Groups[1].Value)
+        if ($q -like 'asset_id:*') { $x = $q.Substring(9); return [pscustomobject]@{ chromeosdevices = @($script:FakeDevs.Values | Where-Object { $_.annotatedAssetId -eq $x }) } }
         $s = $q -replace '^id:', ''
         return [pscustomobject]@{ chromeosdevices = @($script:FakeDevs.Values | Where-Object { $_.serialNumber -eq $s }) }
     }
@@ -170,6 +174,24 @@ Show-RecycleWindow -Test {
     XCheck 'google-changes.csv has the notes, never the last user' ($log -match ',"?Notes"?,' -and $log -notmatch 'made-up-')
 }
 XCheck 'the window is gone after' ($null -eq $script:RecycleUi)
+
+# Not tagged here, scanned by the asset ID Google has.
+Show-RecycleWindow -Test {
+    param($u)
+    $null = $u.Dialog.Handle; $null = $u.List.Handle
+    $u.Scan.Text = 'G-4214'; & $u.DoAdd
+    $it = @($u.List.Items)[0]
+    XCheck 'an asset ID only Google has: found by it' ($u.List.Items.Count -eq 1 -and $it.Text -eq 'G-4214' -and $it.SubItems[1].Text -eq 'ZZGOOGLE5' -and $it.SubItems[2].Text -eq 'ACTIVE' -and $it.SubItems[8].Text -eq 'Not tagged here') (@($it.SubItems | ForEach-Object { $_.Text }) -join ' | ')
+    $u.Scan.Text = 'ZZGOOGLE5'; & $u.DoAdd
+    $u.Scan.Text = 'g-4214'; & $u.DoAdd
+    XCheck '  its serial, or the ID again: already on the list' ($u.List.Items.Count -eq 1) "$($u.List.Items.Count)"
+    $u.Scan.Text = 'NOWHERE-77'; & $u.DoAdd
+    XCheck '  neither a serial nor an asset ID in Google: says so' (@($u.List.Items)[1].SubItems[3].Text -eq 'Not in Google Admin (as a serial or an asset ID).') @($u.List.Items)[1].SubItems[3].Text
+    $it.Checked = $true
+    $u.Comment.Text = 'Test'; $script:Answer = $true
+    XClick $u.Disable
+    XCheck '  disabled and noted by its serial' ($script:FakeDevs['d5'].status -eq 'DISABLED' -and $script:FakeDevs['d5'].notes -like '*Recycled (disabled): Test' -and $it.SubItems[2].Text -eq 'DISABLED') $u.Result.Text
+}
 
 Remove-Item -LiteralPath $script:GoogleSignInPath -ErrorAction SilentlyContinue
 $script:GoogleAccess = $null

@@ -443,7 +443,7 @@ function Format-GoogleLookup {
         $ou = if ($p.OU) { $p.OU } else { '(none)' }
         [void]$lines.Add("The station's last hand-out or check-in says: location $(if ($p.Location) { $p.Location } else { '(none)' }), OU $ou$(if ($p.StudentId) { ", user $($p.StudentId)" }).")
     }
-    $inCart = if ($AssetId -and (Get-Command Format-DeviceCart -ErrorAction SilentlyContinue)) { Format-DeviceCart $AssetId } else { '' }
+    $inCart = if ($AssetId -and ${function:Format-DeviceCart}) { Format-DeviceCart $AssetId } else { '' }
     if ($inCart) { [void]$lines.Add("The station has it in $inCart.") }
     if ($AssetId -and @($Devices).Count -eq 1) { [void]$lines.Add('Update Google... shows what would change; nothing is sent until you press Send.') }
     return ($lines -join "`r`n")
@@ -677,7 +677,7 @@ function Get-GoogleUpdatePlan {
     # A device-places.csv row only counts when it says the same as issues.csv.
     if ($p -and (("$($p.Action)" -eq 'Issued') -ne [bool]$holder)) { $p = $null }
     # A device in a cart: the cart says where it belongs.
-    $dc = if ($AssetId -and (Get-Command Get-DeviceCart -ErrorAction SilentlyContinue)) { Get-DeviceCart $AssetId } else { $null }
+    $dc = if ($AssetId -and ${function:Get-DeviceCart}) { Get-DeviceCart $AssetId } else { $null }
     if ($dc) { return ,(Get-GoogleCartPlan -AssetId $AssetId -Device $Device -InCart $dc -Holder $holder) }
     $from = if (-not $p) { '' } elseif ("$($p.Action)" -eq 'Returned') { "From the check-in on $(Format-LocalTime $p.At)." } else { "From the hand-out on $(Format-LocalTime $p.At)." }
     $stName = Get-StagedSchool $AssetId

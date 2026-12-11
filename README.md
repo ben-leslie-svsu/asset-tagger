@@ -1850,7 +1850,10 @@ opens columns 6 and 7, `Last sign-in (Google)` and `Last sync (Google)`
 File > Recycle Chromebooks... (`Show-RecycleWindow`, `-Test` for the suite).
 
 - **Look-up**: each scanned or pasted value goes through `Resolve-ManageTarget`
-  and `Get-RecycleRow`: `Get-LiveGoogleDevice` (search by serial), then
+  and `Get-RecycleRow`: `Get-LiveGoogleDevice` (search by serial; for a value
+  the station didn't tag, then by Google's asset ID with
+  `Find-GoogleDeviceByAsset`, after which the target carries the device's
+  serial and asset ID - Batch gets the same), then
   `Get-GoogleRecycleDetail` (by device ID, `projection=FULL`, fields `notes,
   recentUsers, activeTimeRanges`): last user = first `recentUsers` email
   ("(personal account)" for an unmanaged one), last used = latest
@@ -1987,6 +1990,17 @@ would:
 
 Rules for editing:
 
+- **Code that runs for every row of the list stays cheap.** Hand out and Check
+  in can list thousands of devices, in 32-bit Windows PowerShell. In those
+  paths (`Get-ListIds`, `Build-PoolView`, `Update-RowContent`, `Set-RowStyle`,
+  `Get-WorkspaceListIds`, `Get-WorkspaceIndex` and what they call): test that
+  a function exists with `${function:Name}`, not `Get-Command`; make objects
+  with `[Type]::new()`, not `New-Object`; check files with `[IO.File]`, not
+  `Test-Path`/`Get-Item`; look things up in hashtables, not with
+  `Where-Object` over a whole list; and work out anything the same for every
+  row once (`$script:GoogleRowCtx`, the per-OU memo in
+  `Get-WorkspaceListIds`). On the station's records these brought starting
+  in Hand out from about 20 s to about 3.5 s.
 - **Anything that must stop the whole script stays in `Scan-And-Print.ps1`.**
   A top-level `return` in a dot-sourced part only leaves that part, and the
   station would carry on. The headless modes, the 32-bit relaunch, the

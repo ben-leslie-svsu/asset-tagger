@@ -362,7 +362,7 @@ $cmbProfile.Add_SelectedIndexChanged({
 
 $btnStart.Add_Click({
     if (-not (Test-ActiveIsAvery)) { return }
-    if (-not (Get-Command Show-AverySlotPicker -ErrorAction SilentlyContinue)) {
+    if (-not ${function:Show-AverySlotPicker}) {
         Set-Status 'PICKER UNAVAILABLE' 'Avery-Engine.ps1 is too old to choose a start position.' 'error'
         Reset-Input
         return

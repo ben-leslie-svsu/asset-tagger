@@ -748,7 +748,7 @@ function New-ManageWindow {
             if ($left) { $u.ReportCount.Text += " $(@($lines | Where-Object { $_ -like '*NOT UPDATED*' } | Select-Object -First 1))" }
         } catch { $u.ReportCount.Text = "NOT RETRIED: $($_.Exception.Message)" }
         $u.Retry.Enabled = $true
-        if (Get-Command Update-Counters -ErrorAction SilentlyContinue) { Update-Counters }
+        if (${function:Update-Counters}) { Update-Counters }
     }
     $script:ManUi.DoRefreshCache = {
         $u = $script:ManUi
@@ -884,7 +884,7 @@ function Initialize-ManageHost {
     $u.Form = $form
     $old.Dispose()
     $u.Tabs.Add_SelectedIndexChanged({ if ($script:ManageOn) { Set-ManageFocus -Tab } })
-    if (Get-Command Set-StationTheme -ErrorAction SilentlyContinue) {
+    if (${function:Set-StationTheme}) {
         Set-StationTheme $pnlManage
         if ($script:ThemeReady) { [AssetTagger.Skin]::List($u.ReportList, 24, 2, 0, $script:FontId) }
     }
@@ -939,7 +939,7 @@ function Exit-ManageMode {
     Update-ModeButtons
     # Carts, decommissions and a fresh copy of the Google list (which takes
     # enrolled devices off Tag devices) show in the list and counters.
-    if (Get-Command Update-Counters -ErrorAction SilentlyContinue) {
+    if (${function:Update-Counters}) {
         Build-PoolView; Update-MatchLabel; Update-FreePointer
         if ($script:ScanMode -eq 'HandOut') { Select-FreeDevice } else { Show-NextRow }
         Update-Counters

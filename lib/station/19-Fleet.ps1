@@ -78,11 +78,30 @@ function Format-BatchResults([string]$Title, $Results) {
 }
 
 function Get-LiveGoogleDevice($Target) {
-    # The device as Google has it now: @{ Device; Problem }.
-    if (-not $Target.Serial) { return @{ Device = $null; Problem = $(if ($Target.Note) { $Target.Note } else { 'No serial.' }) } }
-    $found = Find-GoogleDevice $Target.Serial
-    $hits = @($found)
-    if (-not $hits.Count) { return @{ Device = $null; Problem = 'Not in Google Admin.' } }
+    # The device as Google has it now: @{ Device; Problem }. A value the
+    # station didn't tag is tried as a serial, then as Google's asset ID; found
+    # by its asset ID, the target takes the device's serial and asset ID, so
+    # what comes next (a status change, a look-up again) finds it by serial.
+    $hits = @()
+    if ($Target.Serial) { $found = Find-GoogleDevice $Target.Serial; $hits = @($found) }
+    $typed = "$($Target.Input)".Trim()
+    if (-not $hits.Count -and -not $Target.Tagged -and $typed -and ${function:Find-GoogleDeviceByAsset}) {
+        $byAsset = Find-GoogleDeviceByAsset $typed
+        $byAsset = @($byAsset)
+        if ($byAsset.Count -gt 1) { return @{ Device = $null; Problem = "$($byAsset.Count) devices in Google have asset ID $typed`: change it in the Admin console." } }
+        if ($byAsset.Count -eq 1) {
+            $Target.Serial = [string]$byAsset[0].Serial
+            $Target.AssetId = [string]$byAsset[0].AssetId
+            $Target.Note = "Not tagged at this station: found in Google by its asset ID $typed."
+            $hits = $byAsset
+        }
+    }
+    if (-not $hits.Count) {
+        if (-not $Target.Serial -and $Target.Note) { return @{ Device = $null; Problem = $Target.Note } }
+        if (-not $Target.Serial -and -not $typed) { return @{ Device = $null; Problem = 'No serial.' } }
+        $why = if ($Target.Tagged) { 'Not in Google Admin.' } else { 'Not in Google Admin (as a serial or an asset ID).' }
+        return @{ Device = $null; Problem = $why }
+    }
     if ($hits.Count -gt 1) { return @{ Device = $null; Problem = "$($hits.Count) devices in Google have this serial: change it in the Admin console." } }
     return @{ Device = $hits[0]; Problem = '' }
 }
@@ -401,10 +420,12 @@ function Update-GoogleDeviceCache {
 function Read-GoogleDeviceCache {
     # The saved copy: @{ Devices; At (local time) }, or $null when there is none.
     if (-not $script:GoogleDevicesPath -or -not (Test-Path -LiteralPath $script:GoogleDevicesPath)) { return $null }
+    # Written out, not a loop over the columns: thousands of rows. Keep in step
+    # with $script:GoogleCacheColumns.
     $list = foreach ($r in @(Import-Csv -LiteralPath $script:GoogleDevicesPath)) {
-        $h = @{}
-        foreach ($c in $script:GoogleCacheColumns) { $h[$c] = "$($r.$c)" }
-        $h
+        @{ DeviceId = "$($r.DeviceId)"; Serial = "$($r.Serial)"; AssetId = "$($r.AssetId)"; Location = "$($r.Location)"; User = "$($r.User)"
+           OU = "$($r.OU)"; Status = "$($r.Status)"; Model = "$($r.Model)"; OsVersion = "$($r.OsVersion)"; AutoUpdateThrough = "$($r.AutoUpdateThrough)"
+           LastSync = "$($r.LastSync)"; Enrolled = "$($r.Enrolled)"; LastUser = "$($r.LastUser)" }
     }
     return @{ Devices = @($list); At = (Get-Item -LiteralPath $script:GoogleDevicesPath).LastWriteTime }
 }

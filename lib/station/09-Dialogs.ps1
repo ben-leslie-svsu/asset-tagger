@@ -499,7 +499,7 @@ function Export-StudentSheets {
     #>
     param([string]$GroupBy = 'Homeroom', [string[]]$Grades = @(), [string]$Include = 'All', [string[]]$Homerooms = @(), [string]$Layout = 'List')
     if (-not $script:Roster -or $script:Roster.Count -eq 0) { throw 'There is no roster yet. Import one in Students... first.' }
-    if (-not (Get-Command Get-Code128Modules -ErrorAction SilentlyContinue)) { throw 'The barcode engine (lib\Avery-Engine.ps1) is missing.' }
+    if (-not ${function:Get-Code128Modules}) { throw 'The barcode engine (lib\Avery-Engine.ps1) is missing.' }
     $groups = @(Get-StudentSheetGroups -GroupBy $GroupBy -Grades $Grades -Include $Include -Homerooms $Homerooms)
     $n = 0; foreach ($g in $groups) { $n += @($g.Students).Count }
     if ($n -eq 0) { throw 'No students match. Pick other grades or homerooms, or Everyone.' }
