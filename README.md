@@ -1846,6 +1846,17 @@ not only on devices tagged or imported here.
 The `-UiTest` sandbox starts with `UpdateGoogleOnHandOut` off and no OUs; the
 `Workspace` suite turns them on with Google replaced.
 
+### Rows built once
+
+`Build-PoolView -Reuse` (Find, leaving Manage) shows rows already built
+(`$script:RowCache`), keyed on the mode, the picked OUs, whether Find has text,
+and the write times of the files that decide which devices are listed
+(`Get-RowCacheSig`). Every other change to a row must go through
+`Update-RowContent`, which also updates rows a search hides (`Find-CachedRow`)
+and drops the row's Find text (`$script:HayCache`). A plain `Build-PoolView`
+starts afresh. `Get-NextFreeDevice` walks `$script:ListIds`, the list as last
+built.
+
 ### Sorting the list
 
 A click on a column header sorts by it and a second click reverses it

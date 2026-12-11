@@ -1036,7 +1036,7 @@ function Exit-ManageMode {
     # Carts, decommissions and a fresh copy of the Google list (which takes
     # enrolled devices off Tag devices) show in the list and counters.
     if (${function:Update-Counters}) {
-        Build-PoolView; Update-MatchLabel; Update-FreePointer
+        Build-PoolView -Reuse; Update-MatchLabel; Update-FreePointer
         if ($script:ScanMode -eq 'HandOut') { Select-FreeDevice } else { Show-NextRow }
         Update-Counters
     }

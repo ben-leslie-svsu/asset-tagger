@@ -52,6 +52,22 @@ foreach ($t in 'Waiting since Dec 2 8:00 AM', 'Sent Dec 3 9:00 AM', '', 'Sent No
 XCheck 'times: by the words, then the time; blanks last' ((@($lv2.Items | ForEach-Object { $_.SubItems[1].Text }) -join '|') -eq 'Sent 2025-12-31 1:00 PM|Sent Nov 30 4:00 PM|Sent Dec 3 9:00 AM|Waiting since Dec 2 8:00 AM|') (@($lv2.Items | ForEach-Object { $_.SubItems[1].Text }) -join '|')
 $lv2.Dispose()
 $script:PoolSort = $null; $lvPool.ListViewItemSorter = $null
+
+Write-Host "`n=== Rows built once, shown again ==="
+Build-PoolView
+$all0 = $lvPool.Items.Count; $ids0 = @($script:ItemById.Keys)
+Set-Filter $ids0[0]
+$hidden = @($ids0 | Where-Object { -not $script:ItemById.ContainsKey($_) })[0]
+$it = Find-CachedRow $hidden
+$it.SubItems[5].Text = 'stale'; Update-RowContent $hidden
+XCheck 'Find: a row it hides is kept current' ($it -and $it.SubItems[5].Text -ne 'stale')
+$b0 = $script:PoolBuilds
+Set-Filter ''
+XCheck 'Find cleared: the same rows again, not built afresh' ($lvPool.Items.Count -eq $all0 -and [object]::ReferenceEquals($script:ItemById[$hidden], $it) -and $script:PoolBuilds -eq $b0 + 1)
+XCheck 'next free device read from the list as built' (((@($script:ListIds) -join ',') -eq (@(Get-ListIds) -join ',')) -and ((Get-NextFreeDevice) -eq $script:NextFreeId -or -not $script:NextFreeId))
+(Get-Item -LiteralPath $script:AssignPath).LastWriteTimeUtc = [DateTime]::UtcNow.AddMinutes(1)
+Set-Filter 'x'; Set-Filter ''
+XCheck 'a record file changed: built afresh' (-not [object]::ReferenceEquals($script:ItemById[$hidden], $it))
 Set-ScanMode 'Tag' -Quiet; Build-PoolView
 
 # A saved Google list that has one tagged pool device: it leaves Tag devices.

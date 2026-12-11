@@ -619,8 +619,10 @@ function Set-RowStyle($Item, [string]$Id) {
 }
 
 function Update-RowContent([string]$Id) {
-    if (-not $script:ItemById.ContainsKey($Id)) { return }
+    # A row a search hides is kept current too (Build-PoolView -Reuse shows it again).
+    $script:HayCache.Remove($Id)
     $item = $script:ItemById[$Id]
+    if (-not $item) { $item = Find-CachedRow $Id; if (-not $item) { return } }
     # A Chromebook from Google the station doesn't have (21-Workspace.ps1).
     if (${function:Test-WorkspaceRow} -and (Test-WorkspaceRow $Id)) { Update-WorkspaceRow $item $Id; return }
     $assigned = $script:AssignedById.ContainsKey($Id)
@@ -677,11 +679,18 @@ function Update-NextPointer {
     }
 }
 
+# The text Find searches for each row, kept until the row changes
+# (Update-RowContent) or the list is built afresh.
+$script:HayCache = @{}
 function Test-RowMatch([string]$Id) {
     if ($script:Filter -eq '') { return $true }
-    if (${function:Test-WorkspaceRow} -and (Test-WorkspaceRow $Id)) {
-        return ((Get-WorkspaceRowText $Id).IndexOf($script:Filter, [System.StringComparison]::OrdinalIgnoreCase) -ge 0)
-    }
+    $hay = $script:HayCache[$Id]
+    if ($null -eq $hay) { $hay = Get-RowHay $Id; $script:HayCache[$Id] = $hay }
+    return ($hay.IndexOf($script:Filter, [System.StringComparison]::OrdinalIgnoreCase) -ge 0)
+}
+
+function Get-RowHay([string]$Id) {
+    if (${function:Test-WorkspaceRow} -and (Test-WorkspaceRow $Id)) { return [string](Get-WorkspaceRowText $Id) }
     $serial = if ($script:AssignedById.ContainsKey($Id)) { $script:AssignedById[$Id] } else { '' }
     $iss = if ($script:IssuedByAsset -and $script:IssuedByAsset.ContainsKey($Id)) { $script:IssuedByAsset[$Id] } else { $null }
     $hay = if ($iss) { "$Id $serial $($iss.StudentId) $($iss.Name)" } else { "$Id $serial" }
@@ -695,7 +704,7 @@ function Test-RowMatch([string]$Id) {
         $cond = Get-DeviceCondition $Id
         if ($cond) { $hay += " $(Format-DeviceCondition $cond)" } elseif (Test-SpareDevice $Id) { $hay += ' Spare' }
     }
-    return ($hay.IndexOf($script:Filter, [System.StringComparison]::OrdinalIgnoreCase) -ge 0)
+    return $hay
 }
 
 function Get-EnrolledSerials {
@@ -737,9 +746,40 @@ function Get-ListIds {
     return @($own + $ws)
 }
 
+# Rows already built, so a search or leaving Manage doesn't build every row
+# again. Keyed on the mode, the picked OUs and the times of the files that
+# decide which devices are listed (plus whether Find has text, which lists
+# every device); any other change to a row goes through Update-RowContent,
+# which keeps hidden rows current too. A full Build-PoolView starts afresh.
+$script:RowCache = @{}
+$script:ListIds = $null
+function Get-RowCacheSig {
+    $d = Split-Path -Parent $script:AssignPath
+    $files = @($script:AssignPath, $script:GoogleDevicesPath) + @(foreach ($n in 'asset_ids.csv', 'device-staging.csv', 'device-places.csv', 'old-list.csv', 'carts.csv', 'cart-log.csv', 'device-status.csv', 'import-followups.csv', 'students.csv') { Join-Path $d $n })
+    $t = foreach ($p in $files) { if ($p -and [IO.File]::Exists($p)) { [IO.File]::GetLastWriteTimeUtc($p).Ticks } else { 0 } }
+    $ous = if (${function:Get-DistributionOus}) { @(Get-DistributionOus) -join ';' } else { '' }
+    return "$($script:ScanMode)|$ous|$($t -join ',')"
+}
+function Find-CachedRow([string]$Id) {
+    foreach ($c in @($script:RowCache.Values)) { $it = $c.Items[$Id]; if ($it) { return $it } }
+    return $null
+}
+
 $script:PoolBuilds = 0
 function Build-PoolView {
+    # -Reuse: rows built before for the same list are shown again as they are.
+    param([switch]$Reuse)
     $script:PoolBuilds++
+    $sig = Get-RowCacheSig
+    $key = "$sig|$($script:Filter -ne '')"
+    $hit = if ($Reuse) { $script:RowCache[$key] } else { $null }
+    if (-not $hit) {
+        # Another key with the same files is still good; anything else is not.
+        $keep = @{}
+        if ($Reuse) { foreach ($k in @($script:RowCache.Keys)) { if ($k.StartsWith("$sig|")) { $keep[$k] = $script:RowCache[$k] } } }
+        $script:RowCache = $keep
+        if (-not $keep.Count) { $script:HayCache = @{} }
+    }
     $lvPool.BeginUpdate()
     # No sorting while rows go in; sorted once at the end.
     if ($lvPool.ListViewItemSorter) { $lvPool.ListViewItemSorter = $null }
@@ -747,25 +787,38 @@ function Build-PoolView {
         $lvPool.Items.Clear()
         $script:ItemById = @{}
         $n = 0
-        $all = @(Get-ListIds)
+        $all = if ($hit) { $hit.All } else { @(Get-ListIds) }
+        $cache = if ($hit) { $hit.Items } else { @{} }
+        $script:ListIds = $all
         $script:ListCount = $all.Count
+        $new = [System.Collections.Generic.List[string]]::new()
+        $rows = [System.Collections.Generic.List[System.Windows.Forms.ListViewItem]]::new()
         foreach ($id in $all) {
             # The # column keeps the position in the full pool, so it stays
             # meaningful while a filter is applied.
             $n++
             if (-not (Test-RowMatch $id)) { continue }
-            $item = New-Object System.Windows.Forms.ListViewItem("$n")
-            [void]$item.SubItems.Add($id)
-            for ($k = 0; $k -lt 6; $k++) { [void]$item.SubItems.Add('') }
-            [void]$lvPool.Items.Add($item)
+            $item = $cache[$id]
+            if (-not $item) {
+                $item = [System.Windows.Forms.ListViewItem]::new("$n")
+                [void]$item.SubItems.Add($id)
+                for ($k = 0; $k -lt 6; $k++) { [void]$item.SubItems.Add('') }
+                $cache[$id] = $item
+                $new.Add($id)
+            }
+            $rows.Add($item)
             $script:ItemById[$id] = $item
         }
+        $lvPool.Items.AddRange($rows.ToArray())
+        if (-not $hit) { $script:RowCache[$key] = @{ All = $all; Items = $cache } }
         $script:ShownCount = $lvPool.Items.Count
         # The Google columns' sources, looked up once for every row.
-        if ($script:ScanMode -in 'HandOut', 'CheckIn' -and ${function:Get-GoogleSentIndex}) {
+        if ($new.Count -and $script:ScanMode -in 'HandOut', 'CheckIn' -and ${function:Get-GoogleSentIndex}) {
             $script:GoogleRowCtx = @{ Pending = (Get-GooglePending); Sent = (Get-GoogleSentIndex); Ix = (Get-WorkspaceIndex) }
         }
-        foreach ($id in @($script:ItemById.Keys)) { Update-RowContent $id }
+        foreach ($id in $new) { Update-RowContent $id }
+        # Rows shown again: the blue pointer rows may have moved meanwhile.
+        if ($hit) { foreach ($id in @($script:NextFreeId, $script:NextId)) { if ($id -and $script:ItemById.ContainsKey($id)) { Set-RowStyle $script:ItemById[$id] $id } } }
         if ($script:PoolSort -and ('AssetTagger.ListSorter' -as [type])) {
             [void][AssetTagger.ListSorter]::Apply($lvPool, $script:PoolSort.Column, $script:PoolSort.Desc)
         }
@@ -787,7 +840,7 @@ function Update-MatchLabel {
 
 function Set-Filter([string]$Text) {
     $script:Filter = "$Text".Trim()
-    Build-PoolView
+    Build-PoolView -Reuse
     Update-MatchLabel
     if ($script:Filter -eq '') { Show-NextRow }
     elseif ($lvPool.Items.Count -gt 0) { $lvPool.Items[0].EnsureVisible() }
@@ -814,8 +867,10 @@ function Show-NextRow {
 }
 
 function Get-NextFreeDevice {
-    # The first tagged device, in list order, that no student has.
-    foreach ($id in @(Get-ListIds)) {
+    # The first tagged device, in list order, that no student has. The list
+    # Build-PoolView last built, not worked out again.
+    $ids = if ($null -ne $script:ListIds) { $script:ListIds } else { @(Get-ListIds) }
+    foreach ($id in $ids) {
         if ($script:AssignedById.ContainsKey($id) -and -not ($script:IssuedByAsset -and $script:IssuedByAsset.ContainsKey($id)) -and
             -not ($script:FlaggedAssets -and $script:FlaggedAssets.ContainsKey($id)) -and -not (Get-DeviceCondition $id) -and
             -not ($script:FollowUpEntries -and $script:FollowUpEntries.Count -and (Get-DeviceFollowUp $id))) { return [string]$id }
@@ -827,7 +882,9 @@ function Update-FreePointer {
     $old = $script:NextFreeId
     $script:NextFreeId = if ($script:ScanMode -eq 'HandOut') { Get-NextFreeDevice } else { $null }
     foreach ($id in @($old, $script:NextFreeId, $script:NextId)) {
-        if ($id -and $script:ItemById.ContainsKey($id)) { Set-RowStyle $script:ItemById[$id] $id }
+        if (-not $id) { continue }
+        $it = $script:ItemById[$id]; if (-not $it) { $it = Find-CachedRow $id }
+        if ($it) { Set-RowStyle $it $id }
     }
 }
 
