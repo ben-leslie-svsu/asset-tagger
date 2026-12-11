@@ -64,8 +64,9 @@ function Get-WorkspaceIndex {
     # The saved copy, indexed by serial and by asset ID (both upper case), read
     # again only when it changes. $null when there is no copy.
     $p = $script:GoogleDevicesPath
-    if (-not $p -or -not (Test-Path -LiteralPath $p)) { $script:WorkspaceIndex = $null; return $null }
-    $key = "$((Get-Item -LiteralPath $p).LastWriteTimeUtc.Ticks)|$script:GoogleCacheVersion"
+    # .NET, not Test-Path / Get-Item: the list asks for every row.
+    if (-not $p -or -not [IO.File]::Exists($p)) { $script:WorkspaceIndex = $null; return $null }
+    $key = "$([IO.File]::GetLastWriteTimeUtc($p).Ticks)|$script:GoogleCacheVersion"
     if ($script:WorkspaceIndex -and $script:WorkspaceIndex.Key -eq $key) { return $script:WorkspaceIndex }
     $c = Read-GoogleDeviceCache
     $bySerial = @{}; $byAsset = @{}
@@ -93,11 +94,16 @@ function Set-GoogleCacheDevice($Device) {
     $sk = ConvertTo-SerialKey $Device.Serial
     $lines = New-Object System.Collections.ArrayList
     [void]$lines.Add($script:GoogleCacheColumns -join ',')
+    # A single look-up doesn't ask for the last user: the copy's is kept.
+    $dv = $Device.Clone()
     foreach ($r in @(Import-Csv -LiteralPath $p)) {
-        if (("$($Device.DeviceId)" -and "$($r.DeviceId)" -eq "$($Device.DeviceId)") -or (ConvertTo-SerialKey $r.Serial) -eq $sk) { continue }
+        if (("$($Device.DeviceId)" -and "$($r.DeviceId)" -eq "$($Device.DeviceId)") -or (ConvertTo-SerialKey $r.Serial) -eq $sk) {
+            if (-not "$($dv['LastUser'])") { $dv['LastUser'] = "$($r.LastUser)" }
+            continue
+        }
         [void]$lines.Add((($script:GoogleCacheColumns | ForEach-Object { ConvertTo-CsvField ([string]$r.$_) }) -join ','))
     }
-    [void]$lines.Add((($script:GoogleCacheColumns | ForEach-Object { ConvertTo-CsvField ([string]$Device[$_]) }) -join ','))
+    [void]$lines.Add((($script:GoogleCacheColumns | ForEach-Object { ConvertTo-CsvField ([string]$dv[$_]) }) -join ','))
     Set-Content -LiteralPath $p -Value $lines -Encoding UTF8
     try { (Get-Item -LiteralPath $p).LastWriteTimeUtc = $was } catch { }
     $script:GoogleCacheVersion++
@@ -376,8 +382,10 @@ function Get-WorkspaceRowState($Device) {
 }
 
 function Update-WorkspaceRow($Item, [string]$Id) {
-    # A Chromebook the station does not have yet. Google's user is never shown
-    # here: who has a device is what the station records, not what Google says.
+    # A Chromebook the station does not have yet. Google's user (the asset's
+    # "issued to" there) is never shown as Issued to: who has a device is what
+    # the station records, not what Google says. Last sign-in is a separate
+    # column, plainly Google's.
     $d = $script:WorkspaceRows[$Id]
     $state = Get-WorkspaceRowState $d
     $Item.SubItems[1].Text = if ("$($d.AssetId)".Trim()) { "$($d.AssetId)".Trim() } else { '' }
@@ -385,6 +393,7 @@ function Update-WorkspaceRow($Item, [string]$Id) {
     $Item.SubItems[3].Text = $state
     $Item.SubItems[4].Text = ''
     if ($Item.SubItems.Count -gt 5) { $Item.SubItems[5].Text = "Google: $("$($d.OU)".Trim())" }
+    if ($Item.SubItems.Count -gt 7) { $g = @(Get-GoogleCopyCells $d); $Item.SubItems[6].Text = $g[0]; $Item.SubItems[7].Text = $g[1] }
     $Item.Font = $fontRow
     if ($state -eq 'In Google') { $Item.BackColor = [System.Drawing.Color]::White; $Item.ForeColor = [System.Drawing.Color]::FromArgb(90, 96, 106) }
     else { $Item.BackColor = $clrRowBroken; $Item.ForeColor = [System.Drawing.SystemColors]::WindowText }
@@ -599,16 +608,25 @@ function Invoke-WorkspaceScan {
 
 # ---------------------------------------------------------------- telling Google
 
+$script:GooglePendingCache = $null
+
 function Get-GooglePending {
     # The devices Google has not been told about yet: asset ID -> @{ AssetId;
-    # Serial; Action; At; Error }. The last row for a device wins.
+    # Serial; Action; At; Error }. The last row for a device wins. Read again
+    # only when the file changes (the list asks for every row). Not to be
+    # changed by the caller.
+    $p = $script:GooglePendingPath
+    if (-not $p -or -not [IO.File]::Exists($p)) { return @{} }
+    $fi = New-Object IO.FileInfo $p
+    $key = "$($fi.LastWriteTimeUtc.Ticks)|$($fi.Length)"
+    if ($script:GooglePendingCache -and $script:GooglePendingCache.Key -eq $key) { return $script:GooglePendingCache.Items }
     $out = @{}
-    if (-not $script:GooglePendingPath -or -not (Test-Path -LiteralPath $script:GooglePendingPath)) { return $out }
-    foreach ($r in @(Import-Csv -LiteralPath $script:GooglePendingPath)) {
+    foreach ($r in @(Import-Csv -LiteralPath $p)) {
         $a = "$($r.AssetID)"
         if ("$($r.Result)" -eq 'pending') { $out[$a] = @{ AssetId = $a; Serial = "$($r.Serial)"; Action = "$($r.Action)"; At = "$($r.TimestampUtc)"; Error = "$($r.Error)" } }
         else { $out.Remove($a) }
     }
+    $script:GooglePendingCache = @{ Key = $key; Items = $out }
     return $out
 }
 
@@ -619,6 +637,77 @@ function Add-GooglePendingRow([string]$AssetId, [string]$Serial, [string]$Action
     }
     $f = @([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ'), $AssetId, $Serial, $Action, $Result, $Err, $env:USERNAME)
     Add-LogLines $script:GooglePendingPath @((($f | ForEach-Object { ConvertTo-CsvField ([string]$_) }) -join ','))
+    $script:GooglePendingCache = $null
+}
+
+# ---- the list's Google columns (Hand out and Check in)
+#
+# Google updated: when the station last sent a change to Google for the device
+# (or found Google already matched), from google-changes.csv - or Waiting, on
+# the retry list. Last sign-in and Last sync: from the saved copy of Google's
+# list (Manage > Reports > Refresh from Google), so as old as that copy, and
+# Google itself can lag a day or so behind the Chromebook.
+
+$script:GoogleSentIndex = $null
+
+function Get-GoogleSentIndex {
+    # Asset ID -> @{ At; Kind = Sent | Matched }: the last one per device.
+    # Read again only when google-changes.csv changes behind the station's back.
+    $p = $script:GoogleChangesPath
+    if (-not $p -or -not [IO.File]::Exists($p)) { return @{} }
+    $key = [IO.File]::GetLastWriteTimeUtc($p).Ticks
+    if ($script:GoogleSentIndex -and $script:GoogleSentIndex.Key -eq $key) { return $script:GoogleSentIndex.ByAsset }
+    $by = @{}
+    foreach ($r in @(Import-Csv -LiteralPath $p)) {
+        $a = "$($r.AssetID)"
+        if (-not $a) { continue }
+        $res = "$($r.Result)"
+        if ($res -like 'sent*') { $by[$a] = @{ At = "$($r.TimestampUtc)"; Kind = 'Sent' } }
+        elseif ($res -eq 'matched') { $by[$a] = @{ At = "$($r.TimestampUtc)"; Kind = 'Matched' } }
+    }
+    $script:GoogleSentIndex = @{ Key = $key; ByAsset = $by }
+    return $by
+}
+
+function Format-ShortTime([string]$Utc) {
+    # '2026-12-11T14:42:05Z' -> 'Dec 11 9:42 AM' on this PC's clock; '' if unreadable.
+    $d = [DateTime]::MinValue
+    $styles = [System.Globalization.DateTimeStyles]::AssumeUniversal -bor [System.Globalization.DateTimeStyles]::AdjustToUniversal
+    if (-not [DateTime]::TryParse("$Utc", [System.Globalization.CultureInfo]::InvariantCulture, $styles, [ref]$d)) { return '' }
+    $l = $d.ToLocalTime()
+    $fmt = if ($l.Year -eq (Get-Date).Year) { 'MMM d h:mm tt' } else { 'yyyy-MM-dd h:mm tt' }
+    return $l.ToString($fmt, [System.Globalization.CultureInfo]::InvariantCulture)
+}
+
+function Get-GoogleUpdatedText([string]$AssetId) {
+    # The Google updated column for a station device.
+    if (-not $AssetId) { return '' }
+    $p = Get-GooglePending
+    if ($p.ContainsKey($AssetId)) { return "Waiting since $(Format-ShortTime $p[$AssetId].At)" }
+    $s = Get-GoogleSentIndex
+    if ($s.ContainsKey($AssetId)) { return "$($s[$AssetId].Kind) $(Format-ShortTime $s[$AssetId].At)" }
+    return ''
+}
+
+function Get-GoogleCopyCells($Device) {
+    # Last sign-in and Last sync for a device in the saved copy (or $null).
+    if (-not $Device) { return @('', '') }
+    return @([string]$Device.LastUser, $(if ("$($Device.LastSync)") { Format-ShortTime "$($Device.LastSync)" } else { '' }))
+}
+
+function Get-GoogleCopyBySerial([string]$Serial) {
+    if (-not "$Serial".Trim()) { return $null }
+    $ix = Get-WorkspaceIndex
+    if (-not $ix) { return $null }
+    $k = ConvertTo-SerialKey $Serial
+    if ($ix.BySerial.ContainsKey($k)) { return $ix.BySerial[$k] }
+    return $null
+}
+
+function Update-GoogleRows([string[]]$AssetIds) {
+    # The list rows of devices Google was just told about.
+    if (-not (Get-Command Update-RowContent -ErrorAction SilentlyContinue)) { return }
+    foreach ($a in @($AssetIds | Where-Object { $_ })) { try { Update-RowContent $a } catch { } }
 }
 
 function Get-GoogleSyncRows {
@@ -669,7 +758,11 @@ function Invoke-StationGoogleSync {
             }
         }
         if ($was) { Add-GooglePendingRow $AssetId $sn $Kind 'done' }
-        if (-not $send.Count) { return @{ Ok = $true; Text = 'Google already matched.' } }
+        if (-not $send.Count) {
+            # Nothing to send: noted all the same, for the list's Google updated column.
+            try { Write-GoogleChange -AssetId $AssetId -Device $dev -Row @{ Field = 'Match'; Now = ''; New = '' } -Result 'matched' } catch { }
+            return @{ Ok = $true; Text = 'Google already matched.' }
+        }
         $what = @(foreach ($x in $send) {
             switch ($x.Field) { 'OU' { "OU $(Format-OuName $x.New)" } 'User' { if ($x.New) { 'user' } else { 'user cleared' } } 'AssetId' { 'asset ID' } 'Location' { 'location' } }
         }) -join ', '
@@ -701,8 +794,9 @@ function Invoke-GoogleAfterScan {
         if (-not $r.Ok) { $warn = $true }
         [void]$parts.Add($r.Text)
     }
-    # The footer counts the devices waiting for Google.
+    # The footer counts the devices waiting for Google; the rows show when.
     if (Get-Command Update-Counters -ErrorAction SilentlyContinue) { Update-Counters }
+    Update-GoogleRows (@($CheckedIn) + @($HandedOut))
     return @{ Text = (' ' + (@($parts) -join ' ')).TrimEnd(); Warn = $warn }
 }
 
@@ -721,6 +815,7 @@ function Invoke-GooglePendingRetry {
         $kind = if ($script:IssuedByAsset.ContainsKey($a)) { 'HandOut' } else { 'CheckIn' }
         $r = Invoke-StationGoogleSync -AssetId $a -Kind $kind
         [void]$lines.Add("$($a): $($r.Text)")
+        Update-GoogleRows @($a)
     }
     return @($lines)
 }
@@ -790,6 +885,7 @@ function Invoke-GooglePendingAutoRetry {
         # list does not fill with the same error.
         if (-not $r.Ok) { $script:GoogleRetryNext[$a] = $now.AddHours(1) }
         [void]$out.Add(@{ AssetId = $a; Ok = [bool]$r.Ok; Text = [string]$r.Text })
+        Update-GoogleRows @($a)
     }
     return @($out)
 }

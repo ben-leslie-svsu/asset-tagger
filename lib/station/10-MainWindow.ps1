@@ -310,7 +310,24 @@ $lvPool.Anchor = 'Top,Bottom,Left,Right'
 [void]$lvPool.Columns.Add('Status', 112)
 [void]$lvPool.Columns.Add('Tagged (UTC)', 160)
 [void]$lvPool.Columns.Add('Issued to', 184)
+# Hand out and Check in only (Update-PoolColumns): Google's side.
+[void]$lvPool.Columns.Add('Last sign-in (Google)', 0)
+[void]$lvPool.Columns.Add('Last sync (Google)', 0)
 $form.Controls.Add($lvPool)
+
+function Update-PoolColumns {
+    # Tag new devices: when each was tagged. Hand out and Check in: when Google
+    # was last told about it instead, and - from the saved copy of Google's
+    # list - who last signed in to it and when it last synced (scroll right,
+    # or widen the window).
+    if ($script:ScanMode -in 'HandOut', 'CheckIn') {
+        $lvPool.Columns[4].Text = 'Google updated'
+        if ($lvPool.Columns[6].Width -eq 0) { $lvPool.Columns[4].Width = 150; $lvPool.Columns[6].Width = 200; $lvPool.Columns[7].Width = 140 }
+    } else {
+        $lvPool.Columns[4].Text = 'Tagged (UTC)'
+        $lvPool.Columns[4].Width = 160; $lvPool.Columns[6].Width = 0; $lvPool.Columns[7].Width = 0
+    }
+}
 
 # The look (08b-Theme.ps1): rounded banner and scan box on a grey band, the
 # list drawn with a status mark and the asset ID set like the printed tag.
@@ -614,7 +631,13 @@ function Update-RowContent([string]$Id) {
                              elseif ($assigned) { if ($script:ImportedIds -and $script:ImportedIds.ContainsKey($Id)) { 'Old list' } else { 'Tagged' } }
                              elseif ($script:OldByAsset -and $script:OldByAsset.ContainsKey($Id)) { 'Needs serial' }
                              else { 'Available' }
-    $item.SubItems[4].Text = if ($assigned -and $script:AssignedAt.ContainsKey($Id)) { $script:AssignedAt[$Id] } else { '' }
+    $google = ($script:ScanMode -in 'HandOut', 'CheckIn')
+    $item.SubItems[4].Text = if ($google) { if ($assigned -and (Get-Command Get-GoogleUpdatedText -ErrorAction SilentlyContinue)) { Get-GoogleUpdatedText $Id } else { '' } }
+                             elseif ($assigned -and $script:AssignedAt.ContainsKey($Id)) { $script:AssignedAt[$Id] } else { '' }
+    if ($item.SubItems.Count -gt 7) {
+        $g = if ($google -and $assigned -and (Get-Command Get-GoogleCopyBySerial -ErrorAction SilentlyContinue)) { @(Get-GoogleCopyCells (Get-GoogleCopyBySerial ([string]$script:AssignedById[$Id]))) } else { @('', '') }
+        $item.SubItems[6].Text = $g[0]; $item.SubItems[7].Text = $g[1]
+    }
     if ($item.SubItems.Count -gt 5) {
         $iss = if ($script:IssuedByAsset -and $script:IssuedByAsset.ContainsKey($Id)) { $script:IssuedByAsset[$Id] } else { $null }
         $cartText = if ($script:CartByAsset -and $script:CartByAsset.ContainsKey($Id) -and (Get-Command Format-DeviceCart -ErrorAction SilentlyContinue)) { Format-DeviceCart $Id } else { '' }
@@ -716,10 +739,7 @@ function Build-PoolView {
             if (-not (Test-RowMatch $id)) { continue }
             $item = New-Object System.Windows.Forms.ListViewItem("$n")
             [void]$item.SubItems.Add($id)
-            [void]$item.SubItems.Add('')
-            [void]$item.SubItems.Add('')
-            [void]$item.SubItems.Add('')
-            [void]$item.SubItems.Add('')
+            for ($k = 0; $k -lt 6; $k++) { [void]$item.SubItems.Add('') }
             [void]$lvPool.Items.Add($item)
             $script:ItemById[$id] = $item
         }

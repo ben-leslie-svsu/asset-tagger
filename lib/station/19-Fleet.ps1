@@ -345,7 +345,9 @@ function Invoke-CartBatch {
 # addresses, notes or usage. It is a copy for reports only: every change reads
 # Google again first. Not backed up - Refresh makes it again.
 
-$script:GoogleCacheColumns = @('DeviceId', 'Serial', 'AssetId', 'Location', 'User', 'OU', 'Status', 'Model', 'OsVersion', 'AutoUpdateThrough', 'LastSync', 'Enrolled')
+# LastUser: the most recent account signed in (Google's recentUsers), for the
+# list in Hand out and Check in. Local only: the copy is not backed up.
+$script:GoogleCacheColumns = @('DeviceId', 'Serial', 'AssetId', 'Location', 'User', 'OU', 'Status', 'Model', 'OsVersion', 'AutoUpdateThrough', 'LastSync', 'Enrolled', 'LastUser')
 
 function Get-FleetOus {
     # The OUs to read: each school's top-level OU and each cart's OU, without
@@ -370,7 +372,7 @@ function Update-GoogleDeviceCache {
     $ous = @(Get-FleetOus)
     if (-not $ous.Count) { throw 'schools.csv has no top-level OUs (and no cart has an OU), so the station does not know which Chromebooks are yours. Add the schools first.' }
     $token = Get-GoogleAccessToken
-    $fields = 'chromeosdevices(deviceId,serialNumber,status,model,orgUnitPath,annotatedAssetId,annotatedLocation,annotatedUser,lastSync,lastEnrollmentTime,osVersion,autoUpdateThrough),nextPageToken'
+    $fields = 'chromeosdevices(deviceId,serialNumber,status,model,orgUnitPath,annotatedAssetId,annotatedLocation,annotatedUser,lastSync,lastEnrollmentTime,osVersion,autoUpdateThrough,recentUsers(type,email)),nextPageToken'
     $seen = @{}
     $rows = New-Object System.Collections.ArrayList
     foreach ($o in $ous) {

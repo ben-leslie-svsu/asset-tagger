@@ -270,14 +270,16 @@ $ous = @(Get-FleetOus)
 XCheck 'OUs to read: the school tops (a cart OU inside one is not read twice)' ($ous.Count -eq 2 -and ($ous -contains $fisherTop) -and ($ous -contains $amhsTop)) ($ous -join ' | ')
 XCheck 'no copy yet' ((Format-CacheAge (Read-GoogleDeviceCache)) -like 'No copy*')
 $script:Calls.Clear()
+$script:FakeDevs.d1 | Add-Member -NotePropertyName recentUsers -NotePropertyValue @([pscustomobject]@{ type = 'USER_TYPE_MANAGED'; email = 'made-up-1@example.org' }) -Force
 $cr = Update-GoogleDeviceCache
 $lists = @($script:Calls | Where-Object { $_.Uri -like '*/devices/chromeos?*' })
 XCheck 'refresh: per OU, paged, without the leading slash' ($cr.Count -eq 5 -and @($lists | Where-Object { $_.Uri -like '*pageToken=p2*' }).Count -ge 1 -and @($lists | Where-Object { $_.Uri -notlike '*maxResults=300*' -or $_.Uri -notlike '*includeChildOrgunits=true*' -or $_.Uri -notlike '*projection=FULL*' -or $_.Uri -like '*orgUnitPath=%2F*' }).Count -eq 0) "$($cr.Count) $($lists.Count)"
-XCheck 'refresh: no recent users or IP addresses asked for' (@($lists | Where-Object { $_.Uri -like '*recentUsers*' -or $_.Uri -like '*IpAddress*' -or $_.Uri -like '*notes*' }).Count -eq 0)
+XCheck 'refresh: the last user asked for, never IP addresses or notes' (@($lists | Where-Object { $_.Uri -notlike '*recentUsers(type%2Cemail)*' -or $_.Uri -like '*IpAddress*' -or $_.Uri -like '*notes*' }).Count -eq 0) $lists[0].Uri
 $cache = Read-GoogleDeviceCache
 XCheck 'copy read back' (@($cache.Devices).Count -eq 5 -and (Format-CacheAge $cache) -like '5 Chromebooks, read from Google just now*') (Format-CacheAge $cache)
 $s = Get-Content -LiteralPath $script:GoogleDevicesPath -TotalCount 1
-XCheck 'copy columns' ($s -eq 'DeviceId,Serial,AssetId,Location,User,OU,Status,Model,OsVersion,AutoUpdateThrough,LastSync,Enrolled') $s
+XCheck 'copy columns' ($s -eq 'DeviceId,Serial,AssetId,Location,User,OU,Status,Model,OsVersion,AutoUpdateThrough,LastSync,Enrolled,LastUser') $s
+XCheck '  the last user kept in the copy' (@($cache.Devices | Where-Object { $_.DeviceId -eq 'd1' -and $_.LastUser -eq 'made-up-1@example.org' }).Count -eq 1 -and @($cache.Devices | Where-Object { $_.DeviceId -eq 'd2' -and $_.LastUser -eq '' }).Count -eq 1)
 
 # ---- reports
 $rows = @(Get-FleetReport -Kind 'NotSynced' -Cache $cache -Number 30)

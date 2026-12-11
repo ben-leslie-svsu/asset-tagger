@@ -352,12 +352,26 @@ function Invoke-GoogleSignOut {
     Remove-Item -LiteralPath $script:GoogleSignInPath -ErrorAction SilentlyContinue
 }
 
+function Get-GoogleLastUser($RecentUsers) {
+    # The most recent account signed in to a Chromebook (Google lists it
+    # first), '(personal account)' for an unmanaged one, or ''. Google can take
+    # a day or so to catch up.
+    foreach ($x in @($RecentUsers)) {
+        if (-not $x) { continue }
+        if ("$($x.email)") { return "$($x.email)" }
+        if ("$($x.type)" -like '*UNMANAGED*') { return '(personal account)' }
+    }
+    return ''
+}
+
 function ConvertTo-GoogleDevice($d) {
+    # LastUser: only when Google was asked for recentUsers (the saved copy).
     return @{
         DeviceId = [string]$d.deviceId; Serial = [string]$d.serialNumber; Status = [string]$d.status; Model = [string]$d.model
         OU = [string]$d.orgUnitPath; AssetId = [string]$d.annotatedAssetId; Location = [string]$d.annotatedLocation
         User = [string]$d.annotatedUser; LastSync = [string]$d.lastSync; Enrolled = [string]$d.lastEnrollmentTime
         OsVersion = [string]$d.osVersion; AutoUpdateThrough = [string]$d.autoUpdateThrough
+        LastUser = (Get-GoogleLastUser $d.recentUsers)
     }
 }
 
@@ -762,6 +776,13 @@ function Write-GoogleChange {
     }
     $f = @([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ'), $AssetId, $Device.Serial, $Device.DeviceId, $Row.Field, $Row.Now, $Row.New, $Result, $env:USERNAME)
     Add-LogLines $script:GoogleChangesPath @((($f | ForEach-Object { ConvertTo-CsvField ([string]$_) }) -join ','))
+    # The list's Google updated column (21-Workspace.ps1), kept up to date
+    # without reading the whole file again.
+    if ($script:GoogleSentIndex -and $AssetId) {
+        $k = if ($Result -like 'sent*') { 'Sent' } elseif ($Result -eq 'matched') { 'Matched' } else { '' }
+        if ($k) { $script:GoogleSentIndex.ByAsset[$AssetId] = @{ At = $f[0]; Kind = $k } }
+        try { $script:GoogleSentIndex.Key = [IO.File]::GetLastWriteTimeUtc($script:GoogleChangesPath).Ticks } catch { }
+    }
 }
 
 function Get-GoogleWriteHint($Err) {

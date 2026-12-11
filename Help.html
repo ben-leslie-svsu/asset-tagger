@@ -485,6 +485,21 @@ hand-out and check-in</strong>) is on to start with, and saved. While it's ticke
 </ul>
 <p>Untick it to record hand-outs here only (for example with no network all day); use
 <a href="#google-update">Update Google</a> in Manage afterwards.</p>
+<h3 id="googlecolumns">Google's side in the list</h3>
+<p>In Hand out and Check in the list shows three Google columns (scroll right, or widen the window, for the last two):</p>
+<ul>
+  <li><strong>Google updated</strong> (where Tag new devices shows <em>Tagged</em>): <em>Sent Dec 11 9:42 AM</em> - the
+      last time the station sent Google a change for this device; <em>Matched ...</em> - Google already had it right,
+      so nothing needed sending; <em>Waiting since ...</em> - on the retry list, not in Google yet. Blank: the station
+      hasn't told Google anything about it.</li>
+  <li><strong>Last sign-in (Google)</strong>: the account last signed in to the Chromebook, as Google reports it, or
+      <em>(personal account)</em>. This is what Google saw, not who it's issued to: <strong>Issued to</strong> is
+      always the station's own record, changed only by a hand-out or check-in here.</li>
+  <li><strong>Last sync (Google)</strong>: when the Chromebook last checked in with Google.</li>
+</ul>
+<p>The last two come from the saved copy of Google's list, so they are as old as that copy: refresh it with
+<a href="#manage-reports">Manage &rarr; Reports &rarr; Refresh from Google</a>. Google itself can take a day or so to
+catch up after a Chromebook is used.</p>
 <h3>Checking devices in</h3>
 <ol>
   <li>Click <span class="btn">Check in</span>.</li>
@@ -1077,8 +1092,9 @@ anything that changes a device in Google reads Google again first.</p>
 <p><span class="btn">Export CSV</span> saves the report in <code>data\exports\</code>. <span class="btn">Send to Batch list</span>
 puts its devices on the Batch tab - for example, to disable everything that hasn't synced in 90 days.</p>
 <div class="tip">The copy holds only what the reports need: serial, asset ID, location, user (a student ID or slot
-label), OU, status, model, ChromeOS version, update end date and last sync. No recent users, IP addresses or
-notes. It isn't backed up - Refresh makes it again.</div>
+label), OU, status, model, ChromeOS version, update end date, last sync, and the account last signed in to each
+Chromebook (for the <a href="#googlecolumns">list's Last sign-in column</a>). No IP addresses, notes or usage. It stays
+on this PC and isn't backed up - Refresh makes it again.</div>
 
 <h2 id="faq">11. Common questions</h2>
 <dl class="faq">
@@ -1299,7 +1315,8 @@ to take them away. It only changes your own Start menu, and doesn't need admin r
     <tr><th scope="row"><code>data\google-changes.csv</code></th><td>Every field <a href="#google-update">Update Google</a>
       sent: the device, the field, before and after, whether it worked, and who. Status changes (disable, re-enable,
       deprovision), wipe users and reboot (with Google's command number), OU moves from <a href="#manage">Manage</a>,
-      and the notes added by <a href="#recycle">Recycle</a> too. Add-only.</td></tr>
+      and the notes added by <a href="#recycle">Recycle</a> too; a <em>Match</em> row when Google already had a device
+      right. Add-only.</td></tr>
     <tr><th scope="row"><code>data\carts.csv</code></th><td>The <a href="#carts">carts</a>: ID, school, name, OU, slots.</td></tr>
     <tr><th scope="row"><code>data\cart-log.csv</code></th><td>Every device put in or taken out of a cart, with the slot and who. Add-only.</td></tr>
     <tr><th scope="row"><code>data\google-devices.csv</code></th><td>The copy of the Chromebook list for <a href="#manage-reports">Manage &rarr; Reports</a> and <a href="#workspace">the OUs in Hand out</a>. Not backed up.</td></tr>

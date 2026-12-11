@@ -299,6 +299,34 @@ $script:FailPatch = $false
 $out = @(Invoke-GooglePendingRetry)
 XCheck 'Retry: sent, off the list' ($out.Count -eq 1 -and -not (Get-GooglePending).Count -and $script:FakeDevs['g3'].annotatedUser -eq $st[5] -and $script:FakeDevs['g3'].annotatedAssetId -eq $s3) ($out -join ' ')
 
+# ---- the list's Google columns
+Write-Host "`n--- Google columns in the list"
+Set-ScanMode 'HandOut' -Quiet
+XCheck 'Hand out: Google updated, Last sign-in, Last sync columns' ($lvPool.Columns[4].Text -eq 'Google updated' -and $lvPool.Columns[6].Text -eq 'Last sign-in (Google)' -and $lvPool.Columns[6].Width -gt 0 -and $lvPool.Columns[7].Width -gt 0)
+XCheck '  sent: when' ((Get-GoogleUpdatedText $s1) -match '^Sent [A-Z][a-z]{2} \d+ \d+:\d\d [AP]M$' -and (Get-GoogleUpdatedText $s3) -like 'Sent *') (Get-GoogleUpdatedText $s1)
+$script:Offline = $true
+$null = Invoke-StationGoogleSync -AssetId $s1 -Kind 'CheckIn'
+$script:Offline = $false
+XCheck '  on the retry list: Waiting since' ((Get-GoogleUpdatedText $s1) -like 'Waiting since *') (Get-GoogleUpdatedText $s1)
+$null = @(Invoke-GooglePendingRetry)
+$r = Invoke-StationGoogleSync -AssetId $s3 -Kind 'HandOut'
+XCheck '  nothing to send: Matched, and noted' ($r.Text -eq 'Google already matched.' -and (Get-GoogleUpdatedText $s3) -like 'Matched *' -and (Get-Content -LiteralPath $script:GoogleChangesPath -Raw) -match ',"?Match"?,') (Get-GoogleUpdatedText $s3)
+$script:GoogleSentIndex = $null
+XCheck '  read back from google-changes.csv after a restart' ((Get-GoogleUpdatedText $s3) -like 'Matched *' -and (Get-GoogleUpdatedText 'NO-SUCH-ID') -eq '')
+$gd = ConvertTo-GoogleDevice $script:FakeDevs['g3']; $gd['LastUser'] = 'made-up-3@example.org'
+Set-GoogleCacheDevice $gd
+XCheck 'Last sign-in from the saved copy' ((Get-GoogleCopyBySerial $sn[$s3]).LastUser -eq 'made-up-3@example.org' -and @(Get-GoogleCopyCells (Get-GoogleCopyBySerial $sn[$s3]))[1])
+Set-GoogleCacheDevice (ConvertTo-GoogleDevice $script:FakeDevs['g3'])
+XCheck '  a single look-up (no last user) keeps it' ((Get-GoogleCopyBySerial $sn[$s3]).LastUser -eq 'made-up-3@example.org')
+if ($script:ItemById.ContainsKey($s3)) {
+    Update-RowContent $s3
+    $it = $script:ItemById[$s3]
+    XCheck '  the row shows them' ($it.SubItems[4].Text -like 'Matched *' -and $it.SubItems[6].Text -eq 'made-up-3@example.org' -and $it.SubItems[7].Text) "$($it.SubItems[4].Text) | $($it.SubItems[7].Text)"
+}
+Set-ScanMode 'Tag' -Quiet
+XCheck 'Tag: Tagged (UTC) again, Google columns hidden' ($lvPool.Columns[4].Text -eq 'Tagged (UTC)' -and $lvPool.Columns[6].Width -eq 0 -and $lvPool.Columns[7].Width -eq 0)
+Set-ScanMode 'HandOut' -Quiet
+
 # A swap: the old device keeps the student in Google until it is scanned in.
 $script:SwapAnswers.Enqueue($false)   # turning Bulk swap on asks about student labels
 $miBulkSwap.Checked = $true

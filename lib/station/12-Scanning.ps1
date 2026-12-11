@@ -113,6 +113,7 @@ function Set-ScanMode {
     $txtScan.BackColor = $script:ModeColours[$Mode].Box
     Update-TopRowBoxes
     if ($Mode -eq 'Tag') { Update-SchoolPicker }
+    if (Get-Command Update-PoolColumns -ErrorAction SilentlyContinue) { Update-PoolColumns }
     # Tag devices lists new devices only (Get-ListIds): a different list.
     if ($wasTag -ne ($Mode -eq 'Tag') -and $lvPool) { Build-PoolView; Update-MatchLabel }
     Set-ScanSuggestions ($Mode -in 'HandOut', 'CheckIn')

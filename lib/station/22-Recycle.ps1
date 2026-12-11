@@ -22,13 +22,7 @@ function Get-GoogleRecycleDetail([string]$DeviceId) {
     $token = Get-GoogleAccessToken
     $fields = 'deviceId,notes,recentUsers,activeTimeRanges'
     $d = Invoke-GoogleRequest -Method Get -Uri "$script:GoogleApiRoot/customer/my_customer/devices/chromeos/$([Uri]::EscapeDataString($DeviceId))?projection=FULL&fields=$([Uri]::EscapeDataString($fields))" -Token $token
-    $user = ''
-    # Google lists the most recent user first.
-    foreach ($x in @($d.recentUsers)) {
-        if (-not $x) { continue }
-        if ("$($x.email)") { $user = "$($x.email)"; break }
-        if ("$($x.type)" -like '*UNMANAGED*') { $user = '(personal account)'; break }
-    }
+    $user = Get-GoogleLastUser $d.recentUsers
     $last = ''
     foreach ($t in @($d.activeTimeRanges)) { if ($t -and [string]::CompareOrdinal("$($t.date)", $last) -gt 0) { $last = "$($t.date)" } }
     return @{ Notes = [string]$d.notes; LastUser = $user; LastUsed = $last }

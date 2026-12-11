@@ -1662,9 +1662,12 @@ for each school's top-level OU and each cart OU (`Get-FleetOus`, nested ones
 dropped; `orgUnitPath` without the leading `/`), paging with `pageToken`, and
 asks only for `deviceId, serialNumber, status, model, orgUnitPath,
 annotatedAssetId, annotatedLocation, annotatedUser, lastSync,
-lastEnrollmentTime, osVersion, autoUpdateThrough`. No recent users, IP
-addresses, notes or usage. It is saved as `data\google-devices.csv` (its age
-is the file's time), not backed up, and used only for reports.
+lastEnrollmentTime, osVersion, autoUpdateThrough, recentUsers(type,email)`.
+No IP addresses, notes or usage. `recentUsers` becomes one `LastUser` column
+(`Get-GoogleLastUser`: the first email, or "(personal account)"). It is saved
+as `data\google-devices.csv` (its age is the file's time), not backed up, and
+used for reports and the list's Google columns. `Set-GoogleCacheDevice` keeps
+a row's `LastUser` when the device it writes came from a look-up without it.
 
 **Reports** (`Get-FleetReport`, `$script:FleetReports`): `NotSynced` (N days),
 `EndOfUpdates` (within N months), `NeedsUpdate` (what Update Google would
@@ -1822,6 +1825,25 @@ not only on devices tagged or imported here.
 
 The `-UiTest` sandbox starts with `UpdateGoogleOnHandOut` off and no OUs; the
 `Workspace` suite turns them on with Google replaced.
+
+### The list's Google columns
+
+In Hand out and Check in, `Update-PoolColumns` (10-MainWindow.ps1, called by
+`Set-ScanMode`) renames column 4 from `Tagged (UTC)` to `Google updated` and
+opens columns 6 and 7, `Last sign-in (Google)` and `Last sync (Google)`
+(width 0 in Tag). `Update-RowContent` fills them:
+
+- `Get-GoogleUpdatedText`: `Waiting since <time>` when on the retry list
+  (`Get-GooglePending`, now cached on the file's time and length), else
+  `Sent|Matched <time>` from `Get-GoogleSentIndex` - the last `sent*` or
+  `matched` row per asset ID in `google-changes.csv`, kept current by
+  `Write-GoogleChange`. `Invoke-StationGoogleSync` writes a `Match` /
+  `matched` row when Google already matched. Times by `Format-ShortTime`.
+- `Get-GoogleCopyCells (Get-GoogleCopyBySerial <serial>)`: `LastUser` and
+  `LastSync` from the saved copy (`Get-WorkspaceIndex`, now checked with
+  `[IO.File]` calls since it runs per row). Workspace rows use their own copy
+  record. Issued to stays the station's record.
+- Rows are refreshed after each sync (`Update-GoogleRows`).
 
 ## Recycle Chromebooks (`22-Recycle.ps1`)
 
