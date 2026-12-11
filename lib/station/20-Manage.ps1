@@ -48,6 +48,41 @@ function New-ManList($Parent, [string]$Name, [int]$X, [int]$Y, [int]$W, [int]$H,
     return $lv
 }
 
+function Set-CartsLayout {
+    # Lays out the Carts tab for its size: carts on the left, slots on the
+    # right, each half the width; the lists take about half the height, the
+    # audit box and the result box the rest. Never smaller than the old fixed
+    # layout (860 x 520).
+    param($Size = $null)   # -Size: lay out for that size (the tests)
+    $c = $script:CartsLayout
+    if (-not $c) { return }
+    $sz = if ($Size) { $Size } else { $c.Page.ClientSize }
+    $W = [Math]::Max(866, $sz.Width); $H = [Math]::Max(520, $sz.Height)
+    $col = [int](($W - 28) / 2); $xR = 18 + $col
+    $listH = [Math]::Max(220, [int](($H - 20) * 0.55) - 42)
+    $yB = 16 + $listH
+    $y1 = $yB + 42
+    $c.Carts.SetBounds(10, 10, $col, $listH)
+    $c.New.Top = $yB; $c.Edit.Top = $yB; $c.Del.Top = $yB; $c.Labels.Top = $yB
+    $c.Slots.SetBounds($xR, 10, $col, $listH)
+    $c.SlotOut.SetBounds($xR, $yB, $c.SlotOut.Width, $c.SlotOut.Height)
+    $c.ScanLabel.SetBounds(10, $y1, $col, $c.ScanLabel.Height)
+    $c.Put.SetBounds(10 + $col - 66, $y1 + 19, 66, $c.Put.Height)
+    $c.Slot.SetBounds(10 + $col - 128, $y1 + 22, 56, $c.Slot.Height)
+    $c.SlotLabel.SetBounds(10 + $col - 162, $y1 + 26, 32, $c.SlotLabel.Height)
+    $c.Scan.SetBounds(10, $y1 + 20, $col - 170, $c.Scan.Height)
+    $c.Slot0.SetBounds(10, $y1 + 52, $col, $c.Slot0.Height)
+    $c.AuditLabel.SetBounds(10, $y1 + 78, $col, $c.AuditLabel.Height)
+    $auH = [Math]::Max(80, $H - 10 - ($y1 + 98))
+    $c.Audit.SetBounds(10, $y1 + 98, $col - 120, $auH)
+    $c.AuditRun.SetBounds(10 + $col - 112, $y1 + 98, 112, $c.AuditRun.Height)
+    $c.AuditClear.SetBounds(10 + $col - 112, $y1 + 134, 112, $c.AuditClear.Height)
+    $c.Result.SetBounds($xR, $y1, $col, $H - 10 - $y1)
+    # The widest column takes the spare width.
+    $c.Carts.Columns[1].Width = [Math]::Max(150, $col - 250 - 24)
+    $c.Slots.Columns[3].Width = [Math]::Max(150, $col - 242 - 24)
+}
+
 function New-ManItem([string[]]$Cells, $Tag) {
     $it = New-Object System.Windows.Forms.ListViewItem([string]$Cells[0])
     for ($i = 1; $i -lt $Cells.Count; $i++) { [void]$it.SubItems.Add([string]$Cells[$i]) }
@@ -350,20 +385,26 @@ function New-ManageWindow {
     $bLab = New-ManButton $pCart 'btnCartLabels' 'Print labels...' 276 236 110
     $lvS = New-ManList $pCart 'lvSlots' 438 10 418 220 @('Slot', 46, 'Asset', 76, 'Serial', 120, 'Handed out to', 150)
     $bSOut = New-ManButton $pCart 'btnSlotOut' 'Take out' 438 236 96
-    $null = New-ManLabel $pCart 'Scan a device to put it in this cart' 10 278 420
+    $lCs = New-ManLabel $pCart 'Scan a device to put it in this cart' 10 278 420
     $txtCs = New-ManText $pCart 'txtCartScan' 10 298 250 28 -MonoSize 12
-    $null = New-ManLabel $pCart 'Slot' 268 304 32
+    $lSl = New-ManLabel $pCart 'Slot' 268 304 32
     $numS = New-Object System.Windows.Forms.NumericUpDown
     $numS.Name = 'numCartSlot'; $numS.Minimum = 0; $numS.Maximum = 60; $numS.Value = 0
     $numS.Location = New-Object System.Drawing.Point(302, 300); $numS.Size = New-Object System.Drawing.Size(56, 24)
     $pCart.Controls.Add($numS)
     $bPut = New-ManButton $pCart 'btnCartPut' 'Put in' 364 297 66
-    $null = New-ManLabel $pCart 'Slot 0 = the next empty one.' 10 330 420
-    $null = New-ManLabel $pCart 'Audit: scan every device in the cart, then Check cart' 10 356 420
+    $lS0 = New-ManLabel $pCart 'Slot 0 = the next empty one.' 10 330 420
+    $lAu = New-ManLabel $pCart 'Audit: scan every device in the cart, then Check cart' 10 356 420
     $txtAu = New-ManText $pCart 'txtAudit' 10 376 300 132 -Multi -MonoSize 10
     $bAud = New-ManButton $pCart 'btnAudit' 'Check cart' 318 376 112
     $bAuC = New-ManButton $pCart 'btnAuditClear' 'Clear' 318 412 112
     $txtCr = New-ManText $pCart 'txtCartResult' 438 278 418 230 -Multi -ReadOnly -MonoSize 9
+    # The tab grows with the window: two columns, the lists taller and wider.
+    $script:CartsLayout = @{ Page = $pCart; Carts = $lvC; New = $bNew; Edit = $bEdit; Del = $bDel; Labels = $bLab; Slots = $lvS; SlotOut = $bSOut
+        ScanLabel = $lCs; Scan = $txtCs; SlotLabel = $lSl; Slot = $numS; Put = $bPut; Slot0 = $lS0; AuditLabel = $lAu; Audit = $txtAu
+        AuditRun = $bAud; AuditClear = $bAuC; Result = $txtCr }
+    $pCart.Add_Resize({ Set-CartsLayout })
+    Set-CartsLayout
 
     # ---- Batch
     $null = New-ManLabel $pBat 'Scan devices, one per line (asset tags or serials)' 10 10 310

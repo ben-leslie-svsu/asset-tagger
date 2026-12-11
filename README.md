@@ -1606,6 +1606,10 @@ devices Decommissioned at the station (not ones a student has).
 | --- | --- |
 | `data\carts.csv` | `CartID,School,Name,OU,Slots`. The cart's barcode is `CART-<CartID>`. A blank OU means the school's top-level OU. |
 
+The Carts tab lays itself out for its size (`Set-CartsLayout`, on the tab
+page's Resize): two half-width columns, lists about half the height, never
+smaller than the original 860 x 520 layout.
+
 Putting a device in a cart (Carts tab, Device tab, `Invoke-CartBatch`) calls
 `Invoke-CartGoogleSync` when Update Google is ticked: `Invoke-StationGoogleSync
 -Kind Cart` sends the whole plan (`Get-GoogleCartPlan`: location, slot label

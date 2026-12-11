@@ -426,6 +426,14 @@ XCheck 'cart editor: saved' ($e.Saved.Id -eq 'C-9' -and (Find-Cart 'C-9').Slots 
 $e.Dialog.Dispose()
 & $u.FillCarts 'C-9'
 XCheck 'carts list' ($u.Carts.Items.Count -eq 3 -and $u.Carts.SelectedItems[0].Tag -eq 'C-9' -and $u.Slots.Items.Count -eq 3)
+# The Carts tab grows with the window.
+Set-CartsLayout -Size ([System.Drawing.Size]::new(1400, 820))
+$cl = $script:CartsLayout
+$overlap = @(@($cl.Carts, $cl.Slots, $cl.Scan, $cl.Put, $cl.Audit, $cl.AuditRun, $cl.AuditClear, $cl.Result) | ForEach-Object { $x = $_; @(@($cl.Carts, $cl.Slots, $cl.Scan, $cl.Put, $cl.Audit, $cl.AuditRun, $cl.AuditClear, $cl.Result) | Where-Object { $_ -ne $x -and $_.Bounds.IntersectsWith($x.Bounds) }) }).Count
+XCheck 'Carts tab: wider and taller lists in a bigger window, nothing overlaps or runs off' ($cl.Carts.Width -gt 600 -and $cl.Slots.Width -gt 600 -and $cl.Carts.Height -gt 300 -and $cl.Slots.Left -gt $cl.Carts.Right -and $cl.Result.Right -le 1400 -and $cl.Result.Bottom -le 820 -and $cl.Audit.Bottom -le 820 -and $overlap -eq 0 -and $cl.Carts.Columns[1].Width -gt 150) "carts $($cl.Carts.Bounds) slots $($cl.Slots.Bounds) result $($cl.Result.Bounds) overlaps $overlap"
+Set-CartsLayout -Size ([System.Drawing.Size]::new(700, 400))
+XCheck '  never smaller than before' ($cl.Carts.Width -ge 418 -and $cl.Carts.Height -ge 220 -and $cl.Audit.Height -ge 80)
+Set-CartsLayout
 $u.CartScan.Text = 'CART-A114'
 & $u.DoCartPut
 XCheck 'scanning a cart barcode picks the cart' ($u.Carts.SelectedItems[0].Tag -eq 'A114' -and $u.CartResult.Text -like 'Cart A114 picked*') $u.CartResult.Text
