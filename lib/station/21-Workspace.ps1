@@ -151,19 +151,10 @@ function Get-DistributionOus {
     return @(@($cfg.DistributionOus) | ForEach-Object { "$_".Trim().TrimEnd('/') } | Where-Object { $_ } | Sort-Object -Unique)
 }
 
-function Get-SchoolListOu {
-    # The School box's school's top-level OU (schools.csv), or '' (no school, or
-    # a typed location that is not in schools.csv).
-    $s = Find-School "$($script:HandOutSchool)"
-    if ($s -and "$($s.Top)".Trim()) { return "$($s.Top)".Trim().TrimEnd('/') }
-    return ''
-}
-
 function Get-ListOus {
-    # The OUs whose Chromebooks the list shows: the School box's school's OU
-    # and any others picked with the OUs button.
-    $top = Get-SchoolListOu
-    return @(@($top) + @(Get-DistributionOus) | Where-Object { $_ } | Sort-Object -Unique)
+    # The OUs whose devices Hand out and Check in list: those picked with the
+    # OUs button.
+    return @(Get-DistributionOus)
 }
 
 function Test-InDistributionOus([string]$Ou) {
@@ -172,20 +163,15 @@ function Test-InDistributionOus([string]$Ou) {
 }
 
 function Format-DistributionOus {
-    # The OUs button: the school's OU, then how many more are picked.
-    $top = Get-SchoolListOu
-    $more = @(Get-DistributionOus | Where-Object { $_ -ne $top })
-    if ($top) {
-        if (-not $more.Count) { return "OUs: $(Format-OuName $top)" }
-        return "OUs: $(Format-OuName $top) + $($more.Count)"
-    }
+    # The OUs button: the one OU picked, or how many.
+    $more = @(Get-DistributionOus)
     if (-not $more.Count) { return 'OUs: none' }
     if ($more.Count -eq 1) { return "OUs: $(Format-OuName $more[0])" }
     return "OUs: $($more.Count) picked"
 }
 
 function Update-WorkspaceList {
-    # The school or the picked OUs changed: list their Chromebooks.
+    # The picked OUs changed: list their devices.
     $script:WorkspaceMemo = ''
     if ($btnOus) { $btnOus.Text = Format-DistributionOus }
     if ($lvPool -and $script:ScanMode -in 'HandOut', 'CheckIn') {
@@ -258,9 +244,7 @@ function Show-OuPicker {
     $lbl.Location = New-Object System.Drawing.Point(14, 12); $lbl.Size = New-Object System.Drawing.Size(532, 54)
     $ix = Get-WorkspaceIndex
     $age = if ($ix) { Format-CacheAge @{ Devices = $ix.Devices; At = $ix.At } } else { 'There is no copy of Google''s Chromebook list yet: Manage > Reports > Refresh from Google.' }
-    $top = Get-SchoolListOu
-    $schoolText = if ($top) { "The School box's OU ($(Format-OuName $top)) is always listed; tick any others to list too" } else { 'Tick the OUs whose Chromebooks the list shows' }
-    $lbl.Text = "$schoolText (an OU includes the OUs inside it). A device outside them can still be scanned: you're asked before it is handed out.`r`n$age"
+    $lbl.Text = "Tick the OUs whose devices the list shows (an OU includes the OUs inside it). A device staged for a school is listed when that school's top-level OU is ticked. A device outside them can still be scanned: you're asked before it is handed out.`r`n$age"
     $dlg.Controls.Add($lbl)
     $clb = New-Object System.Windows.Forms.CheckedListBox
     $clb.Name = 'clbOus'
@@ -294,10 +278,9 @@ function Show-OuPicker {
 # ---------------------------------------------------------------- the station's own rows, by school
 
 function Get-SchoolListFilter {
-    # Hand out and Check in list only the devices of the School box's school
-    # (and the OUs picked): @{ Ous; Ix }, or $null when the list isn't
-    # filtered (another mode, no school or OU, or Find has text - Find and
-    # scanning reach every device).
+    # Hand out and Check in list only the devices of the OUs picked:
+    # @{ Ous; Ix }, or $null when the list isn't filtered (another mode, no
+    # OU picked, or Find has text - Find and scanning reach every device).
     if ($script:ScanMode -notin 'HandOut', 'CheckIn') { return $null }
     if ("$($script:Filter)".Trim()) { return $null }
     $ous = @(Get-ListOus)
@@ -311,11 +294,19 @@ function Test-OuInList([string]$Ou, $Ous) {
 }
 
 function Test-StationRowListed([string]$Id, $Filter) {
-    # Whether a station row belongs to the listed OUs: by its OU in the saved
-    # copy of Google's list; else by where the station last recorded it (its
-    # OU, or its school's OU). A device neither knows is listed (so a newly
-    # tagged one doesn't vanish); an asset ID with no device isn't.
+    # Whether a station row belongs to the listed OUs. A device staged for a
+    # school, not handed out now and not handed out or checked in since: by
+    # that school's top-level OU, whatever Google says. Otherwise by its OU in
+    # the saved copy of Google's list; else by where the station last recorded
+    # it (its OU, or its school's OU); else by its staged school's top-level
+    # OU. A device none of these knows is listed (so a newly tagged one
+    # doesn't vanish); an asset ID with no device isn't.
     $sn = if ($script:AssignedById.ContainsKey($Id)) { [string]$script:AssignedById[$Id] } else { '' }
+    $staging = [bool](Get-Command Get-StagedSchool -ErrorAction SilentlyContinue)
+    $st = if ($sn -and $staging) { Find-School (Get-StagedSchool $Id) } else { $null }
+    $stTop = if ($st) { "$($st.Top)".Trim() } else { '' }
+    $out = $script:IssuedByAsset -and $script:IssuedByAsset.ContainsKey($Id)
+    if ($stTop -and -not $out -and (Test-StagingCurrent $Id)) { return (Test-OuInList $stTop $Filter.Ous) }
     if ($sn -and $Filter.Ix) {
         $g = $Filter.Ix.BySerial[(ConvertTo-SerialKey $sn)]
         if ($g -and "$($g.OU)".Trim()) { return (Test-OuInList "$($g.OU)" $Filter.Ous) }
@@ -326,6 +317,7 @@ function Test-StationRowListed([string]$Id, $Filter) {
         $s = Find-School "$($p.School)"
         if ($s -and "$($s.Top)".Trim()) { return (Test-OuInList "$($s.Top)" $Filter.Ous) }
     }
+    if ($stTop) { return (Test-OuInList $stTop $Filter.Ous) }
     return [bool]$sn
 }
 
@@ -496,8 +488,17 @@ function Get-WorkspaceCheck {
         return $r
     }
     $ous = @(Get-ListOus)
-    if ($ous.Count -and $ou -and -not (Test-InDistributionOus $ou)) {
-        $picked = if ($ous.Count -eq 1) { $ous[0] } else { "the $($ous.Count) OUs listed ($(@($ous | ForEach-Object { Format-OuName $_ }) -join ', '))" }
+    if (-not $ous.Count) { return $r }
+    $picked = if ($ous.Count -eq 1) { $ous[0] } else { "the $($ous.Count) OUs listed ($(@($ous | ForEach-Object { Format-OuName $_ }) -join ', '))" }
+    # A staged device goes by its school, not where Google has it yet.
+    if ($AssetId -and (Get-Command Test-StagingCurrent -ErrorAction SilentlyContinue) -and (Test-StagingCurrent $AssetId)) {
+        $sc = Find-School (Get-StagedSchool $AssetId)
+        if ($sc -and "$($sc.Top)".Trim()) {
+            if (-not (Test-InDistributionOus $sc.Top)) { $r.Question = "$name is staged for $($sc.Name), whose OU`r`n$($sc.Top)`r`nis not in $picked.`r`n`r`nHand it out anyway?" }
+            return $r
+        }
+    }
+    if ($ou -and -not (Test-InDistributionOus $ou)) {
         $r.Question = "$name is in`r`n$ou`r`nin Google, not in $picked.`r`n`r`nHand it out anyway?"
     }
     return $r

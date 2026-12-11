@@ -286,7 +286,7 @@ function Invoke-GoogleBulkMove {
 function Invoke-GoogleBulkUpdate {
     <#
         Update Google for each device, sending what the station is sure of:
-        the rows Update Google would tick on its own (never a School box guess).
+        the rows Update Google would tick on its own (never a row it offers unticked).
         Only devices tagged at this station. Returns @{ Results; Text }.
     #>
     param($Targets, [scriptblock]$Progress = $null)
@@ -303,7 +303,7 @@ function Invoke-GoogleBulkUpdate {
             $rows = Get-GoogleUpdatePlan -AssetId $t.AssetId -Device $g.Device
             $send = @($rows | Where-Object { $_.Send })
             if (-not $send.Count) {
-                $why = if (@($rows | Where-Object { $_.Change }).Count) { 'Only School box guesses differ: use Update Google... on this device to send them.' } else { 'Already matches the station.' }
+                $why = if (@($rows | Where-Object { $_.Change }).Count) { 'Only rows the station is not sure of differ: use Update Google... on this device to send them.' } else { 'Already matches the station.' }
                 [void]$results.Add((New-BatchResult $t 'skipped' $why $g.Device)); continue
             }
             $u = Invoke-GoogleUpdate -AssetId $t.AssetId -Device $g.Device -Rows $rows

@@ -220,8 +220,8 @@ $btnClearSearch.Anchor = 'Top,Left'
 $form.Controls.Add($btnClearSearch)
 
 # Hand out and Check in: the list also shows the Chromebooks (from the saved
-# copy of Google's list) in the School box's school's OU, and in any other OUs
-# picked here. See 21-Workspace.ps1.
+# copy of Google's list) in the OUs picked here, and the station's own devices
+# in them (a staged device by its school's top-level OU). See 21-Workspace.ps1.
 $btnOus = New-Object System.Windows.Forms.Button
 $btnOus.Name = 'btnOus'
 $btnOus.Text = 'OUs: none'
@@ -232,7 +232,7 @@ $btnOus.TabStop = $false
 $btnOus.Anchor = 'Top,Left'
 $btnOus.AutoEllipsis = $true
 $form.Controls.Add($btnOus)
-(New-Object System.Windows.Forms.ToolTip).SetToolTip($btnOus, 'The list shows the Chromebooks in Google (from the saved copy) in the School box''s school''s OU. Click to list other OUs too. A device outside them is handed out only after you say Yes.')
+(New-Object System.Windows.Forms.ToolTip).SetToolTip($btnOus, 'Tick the OUs whose devices the list shows: Chromebooks in Google (from the saved copy), and devices staged for a school when its top-level OU is ticked. A device outside them is handed out only after you say Yes.')
 $btnOus.Add_Click({
     $picked = Show-OuPicker
     if ($null -ne $picked) { Set-DistributionOus $picked }
@@ -267,14 +267,15 @@ $txtQual.TabStop = $false
 $txtQual.Anchor = 'Top,Right'
 $txtQual.Text = "$($cfg.SerialMustContain)".Trim()
 $form.Controls.Add($txtQual)
-# The school, in Hand out only, where the serial qualifier is in Tag devices:
-# the location every hand-out records, and with schools.csv the OU. Pick one
-# from the list or type any text. See "schools" in 04-Devices.
+# The school, in Tag new devices only, under Batch / PO: each device tagged
+# is staged for it (device-staging.csv), so Hand out and Check in list it for
+# that school and its hand-out records it as the location. Pick one from the
+# list or type any text; empty stages nothing. See "staging" in 04-Devices.
 $lblSchool = New-Object System.Windows.Forms.Label
-$lblSchool.Text = 'School'
+$lblSchool.Text = 'Stage for school'
 $lblSchool.Font = New-Object System.Drawing.Font('Segoe UI', 9)
-$lblSchool.Location = New-Object System.Drawing.Point(300, 18)
-$lblSchool.Size = New-Object System.Drawing.Size(52, 20)
+$lblSchool.Location = New-Object System.Drawing.Point(584, 56)
+$lblSchool.Size = New-Object System.Drawing.Size(110, 20)
 $lblSchool.TextAlign = 'TopRight'
 $lblSchool.Anchor = 'Top,Right'
 $lblSchool.Visible = $false
@@ -283,15 +284,15 @@ $form.Controls.Add($lblSchool)
 $cboSchool = New-Object System.Windows.Forms.ComboBox
 $cboSchool.DropDownStyle = 'DropDown'
 $cboSchool.Font = New-Object System.Drawing.Font('Segoe UI', 10)
-$cboSchool.Location = New-Object System.Drawing.Point(354, 14)
-$cboSchool.Size = New-Object System.Drawing.Size(180, 26)
+$cboSchool.Location = New-Object System.Drawing.Point(698, 51)
+$cboSchool.Size = New-Object System.Drawing.Size(182, 26)
 $cboSchool.MaxLength = 80
 $cboSchool.TabStop = $false
 $cboSchool.Anchor = 'Top,Right'
 $cboSchool.Visible = $false
 $form.Controls.Add($cboSchool)
 $ttSchool = New-Object System.Windows.Forms.ToolTip
-$ttSchool.SetToolTip($cboSchool, "The school these devices are going to. It becomes each device's location, and with the student's grade picks its OU (schools.csv). Pick from the list or type any location; Enter goes back to the scan box.")
+$ttSchool.SetToolTip($cboSchool, "The school the devices you tag now are going to. Each one is staged for it: Hand out and Check in list it when that school's top-level OU is ticked in OUs..., and its hand-out records the school as the location. Empty stages nothing. Enter goes back to the scan box.")
 $ttQual = New-Object System.Windows.Forms.ToolTip
 $ttQual.SetToolTip($txtQual,'A few characters every serial in this batch has, such as CND. For a mixed batch list several, separated by commas: MPT, CND, QRZ - a serial needs just one of them. A scan with none is refused as the wrong barcode. Press Enter to apply; empty turns it off.')
 
@@ -692,8 +693,7 @@ function Get-ListIds {
     # saved copy of Google's list, that the station doesn't have.
     $ws = if (Get-Command Get-WorkspaceListIds -ErrorAction SilentlyContinue) { @(Get-WorkspaceListIds) } else { @() }
     $own = @(@($script:Pool) + $extra)
-    # Only the School box's school's devices (and the OUs picked), unless Find
-    # has text (21-Workspace.ps1).
+    # Only the devices of the OUs picked, unless Find has text (21-Workspace.ps1).
     if (Get-Command Get-SchoolListFilter -ErrorAction SilentlyContinue) {
         $f = Get-SchoolListFilter
         if ($f) { $own = @($own | Where-Object { Test-StationRowListed "$_" $f }) }

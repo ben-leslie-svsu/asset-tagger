@@ -18,7 +18,7 @@ foreach ($fn in 'ConvertTo-CsvField', 'Get-CleanSerial', 'Find-TaggedAssetId', '
                 'Find-StudentColumns', 'Get-RowText', 'Get-RosterImportPlan', 'Save-Roster', 'Get-BackupFiles', 'Get-RecordHash', 'Invoke-PrintStudentLabel', 'Resolve-AppPath',
                 'Initialize-Conditions', 'Get-DeviceCondition', 'Test-SpareDevice', 'Format-DeviceCondition',
                 'Get-StudentInfo', 'ConvertTo-GradeKey', 'Initialize-Schools', 'Find-School', 'Format-OuName', 'Get-HandOutPlace', 'Test-OuUnder', 'Get-ReturnPlace',
-                'Add-PlaceRow', 'Initialize-Places', 'Format-PlaceText') {
+                'Add-PlaceRow', 'Initialize-Places', 'Format-PlaceText', 'Initialize-Staging', 'Get-StagedSchool', 'Test-StagingCurrent', 'Get-DeviceSchool', 'Set-DeviceStaging', 'Find-SchoolByOu') {
     . ([scriptblock]::Create((Get-FunctionText $src $fn)))
 }
 function Update-RowContent([string]$Id) { $script:RowUpdates += $Id }

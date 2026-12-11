@@ -196,7 +196,7 @@ function New-CartDialog($Cart = $null) {
     if ($Cart) {
         $id.Text = $Cart.Id; $id.ReadOnly = $true
         $nm.Text = $Cart.Name; $sc.Text = $Cart.School; $num.Value = [Math]::Max(1, [Math]::Min(60, [int]$Cart.Slots)); $ou.Text = $Cart.Ou
-    } else { $sc.Text = "$($script:HandOutSchool)" }
+    } else { $sc.Text = "$($script:StageSchool)" }
     Set-OuComboItems $ou $sc.Text
     $sc.Add_TextChanged({ Set-OuComboItems $script:CartEd.Ou $script:CartEd.School.Text })
     $script:CartEd = @{ Dialog = $dlg; Id = $id; Name = $nm; School = $sc; Slots = $num; Ou = $ou; Error = $err; Saved = $null }
@@ -655,7 +655,7 @@ function New-ManageWindow {
         $u.ParamLabel.Text = switch ($k) {
             'Move' { 'The OU to move them to: pick one, or type it (for example /Users and Groups/Students/Fisher Elementary)' }
             'CartIn' { 'The cart (they go in the next empty slots, in the order scanned)' }
-            'UpdateGoogle' { 'Sends asset ID, location, user and OU where the station is sure. School box guesses are left out.' }
+            'UpdateGoogle' { 'Sends asset ID, location, user and OU where the station is sure. Rows it is not sure of are left out.' }
             'Deprovision' { 'You will be asked why, and to type DEPROVISION.' }
             'WipeUsers' { 'Removes every account and its local files from each Chromebook; it stays enrolled. Each runs when it is next online.' }
             'Reboot' { 'Restarts each Chromebook when it is next online (ChromeOS 113 or later), applying a downloaded update.' }

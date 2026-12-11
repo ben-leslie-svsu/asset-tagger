@@ -1410,12 +1410,25 @@ two columns, serial and asset number.
 Drive, check that your district allows student records there; a district
 shared drive is the safer home. The roster itself is deliberately not backed up.
 
-### Schools: location and OU
+### Schools: staging, location and OU
 
-In Hand out, a **School** box takes the place of *Serial must contain* (the
-two share a spot; `Set-ScanMode` swaps them). Pick a school or type any text,
-then Enter; the cursor goes back to the scan box. It is saved as
-`HandOutSchool` in `config.json`.
+In Tag new devices, **Stage for school** (`$cboSchool`, under Batch / PO,
+shown only in Tag by `Update-TopRowBoxes`) is the school the devices being
+tagged are going to. Pick a school or type any text, then Enter; the cursor
+goes back to the scan box. It is saved as `StageSchool` in `config.json`
+(`Set-StageSchool`). Hand out and Check in have no School box.
+
+Each new tag with a school picked writes a row to `data\device-staging.csv`
+(`Set-DeviceStaging`, called from the tagging path in `14-Tagging.ps1`):
+`AssetID,Serial,School,TimestampUtc,Operator`. The last row per device wins; a
+blank School unstages it. Right-click > **Stage for school...** on the list
+(`Invoke-StageDevices`, `Show-StagePicker`) stages or unstages the selected
+devices. `Initialize-Staging` reads the file into `$script:StagedByAsset`.
+
+- `Test-StagingCurrent`: staged, and no `device-places.csv` row since (the
+  staging's timestamp is newer than the last place's).
+- `Get-DeviceSchool`: the staged school while current; else the last place's
+  school (or location); else the staged school; else ''.
 
 `schools.csv`, beside the script (`SchoolsCsv` in `config.json`), lists the
 schools and their Google Admin OUs, one row per OU:
@@ -1443,22 +1456,24 @@ Every `Issued` and `Returned` row in `issues.csv` also writes a row to
 `data\device-places.csv` (`Add-IssueRow` -> `Add-PlaceRow`):
 `AssetID,Serial,StudentID,Action,School,Location,OU,TimestampUtc,Operator`.
 
-- **Issued:** Location is the School box text (`Get-HandOutPlace`). OU is the
-  student's Google account OU when the list was synced from Google
+- **Issued:** Location is the device's school (`Get-DeviceSchool`, passed to
+  `Get-HandOutPlace`); with none, the school whose top-level or grade OU holds
+  the student's Google account OU (`Find-SchoolByOu`). OU is the student's
+  Google account OU when the list was synced from Google
   (`RosterInfo[id].Ou`); the banner turns amber (`Warn`) when that OU isn't
-  under the School box school's top OU (`Test-OuUnder`), or no school was
-  picked. Otherwise the OU is the student's grade OU at that school from
-  `schools.csv`. No school picked, a location that isn't in `schools.csv`, or
-  a grade with no OU: the OU is blank, and the banner turns amber and says
-  why. The hand-out itself goes ahead.
-- **Returned:** StudentID blank; the school the device was last handed out at,
-  with its top-level OU (`Get-ReturnPlace`), whatever the School box says now.
-  Undoing a check-in goes back to that school's grade OU.
+  under the device's school's top OU (`Test-OuUnder`), or there is no school.
+  Otherwise the OU is the student's grade OU at that school from
+  `schools.csv`. No school, a location that isn't in `schools.csv`, or a grade
+  with no OU: the OU is blank, and the banner turns amber and says why. The
+  hand-out itself goes ahead.
+- **Returned:** StudentID blank; the school the device was last handed out at
+  (or, with none recorded, its staged school), with its top-level OU
+  (`Get-ReturnPlace`). Undoing a check-in goes back to that school's grade OU.
 
 Nothing is sent by itself. The last row per device is what its Google record
 should say (location, OU, and the student ID as the annotated user); Update
 Google (below) sends it, one device at a time. It holds student IDs but no names. With
-no `schools.csv` and nothing typed in the School box, none of this shows.
+no `schools.csv` and no school for the device, none of this shows.
 
 ## Google Admin (look-up and Update Google)
 
@@ -1520,11 +1535,12 @@ Google's current value:
 
 The User always comes from the station's own hand-outs, never from Google. A
 `device-places.csv` row is only used when it agrees with `issues.csv`
-(handed out or not). With no usable row, the location is the School box,
-unticked (the note says why: imported, or before the School box). A device
-never handed out here also offers the School box's top OU and clearing
-Google's user, both unticked. Rows equal to Google (case-sensitive) are grey
-and can't be ticked.
+(handed out or not), and not for a device that isn't handed out and was
+staged since (`Test-StagingCurrent`). With no usable row, the location is the
+staged school, ticked (for a hand-out with no school recorded, the note says
+so), and a device not handed out also offers that school's top OU, ticked.
+Clearing Google's user is offered unticked. Rows equal to Google
+(case-sensitive) are grey and can't be ticked.
 
 **Send to Google** (`Invoke-GoogleUpdate`): asset ID, location and user in one
 `PATCH .../devices/chromeos/<deviceId>` (JSON); then, only if that worked, the
@@ -1628,7 +1644,7 @@ the copy, and writes a row to `google-changes.csv` (`Field` `Status` or `OU`).
   left out on purpose: a device not set to re-enroll falls out of management.
 - **Move** (`Invoke-GoogleBulkMove`): `moveDevicesToOu`, 50 at a time.
 - **Update Google for a list** (`Invoke-GoogleBulkUpdate`): `Get-GoogleUpdatePlan`
-  per device, sending only the rows it ticks itself (no School box guesses).
+  per device, sending only the rows it ticks itself.
 - **Carts for a list** (`Invoke-CartBatch`): station records only.
 
 All of it needs the device-write scope the station already asks for; no new
@@ -1740,15 +1756,16 @@ is add-only and backed up; whether an entry still waits is worked out from
 Hand out and Check in work on Chromebooks already enrolled in Google Workspace,
 not only on devices tagged or imported here.
 
-- **The list.** `Get-ListOus` is the School box's school's top-level OU
-  (`Get-SchoolListOu`, from schools.csv; `Set-HandOutSchool` calls
-  `Update-WorkspaceList`) plus any OUs picked with the button beside Find
-  (`$btnOus`, saved as `DistributionOus` in `config.json`). The School box shows
-  in Check in too (same `HandOutSchool`). `Get-ListIds` keeps only the
-  station's own rows in those OUs (`Get-SchoolListFilter`,
-  `Test-StationRowListed`: the device's OU in the copy, else its last
-  `PlaceByAsset` OU or school; a device neither knows is kept, an asset ID with
-  no device isn't; no filtering while Find has text), then appends
+- **The list.** `Get-ListOus` is the OUs picked with the button beside Find
+  (`$btnOus`, saved as `DistributionOus` in `config.json`;
+  `Set-DistributionOus` calls `Update-WorkspaceList`). `Get-ListIds` keeps
+  only the station's own rows in those OUs (`Get-SchoolListFilter`,
+  `Test-StationRowListed`: a device not handed out whose staging is current
+  by its staged school's top-level OU, whatever Google says; else the
+  device's OU in the copy, else its last `PlaceByAsset` OU or school, else its
+  staged school's top-level OU; a device none of these knows is kept, an
+  asset ID with no device isn't; no filtering while Find has text), then
+  appends
   `Get-WorkspaceListIds`: the Chromebooks of those OUs (children included,
   `Test-OuUnder`) in the saved copy `data\google-devices.csv` that the station
   doesn't have, plus any whose serial or asset ID contains the Find text (four
@@ -1797,10 +1814,11 @@ asset-tagger\
   demo\data\  made-up records for the demo; the only data in git
   Scan-And-Print.ps1                      the station: start-up, then loads lib\station\
   config.json, Help.html, README.md
-  schools.csv                             schools and their Google Admin OUs (School box)
+  schools.csv                             schools and their Google Admin OUs (Stage for school)
   station.ico                             the window and shortcut icon
   data\       asset_ids.csv, assignments.csv, students.csv, issues.csv, old-list.csv,
               device-status.csv, imports.csv, import-followups.csv, device-places.csv,
+              device-staging.csv,
               client_secret_*.json (Google), google-signin.dat (encrypted), google-changes.csv,
               carts.csv, cart-log.csv, google-devices.csv (Manage),
               google-pending.csv, google-exceptions.csv (Workspace devices),
@@ -1957,7 +1975,7 @@ see [Backups](#backups).
 The station copies every record it keeps into a timestamped folder
 (`yyyyMMdd-HHmmss`): `assignments.csv`, `issues.csv`, `asset_ids.csv`,
 `students.csv` (the roster), `old-list.csv`, `device-status.csv`,
-`imports.csv`, `import-followups.csv`, `device-places.csv`, `schools.csv`, `google-changes.csv` and
+`imports.csv`, `import-followups.csv`, `device-places.csv`, `device-staging.csv`, `schools.csv`, `google-changes.csv` and
 `config.json`.
 
 - **when it starts**, **every `BackupEveryMinutes`** (default 10) while it is

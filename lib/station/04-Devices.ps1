@@ -444,7 +444,7 @@ function Initialize-Students {
         }
     }
     Initialize-Conditions
-    if (Get-Command Initialize-Schools -ErrorAction SilentlyContinue) { Initialize-Schools; Initialize-Places }
+    if (Get-Command Initialize-Schools -ErrorAction SilentlyContinue) { Initialize-Schools; Initialize-Places; Initialize-Staging }
     if (Get-Command Initialize-Carts -ErrorAction SilentlyContinue) { Initialize-Carts }
     # Partly imported devices (import-followups.csv), marked in the list.
     if (Get-Command Initialize-ImportFollowUps -ErrorAction SilentlyContinue) { Initialize-ImportFollowUps }
@@ -636,8 +636,8 @@ function Get-RosterSummary {
 }
 
 function Add-IssueRow {
-    # -School: the school for an Issued row (default: the School box on the
-    # Hand out screen). A Returned row uses the school of the last hand-out.
+    # -School: the school for an Issued row (default: the device's school -
+    # Get-DeviceSchool). A Returned row uses the school of the last hand-out.
     param([string]$AssetId, [string]$Serial, [string]$StudentId, [string]$Name, [string]$Action, [string]$Notes, [object]$School = $null)
     if (-not (Test-Path -LiteralPath $script:IssuePath)) {
         Set-Content -LiteralPath $script:IssuePath -Value 'AssetID,Serial,StudentID,StudentName,Action,TimestampUtc,Operator,Notes' -Encoding UTF8
@@ -649,7 +649,7 @@ function Add-IssueRow {
     $script:LastPlace = $null
     try {
         if ($Action -eq 'Issued') {
-            $sch = if ($null -ne $School) { [string]$School } else { [string]$script:HandOutSchool }
+            $sch = if ($null -ne $School) { [string]$School } else { Get-DeviceSchool $AssetId }
             $place = Get-HandOutPlace -StudentId $StudentId -School $sch
             Add-PlaceRow -AssetId $AssetId -Serial $Serial -StudentId $StudentId -Action $Action -Place $place
         } else {
@@ -674,16 +674,18 @@ function Add-IssueRow {
 # A blank Grade is the school's top-level OU, where spares go. Grades match the
 # roster's however either writes them (01, 1, 1st, Grade 1; K, KG).
 #
-# The School box on the Hand out screen is the device's location in Google:
-# pick a school from schools.csv, or type any text. A hand-out records the
-# school, that text and the student's grade OU in device-places.csv; a
-# check-in records the same school with its top-level OU. Nothing goes to
-# Google yet: the Google link will send what this file says.
+# Each device has a school: the one it was staged for when it was tagged (the
+# School box in Tag new devices, device-staging.csv), or where it was last
+# handed out or checked in. A hand-out records that school as the location,
+# with the student's account OU (or grade OU), in device-places.csv; a
+# check-in records the same school with its top-level OU. Update Google sends
+# what these files say.
 
 $script:Schools = [ordered]@{}
 $script:SchoolProblems = @()
 $script:PlaceByAsset = @{}
-$script:HandOutSchool = "$($cfg.HandOutSchool)".Trim()
+$script:StagedByAsset = @{}
+$script:StageSchool = "$($cfg.StageSchool)".Trim()
 
 function ConvertTo-GradeKey([string]$Grade) {
     # One spelling per grade: '01', '1', '1st', 'Grade 1' -> '1'; 'KG' -> 'K'.
@@ -737,26 +739,33 @@ function Test-OuUnder([string]$Ou, [string]$Top) {
 
 function Get-HandOutPlace {
     # Where a device handed to this student belongs: @{ School; Location; OU; Note; Warn }.
-    # Location is the School box as typed. OU is the student's own Google
-    # account OU when the student list came from Google; otherwise their
-    # grade OU at that school from schools.csv. When there is no OU, Note
-    # says why; Warn marks something to check (the banner turns amber).
+    # Location is the device's school (-School: Get-DeviceSchool); with none,
+    # the school whose OU holds the student's Google account. OU is the
+    # student's own Google account OU when the student list came from Google;
+    # otherwise their grade OU at that school from schools.csv. When there is
+    # no OU, Note says why; Warn marks something to check (the banner turns amber).
     param([string]$StudentId, [string]$School)
     $loc = "$School".Trim()
     $p = @{ School = ''; Location = $loc; OU = ''; Note = ''; Warn = $false }
     $info = Get-StudentInfo $StudentId
     $acct = if ($info) { "$($info.Ou)".Trim() } else { '' }
+    $fromAcct = $false
+    if (-not $loc -and $acct) {
+        $s0 = Find-SchoolByOu $acct
+        if ($s0) { $loc = [string]$s0.Name; $p.Location = $loc; $fromAcct = $true }
+    }
     if (-not $loc) {
-        if ($acct) { $p.OU = $acct; $p.Note = "No school picked, so no location was recorded. The OU is the student's Google account's."; $p.Warn = $true }
-        else { $p.Note = 'No school picked, so no location or OU was recorded.' }
+        if ($acct) { $p.OU = $acct; $p.Note = "No school staged for this device, so no location was recorded. The OU is the student's Google account's."; $p.Warn = $true }
+        else { $p.Note = 'No school staged for this device, so no location or OU was recorded.' }
         return $p
     }
     $s = Find-School $loc
     if ($s) { $p.School = $s.Name }
+    if ($fromAcct) { $p.Note = "No school staged for this device: the location is the school of the student's Google account." }
     if ($acct) {
         $p.OU = $acct
         if ($s -and $s.Top -and -not (Test-OuUnder $acct $s.Top)) {
-            $p.Note = "The student's Google account is in $acct, not at $($s.Name): check the School box."
+            $p.Note = "The student's Google account is in $acct, not at $($s.Name), this device's school: check it (right-click > Stage for school...)."
             $p.Warn = $true
         }
         return $p
@@ -772,8 +781,8 @@ function Get-HandOutPlace {
 
 function Get-ReturnPlace([string]$AssetId) {
     # Where a checked-in device belongs: the top-level OU of the school it was
-    # handed out at (or of the School box, if that is not known). A device in
-    # a cart goes back to its cart.
+    # handed out at (or the school it is staged for, if that is not known). A
+    # device in a cart goes back to its cart.
     if (Get-Command Get-DeviceCart -ErrorAction SilentlyContinue) {
         $dc = Get-DeviceCart $AssetId
         if ($dc) {
@@ -785,7 +794,7 @@ function Get-ReturnPlace([string]$AssetId) {
     $last = $script:PlaceByAsset[[string]$AssetId]
     $name = if ($last -and "$($last.School)".Trim()) { "$($last.School)".Trim() }
             elseif ($last -and "$($last.Location)".Trim()) { "$($last.Location)".Trim() }
-            else { "$($script:HandOutSchool)".Trim() }
+            else { Get-StagedSchool $AssetId }
     $p = @{ School = ''; Location = $name; OU = ''; Note = '' }
     if (-not $name) { $p.Note = 'No school known, so no location or OU was recorded.'; return $p }
     $s = Find-School $name
@@ -819,7 +828,7 @@ function Initialize-Places {
 function Format-PlaceText($Place) {
     # For the banner: ' Location: Fisher Elementary, OU 2nd. Grade.' or the note.
     if (-not $Place) { return '' }
-    # A station with no schools.csv and nothing typed in the School box: say nothing.
+    # A station with no schools.csv and no school for the device: say nothing.
     if (-not $Place.Failed -and -not "$($Place.Location)".Trim() -and -not ($script:Schools -and $script:Schools.Count)) { return '' }
     $t = ''
     if ("$($Place.Location)".Trim()) { $t = " Location: $("$($Place.Location)".Trim())" }
@@ -828,17 +837,105 @@ function Format-PlaceText($Place) {
     return $t
 }
 
-function Set-HandOutSchool([string]$Name) {
-    # The School box changed: remember it (saved, so it is there after a restart).
+function Set-StageSchool([string]$Name) {
+    # The School box in Tag new devices changed: remember it (saved, so it is
+    # there after a restart). Each device tagged from now on is staged for it.
     $n = "$Name".Trim()
     $s = Find-School $n
     if ($s) { $n = $s.Name }
-    if ($n -eq "$($script:HandOutSchool)") { return }
-    $script:HandOutSchool = $n
-    $cfg['HandOutSchool'] = $n
+    if ($n -eq "$($script:StageSchool)") { return }
+    $script:StageSchool = $n
+    $cfg['StageSchool'] = $n
     try { Save-Config } catch { }
-    # The list shows the school's Chromebooks in Google (21-Workspace.ps1).
-    if (Get-Command Update-WorkspaceList -ErrorAction SilentlyContinue) { Update-WorkspaceList }
+}
+
+# ---- staging: the school a device is destined for, before it is handed out
+#
+# device-staging.csv, beside the logs, one row per change (the last row for a
+# device wins; a blank School unstages it):
+#
+#   AssetID,Serial,School,TimestampUtc,Operator
+#
+# Tagging a device with a school in the School box (Tag new devices) stages
+# it; so does right-click > Stage for school... on the list. Until the device
+# is handed out or checked in after that, Hand out and Check in list it only
+# when the school's top-level OU is ticked in OUs..., whatever OU Google has
+# it in, and its hand-out records that school as the location.
+
+function Initialize-Staging {
+    $script:StagedByAsset = @{}
+    if (-not $script:StagingPath -or -not (Test-Path -LiteralPath $script:StagingPath)) { return }
+    foreach ($r in @(Import-Csv -LiteralPath $script:StagingPath)) {
+        $a = "$($r.AssetID)".Trim()
+        if (-not $a) { continue }
+        if ("$($r.School)".Trim()) { $script:StagedByAsset[$a] = @{ School = "$($r.School)".Trim(); At = "$($r.TimestampUtc)" } }
+        else { $script:StagedByAsset.Remove($a) }
+    }
+}
+
+function Get-StagedSchool([string]$AssetId) {
+    # The school this device is staged for, or ''.
+    if (-not $AssetId -or -not $script:StagedByAsset) { return '' }
+    $st = $script:StagedByAsset[[string]$AssetId]
+    if ($st) { return [string]$st.School }
+    return ''
+}
+
+function Test-StagingCurrent([string]$AssetId) {
+    # True when the device is staged and has not been handed out or checked in
+    # since: the staged school decides where it is listed.
+    if (-not $AssetId -or -not $script:StagedByAsset) { return $false }
+    $st = $script:StagedByAsset[[string]$AssetId]
+    if (-not $st) { return $false }
+    $p = if ($script:PlaceByAsset) { $script:PlaceByAsset[[string]$AssetId] } else { $null }
+    return (-not $p -or [string]::CompareOrdinal("$($st.At)", "$($p.At)") -gt 0)
+}
+
+function Get-DeviceSchool([string]$AssetId) {
+    # The device's school: the staged one while it is current, else where it
+    # was last handed out or checked in, else the staged one; '' if none.
+    if (Test-StagingCurrent $AssetId) { return (Get-StagedSchool $AssetId) }
+    $p = if ($AssetId -and $script:PlaceByAsset) { $script:PlaceByAsset[[string]$AssetId] } else { $null }
+    if ($p -and "$($p.School)".Trim()) { return "$($p.School)".Trim() }
+    if ($p -and "$($p.Location)".Trim()) { return "$($p.Location)".Trim() }
+    return (Get-StagedSchool $AssetId)
+}
+
+function Set-DeviceStaging {
+    # Stages these devices for a school ('' unstages them), in one write.
+    # Returns how many rows were written.
+    param([string[]]$AssetIds, [string]$School)
+    $n = "$School".Trim()
+    $s = Find-School $n
+    if ($s) { $n = [string]$s.Name }
+    $ids = @(@($AssetIds) | ForEach-Object { "$_".Trim() } | Where-Object { $_ } | Select-Object -Unique)
+    if (-not $ids.Count -or -not $script:StagingPath) { return 0 }
+    if (-not (Test-Path -LiteralPath $script:StagingPath)) {
+        Set-Content -LiteralPath $script:StagingPath -Value 'AssetID,Serial,School,TimestampUtc,Operator' -Encoding UTF8
+    }
+    $at = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')
+    $lines = @(foreach ($a in $ids) {
+        $sn = if ($script:AssignedById.ContainsKey($a)) { [string]$script:AssignedById[$a] } else { '' }
+        (@($a, $sn, $n, $at, $env:USERNAME) | ForEach-Object { ConvertTo-CsvField ([string]$_) }) -join ','
+    })
+    Add-LogLines $script:StagingPath $lines
+    foreach ($a in $ids) {
+        if ($n) { $script:StagedByAsset[$a] = @{ School = $n; At = $at } } else { $script:StagedByAsset.Remove($a) }
+    }
+    return $ids.Count
+}
+
+function Find-SchoolByOu([string]$Ou) {
+    # The school in schools.csv whose top-level OU (or a grade OU) holds this
+    # OU - the deepest match - or $null.
+    $best = $null; $len = -1
+    foreach ($sc in @($script:Schools.Values)) {
+        foreach ($o in @(@($sc.Top) + @($sc.Grades.Values))) {
+            $t = "$o".Trim().TrimEnd('/')
+            if ($t -and (Test-OuUnder $Ou $t) -and $t.Length -gt $len) { $best = $sc; $len = $t.Length }
+        }
+    }
+    return $best
 }
 
 function Resolve-Device([string]$Value) {
@@ -1290,7 +1387,7 @@ function Invoke-UndoReturn {
         return @{ Main = "UNDONE $a"; Sub = "$a (serial $sn) is Not collected again, as before it was scanned$tail. It is not a spare."; Kind = 'warn' }
     }
     $note = "check-in undone$(if ($why) { ": $why" }); it was checked in $(Format-LocalTime $u.At)"
-    # Back to the school it was checked in at, whatever the School box says now.
+    # Back to the school it was checked in at, whatever it is staged for now.
     $lp = if ($script:PlaceByAsset) { $script:PlaceByAsset[$a] } else { $null }
     $was = if ($lp) { "$($lp.Location)" } else { $null }
     Add-IssueRow $a $sn $u.StudentId $u.Name 'Issued' $note -School $was

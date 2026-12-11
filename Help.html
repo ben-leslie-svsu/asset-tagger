@@ -108,9 +108,10 @@ closing the window, or a power cut, loses nothing.</p>
 <p>From the top down: <span class="btn">Hand out</span>, <span class="btn">Check in</span> and
 <a href="#manage"><span class="btn">Manage</span></a> (Manage swaps everything below the top row for its tabs), with
 <span class="btn">Tag new devices</span> on its own at the far right. Beside them are the boxes for the mode you're in:
-<strong>Serial must contain</strong> in Tag new devices, <a href="#school"><strong>School</strong></a> in Hand out, and
-<strong>Batch / PO</strong> in all three. Then <strong>Find</strong>, with <a href="#workspace"><span class="btn">OUs...</span></a>
-beside it in Hand out and Check in, and the boxes for the mode: <strong>Bulk swap</strong>, <strong>Student label</strong>
+<strong>Serial must contain</strong> in Tag new devices, and <strong>Batch / PO</strong> in all three. Then
+<strong>Find</strong>, with <a href="#workspace"><span class="btn">OUs...</span></a> beside it in Hand out and Check in,
+and the boxes for the mode: <a href="#school"><strong>Stage for school</strong></a> in Tag new devices;
+<strong>Bulk swap</strong>, <strong>Student label</strong>
 and <a href="#updategoogle"><strong>Update Google</strong></a> in Hand out; <strong>Bulk return</strong> and
 <strong>Update Google</strong> in Check in. Then the banner, then the <strong>scan box</strong> in its coloured frame,
 right above the list.</p>
@@ -152,6 +153,12 @@ matter.</p>
 that contains any one of them is accepted.</p>
 <p>The box turns yellow while it's on, and it stays set until you clear it, even after a restart. <strong>Clear it
 (and press Enter) when you start a different delivery</strong>, or that delivery's serials will all be refused.</p>
+<h3 id="stage">Which school the devices are for: Stage for school</h3>
+<p>Under Batch / PO, <strong>Stage for school</strong> says which school the devices you're tagging are going to.
+Pick the school (or type any location) and press <kbd>Enter</kbd>. Every device tagged after that is
+<a href="#school">staged</a> for it, and the banner ends with <em>Staged for AMHS.</em> (or whichever school). Leave
+it empty to tag without staging. It stays set until you change it, even after a restart, so change it when you start
+tagging for another school.</p>
 
 <h2 id="colours">3. What the colours mean</h2>
 <table>
@@ -338,8 +345,8 @@ that stack does the same job:</p>
 </table>
 <h3>Handing out devices</h3>
 <ol>
-  <li>Click <span class="btn">Hand out</span>. Check the <a href="#school"><strong>School</strong></a> box at the top
-      says where these devices are going. The <strong>blue row</strong> in the list (also selected) is the next
+  <li>Click <span class="btn">Hand out</span>. Check <a href="#workspace"><span class="btn">OUs...</span></a> has the
+      school you're handing out at ticked (its top-level OU), so the list shows its devices. The <strong>blue row</strong> in the list (also selected) is the next
       tagged device nobody has, and the banner names it. Hand them out in list order and that's the one to pick up.</li>
   <li>Scan the student's <strong>ID card</strong>, or type their ID or the start of their first or last name. Names
       that fit drop down under the box: pick one with the arrow keys and press <kbd>Enter</kbd> (or click it, then
@@ -373,27 +380,32 @@ that stack does the same job:</p>
       station lets go by itself. The next scan then does nothing and says <strong>STUDENT HOLD EXPIRED</strong>, so a
       device is never given to a student who walked away.</li>
 </ul>
-<h3 id="school">The School box: location and OU</h3>
-<p>In <span class="btn">Hand out</span> and <span class="btn">Check in</span>, the <strong>School</strong> box sits at the
-top where <strong>Serial must contain</strong> is when tagging. The list shows that school's devices only: those in its
-OUs in Google (from the saved copy of Google's list), or, for a device the copy doesn't have, where the station last
-recorded it. A device neither knows about is still listed. Typing in <strong>Find</strong>, or scanning, reaches a device
-from any school. Pick the school the devices are going to (every school with student OUs in
-Google Workspace is listed, from <code>schools.csv</code>), or type any location, and press <kbd>Enter</kbd>; the cursor goes back to the scan box. The station
-remembers it, even after a restart, so set it once per school.</p>
+<h3 id="school">Staged devices, location and OU</h3>
+<p>Every device has a school: the one it was <strong>staged</strong> for when it was tagged (see
+<a href="#stage">Stage for school</a>), or the school it was last handed out or checked in at.</p>
 <ul>
-  <li>Every hand-out records the school as the device's <strong>location</strong>, and an <strong>OU</strong>: the
+  <li>Until it is handed out, a staged device shows in Hand out and Check in, as <strong>Available</strong>, only when
+      its school's <strong>top-level OU</strong> is ticked in <a href="#workspace"><span class="btn">OUs...</span></a>.
+      Ticking only a grade OU doesn't show it. Where Google has it after enrolment doesn't matter until then. A
+      device that is handed out goes by its OU in Google; if Google's list doesn't have it, by its staged school.</li>
+  <li>To change the school of devices already tagged, select them in the list (<kbd>Ctrl</kbd> or <kbd>Shift</kbd>
+      click for several), right-click, and choose <strong>Stage for school...</strong>. Leave the box empty to unstage
+      them.</li>
+  <li>Scanning a staged device while its school isn't ticked asks before handing it out. Typing in
+      <strong>Find</strong> reaches a device from any school.</li>
+  <li>Every hand-out records the device's school as its <strong>location</strong>, and an <strong>OU</strong>: the
       student's own Google account OU when the student list was <a href="#syncstudents">synced from Google</a>, or else
-      their grade OU at that school, for example <em>Fisher Elementary, OU 2nd. Grade</em>. The banner shows both.</li>
+      their grade OU at that school, for example <em>Fisher Elementary, OU 2nd. Grade</em>. The banner shows both. A
+      device with no school takes the school whose OU holds the student's Google account.</li>
   <li>Checking a device in records the school it was handed out at, with that school's <strong>top-level OU</strong>:
       where spares go.</li>
-  <li>An <strong>amber</strong> banner after a hand-out means no OU was recorded: no school picked, a typed location
-      that isn't one of the schools, or a grade the school has no OU for (pre-K at Fisher, say). The device is still
-      handed out; the banner says which it was.</li>
+  <li>An <strong>amber</strong> banner after a hand-out means no OU was recorded: no school for the device, a typed
+      location that isn't one of the schools, or a grade the school has no OU for (pre-K at Fisher, say). The device is
+      still handed out; the banner says which it was.</li>
   <li>With a list synced from Google, an <strong>amber</strong> banner also means the student's account is at a
-      different school from the School box (check the box), or no school was picked.</li>
-  <li><strong>NO SCHOOL PICKED</strong> beside the scan box means the School box is empty.</li>
+      different school from the device's. Check the device's school (right-click, <strong>Stage for school...</strong>).</li>
 </ul>
+<p>Staging is kept in <code>data\device-staging.csv</code>.</p>
 <p>The station keeps these in <code>data\device-places.csv</code>. With <a href="#updategoogle"><strong>Update
 Google</strong></a> ticked they go to Google with each hand-out and check-in; otherwise, look the device up and use
 <a href="#google-update">Update Google</a>. Only the student ID is ever sent, never names.</p>
@@ -403,13 +415,12 @@ Google</strong></a> ticked they go to Google with each hand-out and check-in; ot
 in Google Workspace - moved from another school, or put in the wrong OU - can be handed out or checked in as it
 is.</p>
 <ul>
-  <li><strong>The list follows the <a href="#school">School</a> box</strong> (in Hand out and Check in alike). It shows
-      the station's own devices in that school's OU (and every OU inside it), and the Chromebooks in Google there that
-      the station doesn't have yet: pick Fisher Elementary and you see Fisher's, pick AMHS and you see AMHS's.
-      The button beside Find names it, for example <span class="btn">OUs: AMHS</span>.</li>
-  <li>Click that button to list <strong>other OUs too</strong> (a cart's OU, another school's): tick them and the
-      button says, for example, <span class="btn">OUs: AMHS + 1</span>. The choice is saved. A typed location that
-      isn't in schools.csv lists only the OUs you ticked.</li>
+  <li><strong>The list shows the OUs you tick</strong> with <span class="btn">OUs...</span> beside Find (in Hand out
+      and Check in alike): the station's own devices in those OUs (and every OU inside them), devices
+      <a href="#school">staged</a> for a school whose top-level OU is ticked, and the Chromebooks in Google there that
+      the station doesn't have yet. Tick Fisher Elementary and you see Fisher's; tick AMHS and you see AMHS's. The
+      button names the OU, for example <span class="btn">OUs: AMHS</span>, or says <span class="btn">OUs: 2 picked</span>.
+      The choice is saved.</li>
   <li>The list is read from the saved copy of Google's list (<a href="#manage-reports">Manage &rarr; Reports</a>,
       <span class="btn">Refresh from Google</span>), so it works even when Google can't be reached: refresh the copy
       before a big day. With no copy yet, the list shows the station's own devices only.</li>
@@ -444,7 +455,7 @@ is.</p>
 <p>The <strong>Update Google</strong> box (Hand out and Check in; also <strong>Setup &rarr; Update Google with each
 hand-out and check-in</strong>) is on to start with, and saved. While it's ticked:</p>
 <ul>
-  <li>A <strong>hand-out</strong> moves the Chromebook to the student's OU and sets its location (the School box),
+  <li>A <strong>hand-out</strong> moves the Chromebook to the student's OU and sets its location (the device's <a href="#school">school</a>),
       asset ID and user - the <strong>student ID</strong> only, never the name. The banner ends with what was sent,
       for example <em>Google updated: asset ID, location, user, OU Grade 3.</em></li>
   <li>A <strong>check-in</strong> clears the user and leaves the OU (and fills in an asset ID Google lacks). So does
@@ -985,7 +996,7 @@ slots, and each device sits in one.</p>
 not in Google).</p>
 <ul>
   <li><strong>Update Google</strong>: sends what the station is sure of for each device - asset ID, location, user and OU,
-      as <a href="#google-update">Update Google</a> would tick them. School box guesses are left out.</li>
+      as <a href="#google-update">Update Google</a> would tick them. Rows it isn't sure of are left out.</li>
   <li><strong>Move to an OU</strong>: pick the OU from the drop-down, or type the full OU path, starting with <code>/</code>.</li>
   <li><strong>Disable</strong>, <strong>Re-enable</strong>, <strong>Deprovision...</strong>: as on the Device tab, 50 at a time.</li>
   <li><strong>Wipe users</strong>, <strong>Reboot</strong>: as on the Device tab, sent to each active Chromebook on the
@@ -1176,10 +1187,10 @@ the station would change: each field as Google has it now, beside what the stati
   <li><strong>OU</strong>: for a handed-out device, the OU of the <strong>student's Google account</strong>, read from
       Google each time (so a student moved to another grade takes the device with them); after a check-in, the
       school's top-level OU. Moving a Chromebook to another OU gives it that OU's policies and apps.</li>
-  <li>A device handed out before the School box (or imported) has no school recorded: it offers the
-      <a href="#school">School box</a> as its location, <strong>unticked</strong>. The student and OU are still offered.</li>
-  <li>A device never handed out or checked in here offers the School box as its location and that school's
-      top-level OU, both <strong>unticked</strong>. Clearing Google's user is offered, unticked, too.</li>
+  <li>A device handed out with no school recorded (imported, say) offers the school it is
+      <a href="#school">staged</a> for as its location. The student and OU are still offered.</li>
+  <li>A device staged since it was last handed out or checked in (or never handed out here) offers its staged school
+      as the location and that school's top-level OU, both ticked. Clearing Google's user is offered, unticked.</li>
   <li>A device in a <a href="#carts">cart</a>: the cart's location (<em>School - Cart name</em>), the slot label as the
       user (or the student ID when it is handed out), and the cart's OU.</li>
   <li>Grey rows are already the same in Google and can't be ticked.</li>
@@ -1227,7 +1238,9 @@ to take them away. It only changes your own Start menu, and doesn't need admin r
       (a serial with no asset ID, or an asset ID with no serial). Add-only.</td></tr>
     <tr><th scope="row"><code>data\device-places.csv</code></th><td>For each hand-out and check-in: the school, the
       location and the Google Admin OU the device should have, and the student ID for a hand-out (no names). Add-only.
-      See <a href="#school">The School box</a>.</td></tr>
+      See <a href="#school">Staged devices, location and OU</a>.</td></tr>
+    <tr><th scope="row"><code>data\device-staging.csv</code></th><td>The school each device is
+      <a href="#school">staged</a> for: one row each time it is staged or unstaged, with who did it. Add-only.</td></tr>
     <tr><th scope="row"><code>data\client_secret_....json</code></th><td>The Google Cloud project's sign-in client, for
       <a href="#google">Google Admin</a>. Not a password, but keep it to this folder.</td></tr>
     <tr><th scope="row"><code>data\google-signin.dat</code></th><td>The saved Google sign-in, encrypted for this Windows
@@ -1241,14 +1254,14 @@ to take them away. It only changes your own Start menu, and doesn't need admin r
     <tr><th scope="row"><code>data\google-devices.csv</code></th><td>The copy of the Chromebook list for <a href="#manage-reports">Manage &rarr; Reports</a> and <a href="#workspace">the OUs in Hand out</a>. Not backed up.</td></tr>
     <tr><th scope="row"><code>data\google-pending.csv</code></th><td>Hand-outs and check-ins <a href="#updategoogle">Google wasn't told about</a> yet, and when each was sent later. Add-only.</td></tr>
     <tr><th scope="row"><code>data\google-exceptions.csv</code></th><td>Chromebooks from Google refused at a scan (no asset ID, or the asset IDs disagree), for the Needs reconciling report. Add-only.</td></tr>
-    <tr><th scope="row"><code>schools.csv</code></th><td>The schools in the School box and their OUs, one row per OU:
+    <tr><th scope="row"><code>schools.csv</code></th><td>The schools in Stage for school and their OUs, one row per OU:
       <code>School,Grade,OU</code>. A blank Grade is the school's top-level OU (spares). Grades match the roster however
       either writes them (<code>02</code>, <code>2</code>, <code>2nd</code>; <code>K</code>, <code>KG</code>). In the
       station folder itself; edit it in Excel or Notepad, then restart the station.</td></tr>
     <tr><th scope="row"><code>config.json</code></th><td>Labels, printers and settings (in the station folder itself)</td></tr>
     <tr><th scope="row"><code>data\reports\</code>, <code>data\exports\</code></th><td>Output from the Reports menu</td></tr>
     <tr><th scope="row"><code>data\backups\</code></th><td>Automatic copies of <code>assignments.csv</code>, <code>issues.csv</code>,
-      <code>asset_ids.csv</code>, <code>students.csv</code> (the roster), <code>old-list.csv</code>, <code>device-status.csv</code>, <code>imports.csv</code>, <code>import-followups.csv</code>, <code>device-places.csv</code>, <code>schools.csv</code>, <code>google-changes.csv</code> and <code>config.json</code>,
+      <code>asset_ids.csv</code>, <code>students.csv</code> (the roster), <code>old-list.csv</code>, <code>device-status.csv</code>, <code>imports.csv</code>, <code>import-followups.csv</code>, <code>device-places.csv</code>, <code>device-staging.csv</code>, <code>schools.csv</code>, <code>google-changes.csv</code> and <code>config.json</code>,
       one folder per copy, named by date and time. The newest 30 are kept, plus the last copy of each day for 90 days.</td></tr>
     <tr><th scope="row"><code>lib\</code>, <code>tools\</code></th><td>Parts of the program, and setup tools for IT (including the
       <a href="#shortcut">Start menu shortcut</a>). The station itself is split into parts in

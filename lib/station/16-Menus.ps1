@@ -8,6 +8,75 @@ function Get-SelectedTaggedId {
     return (Find-TaggedAssetId ([string]$lvPool.SelectedItems[0].SubItems[1].Text))
 }
 
+function Get-SelectedTaggedIds {
+    # The asset IDs of every selected list row that is tagged.
+    return @(@($lvPool.SelectedItems | ForEach-Object { Find-TaggedAssetId ([string]$_.SubItems[1].Text) }) | Where-Object { $_ } | Select-Object -Unique)
+}
+
+function Show-StagePicker {
+    # Pick the school to stage devices for: the school's name, '' to unstage,
+    # or $null (cancelled). -Test (self-test) gets the built window, never
+    # shown, and its result is used.
+    param([int]$Count, [string]$Current = '', [scriptblock]$Test = $null)
+    $dlg = New-Object System.Windows.Forms.Form
+    Register-StationForm $dlg
+    $dlg.Text = 'Stage for school'
+    $dlg.FormBorderStyle = 'FixedDialog'; $dlg.MaximizeBox = $false; $dlg.MinimizeBox = $false
+    $dlg.StartPosition = 'CenterParent'; $dlg.ShowInTaskbar = $false
+    $dlg.ClientSize = New-Object System.Drawing.Size(420, 170)
+    $dlg.Font = New-Object System.Drawing.Font('Segoe UI', 9)
+    $lbl = New-Object System.Windows.Forms.Label
+    $lbl.Location = New-Object System.Drawing.Point(14, 12); $lbl.Size = New-Object System.Drawing.Size(392, 56)
+    $what = if ($Count -eq 1) { 'this device' } else { "these $Count devices" }
+    $lbl.Text = "The school $what are going to. Until they are next handed out or checked in, Hand out and Check in list them when its top-level OU is ticked, and a hand-out records it as the location. Empty unstages them."
+    $dlg.Controls.Add($lbl)
+    $cbo = New-Object System.Windows.Forms.ComboBox
+    $cbo.Name = 'cboStage'
+    $cbo.DropDownStyle = 'DropDown'; $cbo.MaxLength = 80
+    $cbo.Location = New-Object System.Drawing.Point(14, 78); $cbo.Size = New-Object System.Drawing.Size(392, 24)
+    foreach ($n in @(Get-SchoolNames)) { [void]$cbo.Items.Add($n) }
+    $cbo.Text = $Current
+    $dlg.Controls.Add($cbo)
+    $ok = New-Object System.Windows.Forms.Button
+    $ok.Name = 'btnOk'; $ok.Text = 'Stage'; $ok.DialogResult = [System.Windows.Forms.DialogResult]::OK
+    $ok.Location = New-Object System.Drawing.Point(198, 124); $ok.Size = New-Object System.Drawing.Size(100, 32)
+    $dlg.Controls.Add($ok)
+    $cancel = New-Object System.Windows.Forms.Button
+    $cancel.Name = 'btnCancel'; $cancel.Text = 'Cancel'; $cancel.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
+    $cancel.Location = New-Object System.Drawing.Point(306, 124); $cancel.Size = New-Object System.Drawing.Size(100, 32)
+    $dlg.Controls.Add($cancel)
+    $dlg.AcceptButton = $ok; $dlg.CancelButton = $cancel
+    try {
+        if ($Test) { $null = $dlg.Handle; $res = & $Test $dlg }
+        else { $res = $dlg.ShowDialog($form) }
+        if ($res -ne [System.Windows.Forms.DialogResult]::OK) { return $null }
+        return "$($cbo.Text)".Trim()
+    } finally { $dlg.Dispose() }
+}
+
+function Invoke-StageDevices {
+    # Stages the given devices for a school (Show-StagePicker asks which).
+    # -School skips the question (self-test). Says what was done in the banner.
+    param([string[]]$Ids, [object]$School = $null)
+    $ids = @(@($Ids) | Where-Object { $_ })
+    if (-not $ids.Count) { Set-Status 'NOTHING TO STAGE' 'Select one or more tagged devices in the list first.' 'warn'; return }
+    $cur = @($ids | ForEach-Object { Get-StagedSchool $_ } | Select-Object -Unique)
+    $pick = if ($null -ne $School) { [string]$School } else { Show-StagePicker -Count $ids.Count -Current $(if ($cur.Count -eq 1) { $cur[0] } else { '' }) }
+    if ($null -eq $pick) { return }
+    try { $n = Set-DeviceStaging -AssetIds $ids -School $pick }
+    catch { Set-Status 'NOT STAGED' "$($_.Exception.Message)" 'error'; return }
+    $what = if ($n -eq 1) { $ids[0] } else { "$n devices" }
+    $s = Find-School $pick
+    $name = if ($s) { [string]$s.Name } else { $pick }
+    if (Get-Command Update-WorkspaceList -ErrorAction SilentlyContinue) { Update-WorkspaceList }
+    if ($script:ScanMode -eq 'Tag' -and $lvPool) { Build-PoolView; Update-MatchLabel }
+    if (-not $name) { Set-Status 'UNSTAGED' "$what no longer staged for a school." 'info'; return }
+    $tail = if ($s -and "$($s.Top)".Trim()) { " Hand out and Check in list $(if ($n -eq 1) { 'it' } else { 'them' }) when $(Format-OuName $s.Top) is ticked in OUs...." }
+            elseif ($s) { " $name has no top-level OU in schools.csv, so the list can't place $(if ($n -eq 1) { 'it' } else { 'them' }) by OU." }
+            else { " '$name' is not in schools.csv: it is recorded as the location only." }
+    Set-Status 'STAGED' "$what staged for $name.$tail" $(if ($s -and "$($s.Top)".Trim()) { 'ok' } else { 'warn' })
+}
+
 function Open-HelpGuide {
     $path = Join-Path $script:AppRoot 'Help.html'
     if (-not (Test-Path -LiteralPath $path)) {
@@ -44,6 +113,13 @@ $miReprint.Add_Click({
 })
 $miReassign = New-Object System.Windows.Forms.ToolStripMenuItem 'Reassign or untag this asset ID...'
 [void]$cmPool.Items.Add($miReassign)
+# The school the selected devices are going to (04-Devices, "staging").
+$miStage = New-Object System.Windows.Forms.ToolStripMenuItem 'Stage for school...'
+[void]$cmPool.Items.Add($miStage)
+$miStage.Add_Click({
+    Invoke-StageDevices -Ids @(Get-SelectedTaggedIds)
+    Reset-Input
+})
 $miDevice.Add_Click({
     Show-DeviceDialog -Owner $form -AssetId (Get-SelectedTaggedId)
     Reset-Input
@@ -124,6 +200,11 @@ $cmPool.Add_Opening({
     $miReturn.Text = if ($held) { 'Check in (verify the student)...' } else { 'Check in (not handed out)' }
     $miLabel.Enabled = [bool]$held
     $miReassign.Enabled = [bool](Get-SelectedTaggedId)
+    $sel = @(Get-SelectedTaggedIds)
+    $miStage.Enabled = [bool]$sel.Count
+    $miStage.Text = if ($sel.Count -gt 1) { "Stage $($sel.Count) devices for school..." }
+                    elseif ($sel.Count -eq 1 -and (Get-StagedSchool $sel[0])) { "Stage for school... (now $(Get-StagedSchool $sel[0]))" }
+                    else { 'Stage for school...' }
     $miDevice.Enabled = $miReassign.Enabled
     $miReprint.Enabled = $miReassign.Enabled
     $miReprint.Text = if ($miReprint.Enabled) { "Reprint asset tag ($tid / $($script:AssignedById[$tid]))" } else { 'Reprint asset tag (no serial assigned)' }

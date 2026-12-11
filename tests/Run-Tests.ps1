@@ -55,9 +55,9 @@ try {
         $cfg = Get-Content -LiteralPath $cfgPath -Raw | ConvertFrom-Json
         $cfg.PrintStudentLabel = $false
         $cfg.BackupFolder = ''
-        # No schools for the School box: the Schools suite loads schools.csv itself.
+        # No school for the School box (Tag): the Schools suite loads schools.csv itself.
         $cfg | Add-Member -NotePropertyName SchoolsCsv -NotePropertyValue '' -Force
-        $cfg | Add-Member -NotePropertyName HandOutSchool -NotePropertyValue '' -Force
+        $cfg | Add-Member -NotePropertyName StageSchool -NotePropertyValue '' -Force
         $cfg | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $cfgPath -Encoding UTF8
     }
 

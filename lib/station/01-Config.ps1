@@ -47,8 +47,9 @@ $defaults = @{
     # Schools and their Google Admin OUs (School,Grade,OU; a blank Grade is the
     # school's top-level OU, where spares go). See Initialize-Schools.
     SchoolsCsv               = 'schools.csv'
-    # The School box on the Hand out screen, as it was last left.
-    HandOutSchool            = ''
+    # The School box in Tag new devices, as it was last left: the school each
+    # newly tagged device is staged for (device-staging.csv).
+    StageSchool              = ''
     # The Google Cloud project's client file (a Desktop app client). Empty: the
     # first client_secret*.json in the data folder. See 17-Google.ps1.
     GoogleClientFile         = ''
@@ -114,6 +115,9 @@ $script:ImportFollowUpPath = Join-Path (Split-Path -Parent $script:AssignPath) '
 # check-in, with the school, the location text and the OU. See Add-PlaceRow.
 $script:PlacesPath = Join-Path (Split-Path -Parent $script:AssignPath) 'device-places.csv'
 $script:SchoolsPath = Resolve-AppPath $cfg.SchoolsCsv
+# The school each device is staged for when it is tagged (or later, from the
+# list's right-click menu). See Initialize-Staging.
+$script:StagingPath = Join-Path (Split-Path -Parent $script:AssignPath) 'device-staging.csv'
 # Every change Update Google sends: one row per field, before and after.
 $script:GoogleChangesPath = Join-Path (Split-Path -Parent $script:AssignPath) 'google-changes.csv'
 # Chromebook carts (Manage > Carts): the carts, and which device is in which slot.
@@ -136,10 +140,11 @@ $script:GoogleExceptionsPath = Join-Path (Split-Path -Parent $script:AssignPath)
 if ($UiTest) {
     $sandbox = Join-Path ([System.IO.Path]::GetTempPath()) ('asset-tagger-uitest-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
     $null = New-Item -ItemType Directory -Path $sandbox -Force
-    foreach ($f in @($script:AssetCsvPath, $script:AssignPath, $script:StudentsPath, $script:IssuePath, $script:OldListPath, $script:ConditionPath, $script:ImportLogPath, $script:ImportFollowUpPath, $script:PlacesPath, $script:CartsPath, $script:CartLogPath)) {
+    foreach ($f in @($script:AssetCsvPath, $script:AssignPath, $script:StudentsPath, $script:IssuePath, $script:OldListPath, $script:ConditionPath, $script:ImportLogPath, $script:ImportFollowUpPath, $script:PlacesPath, $script:StagingPath, $script:CartsPath, $script:CartLogPath)) {
         if ($f -and (Test-Path -LiteralPath $f)) { Copy-Item -LiteralPath $f -Destination $sandbox }
     }
     $script:PlacesPath = Join-Path $sandbox 'device-places.csv'
+    $script:StagingPath = Join-Path $sandbox 'device-staging.csv'
     $script:GoogleChangesPath = Join-Path $sandbox 'google-changes.csv'
     $script:CartsPath = Join-Path $sandbox 'carts.csv'
     $script:CartLogPath = Join-Path $sandbox 'cart-log.csv'
@@ -251,7 +256,7 @@ function Save-Config {
         'SerialPattern', 'StripPrefixes', 'SerialMustContain', 'DryRun', 'LowStockWarning',
         'BackupFolder', 'BackupKeep', 'BackupKeepDays', 'BackupEveryMinutes',
         'StudentsCsv', 'IssuesCsv', 'StudentLabelTemplate', 'PrintStudentLabel', 'StudentHoldSeconds',
-        'SchoolsCsv', 'HandOutSchool', 'DistributionOus', 'UpdateGoogleOnHandOut'
+        'SchoolsCsv', 'StageSchool', 'DistributionOus', 'UpdateGoogleOnHandOut'
     )
     $out = [ordered]@{}
     foreach ($k in $order) { if ($cfg.Contains($k)) { $out[$k] = $cfg[$k] } }

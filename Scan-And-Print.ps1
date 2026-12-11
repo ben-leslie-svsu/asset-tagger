@@ -549,12 +549,12 @@ if ($UiTest) {
     # template caption and the two sheet buttons share one slot on purpose -
     # only one side is ever visible - so that pair is an exception. So is the
     # top-row boxes of different modes, which are never shown together (the
-    # serial qualifier in Tag; School, Bulk swap and Student label in Hand out;
-    # Bulk return in Check in).
+    # serial qualifier and Stage for school in Tag; Bulk swap, Student label
+    # and Update Google in Hand out; Bulk return in Check in).
     $shared = @($lblTemplate, $btnStart, $btnSheet)
     $modeOf = @{}
-    foreach ($c in @($lblQual, $txtQual)) { $modeOf[$c] = 'Tag' }
-    foreach ($c in @($lblSchool, $cboSchool, $chkBulkSwap, $chkStudentLabel)) { $modeOf[$c] = 'HandOut' }
+    foreach ($c in @($lblQual, $txtQual, $lblSchool, $cboSchool)) { $modeOf[$c] = 'Tag' }
+    foreach ($c in @($chkBulkSwap, $chkStudentLabel, $chkUpdateGoogle)) { if ($c) { $modeOf[$c] = 'HandOut' } }
     $modeOf[$chkBulkReturn] = 'CheckIn'
     $ctls = @($form.Controls)
     $overlaps = @()

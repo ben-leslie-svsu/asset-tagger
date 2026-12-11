@@ -652,8 +652,9 @@ function Get-GoogleUpdatePlan {
                     imported ones included); cleared when it is checked in.
           OU        a handed-out device: the student's Google account OU;
                     checked in: the school's top-level OU (device-places.csv).
-          Location  the school recorded at the last hand-out or check-in.
-        A school the station only guesses (the School box) is offered unticked.
+          Location  the school recorded at the last hand-out or check-in, or
+                    the school the device is staged for (when that is newer,
+                    or nothing was recorded), with its top-level OU.
     #>
     param([string]$AssetId, $Device)
     $p = if ($AssetId -and $script:PlaceByAsset) { $script:PlaceByAsset[$AssetId] } else { $null }
@@ -665,10 +666,14 @@ function Get-GoogleUpdatePlan {
     $dc = if ($AssetId -and (Get-Command Get-DeviceCart -ErrorAction SilentlyContinue)) { Get-DeviceCart $AssetId } else { $null }
     if ($dc) { return ,(Get-GoogleCartPlan -AssetId $AssetId -Device $Device -InCart $dc -Holder $holder) }
     $from = if (-not $p) { '' } elseif ("$($p.Action)" -eq 'Returned') { "From the check-in on $(Format-LocalTime $p.At)." } else { "From the hand-out on $(Format-LocalTime $p.At)." }
-    $boxNote = if ($holder) { "No school was recorded when it was handed out (imported, or before the School box): this is the School box. Tick to send it." }
-               elseif ($back) { "No school was recorded when it was checked in (before the School box): this is the School box. Tick to send it." }
-               else { 'Not handed out or checked in here yet: this is the School box. Tick to send it.' }
-    $school = Find-School $script:HandOutSchool
+    $stName = Get-StagedSchool $AssetId
+    $stAt = if ($stName) { $script:StagedByAsset[[string]$AssetId].At } else { '' }
+    # Staged since its last hand-out or check-in: the staged school wins.
+    if ($stName -and -not $holder -and (Test-StagingCurrent $AssetId)) { $p = $null }
+    $boxNote = if (-not $stName) { '' }
+               elseif ($holder) { "No school was recorded when it was handed out (imported, or before staging): this is the school it is staged for." }
+               else { "Staged for $stName on $(Format-LocalTime $stAt)." }
+    $school = Find-School $stName
     $rows = New-Object System.Collections.ArrayList
 
     $aNote = ''; $aTick = $true
@@ -677,8 +682,8 @@ function Get-GoogleUpdatePlan {
 
     if ($p -and "$($p.Location)".Trim()) {
         [void]$rows.Add((New-GooglePlanRow 'Location' 'Location' $Device.Location $p.Location $true $from))
-    } elseif ("$($script:HandOutSchool)".Trim()) {
-        [void]$rows.Add((New-GooglePlanRow 'Location' 'Location' $Device.Location $script:HandOutSchool $true $boxNote $false))
+    } elseif ($stName) {
+        [void]$rows.Add((New-GooglePlanRow 'Location' 'Location' $Device.Location $stName $true $boxNote))
     } else {
         [void]$rows.Add((New-GooglePlanRow 'Location' 'Location' $Device.Location '' $false 'No school recorded for this device.'))
     }
@@ -705,8 +710,7 @@ function Get-GoogleUpdatePlan {
     } elseif ($p -and "$($p.OU)".Trim()) {
         [void]$rows.Add((New-GooglePlanRow 'OU' 'OU' $Device.OU $p.OU $true "$from Moving it applies that OU's policies and apps."))
     } elseif ($school -and $school.Top) {
-        $n = if ($back) { "Checked in before the School box: this is the School box's top-level OU. Tick to move it." } else { "Not handed out or checked in here yet: this is the School box's top-level OU. Tick to move it." }
-        [void]$rows.Add((New-GooglePlanRow 'OU' 'OU' $Device.OU $school.Top $true $n $false))
+        [void]$rows.Add((New-GooglePlanRow 'OU' 'OU' $Device.OU $school.Top $true "$boxNote This is its top-level OU. Moving it applies that OU's policies and apps."))
     } else {
         [void]$rows.Add((New-GooglePlanRow 'OU' 'OU' $Device.OU '' $false 'No OU recorded for this device.'))
     }

@@ -142,6 +142,12 @@ function Invoke-TagScan([string]$serial) {
     $script:LastSerial  = $serial
     $script:LastTaggedId     = $assetId
     $script:LastTaggedSerial = $serial
+    # Staged for the School box's school (04-Devices, "staging").
+    $staged = ''
+    if ("$($script:StageSchool)".Trim()) {
+        try { $null = Set-DeviceStaging -AssetIds @($assetId) -School $script:StageSchool; $staged = " Staged for $($script:StageSchool)." }
+        catch { $staged = " NOT staged for $($script:StageSchool): $($_.Exception.Message) Right-click it > Stage for school... to try again." }
+    }
 
     Update-RowContent $assetId
     Update-NextPointer
@@ -168,9 +174,9 @@ function Invoke-TagScan([string]$serial) {
         Update-AveryUi
         $kind = if ($printResult.Full) { 'warn' } else { 'ok' }
         $note = if ($printResult.Full) { ' Sheet is full - print it now.' } else { '' }
-        Set-Status $assetId "Queued for sheet $($printResult.Queued) of $($printResult.Capacity)$which.$note$oldNote" $kind
+        Set-Status $assetId "Queued for sheet $($printResult.Queued) of $($printResult.Capacity)$which.$note$staged$oldNote" $kind
     } else {
-        Set-Status $assetId "Printed and paired to $serial$which$mode$oldNote" 'ok'
+        Set-Status $assetId "Printed and paired to $serial$which$mode.$staged$oldNote" 'ok'
     }
     Update-Counters
 }

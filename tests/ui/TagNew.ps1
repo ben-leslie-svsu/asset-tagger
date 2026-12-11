@@ -55,11 +55,11 @@ $ciB = @($script:ModeButtons | Where-Object { $_.Tag -eq 'CheckIn' })[0]
 XCheck 'Hand out first, Check in, Manage; Tag new devices at the far right' ($hoB.Left -lt $ciB.Left -and $ciB.Right -lt $btnManage.Left -and $tagB.Left -gt $txtBatch.Right -and $tagB.Right -le $form.ClientSize.Width -and $tagB.Text -eq 'Tag new devices' -and -not $tagB.Font.Bold) "$($tagB.Bounds)"
 XCheck '  the Tag button reads quieter (not semibold)' ($tagB.Font.Name -ne $hoB.Font.Name -or $tagB.Font.Style -ne $hoB.Font.Style) "$($tagB.Font.Name) / $($hoB.Font.Name)"
 Set-ScanMode 'Tag' -Quiet
-XCheck 'Tag: serial qualifier and batch; no school, no hand-out boxes' ((XIsOn $txtQual) -and (XIsOn $txtBatch) -and -not (XIsOn $cboSchool) -and -not (XIsOn $chkStudentLabel) -and -not (XIsOn $chkBulkSwap) -and -not (XIsOn $chkBulkReturn))
+XCheck 'Tag: serial qualifier, batch and school; no hand-out boxes' ((XIsOn $txtQual) -and (XIsOn $txtBatch) -and (XIsOn $cboSchool) -and -not (XIsOn $chkStudentLabel) -and -not (XIsOn $chkBulkSwap) -and -not (XIsOn $chkBulkReturn))
 Set-ScanMode 'HandOut' -Quiet
-XCheck 'Hand out: school, batch, student label, bulk swap' ((XIsOn $cboSchool) -and (XIsOn $txtBatch) -and (XIsOn $chkStudentLabel) -and (XIsOn $chkBulkSwap) -and -not (XIsOn $txtQual) -and -not (XIsOn $chkBulkReturn))
+XCheck 'Hand out: batch, student label, bulk swap; no school' (-not (XIsOn $cboSchool) -and (XIsOn $txtBatch) -and (XIsOn $chkStudentLabel) -and (XIsOn $chkBulkSwap) -and -not (XIsOn $txtQual) -and -not (XIsOn $chkBulkReturn))
 Set-ScanMode 'CheckIn' -Quiet
-XCheck 'Check in: batch, school and bulk return' ((XIsOn $txtBatch) -and (XIsOn $chkBulkReturn) -and -not (XIsOn $txtQual) -and (XIsOn $cboSchool) -and -not (XIsOn $chkStudentLabel) -and -not (XIsOn $chkBulkSwap))
+XCheck 'Check in: batch and bulk return; no school' ((XIsOn $txtBatch) -and (XIsOn $chkBulkReturn) -and -not (XIsOn $txtQual) -and -not (XIsOn $cboSchool) -and -not (XIsOn $chkStudentLabel) -and -not (XIsOn $chkBulkSwap))
 XCheck 'Student label and Bulk swap side by side, clear of Find' (-not $chkStudentLabel.Bounds.IntersectsWith($chkBulkSwap.Bounds) -and -not $chkBulkSwap.Bounds.IntersectsWith($lblMatch.Bounds) -and $chkStudentLabel.Top -eq $chkBulkSwap.Top -and $chkStudentLabel.Right -le $form.ClientSize.Width)
 $w = [System.Windows.Forms.TextRenderer]::MeasureText('Student label', $chkStudentLabel.Font).Width + 24
 XCheck '  its text fits' ($chkStudentLabel.Width -ge $w) "$($chkStudentLabel.Width) < $w"

@@ -120,7 +120,6 @@ XCheck 'menu off -> box unticked, saved' (-not $chkUpdateGoogle.Checked -and -no
 # ---- the OU picker and the list
 Write-Host "`n--- OUs and the list"
 Set-ScanMode 'HandOut' -Quiet
-Set-HandOutSchool ''
 $before = $lvPool.Items.Count
 XCheck 'no OUs picked: the station''s devices only' (-not @($script:WorkspaceIds).Count -and $btnOus.Text -eq 'OUs: none')
 $choices = @(Get-OuChoices)
@@ -153,28 +152,43 @@ XCheck 'Find a serial: shown whatever its OU' ($script:ItemById.ContainsKey('WS-
 Set-Filter 'Grade 4'
 XCheck 'Find by OU text' ($script:ItemById.ContainsKey('WS-1001'))
 Clear-Filter
-# The School box's school's OU is listed without picking it.
+# The station's own devices: by their OU in the copy, a staged one by its
+# school's top-level OU.
 $keepOus = @(Get-DistributionOus)
-Set-DistributionOus @()
-Set-HandOutSchool 'Fisher Elementary'
-XCheck 'school Fisher: Fisher''s Chromebooks listed, not AMHS''s' ($btnOus.Text -eq 'OUs: Fisher Elementary' -and $script:ItemById.ContainsKey('WS-1001') -and $script:ItemById.ContainsKey('WS-1006') -and -not $script:ItemById.ContainsKey('WS-1003')) $btnOus.Text
+Set-DistributionOus @($fisherTop)
 $unused = @($script:Pool | Where-Object { -not $script:AssignedById.ContainsKey("$_") } | Select-Object -First 1)
-XCheck '  the station''s own Fisher devices listed, Available (yellow)' ($script:ItemById.ContainsKey($s1) -and $script:ItemById[$s1].SubItems[3].Text -eq 'Available' -and [AssetTagger.Skin]::StatusColours['Available'].ToArgb() -eq $script:Theme.Yellow.ToArgb())
+XCheck 'Fisher picked: the station''s own Fisher devices listed, Available (yellow)' ($script:ItemById.ContainsKey($s1) -and $script:ItemById[$s1].SubItems[3].Text -eq 'Available' -and [AssetTagger.Skin]::StatusColours['Available'].ToArgb() -eq $script:Theme.Yellow.ToArgb())
 XCheck '  an asset ID with no device isn''t' (-not $unused.Count -or -not $script:ItemById.ContainsKey("$($unused[0])"))
-Set-HandOutSchool 'AMHS'
-XCheck '  AMHS: the station''s Fisher devices aren''t listed' (-not $script:ItemById.ContainsKey($s1) -and -not $script:ItemById.ContainsKey($s2))
+Set-DistributionOus @($amhsTop)
+XCheck 'AMHS picked: AMHS''s listed, not Fisher''s' ($btnOus.Text -eq 'OUs: AMHS' -and $script:ItemById.ContainsKey('WS-1003') -and -not $script:ItemById.ContainsKey('WS-1001') -and -not $script:ItemById.ContainsKey('WS-1006')) $btnOus.Text
+XCheck '  the station''s Fisher devices aren''t listed' (-not $script:ItemById.ContainsKey($s1) -and -not $script:ItemById.ContainsKey($s2))
 Set-Filter $sn[$s1]
 XCheck '  but Find reaches them' ($script:ItemById.ContainsKey($s1))
 Clear-Filter
-XCheck 'school AMHS: AMHS''s listed, not Fisher''s' ($btnOus.Text -eq 'OUs: AMHS' -and $script:ItemById.ContainsKey('WS-1003') -and -not $script:ItemById.ContainsKey('WS-1001') -and -not $script:ItemById.ContainsKey('WS-1006')) $btnOus.Text
+$null = Set-DeviceStaging -AssetIds @($s1) -School 'AMHS'
+Update-WorkspaceList
+XCheck 'staged for AMHS: listed under AMHS, whatever OU Google has it in' ($script:ItemById.ContainsKey($s1) -and $script:ItemById[$s1].SubItems[3].Text -eq 'Available')
+$c = Get-StationDeviceCheck -AssetId $s1
+XCheck '  handed out without a question' (-not $c.Question -and -not $c.Title) "$($c.Title) $($c.Question)"
 Set-DistributionOus @($fisherTop)
-XCheck '  plus a picked OU: both listed' ($btnOus.Text -eq 'OUs: AMHS + 1' -and $script:ItemById.ContainsKey('WS-1003') -and $script:ItemById.ContainsKey('WS-1001')) $btnOus.Text
+XCheck '  not under Fisher' (-not $script:ItemById.ContainsKey($s1))
+$c = Get-StationDeviceCheck -AssetId $s1
+XCheck '  scanned under Fisher: asked first, by its school' ($c.Question -like '*staged for AMHS*not in*Hand it out anyway?*') $c.Question
+Set-DistributionOus @("$amhsTop/7th Grade")
+XCheck '  a grade OU alone doesn''t list it (top-level OU only)' (-not $script:ItemById.ContainsKey($s1))
+# Handed out: Google's OU (Fisher) decides, not the staging.
+$script:IssuedByAsset[$s1] = @{ StudentId = 'T-1'; Name = 'Test'; At = '2026-12-01T00:00:00Z' }
+Set-DistributionOus @($amhsTop)
+XCheck '  handed out: listed by its OU in Google, not its staged school' (-not $script:ItemById.ContainsKey($s1))
+Set-DistributionOus @($fisherTop)
+XCheck '  (under Fisher, where Google has it)' ($script:ItemById.ContainsKey($s1))
+$script:IssuedByAsset.Remove($s1) | Out-Null
+Set-DistributionOus @($amhsTop, $fisherTop)
+XCheck 'two picked: both listed, and the button says so' ($btnOus.Text -eq 'OUs: 2 picked' -and $script:ItemById.ContainsKey('WS-1003') -and $script:ItemById.ContainsKey('WS-1001') -and $script:ItemById.ContainsKey($s1)) $btnOus.Text
 Set-ScanMode 'CheckIn' -Quiet
-XCheck '  Check in lists the same' ($script:ItemById.ContainsKey('WS-1003') -and $script:ItemById.ContainsKey('WS-1001'))
+XCheck '  Check in lists the same' ($script:ItemById.ContainsKey('WS-1003') -and $script:ItemById.ContainsKey('WS-1001') -and $script:ItemById.ContainsKey($s1))
 Set-ScanMode 'HandOut' -Quiet
-Set-HandOutSchool 'Library cart'
-XCheck '  a typed location: only the picked OUs' ($btnOus.Text -eq 'OUs: Fisher Elementary' -and -not $script:ItemById.ContainsKey('WS-1003') -and $script:ItemById.ContainsKey('WS-1001')) $btnOus.Text
-Set-HandOutSchool ''
+$null = Set-DeviceStaging -AssetIds @($s1) -School ''
 Set-DistributionOus $keepOus
 
 # ---- hand out: the safeguards
@@ -261,7 +275,7 @@ Set-ScanMode 'CheckIn' -Quiet
 Invoke-Scan $sn[$s2]; Invoke-Scan $st[2]
 XCheck 'off: a check-in tells Google nothing' ($script:FakeDevs['g2'].annotatedUser -eq '' -and -not $script:IssuedByAsset.ContainsKey($s2) -and $lblStatusSub.Text -notlike '*Google*') (XBan)
 $miUpdateGoogle.Checked = $true
-Set-HandOutSchool 'Fisher Elementary'
+$null = Set-DeviceStaging -AssetIds @($s1) -School 'Fisher Elementary'
 Set-ScanMode 'HandOut' -Quiet
 $script:Calls.Clear()
 Invoke-Scan $st[4]
@@ -325,7 +339,6 @@ Invoke-Scan $st[6]
 Invoke-Scan 'WS-1006'
 XCheck 'not signed in: handed out from the copy, Google on the retry list' ($script:IssuedByAsset['WS-1006'].StudentId -eq $st[6] -and (Get-GooglePending).ContainsKey('WS-1006') -and $lblStatusSub.Text -like '*Not signed in*') (XBan)
 $miUpdateGoogle.Checked = $false
-Set-HandOutSchool ''
 Set-DistributionOus @()
 XCheck 'OUs cleared: the station''s devices only again' (-not @($script:WorkspaceIds).Count -and $btnOus.Text -eq 'OUs: none')
 

@@ -214,7 +214,8 @@ $fisher2 = "$fisherTop/2nd. Grade"
 $fisher3 = "$fisherTop/3rd. Grade"
 Add-FakeUser '900123@svsu.org' 'Pat Example' $fisher2
 Add-FakeUser '900124@svsu.org' 'Sam Example' $fisher3
-$keepPlaces = $script:PlaceByAsset; $keepSchools = $script:Schools; $keepSchool = $script:HandOutSchool
+$keepPlaces = $script:PlaceByAsset; $keepSchools = $script:Schools; $keepStaged = $script:StagedByAsset
+$script:StagedByAsset = @{}
 $keepIssued = $script:IssuedByAsset[$aid2]; $keepBack = $script:ReturnedAssets[$aid2]
 $script:PlaceByAsset = @{}
 # Who the station has it handed out to: issues.csv, as the station loaded it.
@@ -250,12 +251,13 @@ XCheck "plan: follows the account's current OU" ($o.New -eq $fisher3) $o.New
 # Imported hand-out: issues.csv says it's handed out, device-places.csv has nothing.
 $script:PlaceByAsset.Remove($aid2)
 $script:Schools = [ordered]@{ 'Fisher Elementary' = @{ Name = 'Fisher Elementary'; Top = $fisherTop; Grades = @{ '2' = $fisher2 } } }
-$script:HandOutSchool = 'Fisher Elementary'
+# Staged for Fisher before it was handed out.
+$script:StagedByAsset[$aid2] = @{ School = 'Fisher Elementary'; At = '2026-12-08T15:00:00Z' }
 $plan = Get-GoogleUpdatePlan -AssetId $aid2 -Device $dev
 $l = Get-Row $plan 'Location'; $us = Get-Row $plan 'User'; $o = Get-Row $plan 'OU'
 XCheck 'imported hand-out: student ID ticked' ($us.Send -and $us.New -eq '900124')
 XCheck "imported hand-out: account OU ticked, not the school's top OU" ($o.Send -and $o.New -eq $fisher3)
-XCheck 'imported hand-out: School box location, unticked, says why' ($l.Change -and -not $l.Send -and $l.New -eq 'Fisher Elementary' -and $l.Note -like 'No school was recorded when it was handed out (imported*') $l.Note
+XCheck 'imported hand-out: the staged school as location, ticked, says why' ($l.Change -and $l.Send -and $l.New -eq 'Fisher Elementary' -and $l.Note -like 'No school was recorded when it was handed out (imported*') $l.Note
 # No Google account for that ID: no OU offered.
 $script:IssuedByAsset[$aid2] = @{ StudentId = '900999'; Name = 'Test Student'; At = '2026-12-09T15:00:00Z' }
 $o = Get-Row (Get-GoogleUpdatePlan -AssetId $aid2 -Device $dev) 'OU'
@@ -277,13 +279,19 @@ $plan = Get-GoogleUpdatePlan -AssetId $aid2 -Device $dev
 $us = Get-Row $plan 'User'; $o = Get-Row $plan 'OU'
 XCheck 'plan: a check-in clears the user' ($us.Send -and $us.New -eq '' -and $us.Note -like 'Checked in at the station*') $us.Note
 XCheck 'plan: a check-in moves to the top-level OU' ($o.Send -and $o.New -eq $fisherTop)
+# Staged somewhere else since that check-in: the staging wins.
+$script:StagedByAsset[$aid2] = @{ School = 'Library cart'; At = '2026-12-11T15:00:00Z' }
+$plan = Get-GoogleUpdatePlan -AssetId $aid2 -Device $dev
+$l = Get-Row $plan 'Location'; $o = Get-Row $plan 'OU'
+XCheck 'plan: staged after the check-in - the staged school, ticked' ($l.Send -and $l.New -eq 'Library cart' -and $l.Note -like 'Staged for Library cart*' -and -not $o.Send) "$($l.New) | $($l.Note) | $($o.New)"
+$script:StagedByAsset[$aid2] = @{ School = 'Fisher Elementary'; At = '2026-12-08T15:00:00Z' }
 
 $script:PlaceByAsset.Remove($aid2); $script:ReturnedAssets.Remove($aid2) | Out-Null
 $plan = Get-GoogleUpdatePlan -AssetId $aid2 -Device $dev
 $l = Get-Row $plan 'Location'; $us = Get-Row $plan 'User'; $o = Get-Row $plan 'OU'
-XCheck 'plan: never handed out - School box offered, unticked' ($l.Change -and -not $l.Send -and $l.New -eq 'Fisher Elementary' -and $o.Change -and -not $o.Send -and $o.New -eq $fisherTop)
+XCheck 'plan: never handed out - the staged school and its top OU, ticked' ($l.Change -and $l.Send -and $l.New -eq 'Fisher Elementary' -and $l.Note -like 'Staged for Fisher Elementary*' -and $o.Change -and $o.Send -and $o.New -eq $fisherTop) "$($l.Note) | $($o.Note)"
 XCheck "plan: never handed out - Google's user only cleared if ticked" (-not $us.Send -and $us.New -eq '' -and $us.Note -like 'Not handed out at the station*') $us.Note
-$script:HandOutSchool = ''
+$script:StagedByAsset.Remove($aid2)
 $plan = Get-GoogleUpdatePlan -AssetId $aid2 -Device $dev
 XCheck 'plan: no school at all - only the asset ID' (@($plan | Where-Object { $_.Send }).Count -eq 1 -and (Get-Row $plan 'AssetId').Send)
 Set-Holder '900123'
@@ -396,7 +404,7 @@ $script:GoogleUi.Text.Text = 'NOPE12345'; & $ui.DoLookup
 XCheck 'not in Google: Update off' (-not $ui.Update.Enabled)
 $ui.Dialog.Dispose()
 $script:FakeD9 = $null
-$script:PlaceByAsset = $keepPlaces; $script:Schools = $keepSchools; $script:HandOutSchool = $keepSchool
+$script:PlaceByAsset = $keepPlaces; $script:Schools = $keepSchools; $script:StagedByAsset = $keepStaged
 if ($keepIssued) { $script:IssuedByAsset[$aid2] = $keepIssued } else { $script:IssuedByAsset.Remove($aid2) | Out-Null }
 if ($keepBack) { $script:ReturnedAssets[$aid2] = $keepBack } else { $script:ReturnedAssets.Remove($aid2) | Out-Null }
 
@@ -449,7 +457,7 @@ XCheck 'hand-out: an account at the school top OU stays there' ($h.OU -eq $amhs 
 $h = Get-HandOutPlace -StudentId '1000001' -School 'Fisher Elementary'
 XCheck 'hand-out: account at another school is flagged' ($h.OU -eq "$amhs/9th Grade" -and $h.Warn -and $h.Note -like "*account is in $amhs/9th Grade, not at Fisher Elementary*") $h.Note
 $h = Get-HandOutPlace -StudentId '1000001' -School ''
-XCheck 'hand-out: no school picked, OU still from the account' ($h.OU -eq "$amhs/9th Grade" -and $h.Warn -and -not $h.Location)
+XCheck 'hand-out: no school for the device - the account''s school and OU' ($h.OU -eq "$amhs/9th Grade" -and -not $h.Warn -and $h.Location -eq 'AMHS' -and $h.School -eq 'AMHS' -and $h.Note -like 'No school staged*account*') ($h | Out-String)
 XCheck 'Test-OuUnder' ((Test-OuUnder "$amhs/9th Grade" $amhs) -and (Test-OuUnder $amhs "$amhs/") -and -not (Test-OuUnder '/Users and Groups/Students/AMHSX' $amhs))
 
 # Without the users permission the sync says to sign in again, and reads nothing.
