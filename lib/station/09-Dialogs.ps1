@@ -426,17 +426,20 @@ function Get-StudentSheetGroups {
     <#
         The students for barcode sheets, grouped and sorted: by homeroom (each
         homeroom on its own pages, youngest grade first) or by grade. -Grades
-        limits it to those grades (as the roster spells them); -Include is All,
-        NoDevice or HasDevice. Returns a list of @{ Title; Students }.
+        and -Homerooms limit it to those (as the roster spells them; empty:
+        all); -Include is All, NoDevice or HasDevice. Returns a list of
+        @{ Title; Students }.
     #>
-    param([string]$GroupBy = 'Homeroom', [string[]]$Grades = @(), [string]$Include = 'All')
+    param([string]$GroupBy = 'Homeroom', [string[]]$Grades = @(), [string]$Include = 'All', [string[]]$Homerooms = @())
     $want = @{}; foreach ($g in @($Grades)) { $want["$g"] = $true }
+    $wantH = @{}; foreach ($x in @($Homerooms)) { $wantH["$x"] = $true }
     $rows = New-Object System.Collections.ArrayList
     foreach ($id in @($script:Roster.Keys)) {
         $i = Get-StudentInfo $id
         $g = if ($i) { [string]$i.Grade } else { '' }
         $h = if ($i) { [string]$i.Homeroom } else { '' }
         if ($want.Count -and -not $want.ContainsKey($g)) { continue }
+        if ($wantH.Count -and -not $wantH.ContainsKey($h)) { continue }
         $has = @(Get-StudentDevices $id)
         if ($Include -eq 'NoDevice' -and $has.Count) { continue }
         if ($Include -eq 'HasDevice' -and -not $has.Count) { continue }
@@ -490,14 +493,16 @@ function Export-StudentSheets {
         Printable 8.5 x 11 sheets of students with a scannable barcode of each
         student ID, a web page in reports\. In Hand out, scanning a row's
         barcode picks that student, exactly like their ID card. Changes nothing.
+        -Layout List: a checklist table per group; Cards: a grid of cut-apart
+        cards (name, grade, homeroom, barcode, ID), 3 across.
         Returns @{ Path; Students; Groups }.
     #>
-    param([string]$GroupBy = 'Homeroom', [string[]]$Grades = @(), [string]$Include = 'All')
+    param([string]$GroupBy = 'Homeroom', [string[]]$Grades = @(), [string]$Include = 'All', [string[]]$Homerooms = @(), [string]$Layout = 'List')
     if (-not $script:Roster -or $script:Roster.Count -eq 0) { throw 'There is no roster yet. Import one in Students... first.' }
     if (-not (Get-Command Get-Code128Modules -ErrorAction SilentlyContinue)) { throw 'The barcode engine (lib\Avery-Engine.ps1) is missing.' }
-    $groups = @(Get-StudentSheetGroups -GroupBy $GroupBy -Grades $Grades -Include $Include)
+    $groups = @(Get-StudentSheetGroups -GroupBy $GroupBy -Grades $Grades -Include $Include -Homerooms $Homerooms)
     $n = 0; foreach ($g in $groups) { $n += @($g.Students).Count }
-    if ($n -eq 0) { throw 'No students match. Pick other grades, or Everyone.' }
+    if ($n -eq 0) { throw 'No students match. Pick other grades or homerooms, or Everyone.' }
     function Get-H([string]$s) { return [System.Net.WebUtility]::HtmlEncode($s) }
     $now = Get-Date
     $what = switch ($Include) { 'NoDevice' { 'students without a device' } 'HasDevice' { 'students who have a device' } default { 'all students' } }
@@ -525,13 +530,26 @@ tr { break-inside: avoid; page-break-inside: avoid; }
 .has { font-size: 11px; color: #333; }
 .write { width: 1.25in; }
 .write div { border-bottom: 1px solid #333; height: 22px; }
+.cards { display: grid; grid-template-columns: repeat(3, 2.5in); gap: 0; }
+.card { box-sizing: border-box; height: 1.25in; border: 1px dashed #999; padding: 6px 8px 4px; break-inside: avoid; page-break-inside: avoid; overflow: hidden; text-align: center; }
+.card .name { font-size: 13px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card .meta { font-size: 10px; color: #444; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 3px; }
 '@)
     [void]$sb.AppendLine('</style></head><body>')
-    [void]$sb.AppendLine("<div class=""screen""><strong>$n students on $($groups.Count) group(s).</strong> Print with the browser (Ctrl+P), at 100% scale (not ""fit to page""), so the barcodes stay sharp. This note does not print.<br>In the station, use <strong>Hand out</strong>: scan a student's barcode, then the device. Tick the box when done.</div>")
+    [void]$sb.AppendLine("<div class=""screen""><strong>$n students on $($groups.Count) group(s).</strong> Print with the browser (Ctrl+P), at 100% scale (not ""fit to page""), so the barcodes stay sharp. To keep a PDF, pick <strong>Save as PDF</strong> (or Microsoft Print to PDF) as the printer. This note does not print.<br>In the station, use <strong>Hand out</strong>: scan a student's barcode, then the device.$(if ($Layout -eq 'Cards') { ' Cut along the dashed lines.' } else { ' Tick the box when done.' })</div>")
     foreach ($g in $groups) {
         $list = @($g.Students)
         [void]$sb.AppendLine('<section>')
         [void]$sb.AppendLine("<h1>$(Get-H $g.Title)</h1><div class=""sub"">$($list.Count) students ($(Get-H $what)). Printed $(Get-H $now.ToString('yyyy-MM-dd h:mm tt')). Hand out: scan the student's barcode, then the device.</div>")
+        if ($Layout -eq 'Cards') {
+            [void]$sb.AppendLine('<div class="cards">')
+            foreach ($s in $list) {
+                $meta = @($(if ($s.Grade) { "Grade $(Format-GradeText $s.Grade)" }), $(if ($s.Homeroom) { [string]$s.Homeroom }) | Where-Object { $_ }) -join ' - '
+                [void]$sb.AppendLine("<div class=""card""><div class=""name"">$(Get-H $s.Name)</div><div class=""meta"">$(Get-H $meta)&nbsp;</div>$(Get-BarcodeSvg $s.Id)<div class=""id"">$(Get-H $s.Id)</div></div>")
+            }
+            [void]$sb.AppendLine('</div></section>')
+            continue
+        }
         [void]$sb.AppendLine('<table><thead><tr><th></th><th>Student</th><th>Grade</th><th style="text-align:center">Student ID</th><th>Has now</th><th>New asset ID</th></tr></thead><tbody>')
         foreach ($s in $list) {
             $hr = if ($GroupBy -ne 'Homeroom' -and $s.Homeroom) { "<div class=""has"">$(Get-H $s.Homeroom)</div>" } else { '' }
@@ -549,78 +567,148 @@ tr { break-inside: avoid; page-break-inside: avoid; }
 }
 
 function Show-StudentSheetsDialog {
-    param($Owner)
-    $grades = @($script:Roster.Keys | ForEach-Object { $i = Get-StudentInfo $_; if ($i) { [string]$i.Grade } else { '' } } |
-                Group-Object | Sort-Object @{ Expression = { Get-GradeSortKey $_.Name } }, Name)
+    # -Test (self-test): gets the built window, never shown, with its parts
+    # (@{ Dialog; Grades; Homerooms; ... }); the window is disposed after.
+    param($Owner, [scriptblock]$Test = $null)
+    $info = @{}
+    foreach ($id in @($script:Roster.Keys)) { $i = Get-StudentInfo $id; $info[$id] = [pscustomobject]@{ Grade = $(if ($i) { [string]$i.Grade } else { '' }); Homeroom = $(if ($i) { [string]$i.Homeroom } else { '' }) } }
+    $grades = @($info.Values | ForEach-Object { $_.Grade } | Group-Object | Sort-Object @{ Expression = { Get-GradeSortKey $_.Name } }, Name)
     $hasGrades = @($grades | Where-Object { $_.Name }).Count -gt 0
     $dlg = New-Object System.Windows.Forms.Form
     Register-StationForm $dlg
     $dlg.Text = 'Student barcode sheets'
     $dlg.FormBorderStyle = 'FixedDialog'; $dlg.MaximizeBox = $false; $dlg.MinimizeBox = $false
     $dlg.StartPosition = 'CenterParent'; $dlg.ShowInTaskbar = $false
-    $dlg.ClientSize = New-Object System.Drawing.Size(460, 430)
+    $dlg.ClientSize = New-Object System.Drawing.Size(680, 452)
     $dlg.Font = New-Object System.Drawing.Font('Segoe UI', 9)
     $dlg.BackColor = [System.Drawing.Color]::White
     $lbl = New-Object System.Windows.Forms.Label
-    $lbl.Location = New-Object System.Drawing.Point(16, 12); $lbl.Size = New-Object System.Drawing.Size(428, 52)
-    $lbl.Text = if ($hasGrades) { 'Letter-size pages with each student''s name and a barcode of their ID, to scan in Hand out instead of their card. Opens in the browser to print. Nothing is changed.' }
+    $lbl.Location = New-Object System.Drawing.Point(16, 12); $lbl.Size = New-Object System.Drawing.Size(648, 52)
+    $lbl.Text = if ($hasGrades) { 'Letter-size pages with each student''s name and a barcode of their ID, to scan in Hand out instead of their card. Opens in the browser to print or save as a PDF. Nothing is changed.' }
                 else { 'The roster has no grades or homerooms yet, so this makes one list of everyone. To sort by grade or homeroom, import the roster again (Students... > Import roster...) and pick those columns.' }
     $dlg.Controls.Add($lbl)
-    $lg = New-Object System.Windows.Forms.Label; $lg.Text = 'Grades'; $lg.Location = New-Object System.Drawing.Point(16, 72); $lg.Size = New-Object System.Drawing.Size(200, 18)
-    $dlg.Controls.Add($lg)
-    $clb = New-Object System.Windows.Forms.CheckedListBox
-    $clb.Name = 'clbGrades'
-    $clb.CheckOnClick = $true
-    $clb.Location = New-Object System.Drawing.Point(16, 92); $clb.Size = New-Object System.Drawing.Size(200, 250)
+    $mkLabel = { param([string]$Text, [int]$X) $l = New-Object System.Windows.Forms.Label; $l.Text = $Text; $l.Location = New-Object System.Drawing.Point($X, 72); $l.Size = New-Object System.Drawing.Size(200, 18); $dlg.Controls.Add($l) }
+    & $mkLabel 'Grades' 16
+    & $mkLabel 'Homerooms (in the grades ticked)' 232
+    $mkList = {
+        param([string]$Name, [int]$X)
+        $c = New-Object System.Windows.Forms.CheckedListBox
+        $c.Name = $Name; $c.CheckOnClick = $true; $c.IntegralHeight = $false
+        $c.Location = New-Object System.Drawing.Point($X, 92); $c.Size = New-Object System.Drawing.Size(200, 262)
+        $dlg.Controls.Add($c); return $c
+    }
+    $clb = & $mkList 'clbGrades' 16
+    $clbH = & $mkList 'clbHomerooms' 232
     $map = @{}
     foreach ($g in $grades) {
         $t = if ($g.Name) { "Grade $(Format-GradeText $g.Name)  ($($g.Count))" } else { "No grade  ($($g.Count))" }
         $map[$t] = [string]$g.Name
         [void]$clb.Items.Add($t, $true)
     }
-    $dlg.Controls.Add($clb)
+    # The homerooms of the grades ticked, each with how many students it has
+    # in them. One you untick stays unticked while the grades change.
+    $st = @{ Busy = $false; Off = @{}; HMap = @{} }
+    $fill = {
+        param([int]$Index = -1, $NewValue = $null)
+        $want = @{}
+        for ($k = 0; $k -lt $clb.Items.Count; $k++) {
+            $on = if ($k -eq $Index) { $NewValue -eq [System.Windows.Forms.CheckState]::Checked } else { $clb.GetItemChecked($k) }
+            if ($on) { $want[$map[[string]$clb.Items[$k]]] = $true }
+        }
+        $hs = @($info.Values | Where-Object { $want.ContainsKey($_.Grade) } | Group-Object Homeroom |
+                Sort-Object @{ Expression = { (@($_.Group | ForEach-Object { Get-GradeSortKey $_.Grade } | Measure-Object -Minimum)).Minimum } }, Name)
+        $st.Busy = $true
+        $clbH.BeginUpdate()
+        try {
+            $clbH.Items.Clear(); $st.HMap = @{}
+            foreach ($h in $hs) {
+                $t = if ($h.Name) { "$($h.Name)  ($($h.Count))" } else { "No homeroom  ($($h.Count))" }
+                $st.HMap[$t] = [string]$h.Name
+                [void]$clbH.Items.Add($t, -not $st.Off.ContainsKey([string]$h.Name))
+            }
+        } finally { $clbH.EndUpdate(); $st.Busy = $false }
+    }
+    & $fill
+    $clb.Add_ItemCheck({ param($s, $e) & $fill $e.Index $e.NewValue })
+    $clbH.Add_ItemCheck({
+        param($s, $e)
+        if ($st.Busy) { return }
+        $h = $st.HMap[[string]$clbH.Items[$e.Index]]
+        if ($e.NewValue -eq [System.Windows.Forms.CheckState]::Checked) { $st.Off.Remove($h) } else { $st.Off[$h] = $true }
+    })
+    $mkButton = {
+        param([string]$Name, [string]$Text, [int]$X, [int]$Y, [int]$W)
+        $b = New-Object System.Windows.Forms.Button
+        $b.Name = $Name; $b.Text = $Text; $b.Location = New-Object System.Drawing.Point($X, $Y); $b.Size = New-Object System.Drawing.Size($W, 28)
+        $dlg.Controls.Add($b); return $b
+    }
+    $setAll = { param($List, [bool]$On) for ($k = 0; $k -lt $List.Items.Count; $k++) { $List.SetItemChecked($k, $On) } }
+    $gAll = & $mkButton 'btnGradesAll' 'Select all' 16 360 96
+    $gNone = & $mkButton 'btnGradesNone' 'Unselect all' 120 360 96
+    $hAll = & $mkButton 'btnHomeroomsAll' 'Select all' 232 360 96
+    $hNone = & $mkButton 'btnHomeroomsNone' 'Unselect all' 336 360 96
+    $gAll.Add_Click({ & $setAll $clb $true })
+    $gNone.Add_Click({ & $setAll $clb $false })
+    $hAll.Add_Click({ & $setAll $clbH $true })
+    $hNone.Add_Click({ & $setAll $clbH $false })
     $mkRadio = {
         param([string]$Text, [int]$X, [int]$Y, $Parent, [bool]$On)
         $r = New-Object System.Windows.Forms.RadioButton
-        $r.Text = $Text; $r.Location = New-Object System.Drawing.Point($X, $Y); $r.Size = New-Object System.Drawing.Size(200, 22); $r.Checked = $On
+        $r.Text = $Text; $r.Location = New-Object System.Drawing.Point($X, $Y); $r.Size = New-Object System.Drawing.Size(196, 22); $r.Checked = $On
         $Parent.Controls.Add($r); return $r
     }
-    $gb1 = New-Object System.Windows.Forms.GroupBox; $gb1.Text = 'One page set per'; $gb1.Location = New-Object System.Drawing.Point(236, 86); $gb1.Size = New-Object System.Drawing.Size(208, 104)
-    $dlg.Controls.Add($gb1)
-    $rHome = & $mkRadio 'Homeroom' 12 22 $gb1 $hasGrades
-    $rGrade = & $mkRadio 'Grade' 12 46 $gb1 $false
-    $rAll = & $mkRadio 'One list of everyone' 12 70 $gb1 (-not $hasGrades)
-    $gb2 = New-Object System.Windows.Forms.GroupBox; $gb2.Text = 'Students'; $gb2.Location = New-Object System.Drawing.Point(236, 200); $gb2.Size = New-Object System.Drawing.Size(208, 104)
-    $dlg.Controls.Add($gb2)
-    $iAll = & $mkRadio 'Everyone' 12 22 $gb2 $true
-    $iNo = & $mkRadio 'Only those without a device' 12 46 $gb2 $false
-    $iHas = & $mkRadio 'Only those with a device' 12 70 $gb2 $false
-    $go = New-Object System.Windows.Forms.Button
-    $go.Location = New-Object System.Drawing.Point(224, 384); $go.Size = New-Object System.Drawing.Size(120, 32); $go.Text = 'Create sheets'
-    $dlg.Controls.Add($go)
-    $close = New-Object System.Windows.Forms.Button
-    $close.Location = New-Object System.Drawing.Point(352, 384); $close.Size = New-Object System.Drawing.Size(92, 32); $close.Text = 'Close'
+    $mkGroup = {
+        param([string]$Text, [int]$Y, [int]$H)
+        $gb = New-Object System.Windows.Forms.GroupBox; $gb.Text = $Text; $gb.Location = New-Object System.Drawing.Point(452, $Y); $gb.Size = New-Object System.Drawing.Size(212, $H)
+        $dlg.Controls.Add($gb); return $gb
+    }
+    $gb1 = & $mkGroup 'One page set per' 86 98
+    $rHome = & $mkRadio 'Homeroom' 12 20 $gb1 $hasGrades
+    $rGrade = & $mkRadio 'Grade' 12 44 $gb1 $false
+    $rAll = & $mkRadio 'One list of everyone' 12 68 $gb1 (-not $hasGrades)
+    $gb2 = & $mkGroup 'Students' 190 98
+    $iAll = & $mkRadio 'Everyone' 12 20 $gb2 $true
+    $iNo = & $mkRadio 'Only those without a device' 12 44 $gb2 $false
+    $iHas = & $mkRadio 'Only those with a device' 12 68 $gb2 $false
+    $gb3 = & $mkGroup 'Layout' 294 74
+    $lList = & $mkRadio 'Checklist (one row each)' 12 20 $gb3 $true
+    $lCards = & $mkRadio 'Cut-apart cards (24 a page)' 12 44 $gb3 $false
+    $go = & $mkButton 'btnCreate' 'Create sheets' 444 408 120
+    $close = & $mkButton 'btnClose' 'Close' 572 408 92
+    $go.Height = 32; $close.Height = 32
     $close.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
-    $dlg.Controls.Add($close)
     $dlg.AcceptButton = $go; $dlg.CancelButton = $close
+    $st.Result = $null
     $go.Add_Click({
         try {
             $pick = @(foreach ($t in $clb.CheckedItems) { $map[[string]$t] })
             if (-not $pick.Count) { [void][System.Windows.Forms.MessageBox]::Show($dlg, 'Tick at least one grade.', 'Student barcode sheets'); return }
+            $pickH = @(foreach ($t in $clbH.CheckedItems) { $st.HMap[[string]$t] })
+            if (-not $pickH.Count) { [void][System.Windows.Forms.MessageBox]::Show($dlg, 'Tick at least one homeroom.', 'Student barcode sheets'); return }
             $all = ($pick.Count -eq $clb.Items.Count)
+            $allH = ($pickH.Count -eq $clbH.Items.Count)
             $by = if ($rHome.Checked) { 'Homeroom' } elseif ($rGrade.Checked) { 'Grade' } else { 'All' }
             $inc = if ($iNo.Checked) { 'NoDevice' } elseif ($iHas.Checked) { 'HasDevice' } else { 'All' }
-            $r = Export-StudentSheets -GroupBy $by -Grades $(if ($all) { @() } else { $pick }) -Include $inc
-            Set-Status 'BARCODE SHEETS' "$($r.Students) students on $($r.Groups) group(s). Opening $([System.IO.Path]::GetFileName($r.Path)) - print it from the browser at 100% scale." 'ok'
-            Start-Process $r.Path
+            $lay = if ($lCards.Checked) { 'Cards' } else { 'List' }
+            $r = Export-StudentSheets -GroupBy $by -Grades $(if ($all) { @() } else { $pick }) -Homerooms $(if ($allH) { @() } else { $pickH }) -Include $inc -Layout $lay
+            $st.Result = $r
+            $kind = if ($lay -eq 'Cards') { 'cards' } else { 'sheets' }
+            Set-Status 'BARCODE SHEETS' "$($r.Students) students on $($r.Groups) group(s), as $kind. Opening $([System.IO.Path]::GetFileName($r.Path)) - print it from the browser at 100% scale, or save it as a PDF." 'ok'
+            if (-not $Test) { Start-Process $r.Path }
             $dlg.Close()
         } catch {
             $null = Write-ErrorLog $_ 'student sheets'
-            [void][System.Windows.Forms.MessageBox]::Show($dlg, "$($_.Exception.Message)", 'Student barcode sheets')
+            if ($Test) { $st.Error = "$($_.Exception.Message)" }
+            else { [void][System.Windows.Forms.MessageBox]::Show($dlg, "$($_.Exception.Message)", 'Student barcode sheets') }
         }
     })
-    [void]$dlg.ShowDialog($Owner)
-    $dlg.Dispose()
+    try {
+        if ($Test) {
+            $null = $dlg.Handle
+            & $Test @{ Dialog = $dlg; Grades = $clb; Homerooms = $clbH; GradesAll = $gAll; GradesNone = $gNone; HomeroomsAll = $hAll; HomeroomsNone = $hNone
+                       Cards = $lCards; List = $lList; ByGrade = $rGrade; Create = $go; State = $st }
+        } else { [void]$dlg.ShowDialog($Owner) }
+    } finally { $dlg.Dispose() }
 }
 
 function Show-CheckupDialog {

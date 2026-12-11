@@ -1291,11 +1291,17 @@ the device.
 **Student barcode sheets** (Reports menu, `Export-StudentSheets`). Writes
 `reports\student-sheets-<time>.html`: per homeroom (youngest grade first) or
 per grade or one list (`Get-StudentSheetGroups`), sorted by last name, filtered
-by grade and by everyone / without a device / with a device. Each row has a
-tick box, name, grade, a Code 128 barcode of the student ID as inline SVG
-sized in inches (`Get-BarcodeSvg`, 0.015 in modules, 10-module quiet zones,
-using `Get-Code128Modules` from the Avery engine), the device the student has,
-and a blank for the new asset ID. Print at 100%.
+by grade, by homeroom (`-Homerooms`) and by everyone / without a device / with
+a device. `-Layout List`: each row has a tick box, name, grade, a Code 128
+barcode of the student ID as inline SVG sized in inches (`Get-BarcodeSvg`,
+0.015 in modules, 10-module quiet zones, using `Get-Code128Modules` from the
+Avery engine), the device the student has, and a blank for the new asset ID.
+`-Layout Cards`: a CSS grid of 2.5 x 1.25 in cut-apart cards, three across
+(24 to a letter page), with name, grade and homeroom, barcode and ID. Print at
+100%; the browser's Save as PDF makes a PDF. The window
+(`Show-StudentSheetsDialog`, `-Test` for the self-test) has Select all /
+Unselect all under the Grades and Homerooms lists; the homerooms list is
+rebuilt from the grades ticked, and remembers ones unticked.
 
 **Bulk swap** (Setup menu or the *Bulk swap* box beside Find, `$script:BulkSwap`, never saved). In Hand out, a
 student who already has a device gets the scanned one without the
