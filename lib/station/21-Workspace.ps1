@@ -642,7 +642,9 @@ function Invoke-StationGoogleSync {
         Never throws: when Google can't be told, the device goes on the retry
         list. Returns @{ Ok; Text } - Text for the banner.
     #>
-    param([string]$AssetId, [string]$Kind)
+    param([string]$AssetId, [string]$Kind, $Found = $null)
+    # -Found: Google's devices with this serial, already looked up (the
+    # background retry), so the serial is not searched twice.
     $sn = if ($script:AssignedById.ContainsKey($AssetId)) { [string]$script:AssignedById[$AssetId] } else { '' }
     $was = (Get-GooglePending).ContainsKey($AssetId)
     try {
@@ -650,7 +652,7 @@ function Invoke-StationGoogleSync {
         if (-not (Read-GoogleSignIn)) { throw 'Not signed in to Google (Manage > Google sign-in).' }
         if (-not (Test-GoogleCanWrite)) { throw 'The Google sign-in only allows look-ups: sign in again and allow changes to Chrome devices.' }
         if (Test-GoogleUnreachable) { throw (Get-GoogleUnreachableText) }
-        $hits = Find-GoogleDevice $sn
+        $hits = if ($null -ne $Found) { @($Found) } else { Find-GoogleDevice $sn }
         $hits = @($hits)
         if (-not $hits.Count) { throw "Google has no Chromebook with serial $sn (not enrolled yet?)." }
         if ($hits.Count -gt 1) { throw "Google has $($hits.Count) Chromebooks with serial $sn." }
@@ -721,6 +723,92 @@ function Invoke-GooglePendingRetry {
         [void]$lines.Add("$($a): $($r.Text)")
     }
     return @($lines)
+}
+
+# ---- the retry list, worked through by itself
+#
+# Most devices land on the retry list because they were handed out before
+# they were enrolled: Google has no Chromebook with that serial yet. A timer
+# (16-Menus.ps1) looks once a minute; every GoogleRetryMinutes, when the
+# station is idle, a few waiting devices are looked up in Google (read-only).
+# Only once Google has the device is the update sent - the same one a
+# hand-out or check-in sends, from the station's records. A device still not
+# in Google writes nothing, so the retry list does not grow.
+
+$script:GoogleRetryRunAt = Get-Date
+$script:GoogleRetryNext = @{}   # asset ID -> not looked up again before this
+$script:LastScanAt = [DateTime]::MinValue
+
+function Test-StationIdle {
+    # Nothing half-done: no student or device waiting for its other half, no
+    # scan in the last minute, nothing typed in the box, no other window open.
+    $hold = [Math]::Max(1, [int]$cfg.StudentHoldSeconds)
+    foreach ($p in @($script:PendingStudent, $script:PendingDevice)) {
+        if ($p -and $p.At -and ((Get-Date) - $p.At).TotalSeconds -le $hold) { return $false }
+    }
+    if (((Get-Date) - $script:LastScanAt).TotalSeconds -lt 60) { return $false }
+    if ($txtScan -and $txtScan.TextLength -gt 0) { return $false }
+    foreach ($f in @([System.Windows.Forms.Application]::OpenForms)) { if ($f -ne $form -and $f.Visible) { return $false } }
+    return $true
+}
+
+function Invoke-GooglePendingAutoRetry {
+    <#
+        One background go at the retry list: at most -Max devices, those looked
+        at longest ago first. Each is looked up by serial; one Google has gets
+        its update (Invoke-StationGoogleSync). Needs Update Google ticked and a
+        sign-in that allows changes. Unlike Retry Google updates it does not
+        clear "Google could not be reached". Returns the devices Google was
+        told about, or tried to be: @{ AssetId; Ok; Text }.
+    #>
+    param([int]$Max = 3)
+    $out = New-Object System.Collections.ArrayList
+    if (-not $cfg.UpdateGoogleOnHandOut) { return @() }
+    $pend = Get-GooglePending
+    if (-not $pend.Count) { return @() }
+    if (-not (Read-GoogleSignIn) -or -not (Test-GoogleCanWrite) -or (Test-GoogleUnreachable)) { return @() }
+    $now = Get-Date
+    $due = @($pend.Values | Where-Object { -not $script:GoogleRetryNext.ContainsKey($_.AssetId) -or $script:GoogleRetryNext[$_.AssetId] -le $now } |
+        Sort-Object { if ($script:GoogleRetryNext.ContainsKey($_.AssetId)) { $script:GoogleRetryNext[$_.AssetId].Ticks } else { 0 } }, { $_.AssetId })
+    foreach ($p in @($due | Select-Object -First $Max)) {
+        $a = $p.AssetId
+        $script:GoogleRetryNext[$a] = $now
+        if (-not $script:AssignedById.ContainsKey($a)) {
+            Add-GooglePendingRow $a $p.Serial $p.Action 'done' 'no longer at the station'
+            continue
+        }
+        $sn = [string]$script:AssignedById[$a]
+        if (-not $sn) { continue }
+        # Assigned first: Find-GoogleDevice returns ,@() when there is none.
+        try { $hits = Find-GoogleDevice $sn; $hits = @($hits) } catch { Register-GoogleFailure $_.Exception; break }
+        # Not enrolled yet; or two with this serial, which Retry Google updates
+        # (Manage > Reports) explains.
+        if ($hits.Count -ne 1) { continue }
+        $kind = if ($script:IssuedByAsset.ContainsKey($a)) { 'HandOut' } else { 'CheckIn' }
+        $r = Invoke-StationGoogleSync -AssetId $a -Kind $kind -Found $hits
+        # Google refused it: once an hour, not every few minutes, so the retry
+        # list does not fill with the same error.
+        if (-not $r.Ok) { $script:GoogleRetryNext[$a] = $now.AddHours(1) }
+        [void]$out.Add(@{ AssetId = $a; Ok = [bool]$r.Ok; Text = [string]$r.Text })
+    }
+    return @($out)
+}
+
+function Invoke-GoogleRetryTick {
+    # The timer's minute: a go every GoogleRetryMinutes (0: off) when idle.
+    # The banner says so only when it shows nothing else.
+    if ([int]$cfg.GoogleRetryMinutes -le 0) { return }
+    if (((Get-Date) - $script:GoogleRetryRunAt).TotalMinutes -lt [int]$cfg.GoogleRetryMinutes) { return }
+    if (-not (Test-StationIdle)) { return }
+    $script:GoogleRetryRunAt = Get-Date
+    $done = @(Invoke-GooglePendingAutoRetry)
+    if (-not $done.Count) { return }
+    if (Get-Command Update-Counters -ErrorAction SilentlyContinue) { Update-Counters }
+    $ok = @($done | Where-Object { $_.Ok })
+    if ($ok.Count -and -not $script:ManageOn -and $pnlStatus.BackColor -eq $clrIdle) {
+        $what = @($ok | ForEach-Object { "$($_.AssetId): $($_.Text)" }) -join ' '
+        Set-Status 'GOOGLE CAUGHT UP' "$what It was on the retry list; the station sent it once the Chromebook showed up in Google." 'idle'
+    }
 }
 
 function Set-GoogleUpdating([bool]$On) {

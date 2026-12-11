@@ -332,6 +332,84 @@ $script:Offline = $false
 $out = @(Invoke-GooglePendingRetry)
 XCheck '  Retry tries anyway, and sends it' (-not (Get-GooglePending).ContainsKey($s2) -and $script:FakeDevs['g2'].annotatedUser -eq $st[2] -and -not (Test-GoogleUnreachable))
 
+# ---- the retry list, worked through by itself
+Write-Host "`n--- background Google retry"
+XCheck 'every 5 minutes by default, and saved' ($cfgSrc -match 'GoogleRetryMinutes\s+= 5' -and $cfgSrc -match "'UpdateGoogleOnHandOut', 'GoogleRetryMinutes'")
+function XLines { @(Get-Content -LiteralPath $script:GooglePendingPath).Count }
+function XPatches { @($script:Calls | Where-Object { $_.Method -eq 'Patch' }).Count }
+# Handed out before it was enrolled: Google has no Chromebook with that serial.
+$g2 = $script:FakeDevs['g2']; $script:FakeDevs.Remove('g2'); $g2.annotatedUser = ''
+Add-GooglePendingRow $s2 $sn[$s2] 'HandOut' 'pending' 'not enrolled yet'
+$script:GoogleRetryNext = @{}
+$n1 = XLines; $p1 = XPatches; $script:Calls.Clear()
+$out = @(Invoke-GooglePendingAutoRetry)
+XCheck 'not in Google yet: looked up, nothing sent, nothing written' ($out.Count -eq 0 -and (Get-GooglePending).ContainsKey($s2) -and (XLines) -eq $n1 -and -not (XPatches) -and @($script:Calls | Where-Object { $_.Uri -like '*/devices/chromeos?*' }).Count -ge 1)
+$script:FakeDevs['g2'] = $g2
+$out = @(Invoke-GooglePendingAutoRetry)
+XCheck 'enrolled: sent, off the list' ($out.Count -eq 1 -and $out[0].Ok -and -not (Get-GooglePending).ContainsKey($s2) -and $g2.annotatedUser -eq $st[2]) ($out | ForEach-Object { $_.Text })
+
+# The timer's minute: only when it is time, and the station is idle.
+$cfg['GoogleRetryMinutes'] = 5
+$g2.annotatedUser = ''
+Add-GooglePendingRow $s2 $sn[$s2] 'HandOut' 'pending' 'not enrolled yet'
+$script:GoogleRetryNext = @{}
+$script:PendingStudent = $null; $script:PendingDevice = $null; $txtScan.Clear()
+$script:GoogleRetryRunAt = Get-Date; $script:LastScanAt = (Get-Date).AddMinutes(-2)
+Invoke-GoogleRetryTick
+XCheck 'tick: not before GoogleRetryMinutes' ((Get-GooglePending).ContainsKey($s2) -and $g2.annotatedUser -eq '')
+$script:GoogleRetryRunAt = (Get-Date).AddMinutes(-6); $script:LastScanAt = Get-Date
+Invoke-GoogleRetryTick
+XCheck 'tick: not within a minute of a scan' ((Get-GooglePending).ContainsKey($s2) -and $g2.annotatedUser -eq '')
+$script:LastScanAt = (Get-Date).AddMinutes(-2)
+$script:PendingStudent = @{ Id = $st[0]; Name = 'x'; At = (Get-Date) }
+Invoke-GoogleRetryTick
+XCheck 'tick: not while a student waits for a device' ((Get-GooglePending).ContainsKey($s2) -and $g2.annotatedUser -eq '')
+$script:PendingStudent = $null
+$cfg['GoogleRetryMinutes'] = 0
+Invoke-GoogleRetryTick
+XCheck 'tick: 0 turns it off' ((Get-GooglePending).ContainsKey($s2) -and $g2.annotatedUser -eq '')
+$cfg['GoogleRetryMinutes'] = 5
+$miUpdateGoogle.Checked = $false
+Invoke-GoogleRetryTick
+XCheck 'tick: nothing with Update Google off' ((Get-GooglePending).ContainsKey($s2) -and $g2.annotatedUser -eq '')
+$miUpdateGoogle.Checked = $true
+$script:GoogleRetryRunAt = (Get-Date).AddMinutes(-6)
+Set-Status 'Ready' '' 'idle'
+Invoke-GoogleRetryTick
+XCheck 'tick: idle and due - sent, the quiet banner says so' (-not (Get-GooglePending).ContainsKey($s2) -and $g2.annotatedUser -eq $st[2] -and $lblStatus.Text -eq 'GOOGLE CAUGHT UP' -and $pnlStatus.BackColor -eq $clrIdle -and $lblStatusSub.Text -like "$($s2): Google updated*") (XBan)
+XCheck '  the footer no longer counts it' ($lblCount.Text -notmatch 'Google not updated') ($lblCount.Text -replace '\s+', ' ')
+$g2.annotatedUser = ''
+Add-GooglePendingRow $s2 $sn[$s2] 'HandOut' 'pending' 'not enrolled yet'
+$script:GoogleRetryNext = @{}
+Set-Status 'HANDED OUT' 'something else' 'ok'
+$script:GoogleRetryRunAt = (Get-Date).AddMinutes(-6)
+Invoke-GoogleRetryTick
+XCheck '  a banner showing something else is left alone' (-not (Get-GooglePending).ContainsKey($s2) -and $lblStatus.Text -eq 'HANDED OUT')
+
+# Google refuses: one row, then not again for an hour.
+$g2.annotatedUser = ''
+Add-GooglePendingRow $s2 $sn[$s2] 'HandOut' 'pending' 'not enrolled yet'
+$script:GoogleRetryNext = @{}
+$script:FailPatch = $true
+$n1 = XLines
+$out = @(Invoke-GooglePendingAutoRetry)
+$n2 = XLines
+$out2 = @(Invoke-GooglePendingAutoRetry)
+XCheck 'Google refuses: still on the list, tried again an hour later, not every go' ($out.Count -eq 1 -and -not $out[0].Ok -and (Get-GooglePending).ContainsKey($s2) -and $n2 -eq $n1 + 1 -and $out2.Count -eq 0 -and (XLines) -eq $n2) "$n1 $n2 $($out2.Count)"
+$script:FailPatch = $false
+# No network: the look-up fails once, then nothing is asked for two minutes.
+$script:GoogleRetryNext = @{}
+$script:Offline = $true
+$out = @(Invoke-GooglePendingAutoRetry)
+$c1 = $script:Calls.Count
+$out2 = @(Invoke-GooglePendingAutoRetry)
+XCheck 'no network: nothing written, then Google left alone' ($out.Count -eq 0 -and (Test-GoogleUnreachable) -and $script:Calls.Count -eq $c1 -and (XLines) -eq $n2)
+$script:Offline = $false
+$script:GoogleDownUntil = $null
+$out = @(Invoke-GooglePendingAutoRetry)
+XCheck '  back: sent' ($out.Count -eq 1 -and $out[0].Ok -and -not (Get-GooglePending).ContainsKey($s2) -and $g2.annotatedUser -eq $st[2])
+$cfg['GoogleRetryMinutes'] = 0
+
 
 Remove-Item -LiteralPath $script:GoogleSignInPath -ErrorAction SilentlyContinue
 $script:GoogleAccess = $null

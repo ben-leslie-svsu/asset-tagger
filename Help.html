@@ -470,9 +470,18 @@ hand-out and check-in</strong>) is on to start with, and saved. While it's ticke
       send them with <a href="#google-update">Update Google</a> in Manage.</li>
   <li>When Google can't be told - no network, not signed in, the Chromebook isn't enrolled yet - the hand-out or
       check-in still counts. The banner turns <strong>amber</strong> with <strong>GOOGLE NOT UPDATED</strong>, the
-      device goes on the retry list, and the footer counts <strong>Google not updated</strong>. Send them later
-      from <a href="#manage-reports">Manage &rarr; Reports &rarr; Needs reconciling</a> with
-      <span class="btn">Retry Google updates</span>.</li>
+      device goes on the retry list, and the footer counts <strong>Google not updated</strong>.</li>
+  <li><strong>The retry list works itself off.</strong> Every 5 minutes, when nobody is scanning (no scan for a
+      minute, no student or device waiting, no other window open), the station looks the waiting devices up in
+      Google - a few at a time, so the window never stalls. A device handed out before it was enrolled is sent as
+      soon as it shows up in Google: you don't need to log in to the Chromebook. When the banner isn't showing
+      anything else it says <strong>GOOGLE CAUGHT UP</strong> (no beep); the footer count goes down either way.
+      The Chromebook itself picks the change up at its next policy sync.</li>
+  <li>It only does this while <span class="btn">Update Google</span> is ticked and the Google sign-in allows
+      changes. A device Google refuses is tried again once an hour. To send them straight away, use
+      <a href="#manage-reports">Manage &rarr; Reports &rarr; Needs reconciling</a> &rarr;
+      <span class="btn">Retry Google updates</span>, which also says why each one is still waiting.
+      <code>GoogleRetryMinutes</code> in config.json changes how often (0 turns it off).</li>
 </ul>
 <p>Untick it to record hand-outs here only (for example with no network all day); use
 <a href="#google-update">Update Google</a> in Manage afterwards.</p>
@@ -1026,7 +1035,8 @@ anything that changes a device in Google reads Google again first.</p>
   <li><strong>Needs reconciling</strong>: Chromebooks with no asset ID in Google; ones where Google and the station
       disagree on the asset ID (or Google has one asset ID on two devices); Chromebooks refused at a scan for those
       reasons; and hand-outs and check-ins Google <a href="#updategoogle">wasn't told about</a>.
-      <span class="btn">Retry Google updates</span> sends those again, with what the station says now.</li>
+      <span class="btn">Retry Google updates</span> sends those again, with what the station says now. (The
+      station also retries them by itself every few minutes once each Chromebook shows up in Google.)</li>
   <li><strong>Haven't synced in N days</strong>: lost, broken, or sitting in a drawer.</li>
   <li><strong>No more ChromeOS updates within N months</strong>: plan their replacement.</li>
   <li><strong>Google doesn't match the station</strong>: what Update Google would change, field by field.</li>

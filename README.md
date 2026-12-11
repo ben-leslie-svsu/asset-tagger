@@ -1807,6 +1807,18 @@ not only on devices tagged or imported here.
   `Get-ReconcileRows`): no asset ID in Google, asset IDs that disagree, scan
   refusals not in the copy, and the retry list. `Retry Google updates`
   (`Invoke-GooglePendingRetry`) resends with the station's current state.
+- **Background retry** (`GoogleRetryMinutes`, default 5; 0 = off).
+  `$script:GoogleRetryTimer` (16-Menus.ps1) ticks once a minute and calls
+  `Invoke-GoogleRetryTick`: when the interval is up and `Test-StationIdle`
+  (no scan for 60 s, no held student or device, empty scan box, no other
+  window open), `Invoke-GooglePendingAutoRetry` takes up to 3 pending devices,
+  least recently tried first. Each is looked up read-only (`Find-GoogleDevice`);
+  only a device Google has (exactly one match) goes through
+  `Invoke-StationGoogleSync -Found`, so a not-yet-enrolled device writes no
+  rows. Needs `UpdateGoogleOnHandOut`, a sign-in with write scope, and Google
+  reachable; unlike the manual retry it leaves `GoogleDownUntil` alone. A
+  device Google refuses waits an hour (`$script:GoogleRetryNext`). The banner
+  shows **GOOGLE CAUGHT UP** (idle colour, no sound) only if it was idle.
 
 The `-UiTest` sandbox starts with `UpdateGoogleOnHandOut` off and no OUs; the
 `Workspace` suite turns them on with Google replaced.

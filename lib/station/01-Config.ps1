@@ -63,6 +63,10 @@ $defaults = @{
     # Update Google with each hand-out (OU, location, asset ID, student ID)
     # and check-in (the student is cleared). The box in Hand out and Check in.
     UpdateGoogleOnHandOut    = $true
+    # Devices Google could not be told about (the retry list) are looked up
+    # again this often, when the station is idle, and updated once Google has
+    # them. 0: only Manage > Reports > Retry Google updates.
+    GoogleRetryMinutes       = 5
 }
 
 if (-not $ConfigPath) { $ConfigPath = Join-Path $script:AppRoot 'config.json' }
@@ -256,7 +260,7 @@ function Save-Config {
         'SerialPattern', 'StripPrefixes', 'SerialMustContain', 'DryRun', 'LowStockWarning',
         'BackupFolder', 'BackupKeep', 'BackupKeepDays', 'BackupEveryMinutes',
         'StudentsCsv', 'IssuesCsv', 'StudentLabelTemplate', 'PrintStudentLabel', 'StudentHoldSeconds',
-        'SchoolsCsv', 'StageSchool', 'DistributionOus', 'UpdateGoogleOnHandOut'
+        'SchoolsCsv', 'StageSchool', 'DistributionOus', 'UpdateGoogleOnHandOut', 'GoogleRetryMinutes'
     )
     $out = [ordered]@{}
     foreach ($k in $order) { if ($cfg.Contains($k)) { $out[$k] = $cfg[$k] } }

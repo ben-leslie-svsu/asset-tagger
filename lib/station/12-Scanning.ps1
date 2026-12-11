@@ -619,6 +619,8 @@ function Set-SerialQualifier {
 }
 
 function Invoke-Scan([string]$Raw) {
+    # The background Google retry waits for a quiet minute (Test-StationIdle).
+    $script:LastScanAt = Get-Date
     if ($script:ScanMode -in 'HandOut', 'CheckIn') {
         # A name or ID typed (or picked from the suggestions) instead of scanned.
         $who = Resolve-StudentText $Raw

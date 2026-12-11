@@ -286,6 +286,15 @@ $script:BackupTimer.Add_Tick({
     }
 })
 
+# Devices on the Google retry list, tried again by themselves once they show
+# up in Google (Invoke-GoogleRetryTick, 21-Workspace.ps1).
+$script:GoogleRetryTimer = New-Object System.Windows.Forms.Timer
+$script:GoogleRetryTimer.Interval = 60000
+$script:GoogleRetryTimer.Add_Tick({
+    $script:GoogleRetryTimer.Stop()
+    try { Invoke-GoogleRetryTick } catch { } finally { $script:GoogleRetryTimer.Start() }
+})
+
 # ---------------------------------------------------------------- print status
 $script:PrintingLoaded = $null
 $script:PrintServer = $null
@@ -491,6 +500,7 @@ function Initialize-Ui {
     if (-not $UiTest) { $script:BackupTimer.Start() }
     Update-PrintState
     if (-not $UiTest) { $script:PrintTimer.Start() }
+    if (-not $UiTest) { $script:GoogleRetryTimer.Start() }
     Reset-Input
 }
 
@@ -737,6 +747,7 @@ $form.Add_FormClosed({ if ($pvMainPic.Image) { $i = $pvMainPic.Image; $pvMainPic
 $form.Add_FormClosing({
     $script:BackupTimer.Stop()
     $script:PrintTimer.Stop()
+    $script:GoogleRetryTimer.Stop()
     Invoke-BackupNow -Wait
     $null = Complete-RemoteBackup -WaitMs 15000
 })
