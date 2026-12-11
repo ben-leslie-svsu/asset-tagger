@@ -292,6 +292,7 @@ $script:GoogleRetryTimer = New-Object System.Windows.Forms.Timer
 $script:GoogleRetryTimer.Interval = 60000
 $script:GoogleRetryTimer.Add_Tick({
     $script:GoogleRetryTimer.Stop()
+    $script:GoogleRetryTimer.Interval = 60000
     try { Invoke-GoogleRetryTick } catch { } finally { $script:GoogleRetryTimer.Start() }
 })
 
@@ -502,7 +503,9 @@ function Initialize-Ui {
     if (-not $UiTest) { $script:BackupTimer.Start() }
     Update-PrintState
     if (-not $UiTest) { $script:PrintTimer.Start() }
-    if (-not $UiTest) { $script:GoogleRetryTimer.Start() }
+    # Everything waiting for Google gets a go a few seconds after opening.
+    $script:GoogleRetryStartupDue = $true
+    if (-not $UiTest) { $script:GoogleRetryTimer.Interval = 5000; $script:GoogleRetryTimer.Start() }
     Reset-Input
 }
 

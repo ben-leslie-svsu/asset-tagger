@@ -1818,7 +1818,10 @@ not only on devices tagged or imported here.
   `Invoke-GoogleRetryTick`: when the interval is up and `Test-StationIdle`
   (no scan for 60 s, no held student or device, empty scan box, no other
   window open), `Invoke-GooglePendingAutoRetry` takes up to 3 pending devices,
-  least recently tried first. Each is looked up read-only (`Find-GoogleDevice`);
+  least recently tried first. At start-up `Initialize-Ui` sets
+  `$script:GoogleRetryStartupDue` and makes the first tick 5 s away: that go
+  skips the interval and takes up to `$script:GoogleRetryStartupMax` (20).
+  Each is looked up read-only (`Find-GoogleDevice`);
   only a device Google has (exactly one match) goes through
   `Invoke-StationGoogleSync -Found`, so a not-yet-enrolled device writes no
   rows. Needs `UpdateGoogleOnHandOut`, a sign-in with write scope, and Google

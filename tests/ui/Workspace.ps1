@@ -377,6 +377,8 @@ $out = @(Invoke-GooglePendingAutoRetry)
 XCheck 'enrolled: sent, off the list' ($out.Count -eq 1 -and $out[0].Ok -and -not (Get-GooglePending).ContainsKey($s2) -and $g2.annotatedUser -eq $st[2]) ($out | ForEach-Object { $_.Text })
 
 # The timer's minute: only when it is time, and the station is idle.
+# (Initialize-Ui asked for the go just after opening; tested below.)
+$script:GoogleRetryStartupDue = $false
 $cfg['GoogleRetryMinutes'] = 5
 $g2.annotatedUser = ''
 Add-GooglePendingRow $s2 $sn[$s2] 'HandOut' 'pending' 'not enrolled yet'
@@ -413,6 +415,20 @@ Set-Status 'HANDED OUT' 'something else' 'ok'
 $script:GoogleRetryRunAt = (Get-Date).AddMinutes(-6)
 Invoke-GoogleRetryTick
 XCheck '  a banner showing something else is left alone' (-not (Get-GooglePending).ContainsKey($s2) -and $lblStatus.Text -eq 'HANDED OUT')
+
+# Just after opening: the first idle go doesn't wait, and takes more than 3.
+$g2.annotatedUser = ''
+Add-GooglePendingRow $s2 $sn[$s2] 'HandOut' 'pending' 'not enrolled yet'
+$script:GoogleRetryNext = @{}
+$script:GoogleRetryRunAt = Get-Date; $script:GoogleRetryStartupDue = $true
+$script:LastScanAt = Get-Date
+Invoke-GoogleRetryTick
+XCheck 'opening: still waits for an idle station' ((Get-GooglePending).ContainsKey($s2) -and $script:GoogleRetryStartupDue)
+$script:LastScanAt = (Get-Date).AddMinutes(-2)
+Invoke-GoogleRetryTick
+XCheck 'opening: sent without waiting the 5 minutes, once' (-not (Get-GooglePending).ContainsKey($s2) -and $g2.annotatedUser -eq $st[2] -and -not $script:GoogleRetryStartupDue)
+$m = Get-Content -LiteralPath (Join-Path $script:AppRoot 'lib\station\16-Menus.ps1') -Raw
+XCheck 'opening: Initialize-Ui asks for it, the first tick after 5 seconds' ($m -match '\$script:GoogleRetryStartupDue = \$true' -and $m -match 'GoogleRetryTimer\.Interval = 5000' -and $m -match 'GoogleRetryTimer\.Interval = 60000' -and $script:GoogleRetryStartupMax -gt 3)
 
 # Google refuses: one row, then not again for an hour.
 $g2.annotatedUser = ''

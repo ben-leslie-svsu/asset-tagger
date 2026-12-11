@@ -847,6 +847,8 @@ function Invoke-GooglePendingRetry {
 # in Google writes nothing, so the retry list does not grow.
 
 $script:GoogleRetryRunAt = Get-Date
+$script:GoogleRetryStartupDue = $false
+$script:GoogleRetryStartupMax = 20
 $script:GoogleRetryNext = @{}   # asset ID -> not looked up again before this
 $script:LastScanAt = [DateTime]::MinValue
 
@@ -908,12 +910,17 @@ function Invoke-GooglePendingAutoRetry {
 
 function Invoke-GoogleRetryTick {
     # The timer's minute: a go every GoogleRetryMinutes (0: off) when idle.
-    # The banner says so only when it shows nothing else.
+    # The banner says so only when it shows nothing else. Just after the
+    # station opens ($script:GoogleRetryStartupDue, 16-Menus.ps1) the first
+    # idle go doesn't wait for the interval and takes up to
+    # $script:GoogleRetryStartupMax devices instead of 3.
     if ([int]$cfg.GoogleRetryMinutes -le 0) { return }
-    if (((Get-Date) - $script:GoogleRetryRunAt).TotalMinutes -lt [int]$cfg.GoogleRetryMinutes) { return }
+    $startup = [bool]$script:GoogleRetryStartupDue
+    if (-not $startup -and ((Get-Date) - $script:GoogleRetryRunAt).TotalMinutes -lt [int]$cfg.GoogleRetryMinutes) { return }
     if (-not (Test-StationIdle)) { return }
     $script:GoogleRetryRunAt = Get-Date
-    $done = @(Invoke-GooglePendingAutoRetry)
+    $script:GoogleRetryStartupDue = $false
+    $done = @(Invoke-GooglePendingAutoRetry -Max $(if ($startup) { $script:GoogleRetryStartupMax } else { 3 }))
     if (-not $done.Count) { return }
     if (${function:Update-Counters}) { Update-Counters }
     $ok = @($done | Where-Object { $_.Ok })

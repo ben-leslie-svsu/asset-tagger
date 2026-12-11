@@ -482,6 +482,9 @@ hand-out and check-in</strong>) is on to start with, and saved. While it's ticke
       <a href="#manage-reports">Manage &rarr; Reports &rarr; Needs reconciling</a> &rarr;
       <span class="btn">Retry Google updates</span>, which also says why each one is still waiting.
       <code>GoogleRetryMinutes</code> in config.json changes how often (0 turns it off).</li>
+  <li><strong>When the station opens</strong>, it doesn't wait the 5 minutes: a few seconds after the window appears
+      (once nobody is scanning), it tries everything on the retry list, up to 20 devices; any more follow in the
+      regular 5-minute tries.</li>
 </ul>
 <p>Untick it to record hand-outs here only (for example with no network all day); use
 <a href="#google-update">Update Google</a> in Manage afterwards.</p>
