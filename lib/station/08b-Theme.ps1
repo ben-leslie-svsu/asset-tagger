@@ -247,7 +247,7 @@ function Set-StatusColoursForMode([string]$Mode) {
 # Buttons that are the main action of their window (besides each window's
 # AcceptButton): filled graphite. Danger buttons: filled red.
 $script:ThemePrimary = @('btnSend', 'btnFind', 'btnBatchRun', 'btnReportShow', 'btnSave', 'btnLookup', 'btnCartPut')
-$script:ThemeDanger = @('btnDeprovisionOk')
+$script:ThemeDanger = @('btnDeprovisionOk', 'btnRecycleDeprovision')
 
 function Set-ButtonLook($b, [string]$Kind = '') {
     # Kind: primary, danger, or '' (white). Then rounded.

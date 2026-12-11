@@ -811,9 +811,10 @@ function New-ManageWindow {
     return $script:ManUi
 }
 
-function Set-DecommissionedAfterDeprovision($Results) {
-    # After a deprovision: mark each device that went through as Decommissioned
-    # at the station, unless a student has it. Returns what happened.
+function Set-DecommissionedAfterDeprovision($Results, [string]$Note = 'Deprovisioned in Google') {
+    # After a deprovision (or a recycle, 22-Recycle.ps1): mark each device that
+    # went through as Decommissioned at the station, unless a student has it.
+    # Returns what happened.
     $l = New-Object System.Collections.ArrayList
     foreach ($r in @($Results)) {
         if ($r.Result -ne 'done' -or -not $r.Target.Tagged) { continue }
@@ -823,7 +824,7 @@ function Set-DecommissionedAfterDeprovision($Results) {
         if ($cur -and $cur.Status -eq 'Decommissioned') { continue }
         try {
             if (Get-DeviceCart $a) { $null = Remove-DeviceFromCart $a 'deprovisioned' }
-            $null = Set-DeviceCondition -AssetId $a -Status 'Decommissioned' -Note 'Deprovisioned in Google'
+            $null = Set-DeviceCondition -AssetId $a -Status 'Decommissioned' -Note $Note
             [void]$l.Add("$a marked Decommissioned at the station.")
         } catch { [void]$l.Add("$a`: $($_.Exception.Message)") }
     }

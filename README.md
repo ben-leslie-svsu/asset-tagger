@@ -1823,6 +1823,30 @@ not only on devices tagged or imported here.
 The `-UiTest` sandbox starts with `UpdateGoogleOnHandOut` off and no OUs; the
 `Workspace` suite turns them on with Google replaced.
 
+## Recycle Chromebooks (`22-Recycle.ps1`)
+
+File > Recycle Chromebooks... (`Show-RecycleWindow`, `-Test` for the suite).
+
+- **Look-up**: each scanned or pasted value goes through `Resolve-ManageTarget`
+  and `Get-RecycleRow`: `Get-LiveGoogleDevice` (search by serial), then
+  `Get-GoogleRecycleDetail` (by device ID, `projection=FULL`, fields `notes,
+  recentUsers, activeTimeRanges`): last user = first `recentUsers` email
+  ("(personal account)" for an unmanaged one), last used = latest
+  `activeTimeRanges.date`. Shown only, never written to a file. Rows Google
+  doesn't have are red and can't be ticked (`ItemCheck`).
+- **Recycle** (`Invoke-RecycleDevices -Action Disable|Deprovision -Reason
+  -Comment -Decommission`): `Invoke-GoogleStatusChange`, then for every device
+  now in the target state (done, or skipped as already there)
+  `Add-GoogleRecycleNote`: reads `notes` fresh, `Join-GoogleNotes` adds
+  `Get-RecycleNoteLine` ("yyyy-MM-dd Recycled (deprovisioned, <reason>):
+  <comment>") on a new line, oldest lines dropped past 500 characters, PATCH
+  `notes`; a `Notes` row in `google-changes.csv`. Then
+  `Set-DecommissionedAfterDeprovision -Note` (skips handed-out devices). A
+  comment is required. Never issues a command, so nothing is wiped.
+- **Questions**: Disable uses `Confirm-ManageAction`; Deprovision uses
+  `Read-TypedConfirm` (type DEPROVISION). The reason defaults to "Replaced by
+  the same model". The `Recycle` suite replaces both and Google.
+
 ## Folder layout
 
 ```
@@ -1937,6 +1961,7 @@ would:
 | `19-Fleet.ps1` | Google in bulk: disable, re-enable, deprovision, wipe users, reboot, move, Update Google for a list; the copy of the Chromebook list and its reports |
 | `20-Manage.ps1` | Manage (Device, Carts, Batch, Reports), shown in the main window as a fourth mode, and the Manage button |
 | `21-Workspace.ps1` | Chromebooks from Google Workspace in Hand out and Check in (OUs..., safeguards), Update Google on each hand-out and check-in, the retry list, Needs reconciling |
+| `22-Recycle.ps1` | File > Recycle Chromebooks...: look up a scanned pile in Google (last user, last used, last sync), disable or deprovision the ticked ones with a note in Google, mark them Decommissioned |
 
 Rules for editing:
 

@@ -548,6 +548,7 @@ $mnuFile = New-Object System.Windows.Forms.ToolStripMenuItem '&File'
     $null = Show-AddExistingDeviceDialog $form
     Reset-Input
 }))
+[void]$mnuFile.DropDownItems.Add((New-MenuItem 'Recycle Chromebooks...' { Show-RecycleWindow -Owner $form; Reset-Input }))
 [void]$mnuFile.DropDownItems.Add((New-MenuItem 'Undo last import...' {
     $null = Invoke-UndoLastImport $form
     Reset-Input

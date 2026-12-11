@@ -1026,6 +1026,35 @@ not in Google).</p>
       the station's records only. Run Update Google afterwards.</li>
 </ul>
 
+<h3 id="recycle">Recycling Chromebooks</h3>
+<p><span class="btn">File &rarr; Recycle Chromebooks...</span> is for a pile of Chromebooks going to recycling. Scan each
+one (asset tag or serial) into the box at the top; a list pasted in works too. Each is looked up in Google as it is
+scanned, and the list shows what Google says of it:</p>
+<ul>
+  <li><strong>In Google</strong> (ACTIVE, DISABLED, DEPROVISIONED), <strong>Model</strong> and <strong>OU</strong>;</li>
+  <li><strong>Last user</strong>: the most recent account signed in to it, or <em>(personal account)</em>;
+      <strong>Last used</strong>: the last day it was used; <strong>Last sync</strong>: when it last checked in with
+      Google. Google can take a day or so to catch up on these.</li>
+  <li><strong>At the station</strong>: Available, Handed out, Spare, Broken, Decommissioned, its cart, or
+      <em>Not tagged here</em> (one the station never tagged is still found by its serial).</li>
+</ul>
+<p>A device Google doesn't have shows in red as <strong>NOT FOUND</strong> and can't be ticked. Tick the ones to
+recycle (<span class="btn">Select all</span> / <span class="btn">Unselect all</span>), type why in
+<strong>Comments</strong>, then:</p>
+<ul>
+  <li><span class="btn">Disable ticked</span>: each shows a "disabled" screen until it is re-enabled.</li>
+  <li><span class="btn">Deprovision ticked...</span>: pick why in the drop-down (it starts on <em>Replaced by the same
+      model</em>) and type DEPROVISION to go ahead. They stop getting policies and free their licenses.</li>
+</ul>
+<p>Nothing is ever wiped. Each one Google now has as disabled (or deprovisioned) - including one that already was -
+gets a dated line added to its <strong>Notes</strong> in Google Admin, for example
+<em>2026-12-11 Recycled (deprovisioned, replaced by the same model): cracked screen</em>. Notes already there are kept
+(Google allows 500 characters; the oldest lines go first). With <strong>Mark them Decommissioned at the
+station</strong> ticked, they become <a href="#condition">Decommissioned</a> here with the comment, and come out of
+their carts. A device still handed out to a student is changed in Google but not here: check it in first. The list
+is looked up again afterwards, and the box under it says what happened to each device. Comments go to Google, so
+don't put a student's name in them.</p>
+
 <h3 id="manage-reports">Reports</h3>
 <p><span class="btn">Refresh from Google</span> reads every Chromebook in your schools' OUs (and your carts' OUs) and
 keeps a copy in <code>data\google-devices.csv</code>. The line at the top says how old the copy is; refresh it before
@@ -1269,8 +1298,8 @@ to take them away. It only changes your own Start menu, and doesn't need admin r
       user on this PC. Not backed up; Sign out deletes it.</td></tr>
     <tr><th scope="row"><code>data\google-changes.csv</code></th><td>Every field <a href="#google-update">Update Google</a>
       sent: the device, the field, before and after, whether it worked, and who. Status changes (disable, re-enable,
-      deprovision), wipe users and reboot (with Google's command number), and OU moves from <a href="#manage">Manage</a>
-      too. Add-only.</td></tr>
+      deprovision), wipe users and reboot (with Google's command number), OU moves from <a href="#manage">Manage</a>,
+      and the notes added by <a href="#recycle">Recycle</a> too. Add-only.</td></tr>
     <tr><th scope="row"><code>data\carts.csv</code></th><td>The <a href="#carts">carts</a>: ID, school, name, OU, slots.</td></tr>
     <tr><th scope="row"><code>data\cart-log.csv</code></th><td>Every device put in or taken out of a cart, with the slot and who. Add-only.</td></tr>
     <tr><th scope="row"><code>data\google-devices.csv</code></th><td>The copy of the Chromebook list for <a href="#manage-reports">Manage &rarr; Reports</a> and <a href="#workspace">the OUs in Hand out</a>. Not backed up.</td></tr>
