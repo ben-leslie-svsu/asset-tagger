@@ -535,6 +535,15 @@ XCheck 'back in Manage: the same tabs, what it showed last' ($script:ManageOn -a
 XMouse $btnManage
 XCheck '  top-row boxes back (Check in: batch and bulk return, no school)' ((XIsOn $txtBatch) -and (XIsOn $chkBulkReturn) -and -not (XIsOn $txtQual) -and -not (XIsOn $cboSchool) -and -not (XIsOn $chkStudentLabel))
 XCheck 'Manage again: back to the mode it left' (-not $script:ManageOn -and $script:ScanMode -eq 'CheckIn' -and $script:ModeButtons[2].BackColor.ToArgb() -eq $script:ModeColours.CheckIn.Button.ToArgb())
+$src = Get-Content -LiteralPath (Join-Path $script:AppRoot 'lib\station\04-Devices.ps1') -Raw
+XCheck 'hand-out and check-in note the device for Manage' (([regex]::Matches($src, 'Add-IssueRow[^\r\n]*\r?\n\s*\$script:LastHandledId = \$a')).Count -eq 2)
+$script:LastHandledId = $a1
+XMouse $btnManage
+XCheck 'Manage opens on the device last handed out or checked in' ($script:ManageOn -and $h.Dev.Text -eq $a1 -and $h.Station.Text -like "ASSET $a1*") "$($h.Dev.Text)"
+$h.Dev.Text = $a3; & $h.DoFind
+XMouse $btnManage; XMouse $btnManage
+XCheck '  nothing handed out since: what Manage showed last' ($script:ManageOn -and $h.Dev.Text -eq $a3) "$($h.Dev.Text)"
+XMouse $btnManage
 # The list's selection is not reliable in a window never shown: the row
 # right-clicked is given directly.
 function Get-SelectedTaggedId { return $a2 }

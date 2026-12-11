@@ -1829,6 +1829,17 @@ not only on devices tagged or imported here.
 The `-UiTest` sandbox starts with `UpdateGoogleOnHandOut` off and no OUs; the
 `Workspace` suite turns them on with Google replaced.
 
+### Sorting the list
+
+A click on a column header sorts by it and a second click reverses it
+(`Set-PoolSort`, `$script:PoolSort`). The comparer is C#
+(`AssetTagger.ListSorter` in 08b-Theme.ps1, so 7,000 rows sort fast): it
+reads numbers, the station's time formats (words first, so "Sent ..." and
+"Waiting since ..." group), blanks last, and ties keep the # order.
+`Build-PoolView` removes the sorter while it adds rows and sorts once at the
+end. A ListView sorts only once it has a window handle, so the tests create
+the handle first.
+
 ### The list's Google columns
 
 In Hand out and Check in, `Update-PoolColumns` (10-MainWindow.ps1, called by
@@ -1987,7 +1998,7 @@ would:
 | `17-Google.ps1` | Google Admin: sign-in, the Chromebook look-up window, Update Google for one device, students' accounts and Sync students from Google |
 | `18-Carts.ps1` | Chromebook carts: carts, slots, the cart log, audits, slot labels |
 | `19-Fleet.ps1` | Google in bulk: disable, re-enable, deprovision, wipe users, reboot, move, Update Google for a list; the copy of the Chromebook list and its reports |
-| `20-Manage.ps1` | Manage (Device, Carts, Batch, Reports), shown in the main window as a fourth mode, and the Manage button |
+| `20-Manage.ps1` | Manage (Device, Carts, Batch, Reports), shown in the main window as a fourth mode, and the Manage button (opens on `$script:LastHandledId`, set by `Invoke-Issue` / `Invoke-Return`, when it changed since Manage was last open) |
 | `21-Workspace.ps1` | Chromebooks from Google Workspace in Hand out and Check in (OUs..., safeguards), Update Google on each hand-out and check-in, the retry list, Needs reconciling |
 | `22-Recycle.ps1` | File > Recycle Chromebooks...: look up a scanned pile in Google (last user, last used, last sync), disable or deprovision the ticked ones with a note in Google, mark them Decommissioned |
 

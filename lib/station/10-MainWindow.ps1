@@ -315,6 +315,19 @@ $lvPool.Anchor = 'Top,Bottom,Left,Right'
 [void]$lvPool.Columns.Add('Last sync (Google)', 0)
 $form.Controls.Add($lvPool)
 
+# Click a column header to sort the list by it; click again to reverse
+# (AssetTagger.ListSorter, 08b-Theme.ps1). The sort stays through rebuilds;
+# a row changed by a scan keeps its place until the next rebuild or click.
+$script:PoolSort = $null
+function Set-PoolSort([int]$Column) {
+    if (-not ('AssetTagger.ListSorter' -as [type])) { return }
+    $desc = [bool]($script:PoolSort -and $script:PoolSort.Column -eq $Column -and -not $script:PoolSort.Desc)
+    $script:PoolSort = @{ Column = $Column; Desc = $desc }
+    [void][AssetTagger.ListSorter]::Apply($lvPool, $Column, $desc)
+    if ($lvPool.SelectedItems.Count) { $lvPool.SelectedItems[0].EnsureVisible() }
+}
+$lvPool.Add_ColumnClick({ param($s, $e) Set-PoolSort $e.Column })
+
 function Update-PoolColumns {
     # Tag new devices: when each was tagged. Hand out and Check in: when Google
     # was last told about it instead, and - from the saved copy of Google's
@@ -728,6 +741,8 @@ $script:PoolBuilds = 0
 function Build-PoolView {
     $script:PoolBuilds++
     $lvPool.BeginUpdate()
+    # No sorting while rows go in; sorted once at the end.
+    if ($lvPool.ListViewItemSorter) { $lvPool.ListViewItemSorter = $null }
     try {
         $lvPool.Items.Clear()
         $script:ItemById = @{}
@@ -751,6 +766,9 @@ function Build-PoolView {
             $script:GoogleRowCtx = @{ Pending = (Get-GooglePending); Sent = (Get-GoogleSentIndex); Ix = (Get-WorkspaceIndex) }
         }
         foreach ($id in @($script:ItemById.Keys)) { Update-RowContent $id }
+        if ($script:PoolSort -and ('AssetTagger.ListSorter' -as [type])) {
+            [void][AssetTagger.ListSorter]::Apply($lvPool, $script:PoolSort.Column, $script:PoolSort.Desc)
+        }
     } finally {
         $script:GoogleRowCtx = $null
         $lvPool.EndUpdate()

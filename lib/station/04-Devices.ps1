@@ -1119,6 +1119,7 @@ function Invoke-Issue {
     if (-not $Plan -or $Plan.Action -ne 'issue') { throw "Nothing to issue: $($Plan.Message)" }
     $s = $Plan.Student; $a = $Plan.AssetId
     Add-IssueRow $a $Plan.Serial $s.Id $s.Name 'Issued' ("$Batch".Trim())
+    $script:LastHandledId = $a   # the Manage button opens on this (20-Manage.ps1)
     $script:IssuedByAsset[$a] = @{ StudentId = $s.Id; Name = $s.Name; At = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ') }
     if ($script:FlaggedAssets) { $script:FlaggedAssets.Remove($a) | Out-Null }
     if ($script:ReturnedAssets) { $script:ReturnedAssets.Remove($a) | Out-Null }
@@ -1155,6 +1156,7 @@ function Invoke-Return {
     $h = $script:IssuedByAsset[$a]
     $sn = if ($script:AssignedById.ContainsKey($a)) { [string]$script:AssignedById[$a] } else { '' }
     Add-IssueRow $a $sn $h.StudentId $h.Name 'Returned' $Note
+    $script:LastHandledId = $a
     $script:IssuedByAsset.Remove($a) | Out-Null
     if ($null -eq $script:FlaggedAssets) { $script:FlaggedAssets = @{} }
     if ($null -eq $script:ReturnedAssets) { $script:ReturnedAssets = @{} }

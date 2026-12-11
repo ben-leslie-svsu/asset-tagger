@@ -485,6 +485,9 @@ hand-out and check-in</strong>) is on to start with, and saved. While it's ticke
 </ul>
 <p>Untick it to record hand-outs here only (for example with no network all day); use
 <a href="#google-update">Update Google</a> in Manage afterwards.</p>
+<h3 id="sortlist">Sort the list</h3>
+<p>Click any column heading in the list to sort by it; click it again to reverse. An arrow shows the column and the direction. Numbers sort as numbers, times as times, and blank cells always go last. The sort stays when the list reloads. A row a scan just changed keeps its place until the list reloads or you click a heading again. Click <strong>#</strong> to get the list's own order back.</p>
+
 <h3 id="googlecolumns">Google's side in the list</h3>
 <p>In Hand out and Check in the list shows three Google columns (scroll right, or widen the window, for the last two):</p>
 <ul>
@@ -963,8 +966,9 @@ tagging and printing labels. It works like a fourth mode. The Manage button turn
 the banner, scan box and list. To go back, click a mode button (<span class="btn">Tag new devices</span>,
 <span class="btn">Hand out</span>, <span class="btn">Check in</span>) or <span class="btn">Manage</span> again. The tabs
 keep what they showed, so a list or report is still there next time.</p>
-<p>A scan goes into the open tab's box: the device box on Device, the scan box on Carts, the list on Batch. The first
-time you open Manage, the device selected in the list is looked up. Anything that changes Google needs the
+<p>A scan goes into the open tab's box: the device box on Device, the scan box on Carts, the list on Batch. If you
+handed out or checked in a device since Manage was last open, Manage opens on that device (the last one). Otherwise it
+shows what it showed last; the first time, the device selected in the list is looked up. Anything that changes Google needs the
 <a href="#google">Google Admin sign-in</a> (the <span class="btn">Google sign-in...</span> button at the top right
 opens it). Every change reads the
 Chromebook from Google first, asks before it does anything, and is written to <code>data\google-changes.csv</code>.</p>

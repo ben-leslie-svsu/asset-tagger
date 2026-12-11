@@ -28,6 +28,32 @@ XCheck 'Hand out list: older devices too' (@($outside | Where-Object { $script:I
 Set-ScanMode 'Tag' -Quiet
 XCheck 'back to Tag: pool only again' ($lvPool.Items.Count -eq $script:Pool.Count) "$($lvPool.Items.Count)"
 
+Write-Host "`n=== Sort by a column ==="
+Set-ScanMode 'HandOut' -Quiet
+# A ListView sorts only once it has a window handle (the shown station does).
+$null = $lvPool.Handle
+$col = { param($c) @($lvPool.Items | ForEach-Object { $_.SubItems[$c].Text }) }
+$orig = & $col 0
+$hdr = { param($c) [void][System.Windows.Forms.ListView].GetMethod('OnColumnClick', [Reflection.BindingFlags]'NonPublic,Instance').Invoke($lvPool, @([System.Windows.Forms.ColumnClickEventArgs]::new($c))) }
+& $hdr 2
+$ser = & $col 2; $want = @($ser | Where-Object { $_ } | Sort-Object) + @($ser | Where-Object { -not $_ })
+XCheck 'click Serial: A to Z, blanks last' (($ser -join '|') -eq ($want -join '|') -and $script:PoolSort.Column -eq 2 -and -not $script:PoolSort.Desc) ($ser[0..2] -join ',')
+& $hdr 2
+$ser = & $col 2; $want = @($ser | Where-Object { $_ } | Sort-Object -Descending) + @($ser | Where-Object { -not $_ })
+XCheck 'click again: Z to A, blanks still last' (($ser -join '|') -eq ($want -join '|') -and $script:PoolSort.Desc)
+Build-PoolView
+XCheck 'the sort stays through a rebuild' (((& $col 2) -join '|') -eq ($ser -join '|'))
+Set-PoolSort 0
+$num = @(& $col 0 | ForEach-Object { [int]$_ })
+XCheck 'click #: back to the list order (numbers as numbers)' (($num -join ',') -eq (@($num | Sort-Object) -join ',') -and ((& $col 0) -join '|') -eq ($orig -join '|'))
+$lv2 = [System.Windows.Forms.ListView]::new(); $null = $lv2.Handle
+foreach ($t in 'Waiting since Dec 2 8:00 AM', 'Sent Dec 3 9:00 AM', '', 'Sent Nov 30 4:00 PM', 'Sent 2025-12-31 1:00 PM') { $it = $lv2.Items.Add("$($lv2.Items.Count + 1)"); [void]$it.SubItems.Add($t) }
+[void][AssetTagger.ListSorter]::Apply($lv2, 1, $false)
+XCheck 'times: by the words, then the time; blanks last' ((@($lv2.Items | ForEach-Object { $_.SubItems[1].Text }) -join '|') -eq 'Sent 2025-12-31 1:00 PM|Sent Nov 30 4:00 PM|Sent Dec 3 9:00 AM|Waiting since Dec 2 8:00 AM|') (@($lv2.Items | ForEach-Object { $_.SubItems[1].Text }) -join '|')
+$lv2.Dispose()
+$script:PoolSort = $null; $lvPool.ListViewItemSorter = $null
+Set-ScanMode 'Tag' -Quiet; Build-PoolView
+
 # A saved Google list that has one tagged pool device: it leaves Tag devices.
 $tagged = @($script:Pool | Where-Object { $script:AssignedById.ContainsKey("$_") })
 $untagged = @($script:Pool | Where-Object { -not $script:AssignedById.ContainsKey("$_") })

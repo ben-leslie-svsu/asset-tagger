@@ -950,11 +950,21 @@ function Exit-ManageMode {
 $txtScan.Add_GotFocus({ if ($script:ManageOn) { Set-ManageFocus } })
 
 # The Manage button (again: back to the mode), and right-click a device >
-# Manage this device... The first time, the device selected in the list is
-# looked up; after that Manage shows what it showed last.
+# Manage this device... The Manage button opens on the device last handed
+# out or checked in, if that happened since Manage was last open; otherwise
+# on what Manage showed last, or the first time the device selected in the
+# list.
+$script:LastHandledId = ''
+function Get-ManageStartId {
+    $last = "$($script:LastHandledId)"
+    if ($last -and $last -ne "$($script:ManageSeenHandledId)") { return $last }
+    if (-not $script:ManageHost -or -not $script:ManageHost.Dev.Text) { return (Get-SelectedTaggedId) }
+    return ''
+}
 $btnManage.Add_Click({
     if ($script:ManageOn) { Exit-ManageMode; Reset-Input; return }
-    $id = if (-not $script:ManageHost -or -not $script:ManageHost.Dev.Text) { Get-SelectedTaggedId } else { '' }
+    $id = Get-ManageStartId
+    $script:ManageSeenHandledId = $script:LastHandledId
     Enter-ManageMode -AssetId $id
 })
 $miManage = New-Object System.Windows.Forms.ToolStripMenuItem 'Manage this device...'

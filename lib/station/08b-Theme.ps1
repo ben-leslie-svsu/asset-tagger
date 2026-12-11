@@ -154,7 +154,10 @@ public static class Skin {
             using (Pen pen = new Pen(Ink, 1.5f)) g.DrawLine(pen, e.Bounds.Left, e.Bounds.Bottom - 1, e.Bounds.Right, e.Bounds.Bottom - 1);
             using (Font f = new Font(lv.Font, FontStyle.Bold)) {
                 Rectangle r = new Rectangle(e.Bounds.X + 6, e.Bounds.Y, e.Bounds.Width - 10, e.Bounds.Height - 2);
-                TextRenderer.DrawText(g, e.Header.Text, f, r, Slate, TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+                ListSorter srt = lv.ListViewItemSorter as ListSorter;
+                string head = e.Header.Text;
+                if (srt != null && srt.Column == e.ColumnIndex) head += srt.Desc ? "  \u25BC" : "  \u25B2";
+                TextRenderer.DrawText(g, head, f, r, Slate, TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
             }
         };
         lv.DrawItem += delegate(object sender, DrawListViewItemEventArgs e) { e.DrawDefault = false; };
@@ -186,6 +189,86 @@ public static class Skin {
             if (!ReferenceEquals(font, li.IdFont) && !ReferenceEquals(font, it.Font) && !ReferenceEquals(font, lv.Font)) font.Dispose();
         };
         lv.Invalidate();
+    }
+}
+// Click a column header to sort by it; click again to reverse. Numbers sort
+// as numbers, times as times ("Sent Dec 11 9:42 AM": the words, then the
+// time), blanks always last. Keys are worked out once per item per sort.
+public class ListSorter : System.Collections.IComparer {
+    public int Column; public bool Desc;
+    class Key { public bool Blank; public bool IsNum; public double Num; public string Pre; public bool IsTime; public DateTime Time; public string Text; }
+    Dictionary<ListViewItem, Key> cache = new Dictionary<ListViewItem, Key>();
+    static System.Globalization.CultureInfo Inv = System.Globalization.CultureInfo.InvariantCulture;
+    public ListSorter(int column, bool desc) { Column = column; Desc = desc; }
+
+    public static ListSorter Apply(ListView lv, int column, bool desc) {
+        ListSorter s = new ListSorter(column, desc);
+        lv.ListViewItemSorter = s;
+        lv.Invalidate();
+        return s;
+    }
+
+    static Key Make(string t) {
+        Key k = new Key();
+        t = (t ?? "").Trim();
+        k.Text = t;
+        if (t.Length == 0 || t == "-") { k.Blank = true; return k; }
+        double n;
+        if (double.TryParse(t, System.Globalization.NumberStyles.Float, Inv, out n)) { k.IsNum = true; k.Num = n; return k; }
+        if (t.IndexOf(':') >= 0 || t.IndexOf('-') > 0) {
+            int i = 0;
+            while (i >= 0 && i < t.Length) {
+                DateTime d;
+                if (ParseTime(t.Substring(i), out d)) {
+                    k.IsTime = true; k.Time = d; k.Pre = t.Substring(0, i).Trim(); return k;
+                }
+                int sp = t.IndexOf(' ', i);
+                i = sp < 0 ? -1 : sp + 1;
+            }
+        }
+        return k;
+    }
+
+    // The station's own time formats (Format-ShortTime and the Tagged column);
+    // a short date with no year is this year.
+    static string[] Formats = { "MMM d h:mm tt", "yyyy-MM-dd h:mm tt", "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH:mm", "yyyy-MM-dd", "yyyy-MM-ddTHH:mm:ssZ", "yyyy-MM-ddTHH:mm:ss.fffZ" };
+    static bool ParseTime(string t, out DateTime d) {
+        return DateTime.TryParseExact(t.Trim(), Formats, Inv, System.Globalization.DateTimeStyles.AllowWhiteSpaces, out d);
+    }
+
+    Key Get(ListViewItem it) {
+        Key k;
+        if (!cache.TryGetValue(it, out k)) {
+            k = Make(Column < it.SubItems.Count ? it.SubItems[Column].Text : "");
+            cache[it] = k;
+        }
+        return k;
+    }
+
+    public int Compare(object x, object y) {
+        ListViewItem a = (ListViewItem)x, b = (ListViewItem)y;
+        Key ka = Get(a), kb = Get(b);
+        if (ka.Blank || kb.Blank) {
+            if (ka.Blank && kb.Blank) return Tie(a, b);
+            return ka.Blank ? 1 : -1;
+        }
+        int c;
+        if (ka.IsNum && kb.IsNum) c = ka.Num.CompareTo(kb.Num);
+        else if (ka.IsTime && kb.IsTime) {
+            c = string.Compare(ka.Pre, kb.Pre, StringComparison.OrdinalIgnoreCase);
+            if (c == 0) c = ka.Time.CompareTo(kb.Time);
+        }
+        else if (ka.IsNum != kb.IsNum) c = ka.IsNum ? -1 : 1;
+        else c = string.Compare(ka.Text, kb.Text, StringComparison.OrdinalIgnoreCase);
+        if (c == 0) return Tie(a, b);
+        return Desc ? -c : c;
+    }
+
+    // Equal values keep the list's own order (the # column).
+    static int Tie(ListViewItem a, ListViewItem b) {
+        double na, nb;
+        if (double.TryParse(a.Text, System.Globalization.NumberStyles.Float, Inv, out na) && double.TryParse(b.Text, System.Globalization.NumberStyles.Float, Inv, out nb)) return na.CompareTo(nb);
+        return string.CompareOrdinal(a.Text, b.Text);
     }
 }
 }
