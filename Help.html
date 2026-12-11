@@ -1012,14 +1012,20 @@ slots, and each device sits in one.</p>
       for example <code>A114</code>; it goes on the cart's barcode), a name (<em>Room 114 Cart A</em>), its school, how many
       slots, and optionally an OU for its devices: pick it from the drop-down (the school's OUs, from
       <code>schools.csv</code> and the saved copy of Google's list) or type one. With no OU, they go in the school's
-      top-level OU.</li>
+      top-level OU. <span class="btn">New OU...</span> makes a new, empty OU in Google for the cart: type its name and
+      pick the OU it goes inside (the school's top-level OU to start, or the OU already in the box). It takes that OU's
+      settings; the station never changes an OU's settings. This needs the Google sign-in to allow making OUs: the
+      first time, Setup &rarr; Google Admin... &rarr; Sign in again, and allow it.</li>
   <li><span class="btn">Print labels...</span> makes a page with the cart's barcode (<code>CART-A114</code>) and a label
       for each slot. Print it from the browser, cut the slot labels apart and stick each on its slot.</li>
   <li>Scan devices into the box under the list: each goes in the next empty slot, or the slot number you set. Scanning
       a cart's own barcode there picks that cart. A device already in another cart is moved.</li>
-  <li>Then use <strong>Batch</strong> &rarr; <em>Update Google</em> (or Update Google... on each device) to send the cart to
-      Google: the location becomes <em>School - Cart name</em>, the user the slot label (<em>Room 114 Cart A #12</em>, so
-      a stray Chromebook can be put back in its slot), and the OU the cart's.</li>
+  <li>With <strong>Update Google</strong> ticked, each device scanned into a cart is sent to Google straight away: the
+      location becomes <em>School - Cart name</em>, the user the slot label (<em>Room 114 Cart A #12</em>, so a stray
+      Chromebook can be put back in its slot), and it moves to the cart's OU. The same goes for
+      <span class="btn">Put in cart...</span> on the Device tab and Batch &rarr; <em>Put in a cart</em>. If Google can't
+      be told (not enrolled yet, offline), the device goes on the retry list and the background retry sends the cart's
+      place later. With Update Google off, use Batch &rarr; <em>Update Google</em> (or Update Google... on each device).</li>
 </ol>
 <ul>
   <li>A device in a cart is not a spare. The list shows it as <strong>In cart</strong>, with its slot.</li>

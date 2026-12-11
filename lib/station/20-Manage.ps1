@@ -159,6 +159,36 @@ function Read-ManageCart([string]$Title = 'Put in a cart') {
 
 # ---------------------------------------------------------------- the cart editor
 
+function Read-NewOu {
+    # Asks for a new OU's name and its parent. Returns @{ Name; Parent } or $null.
+    param([string]$Parent, [string]$School = '', $Owner = $null)
+    $dlg = New-Object System.Windows.Forms.Form
+    Register-StationForm $dlg
+    $dlg.Text = 'New OU in Google'
+    $dlg.FormBorderStyle = 'FixedDialog'; $dlg.MaximizeBox = $false; $dlg.MinimizeBox = $false
+    $dlg.StartPosition = 'CenterParent'; $dlg.ShowInTaskbar = $false
+    $dlg.ClientSize = New-Object System.Drawing.Size(520, 230)
+    $dlg.Font = New-Object System.Drawing.Font('Segoe UI', 9)
+    $dlg.BackColor = [System.Drawing.Color]::White
+    $null = New-ManLabel $dlg 'Name of the new OU (for example "Room 114 Cart A")' 16 12 488
+    $nm = New-ManText $dlg 'txtNewOuName' 16 32 488 24
+    $null = New-ManLabel $dlg 'Inside this OU' 16 66 488
+    $par = New-OuCombo $dlg 'cboNewOuParent' 16 86 488
+    Set-OuComboItems $par $School
+    $par.Text = $Parent
+    $null = New-ManLabel $dlg "The new OU starts empty and takes the settings of the OU it's inside. The station only adds it; it never changes an OU's settings." 16 120 488 36
+    $ok = New-ManButton $dlg 'btnNewOuOk' 'Make OU' 316 182 90 32
+    $ok.DialogResult = [System.Windows.Forms.DialogResult]::OK
+    $cancel = New-ManButton $dlg 'btnNewOuCancel' 'Cancel' 414 182 90 32
+    $cancel.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
+    $dlg.AcceptButton = $ok; $dlg.CancelButton = $cancel
+    $dlg.Add_Shown({ $nm.Focus() | Out-Null })
+    try {
+        if ($dlg.ShowDialog($Owner) -ne [System.Windows.Forms.DialogResult]::OK) { return $null }
+        return @{ Name = $nm.Text.Trim(); Parent = $par.Text.Trim() }
+    } finally { $dlg.Dispose() }
+}
+
 function New-CartDialog($Cart = $null) {
     # New cart, or edit one. Built, not shown. DoSave saves and closes.
     $dlg = New-Object System.Windows.Forms.Form
@@ -186,7 +216,8 @@ function New-CartDialog($Cart = $null) {
     $dlg.Controls.Add($num)
     $null = New-ManLabel $dlg "OU in Google: pick one of the school's, or type one (blank: the school's top-level OU)" 16 174 488
     # The school's OUs, from schools.csv and the saved copy of Google's list.
-    $ou = New-OuCombo $dlg 'cboCartOu' 16 194 488
+    $ou = New-OuCombo $dlg 'cboCartOu' 16 194 386
+    $newOu = New-ManButton $dlg 'btnNewOu' 'New OU...' 410 192 94 28
     $err = New-ManLabel $dlg '' 16 224 488 36
     $err.ForeColor = [System.Drawing.Color]::Firebrick
     $save = New-ManButton $dlg 'btnSave' 'Save' 316 260 90 32
@@ -199,7 +230,27 @@ function New-CartDialog($Cart = $null) {
     } else { $sc.Text = "$($script:StageSchool)" }
     Set-OuComboItems $ou $sc.Text
     $sc.Add_TextChanged({ Set-OuComboItems $script:CartEd.Ou $script:CartEd.School.Text })
-    $script:CartEd = @{ Dialog = $dlg; Id = $id; Name = $nm; School = $sc; Slots = $num; Ou = $ou; Error = $err; Saved = $null }
+    $script:CartEd = @{ Dialog = $dlg; Id = $id; Name = $nm; School = $sc; Slots = $num; Ou = $ou; NewOu = $newOu; Error = $err; Saved = $null }
+    $script:CartEd.DoNewOu = {
+        # Make an OU in Google for this cart, under the school's top-level OU
+        # unless another parent is picked, and put it in the OU box.
+        $e = $script:CartEd
+        $s = if ($e.School.Text.Trim()) { Find-School $e.School.Text } else { $null }
+        $parent = if ("$($e.Ou.Text)".Trim().StartsWith('/')) { "$($e.Ou.Text)".Trim() } elseif ($s -and $s.Top) { [string]$s.Top } else { '/' }
+        $pick = Read-NewOu -Parent $parent -School $e.School.Text -Owner $e.Dialog
+        if (-not $pick) { return }
+        try {
+            $path = New-GoogleOrgUnit -Name $pick.Name -Parent $pick.Parent
+            Set-OuComboItems $e.Ou $e.School.Text
+            $e.Ou.Text = $path
+            $e.Error.ForeColor = [System.Drawing.Color]::DarkGreen
+            $e.Error.Text = "Made $path in Google. Save the cart to use it."
+        } catch {
+            $e.Error.ForeColor = [System.Drawing.Color]::Firebrick
+            $e.Error.Text = "OU NOT MADE: $($_.Exception.Message)"
+        }
+    }
+    $newOu.Add_Click({ & $script:CartEd.DoNewOu })
     $script:CartEd.DoSave = {
         try {
             $c = Set-Cart -Id $script:CartEd.Id.Text -Name $script:CartEd.Name.Text -School $script:CartEd.School.Text -Slots ([int]$script:CartEd.Slots.Value) -Ou $script:CartEd.Ou.Text
@@ -454,7 +505,8 @@ function New-ManageWindow {
         try {
             $r = Add-DeviceToCart -Device $u.Target.AssetId -CartId $pick.CartId -Slot $pick.Slot
             $u.Station.Text = Get-ManageStationText $u.Target
-            $u.DevResult.Text = "$($r.Text)`r`nPress Update Google... to send the cart's location, slot label and OU to Google."
+            $g = Invoke-CartGoogleSync $r.AssetId
+            $u.DevResult.Text = if ($g) { "$($r.Text)`r`n$g" } else { "$($r.Text)`r`nUpdate Google is off: press Update Google... to send the cart's location, slot label and OU to Google." }
         } catch { $u.DevResult.Text = "NOT PUT IN A CART: $($_.Exception.Message)" }
         & $u.Refresh
     }
@@ -607,6 +659,9 @@ function New-ManageWindow {
         try {
             $r = Add-DeviceToCart -Device $v -CartId $c.Id -Slot ([int]$u.CartSlot.Value)
             $u.CartResult.Text = $r.Text
+            try { $u.CartResult.Refresh() } catch { }
+            $g = Invoke-CartGoogleSync $r.AssetId
+            if ($g) { $u.CartResult.Text = "$($r.Text)`r`n$g" }
             $u.CartSlot.Value = 0
         } catch { $u.CartResult.Text = "NOT PUT IN: $($_.Exception.Message)" }
         $u.CartScan.Text = ''

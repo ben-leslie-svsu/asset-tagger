@@ -200,6 +200,7 @@ function Get-OuChoices {
     $more = @(Get-FleetOus) + @(Get-DistributionOus)
     foreach ($sc in @($script:Schools.Values)) { $more += @($sc.Top) + @($sc.Grades.Values) }
     if ($script:Carts) { foreach ($c in @($script:Carts.Values)) { $more += "$($c.Ou)" } }
+    $more += @($script:CreatedOus)
     foreach ($o in $more) { if ("$o".Trim()) { $all["$o".Trim().TrimEnd('/')] = $true } }
     $list = @($all.Keys | Sort-Object)
     if ("$Under".Trim()) { $list = @($list | Where-Object { Test-OuUnder $_ $Under }) }
@@ -791,6 +792,25 @@ function Invoke-StationGoogleSync {
     }
 }
 
+function Get-GoogleRetryKind([string]$AssetId) {
+    # What a retry sends: a handed-out device its hand-out; one in a cart the
+    # cart's place (location, slot label, OU); anything else a check-in.
+    if ($script:IssuedByAsset.ContainsKey($AssetId)) { return 'HandOut' }
+    if (${function:Get-DeviceCart} -and (Get-DeviceCart $AssetId)) { return 'Cart' }
+    return 'CheckIn'
+}
+
+function Invoke-CartGoogleSync([string]$AssetId) {
+    # A device just put in a cart: Google gets the cart's location, the slot
+    # label as user (the student ID if handed out) and the cart's OU, when
+    # Update Google is ticked. On failure it goes on the retry list. Returns
+    # the text to show, '' when Update Google is off.
+    if (-not $cfg.UpdateGoogleOnHandOut) { return '' }
+    $r = Invoke-StationGoogleSync -AssetId $AssetId -Kind 'Cart'
+    if (${function:Update-GoogleRows}) { try { Update-GoogleRows @($AssetId) } catch { } }
+    return $r.Text
+}
+
 function Invoke-GoogleAfterScan {
     # After a hand-out or check-in on the main screen: Google is told when
     # Update Google is ticked. Returns @{ Text; Warn } for the banner.
@@ -828,7 +848,7 @@ function Invoke-GooglePendingRetry {
             [void]$lines.Add("$($a): no longer at the station - taken off the list.")
             continue
         }
-        $kind = if ($script:IssuedByAsset.ContainsKey($a)) { 'HandOut' } else { 'CheckIn' }
+        $kind = Get-GoogleRetryKind $a
         $r = Invoke-StationGoogleSync -AssetId $a -Kind $kind
         [void]$lines.Add("$($a): $($r.Text)")
         Update-GoogleRows @($a)
@@ -897,7 +917,7 @@ function Invoke-GooglePendingAutoRetry {
         # Not enrolled yet; or two with this serial, which Retry Google updates
         # (Manage > Reports) explains.
         if ($hits.Count -ne 1) { continue }
-        $kind = if ($script:IssuedByAsset.ContainsKey($a)) { 'HandOut' } else { 'CheckIn' }
+        $kind = Get-GoogleRetryKind $a
         $r = Invoke-StationGoogleSync -AssetId $a -Kind $kind -Found $hits
         # Google refused it: once an hour, not every few minutes, so the retry
         # list does not fill with the same error.

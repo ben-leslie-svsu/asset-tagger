@@ -338,7 +338,9 @@ function Invoke-GoogleBulkUpdate {
 
 function Invoke-CartBatch {
     # Puts each device in a cart (next empty slot, in the order scanned), or
-    # takes each out of its cart (-Out). Station records only. Returns @{ Results; Text }.
+    # takes each out of its cart (-Out). Putting in also tells Google (the
+    # cart's location, slot label and OU) when Update Google is ticked.
+    # Returns @{ Results; Text }.
     param($Targets, [string]$CartId = '', [switch]$Out)
     $results = New-Object System.Collections.ArrayList
     foreach ($t in @($Targets)) {
@@ -349,7 +351,8 @@ function Invoke-CartBatch {
                 [void]$results.Add((New-BatchResult $t 'done' (Remove-DeviceFromCart $t.AssetId)))
             } else {
                 $r = Add-DeviceToCart -Device $t.AssetId -CartId $CartId
-                [void]$results.Add((New-BatchResult $t 'done' $r.Text))
+                $g = if (${function:Invoke-CartGoogleSync}) { Invoke-CartGoogleSync $r.AssetId } else { '' }
+                [void]$results.Add((New-BatchResult $t 'done' ("$($r.Text) $g".Trim())))
             }
         } catch { [void]$results.Add((New-BatchResult $t 'failed' $_.Exception.Message)) }
     }

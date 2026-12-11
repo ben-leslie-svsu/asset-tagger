@@ -52,6 +52,10 @@ function Invoke-GoogleRequest {
     param([string]$Method, [string]$Uri, $Body = $null, [string]$Token = '', [switch]$Json)
     [void]$script:Calls.Add(@{ Method = $Method; Uri = $Uri; Body = $Body; Json = [bool]$Json })
     if ($Uri -like '*/token') { return [pscustomobject]@{ access_token = 'AT'; expires_in = 3599 } }
+    if ($Uri -like '*/customer/my_customer/orgunits') {
+        if ($Method -ne 'Post' -or -not $Json) { throw 'orgunits: wrong call' }
+        return [pscustomobject]@{ name = $Body.name; parentOrgUnitPath = $Body.parentOrgUnitPath; orgUnitPath = "$($Body.parentOrgUnitPath)/$($Body.name)" }
+    }
     if ($Uri -like '*/devices/chromeos:batchChangeStatus') {
         if ($Method -ne 'Post' -or -not $Json) { throw 'batch: wrong call' }
         $to = switch -Wildcard ($Body.changeChromeOsDeviceStatusAction) { '*_DISABLE' { 'DISABLED' } '*_REENABLE' { 'ACTIVE' } '*_DEPROVISION' { 'DEPROVISIONED' } }
@@ -396,6 +400,24 @@ XCheck 'cart editor: OU is a drop-down of the school''s OUs' ($e.Ou -is [System.
 $e.School.Text = 'Fisher Elementary'
 XCheck '  follows the School box' (@($e.Ou.Items) -contains $fisherTop -and -not (@($e.Ou.Items) -contains $amhsTop))
 $e.School.Text = 'AMHS'
+# New OU... in the cart window.
+XCheck 'cart editor: a New OU... button beside the OU box' ($e.NewOu.Text -eq 'New OU...' -and $e.NewOu.Left -gt $e.Ou.Right -and $e.NewOu.Right -le $e.Dialog.ClientSize.Width)
+function Read-NewOu { param([string]$Parent, [string]$School, $Owner) $script:NewOuAsked = $Parent; return @{ Name = 'Room 9 Cart'; Parent = $Parent } }
+$script:Calls.Clear()
+& $e.DoNewOu
+XCheck 'New OU: refused without the OU permission, nothing sent' ($e.Error.Text -like "OU NOT MADE:*can't create OUs*" -and -not @($script:Calls | Where-Object { $_.Uri -like '*orgunits*' }).Count -and $script:NewOuAsked -eq $amhsTop) $e.Error.Text
+Save-GoogleSignIn -RefreshToken 'RT-test' -Email 'tech@svsu.org' -Scope "$full https://www.googleapis.com/auth/admin.directory.orgunit"
+& $e.DoNewOu
+$oc = @($script:Calls | Where-Object { $_.Uri -like '*/customer/my_customer/orgunits' })
+XCheck 'New OU: made under the school''s top-level OU, put in the OU box' ($oc.Count -eq 1 -and $oc[0].Body.name -eq 'Room 9 Cart' -and $oc[0].Body.parentOrgUnitPath -eq $amhsTop -and $e.Ou.Text -eq "$amhsTop/Room 9 Cart" -and @($e.Ou.Items) -contains "$amhsTop/Room 9 Cart" -and $e.Error.Text -like 'Made *') $e.Error.Text
+$e.Ou.Text = $amhsTop
+& $e.DoNewOu
+XCheck '  the same again: already an OU, nothing sent' ($e.Error.Text -like '*already an OU*' -and @($script:Calls | Where-Object { $_.Uri -like '*orgunits*' }).Count -eq 1) $e.Error.Text
+XCheck '  a name with a slash is refused' ((XErr { New-GoogleOrgUnit -Name 'a/b' -Parent $amhsTop }) -like '*cannot have /*')
+$e.Ou.Text = "$amhsTop/Room 9 Cart"
+& $e.DoNewOu
+XCheck '  inside the OU in the box when it has one' ($script:NewOuAsked -eq "$amhsTop/Room 9 Cart")
+$e.Ou.Text = ''; $e.Error.Text = ''
 & $e.DoSave
 XCheck 'cart editor: error shown, not saved' ($e.Error.Text -like '*name*' -and -not (Find-Cart 'C-9'))
 $e.Name.Text = 'Science Cart'; $e.Slots.Value = 3
@@ -416,6 +438,20 @@ XCheck 'audit from the window' ($u.CartResult.Text -like 'CART A114 IS COMPLETE:
 foreach ($it in $u.Slots.Items) { $it.Selected = ($it.Tag -eq $a5) }
 & $u.DoSlotOut
 XCheck 'take out from the slot list' (-not (Get-DeviceCart $a5)) $u.CartResult.Text
+# With Update Google ticked, a device scanned into a cart tells Google at once.
+$cfg['UpdateGoogleOnHandOut'] = $true
+$ac = $a4; $g5 = $script:FakeDevs.d4
+$keep5 = @{ OU = $g5.orgUnitPath; Loc = $g5.annotatedLocation; User = $g5.annotatedUser; Asset = $g5.annotatedAssetId }
+$cp5 = Get-CartPlace (Find-Cart 'A114')
+$u.CartScan.Text = $ac
+& $u.DoCartPut
+$slot5 = Format-DeviceCart $ac
+XCheck 'Update Google on: scanned into a cart, Google gets location, slot label and OU' ($ac -and $g5.annotatedLocation -eq $cp5.Location -and $g5.annotatedUser -eq $slot5 -and $g5.orgUnitPath -eq $cp5.OU -and $u.CartResult.Text -like '*Google updated*') "$ac $($u.CartResult.Text) | $($g5.orgUnitPath) vs $($cp5.OU)"
+XCheck '  a retry for a device in a cart sends the cart place' ((Get-GoogleRetryKind $ac) -eq 'Cart' -and (Get-GoogleRetryKind 'ZZNOPE') -eq 'CheckIn')
+foreach ($it in $u.Slots.Items) { $it.Selected = ($it.Tag -eq $ac) }
+& $u.DoSlotOut
+$cfg['UpdateGoogleOnHandOut'] = $false
+$g5.orgUnitPath = $keep5.OU; $g5.annotatedLocation = $keep5.Loc; $g5.annotatedUser = $keep5.User; $g5.annotatedAssetId = $keep5.Asset
 & $u.DoCartLabels -NoOpen
 XCheck 'labels from the window' ($u.CartResult.Text -like 'Labels for cart A114 (4 slots)*') $u.CartResult.Text
 

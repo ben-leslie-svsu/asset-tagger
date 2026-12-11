@@ -14,7 +14,10 @@
 #   openid email                              who signed in
 #   .../admin.directory.device.chromeos       look up and update Chromebooks
 #   .../admin.directory.user.readonly         read students' accounts (OU, name)
-# Nothing can change a user, group or OU. A sign-in from before (fewer scopes)
+#   .../admin.directory.orgunit               create a new, empty OU (New OU...
+#                                             in the cart window; New-GoogleOrgUnit)
+# Nothing changes a user, a group, or an OU that exists: the station never
+# edits, moves or deletes OUs or their settings. A sign-in from before (fewer scopes)
 # still looks up; what needs more says to sign in again.
 #
 # Students: a student's account is <student ID>@<StudentEmailDomain, or the
@@ -38,7 +41,7 @@
 # Windows user or another PC can't read it. It is not backed up. Sign out
 # deletes it and tells Google to cancel it.
 
-$script:GoogleScopes = @('openid', 'email', 'https://www.googleapis.com/auth/admin.directory.device.chromeos', 'https://www.googleapis.com/auth/admin.directory.user.readonly')
+$script:GoogleScopes = @('openid', 'email', 'https://www.googleapis.com/auth/admin.directory.device.chromeos', 'https://www.googleapis.com/auth/admin.directory.user.readonly', 'https://www.googleapis.com/auth/admin.directory.orgunit')
 $script:GoogleStudentCache = @{}  # student ID -> account (or $false: none), this session
 $script:GoogleApiRoot = 'https://admin.googleapis.com/admin/directory/v1'
 $script:GoogleSignInPath = Join-Path (Split-Path -Parent $script:AssignPath) 'google-signin.dat'
@@ -257,6 +260,37 @@ function Test-GoogleCanWrite {
     return [bool]($s -and (Test-GoogleScopeCanWrite $s.Scope))
 }
 
+function Test-GoogleScopeCanCreateOu([string]$Scope) {
+    return [bool](" $Scope " -match '/auth/admin\.directory\.orgunit\s')
+}
+
+function Test-GoogleCanCreateOu {
+    $s = Read-GoogleSignIn
+    return [bool]($s -and (Test-GoogleScopeCanCreateOu $s.Scope))
+}
+
+function New-GoogleOrgUnit {
+    <#
+        Creates one new, empty OU under -Parent (it takes the parent's
+        settings, as any new OU does). Never changes an OU that exists.
+        Returns the new OU's path. Throws a plain-English error.
+    #>
+    param([string]$Name, [string]$Parent)
+    $Name = "$Name".Trim(); $Parent = "/$("$Parent".Trim().Trim('/'))"
+    if (-not $Name) { throw 'Type a name for the new OU.' }
+    if ($Name -match '[/\\]') { throw 'An OU name cannot have / or \ in it: pick the parent OU below instead.' }
+    if ($Name.Length -gt 100) { throw 'An OU name can be at most 100 characters.' }
+    if (-not (Read-GoogleSignIn)) { throw 'Not signed in to Google (Manage > Google sign-in).' }
+    if (-not (Test-GoogleCanCreateOu)) { throw "This Google sign-in can't create OUs. Setup > Google Admin..., Sign in again, and allow it." }
+    $path = if ($Parent -eq '/') { "/$Name" } else { "$Parent/$Name" }
+    if ((@(Get-OuChoices) | Where-Object { $_ -eq $path }).Count) { throw "$path is already an OU." }
+    $token = Get-GoogleAccessToken
+    $r = Invoke-GoogleRequest -Method Post -Uri "$script:GoogleApiRoot/customer/my_customer/orgunits" -Body @{ name = $Name; parentOrgUnitPath = $Parent } -Json -Token $token
+    if ($r -and $r.orgUnitPath) { $path = [string]$r.orgUnitPath }
+    $script:CreatedOus = @(@($script:CreatedOus) + $path | Where-Object { $_ })
+    return $path
+}
+
 function Test-GoogleScopeCanReadUsers([string]$Scope) {
     return [bool](" $Scope " -match '/auth/admin\.directory\.user(\.readonly)?\s')
 }
@@ -276,6 +310,7 @@ function Get-GoogleSignInText {
         if (-not (Test-GoogleScopeCanWrite $s.Scope)) { $missing += 'Update Google' }
         if (-not (Test-GoogleScopeCanReadUsers $s.Scope)) { $missing += 'students' }
         $what = if ($missing.Count) { "look up only; sign in again for $($missing -join ' and ')" } else { 'can look up, update and read students' }
+        if (-not $missing.Count -and -not (Test-GoogleScopeCanCreateOu $s.Scope)) { $what += '; sign in again to create OUs' }
         return "Signed in as $(if ($s.Email) { $s.Email } else { '(unknown account)' }) - $what."
     }
     if (Test-Path -LiteralPath $script:GoogleSignInPath) { return 'Signed in by another Windows user or on another PC. Sign in again here.' }

@@ -1489,8 +1489,11 @@ no `schools.csv` and no school for the device, none of this shows.
 status, model, OU, asset ID, location, user, enrollment and last sync. A
 device tagged here gets its asset ID compared with the station's.
 
-The scopes are `openid email`, `admin.directory.device.chromeos` and
-`admin.directory.user.readonly` (nothing can change a user, group or OU). A
+The scopes are `openid email`, `admin.directory.device.chromeos`,
+`admin.directory.user.readonly` and `admin.directory.orgunit`, used only by
+`New-GoogleOrgUnit` (New OU... in the cart window) to add a new, empty OU;
+nothing changes a user, a group, or an OU that exists. A sign-in without the
+OU scope still works and says "sign in again to create OUs". A
 sign-in saved with fewer scopes still looks up; Update Google and the student
 look-ups say to sign in again (`Test-GoogleCanWrite`,
 `Test-GoogleCanReadUsers` check the saved scope).
@@ -1602,6 +1605,13 @@ devices Decommissioned at the station (not ones a student has).
 | File | |
 | --- | --- |
 | `data\carts.csv` | `CartID,School,Name,OU,Slots`. The cart's barcode is `CART-<CartID>`. A blank OU means the school's top-level OU. |
+
+Putting a device in a cart (Carts tab, Device tab, `Invoke-CartBatch`) calls
+`Invoke-CartGoogleSync` when Update Google is ticked: `Invoke-StationGoogleSync
+-Kind Cart` sends the whole plan (`Get-GoogleCartPlan`: location, slot label
+or student ID, cart OU). Failures go on the retry list; `Get-GoogleRetryKind`
+gives a device in a cart `Cart`, so the retry sends the cart place too.
+
 | `data\cart-log.csv` | `TimestampUtc,AssetID,Serial,CartID,Slot,Action,Operator,Notes`. Add-only; `Action` is `In` or `Out`, and the last row per device says where it is. |
 
 Both are backed up. A device in a cart:
