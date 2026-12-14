@@ -85,7 +85,7 @@ Show-AuditWindow -Test {
     XCheck 'Show flagged only' ($u.List.Items.Count -eq 4 -and $u.Flagged.Text -eq 'Show all')
     XClick $u.Flagged
     $lines = @(Get-Content -LiteralPath $u.File)
-    XCheck 'saved as it goes in data\audits\' ($u.File -like "$($script:AuditsDir)\audit-*.csv" -and $lines.Count -eq 6 -and $lines[0] -like 'ScannedUtc,Operator,AssetID,Serial,StudentID,*Flags') "$($lines.Count)"
+    XCheck 'saved as it goes in data\audits\' ($u.File -like "$($script:AuditsDir)\audit-*.csv" -and $lines.Count -eq 6 -and $lines[0] -like 'ScannedUtc,Operator,AssetID,Serial,StudentID,*Flags,LabelCheck') "$($lines.Count)"
     $zzLine = @(Import-Csv -LiteralPath $u.File | Where-Object { $_.Serial -eq 'ZZNOTHERE1' })
     XCheck '  a device not in Google: every column in its place' ($zzLine.Count -eq 1 -and $zzLine[0].GoogleStatus -eq 'NOT FOUND' -and $zzLine[0].OU -eq '' -and $zzLine[0].Flags -eq 'Not tagged here; Not in Google') "$($zzLine[0].Flags)"
     $aud = @(Import-Csv -LiteralPath $script:MaintenancePath | Where-Object { $_.Type -eq 'Audited' })
@@ -185,6 +185,51 @@ XCheck 'Manage > Device: Log maintenance... and Touch history buttons' ($u.DevMa
 $tx = Get-ManageStationText (Resolve-ManageTarget $a1)
 XCheck 'Manage > Device: touches and the last maintenance in the station side' ($tx -match 'Touches:\s+\d+' -and $tx -match 'Maintenance: 1, last Screen replaced') $tx
 $u.Form.Dispose()
+
+Write-Host "`n--- Check labels ---"
+$lc = Get-LabelCheckRow (Resolve-LabelScan $a1) $sn[$a1]
+XCheck 'label and sticker agree: OK, no wrong-label flag' ($lc -and $lc.LabelCheck -eq 'OK' -and -not @($lc.Flags | Where-Object { $_ -like 'Wrong label*' }).Count -and $lc.Target.AssetId -eq $a1) "$($lc.LabelCheck)"
+$lc = Get-LabelCheckRow (Resolve-LabelScan $a2) $sn[$a3]
+XCheck 'label on the wrong device: flagged, the row is the device in hand' ($lc -and $lc.LabelCheck -eq "WRONG ($a2)" -and $lc.Target.AssetId -eq $a3 -and @($lc.Flags)[0] -eq "Wrong label: $a2 belongs to serial $($sn[$a2]); this device is $a3") (@($lc.Flags) -join ' | ')
+XCheck '  the device in hand''s Google record is shown' ($lc.Device -and [string]$lc.Device.Serial -eq $sn[$a3])
+$lc = Get-LabelCheckRow (Resolve-LabelScan $a1) 'PARTNO9988'
+XCheck 'a sticker barcode nobody knows (part number): no row' ($null -eq $lc)
+XCheck 'an untagged first scan has no label to check' (-not (Resolve-LabelScan 'ZZNOTHERE7').Ok)
+XCheck 'an asset ID is told apart from a serial' ((Test-AssetTagScan $a1) -and -not (Test-AssetTagScan $sn[$a1]))
+
+Show-AuditWindow -Test {
+    param($u)
+    XClick $u.New
+    $u.Labels.Checked = $true
+    XCheck 'window: Check labels box, Close is the Esc button' ($u.Labels.Text -like 'Check labels*' -and $u.Dialog.CancelButton -eq $u.Close)
+    $u.Scan.Text = 'ZZNOTHERE7'; & $u.DoAdd
+    XCheck '  untagged first scan: nothing waits, nothing added' (-not $u.WaitLabel -and $u.Rows.Count -eq 0 -and $u.Result.Text -match 'no label to check') $u.Result.Text
+    $u.Scan.Text = $a2; & $u.DoAdd
+    XCheck '  tag scanned: waits for the sticker, Esc no longer closes' ($u.WaitLabel.AssetId -eq $a2 -and $null -eq $u.Dialog.CancelButton -and $u.Result.Text -match 'sticker') $u.Result.Text
+    $u.Scan.Text = $a3; & $u.DoAdd
+    XCheck '  another asset tag as the sticker: refused, still waiting' ($u.WaitLabel.AssetId -eq $a2 -and $u.Rows.Count -eq 0 -and $u.Result.Text -match 'is an asset tag') $u.Result.Text
+    $u.Scan.Text = 'PARTNO9988'; & $u.DoAdd
+    XCheck '  unknown sticker barcode: refused, still waiting' ($u.WaitLabel.AssetId -eq $a2 -and $u.Rows.Count -eq 0 -and $u.Result.Text -match 'S/N barcode') $u.Result.Text
+    $u.Scan.Text = $sn[$a3]; & $u.DoAdd
+    XCheck '  wrong sticker: WRONG LABEL row added, Esc closes again' ($u.Rows.Count -eq 1 -and -not $u.WaitLabel -and $u.Dialog.CancelButton -eq $u.Close -and $u.Result.Text -like 'WRONG LABEL*' -and $u.List.Items[0].BackColor.ToArgb() -ne [System.Drawing.Color]::White.ToArgb()) $u.Result.Text
+    $u.Scan.Text = "$a1 $($sn[$a1])"; & $u.DoAdd
+    XCheck '  tag and sticker in one go: matches' ($u.Rows.Count -eq 2 -and $u.Rows[1].LabelCheck -eq 'OK' -and $u.Result.Text -match 'label matches') $u.Result.Text
+    $u.Scan.Text = $a4; & $u.DoAdd
+    & $u.SetWait $null
+    XCheck '  a dropped label: nothing waits, Esc closes again' (-not $u.WaitLabel -and $u.Dialog.CancelButton -eq $u.Close -and $u.Rows.Count -eq 2)
+    $saved = @(Import-Csv -LiteralPath $u.File)
+    XCheck '  saved with a LabelCheck column' ($saved.Count -eq 2 -and $saved[0].LabelCheck -eq "WRONG ($a2)" -and $saved[1].LabelCheck -eq 'OK' -and $saved[0].Flags -like 'Wrong label*') "$($saved[0].LabelCheck)"
+    $back = @(Read-AuditFile $u.File)
+    XCheck '  read back with the label check' ($back[0].LabelCheck -eq "WRONG ($a2)" -and $back[0].LabelFlag -like "Wrong label: $a2*" -and $back[1].LabelCheck -eq 'OK') "$($back[0].LabelFlag)"
+    & $u.DoAgain
+    XCheck '  Look up again keeps the wrong-label flag' (@($u.Rows[0].Flags)[0] -like "Wrong label: $a2*" -and $u.Rows[0].LabelCheck -eq "WRONG ($a2)" -and $u.Rows[1].LabelCheck -eq 'OK') (@($u.Rows[0].Flags) -join ' | ')
+    $pg = Export-AuditPage $u.Rows
+    XCheck '  the page counts the labels checked' ((Get-Content -LiteralPath $pg.Path -Raw) -match 'Labels checked: 2, 1 wrong\.')
+    Remove-Item -LiteralPath $pg.Path -ErrorAction SilentlyContinue
+    $u.Labels.Checked = $false
+    $u.Scan.Text = $sn[$a4]; & $u.DoAdd
+    XCheck '  box off: one scan per device again' ($u.Rows.Count -eq 3 -and -not "$($u.Rows[2].LabelCheck)")
+}
 
 Remove-Item -LiteralPath $cf -ErrorAction SilentlyContinue
 Write-Host "$script:XPass passed, $script:XFail failed"

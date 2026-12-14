@@ -320,13 +320,61 @@ function Add-AuditFileRow([string]$Path, $Row) {
     # The audit as it goes: one line per scan in data\audits\audit-<when>.csv,
     # and an 'Audited' touch for the device.
     if (-not (Test-Path -LiteralPath $script:AuditsDir)) { $null = New-Item -ItemType Directory -Path $script:AuditsDir }
-    if (-not (Test-Path -LiteralPath $Path)) { Set-Content -LiteralPath $Path -Value 'ScannedUtc,Operator,AssetID,Serial,StudentID,AtStation,GoogleStatus,Model,OsVersion,LastUsed,LastUser,LastSync,OU,Flags' -Encoding UTF8 }
+    if (-not (Test-Path -LiteralPath $Path)) { Set-Content -LiteralPath $Path -Value 'ScannedUtc,Operator,AssetID,Serial,StudentID,AtStation,GoogleStatus,Model,OsVersion,LastUsed,LastUser,LastSync,OU,Flags,LabelCheck' -Encoding UTF8 }
     $t = $Row.Target; $d = $Row.Device
     $at = if ($Row.StudentId) { 'Handed out' } else { [string]$Row.Assigned }
     $f = @([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture), $env:USERNAME, $t.AssetId, $(if ($t.Serial) { $t.Serial } else { $t.Input }), $Row.StudentId, $at,
-           $(if ($d) { $d.Status } elseif ($Row.StationOnly) { "$($Row.Type): station only" } else { 'NOT FOUND' }), $(if ($d) { $d.Model } else { '' }), $(if ($d) { $d.OsVersion } else { '' }), $Row.LastUsed, $Row.LastUser, $(if ($d) { $d.LastSync } else { '' }), $(if ($d) { $d.OU } else { '' }), (@($Row.Flags) -join '; '))
+           $(if ($d) { $d.Status } elseif ($Row.StationOnly) { "$($Row.Type): station only" } else { 'NOT FOUND' }), $(if ($d) { $d.Model } else { '' }), $(if ($d) { $d.OsVersion } else { '' }), $Row.LastUsed, $Row.LastUser, $(if ($d) { $d.LastSync } else { '' }), $(if ($d) { $d.OU } else { '' }), (@($Row.Flags) -join '; '), "$($Row.LabelCheck)")
     Add-LogLines $Path @((($f | ForEach-Object { ConvertTo-CsvField "$_" }) -join ','))
     try { Add-MaintenanceRow -AssetId ([string]$t.AssetId) -Serial $(if ($t.Serial) { [string]$t.Serial } else { [string]$t.Input }) -Type 'Audited' -Notes ([IO.Path]::GetFileNameWithoutExtension($Path)) } catch { }
+}
+
+# ---------------------------------------------------------------- Check labels
+#
+# Is the label on the right device? The audit's first scan is the label (the
+# asset tag, or the serial printed on it); the second is the serial barcode on
+# the maker's sticker, which only the device itself carries. A device whose
+# sticker serial isn't the serial its label was paired with is flagged, and
+# the row is the device in hand: what that serial is tagged as here, and what
+# Google says about it.
+
+function Resolve-LabelScan([string]$Value) {
+    # What a scanned label says: @{ Ok; Input; AssetId; Serial }. Ok only for a
+    # device tagged at this station: an untagged one has no label to check.
+    $v = "$Value".Trim()
+    $d = Resolve-Device $v
+    if ($d.State -eq 'tagged') { return @{ Ok = $true; Input = $v; AssetId = $d.AssetId; Serial = $d.Serial } }
+    return @{ Ok = $false; Input = $v; AssetId = ''; Serial = '' }
+}
+
+function Test-AssetTagScan([string]$Value) {
+    # A scan that is an asset ID (used or not), not a serial.
+    $v = "$Value".Trim()
+    if (-not $v) { return $false }
+    if (Find-TaggedAssetId $v) { return $true }
+    return [bool](Get-AssetIdMatch $v)
+}
+
+function Get-LabelCheckRow($Label, [string]$Sticker) {
+    <#
+        The audit row for a label check, or $null when the sticker serial is
+        known to neither the station nor Google (most likely another barcode on
+        the sticker: a part number or a MAC address).
+    #>
+    $sn = Get-CleanSerial $Sticker
+    if (-not $sn) { return $null }
+    if ($sn.ToUpperInvariant() -eq "$($Label.Serial)".ToUpperInvariant()) {
+        $row = Get-AuditRow $Label.AssetId
+        $row.LabelCheck = 'OK'; $row.LabelFlag = ''
+        return $row
+    }
+    $row = Get-AuditRow $sn
+    if (-not $row.Target.Tagged -and -not $row.Device) { return $null }
+    $mine = if ($row.Target.Tagged) { "; this device is $($row.Target.AssetId)" } else { '' }
+    $row.LabelFlag = "Wrong label: $($Label.AssetId) belongs to serial $($Label.Serial)$mine"
+    $row.LabelCheck = "WRONG ($($Label.AssetId))"
+    $row.Flags = @(@($row.LabelFlag) + @($row.Flags))
+    return $row
 }
 
 function Export-AuditPage($Rows, [string]$Title = 'Device audit') {
@@ -340,7 +388,10 @@ function Export-AuditPage($Rows, [string]$Title = 'Device audit') {
     [void]$sb.AppendLine(('<h1>{0}</h1>' -f (& $h $Title)))
     $flagged = @($rs | Where-Object { @($_.Flags).Count }).Count
     $byStatus = @($rs | Group-Object { if ($_.Device) { [string]$_.Device.Status } elseif ($_.StationOnly) { "$($_.Type): station only" } else { 'NOT FOUND' } } | ForEach-Object { "$($_.Name) $($_.Count)" }) -join ', '
-    [void]$sb.AppendLine(('<div class="sub">{0} devices scanned ({1}); {2} flagged. Made {3} by {4}.</div>' -f $rs.Count, (& $h $byStatus), $flagged, (& $h (Get-Date -Format 'yyyy-MM-dd h:mm tt')), (& $h $env:USERNAME)))
+    $checked = @($rs | Where-Object { "$($_.LabelCheck)" }).Count
+    $wrong = @($rs | Where-Object { "$($_.LabelCheck)" -like 'WRONG*' }).Count
+    $labels = if ($checked) { " Labels checked: $checked, $wrong wrong." } else { '' }
+    [void]$sb.AppendLine(('<div class="sub">{0} devices scanned ({1}); {2} flagged.{5} Made {3} by {4}.</div>' -f $rs.Count, (& $h $byStatus), $flagged, (& $h (Get-Date -Format 'yyyy-MM-dd h:mm tt')), (& $h $env:USERNAME), (& $h $labels)))
     [void]$sb.AppendLine('<table><thead><tr><th>Asset ID</th><th>Serial</th><th>Assigned to</th><th>In Google</th><th>OS</th><th>Last used</th><th>Last user</th><th>Last sync</th><th>OU</th><th>Flags</th></tr></thead><tbody>')
     foreach ($r in $rs) {
         $c = @(Get-AuditCells $r)
@@ -387,7 +438,8 @@ function Read-AuditFile([string]$Path) {
         $assigned = if ($sid) { $(if ($script:Roster -and $script:Roster.ContainsKey($sid)) { "$($script:Roster[$sid]) ($sid)" } else { "Handed out ($sid)" }) } else { "$($r.AtStation)" }
         $by[$key] = @{ Target = $t; Device = $dev; Notes = ''; LastUser = "$($r.LastUser)"; LastUsed = "$($r.LastUsed)"; Problem = ''; Station = "$($r.AtStation)"
                        StudentId = $sid; Assigned = $assigned; Flags = @("$($r.Flags)" -split ';\s*' | Where-Object { $_.Trim() }); Scanned = "$($r.ScannedUtc)"
-                       StationOnly = [bool]$only; Type = $type }
+                       StationOnly = [bool]$only; Type = $type; LabelCheck = "$($r.LabelCheck)"
+                       LabelFlag = "$(@("$($r.Flags)" -split ';\s*' | Where-Object { $_ -like 'Wrong label:*' }) -join '')" }
     }
     return @($by.Values)
 }
@@ -446,7 +498,14 @@ function Show-AuditWindow {
     $null = New-ManLabel $dlg 'Scan or type an asset tag or serial (Enter)' 16 52 300
     $txtScan = New-ManText $dlg 'txtAuditScan' 16 72 300 28 -MonoSize 12
     $btnLook = New-ManButton $dlg 'btnAuditLookup' 'Look up' 324 71 90
-    $lblN = New-ManLabel $dlg 'No devices yet.' 428 78 736
+    $chkLabels = New-Object System.Windows.Forms.CheckBox
+    $chkLabels.Name = 'chkAuditLabels'
+    $chkLabels.Text = 'Check labels (scan the tag, then the maker''s serial sticker)'
+    $chkLabels.Location = New-Object System.Drawing.Point(428, 74)
+    $chkLabels.Size = New-Object System.Drawing.Size(380, 24)
+    $dlg.Controls.Add($chkLabels)
+    (New-Object System.Windows.Forms.ToolTip).SetToolTip($chkLabels, 'Two scans per device: its asset tag, then the serial number barcode on the maker''s sticker (usually underneath). A sticker serial that isn''t the serial the tag was paired with is flagged as a wrong label.')
+    $lblN = New-ManLabel $dlg 'No devices yet.' 816 78 348
     $lblN.Name = 'lblAuditCount'
     $lv = New-ManList $dlg 'lvAudit' 16 108 1148 420 @('Asset', 64, 'Serial', 100, 'Assigned to', 170, 'In Google', 90, 'OS', 90, 'Last used', 78, 'Last user', 170, 'Last sync', 110, 'OU', 110, 'Flags', 300)
     $lv.Anchor = 'Top,Bottom,Left,Right'
@@ -467,7 +526,7 @@ function Show-AuditWindow {
     $close.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
     $dlg.CancelButton = $close
 
-    $script:AuditUi = @{ Dialog = $dlg; Scan = $txtScan; Lookup = $btnLook; Count = $lblN; List = $lv; Flagged = $btnFlag; Maint = $btnMaint
+    $script:AuditUi = @{ Dialog = $dlg; Scan = $txtScan; Lookup = $btnLook; Count = $lblN; List = $lv; Flagged = $btnFlag; Maint = $btnMaint; Labels = $chkLabels; WaitLabel = $null
         Touches = $btnTouch; Remove = $btnRemove; Page = $btnPage; Folder = $btnFolder; Open = $btnFolder; New = $btnNew; Again = $btnAgain; Result = $txtRes; Close = $close
         Rows = (New-Object System.Collections.ArrayList); OnlyFlagged = $false; File = '' }
     $script:AuditUi.Say = { param([string]$Text) $script:AuditUi.Result.Text = $Text; try { $script:AuditUi.Result.Refresh() } catch { } }
@@ -499,6 +558,7 @@ function Show-AuditWindow {
         $vals = @("$($u.Scan.Text)" -split '[\s,;]+' | Where-Object { $_ })
         $u.Scan.Clear()
         if (-not $vals.Count) { return }
+        if ($u.Labels.Checked) { foreach ($v in $vals) { & $u.DoLabel $v }; $u.Scan.Focus() | Out-Null; return }
         $again = New-Object System.Collections.ArrayList; $added = 0
         foreach ($v in $vals) {
             $tg = Resolve-ManageTarget $v
@@ -518,11 +578,56 @@ function Show-AuditWindow {
         & $u.Say $msg.Trim()
         $u.Scan.Focus() | Out-Null
     }
+    $script:AuditUi.SetWait = {
+        # While a label waits for its sticker, Esc drops the label instead of closing the window.
+        param($Label)
+        $script:AuditUi.WaitLabel = $Label
+        $script:AuditUi.Dialog.CancelButton = if ($Label) { $null } else { $script:AuditUi.Close }
+    }
+    $script:AuditUi.DoLabel = {
+        # Check labels: the first scan is the label, the next the sticker serial.
+        param([string]$v)
+        $u = $script:AuditUi
+        if (-not $u.WaitLabel) {
+            $l = Resolve-LabelScan $v
+            if (-not $l.Ok) { & $u.Say "$v isn't tagged at this station, so there's no label to check. Scan the asset tag on the device."; return }
+            & $u.SetWait $l
+            & $u.Say "Label $($l.AssetId). Now scan the serial number barcode on the maker's sticker (Esc cancels)."
+            return
+        }
+        $l = $u.WaitLabel
+        if (Test-AssetTagScan $v) { & $u.Say "$v is an asset tag. Scan the serial number on the maker's sticker of the device labelled $($l.AssetId), or press Esc to start again."; return }
+        & $u.Say "Looking up $v..."
+        $row = Get-LabelCheckRow $l $v
+        if (-not $row) { & $u.Say "$v isn't a serial the station or Google knows: it may be another barcode on the sticker (part number, MAC). Scan the S/N barcode, or press Esc to start again."; return }
+        & $u.SetWait $null
+        $sn = "$($row.Target.Serial)".ToUpperInvariant()
+        $dup = @($u.Rows | Where-Object { $sn -and "$($_.Target.Serial)".ToUpperInvariant() -eq $sn })
+        if ($dup.Count) { & $u.Say "That device ($($row.Target.Serial)) is already in this audit."; return }
+        [void]$u.Rows.Add($row)
+        try { Add-AuditFileRow $u.File $row } catch { }
+        & $u.Fill
+        if ($u.List.Items.Count) { $u.List.Items[$u.List.Items.Count - 1].EnsureVisible() }
+        if ($row.LabelCheck -eq 'OK') { & $u.Say "$($l.AssetId): the label matches the device ($($l.Serial)).$(if (@($row.Flags).Count) { " Flagged: $(@($row.Flags) -join '; ')" }) Scan the next tag." }
+        else { & $u.Say "WRONG LABEL. $(@($row.Flags) -join '; '). Scan the next tag." }
+    }
     $script:AuditUi.Picked = {
         # The selected rows' devices as @{ AssetId; Serial }.
         foreach ($it in @($script:AuditUi.List.SelectedItems)) { $t = $it.Tag.Target; @{ AssetId = [string]$t.AssetId; Serial = $(if ($t.Serial) { [string]$t.Serial } else { [string]$t.Input }) } }
     }
-    $txtScan.Add_KeyDown({ if ($_.KeyCode -eq [System.Windows.Forms.Keys]::Enter) { $_.SuppressKeyPress = $true; & $script:AuditUi.DoAdd } })
+    $txtScan.Add_KeyDown({
+        if ($_.KeyCode -eq [System.Windows.Forms.Keys]::Enter) { $_.SuppressKeyPress = $true; & $script:AuditUi.DoAdd }
+        elseif ($_.KeyCode -eq [System.Windows.Forms.Keys]::Escape -and $script:AuditUi.WaitLabel) {
+            $_.SuppressKeyPress = $true; $script:AuditUi.Scan.Clear()
+            $a = $script:AuditUi.WaitLabel.AssetId; & $script:AuditUi.SetWait $null
+            & $script:AuditUi.Say "Label $a dropped. Scan an asset tag."
+        }
+    })
+    $chkLabels.Add_CheckedChanged({
+        & $script:AuditUi.SetWait $null
+        & $script:AuditUi.Say $(if ($script:AuditUi.Labels.Checked) { 'Check labels: scan a device''s asset tag, then the serial number barcode on the maker''s sticker.' } else { 'One scan per device again.' })
+        $script:AuditUi.Scan.Focus() | Out-Null
+    })
     $btnLook.Add_Click({ & $script:AuditUi.DoAdd })
     $btnFlag.Add_Click({ $script:AuditUi.OnlyFlagged = -not $script:AuditUi.OnlyFlagged; & $script:AuditUi.Fill })
     $btnMaint.Add_Click({
@@ -555,7 +660,7 @@ function Show-AuditWindow {
         $u = $script:AuditUi
         $u.Rows.Clear()
         foreach ($r in @(Read-AuditFile $Path)) { [void]$u.Rows.Add($r) }
-        $u.File = $Path; $u.OnlyFlagged = $false
+        $u.File = $Path; $u.OnlyFlagged = $false; & $u.SetWait $null
         & $u.Fill
         $when = @(Get-SavedAudits | Where-Object { $_.Path -eq $Path })
         $w = if ($when.Count) { $when[0].When.ToString('d MMM yyyy, h:mm tt') } else { [IO.Path]::GetFileName($Path) }
@@ -569,7 +674,12 @@ function Show-AuditWindow {
         $n = $u.Rows.Count
         for ($i = 0; $i -lt $n; $i++) {
             & $u.Say "Looking up $($i + 1) of $n again..."
-            $u.Rows[$i] = Get-AuditRow ([string]$u.Rows[$i].Target.Input)
+            $old = $u.Rows[$i]
+            $new = Get-AuditRow ([string]$old.Target.Input)
+            # A label check was made with the device in hand: it stays.
+            $new.LabelCheck = "$($old.LabelCheck)"; $new.LabelFlag = "$($old.LabelFlag)"
+            if ($new.LabelFlag) { $new.Flags = @(@($new.LabelFlag) + @($new.Flags)) }
+            $u.Rows[$i] = $new
         }
         & $u.Fill
         $fl = @($u.Rows | Where-Object { @($_.Flags).Count }).Count
@@ -582,7 +692,7 @@ function Show-AuditWindow {
     $btnAgain.Add_Click({ & $script:AuditUi.DoAgain })
     $btnNew.Add_Click({
         $u = $script:AuditUi
-        $u.Rows.Clear(); & $u.NewFile; $u.OnlyFlagged = $false; & $u.Fill
+        $u.Rows.Clear(); & $u.NewFile; $u.OnlyFlagged = $false; & $u.SetWait $null; & $u.Fill
         & $u.Say 'New audit started.'
         $u.Scan.Focus() | Out-Null
     })

@@ -1043,6 +1043,19 @@ was when scanned, so you can carry on: devices you scan next go in that same aud
 <span class="btn">Look up again</span> refreshes every row from Google and the station as they are now; that is shown
 only, not a touch, and the saved audit keeps what was found when each device was scanned. <span class="btn">Remove</span>
 takes a row off the screen only; it stays in the saved file.</p>
+<p id="checklabels"><strong>Is the label on the right device?</strong> Tick <strong>Check labels</strong> and each device
+takes two scans: its <strong>asset tag</strong>, then the <strong>serial number barcode on the maker's sticker</strong>
+(usually underneath). The station compares the sticker's serial with the serial that tag was paired with.</p>
+<ul>
+  <li>They match: the row is added as usual, and the message says <em>the label matches the device</em>.</li>
+  <li>They don't: the row is the device in your hand, flagged <em>Wrong label: A123 belongs to serial X; this device is
+      A456</em> (or not tagged here), with what Google says about that device.</li>
+  <li>A barcode nobody knows (a part number or MAC address on the sticker) is refused: scan the S/N barcode instead. A
+      second asset tag is refused too. <kbd>Esc</kbd> drops the waiting tag and starts again.</li>
+</ul>
+<p>The saved audit has a <em>LabelCheck</em> column (OK, or WRONG and the tag), Look up again keeps the wrong-label
+flag, and the printable page counts the labels checked and how many were wrong. Untick the box to go back to one scan
+per device.</p>
 <h3 id="touches">Maintenance and touches</h3>
 <p><strong>Log maintenance...</strong> records work done on a device: pick what was done (cleaned, inspected, screen,
 keyboard or battery replaced, charging port, hinge or case, powerwashed, sent for or back from repair, other) and add a
