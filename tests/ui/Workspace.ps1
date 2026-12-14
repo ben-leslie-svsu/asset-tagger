@@ -406,7 +406,7 @@ $miUpdateGoogle.Checked = $true
 $script:GoogleRetryRunAt = (Get-Date).AddMinutes(-6)
 Set-Status 'Ready' '' 'idle'
 Invoke-GoogleRetryTick
-XCheck 'tick: idle and due - sent, the quiet banner says so' (-not (Get-GooglePending).ContainsKey($s2) -and $g2.annotatedUser -eq $st[2] -and $lblStatus.Text -eq 'GOOGLE CAUGHT UP' -and $pnlStatus.BackColor -eq $clrIdle -and $lblStatusSub.Text -like "$($s2): Google updated*") (XBan)
+XCheck 'tick: idle and due - sent, the quiet banner says so' (-not (Get-GooglePending).ContainsKey($s2) -and $g2.annotatedUser -eq $st[2] -and $lblStatus.Text -eq 'CAUGHT UP' -and $pnlStatus.BackColor -eq $clrIdle -and $lblStatusSub.Text -like "$($s2): Google updated*") (XBan)
 XCheck '  the footer no longer counts it' ($lblCount.Text -notmatch 'Google not updated') ($lblCount.Text -replace '\s+', ' ')
 $g2.annotatedUser = ''
 Add-GooglePendingRow $s2 $sn[$s2] 'HandOut' 'pending' 'not enrolled yet'

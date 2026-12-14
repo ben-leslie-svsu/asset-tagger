@@ -22,17 +22,17 @@ function Invoke-GoogleRequest {
 }
 
 # ---- the list of types and the default
-XCheck 'four types, Chromebook first and the default' ((@(Get-DeviceTypes) -join ',') -eq 'Chromebook,iPad,Windows,Other' -and (Get-DefaultDeviceType) -eq 'Chromebook') (@(Get-DeviceTypes) -join ',')
+XCheck 'five types, Chromebook first and the default' ((@(Get-DeviceTypes) -join ',') -eq 'Chromebook,iPad,Mac,Windows,Other' -and (Get-DefaultDeviceType) -eq 'Chromebook') (@(Get-DeviceTypes) -join ',')
 $old = @($script:AssignedById.Keys | Sort-Object)[0]
 XCheck 'a device tagged before types existed is a Chromebook' ((Get-DeviceType $old) -eq 'Chromebook' -and (Test-DeviceUsesGoogle $old)) (Get-DeviceType $old)
 XCheck 'an asset ID on no device has no type' ((Get-DeviceType 'NO-SUCH-ID') -eq '')
-XCheck 'only Chromebook is a Google type' ((Test-GoogleType 'Chromebook') -and -not (Test-GoogleType 'iPad') -and -not (Test-GoogleType 'Windows') -and -not (Test-GoogleType 'Other'))
+XCheck 'only Chromebook is a Google type' ((Test-GoogleType 'Chromebook') -and -not (Test-GoogleType 'iPad') -and -not (Test-GoogleType 'Mac') -and -not (Test-GoogleType 'Windows') -and -not (Test-GoogleType 'Other'))
 XCheck 'typed type spelt as the list spells it' ((Resolve-DeviceTypeName ' ipad ') -eq 'iPad' -and (Resolve-DeviceTypeName 'Hotspot') -eq 'Hotspot')
 
 # ---- the Type box
 Set-ScanMode 'Tag' -Quiet
 XCheck 'Type box shown in Tag devices, starts on Chromebook' ((XIsOn $cboType) -and [string]$cboType.SelectedItem -eq 'Chromebook' -and $script:TagType -eq 'Chromebook') "$([string]$cboType.SelectedItem)"
-XCheck '  it holds the four types' ((@($cboType.Items | ForEach-Object { [string]$_ }) -join ',') -eq 'Chromebook,iPad,Windows,Other')
+XCheck '  it holds the five types' ((@($cboType.Items | ForEach-Object { [string]$_ }) -join ',') -eq 'Chromebook,iPad,Mac,Windows,Other')
 XCheck '  it takes the slot of OUs..., which Tag devices hides' (-not (XIsOn $btnOus) -and $cboType.Left -eq $btnOus.Left)
 Set-ScanMode 'HandOut' -Quiet
 XCheck '  hidden in Hand out' (-not (XIsOn $cboType))
@@ -106,7 +106,7 @@ try { [void](Set-DeviceType -AssetId 'NO-SUCH-ID' -Type 'iPad'); XCheck 'a devic
 
 # ---- right-click menu and backups
 $mi = @($cmPool.Items | Where-Object { $_.Text -eq 'Device type' })
-XCheck 'right-click > Device type lists the four types' ($mi.Count -eq 1 -and (@($mi[0].DropDownItems | ForEach-Object { $_.Text }) -join ',') -eq 'Chromebook,iPad,Windows,Other')
+XCheck 'right-click > Device type lists the five types' ($mi.Count -eq 1 -and (@($mi[0].DropDownItems | ForEach-Object { $_.Text }) -join ',') -eq 'Chromebook,iPad,Mac,Windows,Other')
 XCheck 'backups include device-types.csv' (@(Get-BackupFiles) -contains $script:DeviceTypesPath)
 XCheck 'list cache notices device-types.csv' ((Get-Content -LiteralPath (Join-Path $script:AppRoot 'lib\station\10-MainWindow.ps1') -Raw) -match "'device-types.csv'")
 

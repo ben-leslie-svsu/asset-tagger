@@ -1458,7 +1458,7 @@ see Backups for why.
 
 ### Device types (`25-DeviceTypes.ps1`)
 
-Each device has a type: Chromebook, iPad, Windows or Other. The **Type** box
+Each device has a type: Chromebook, iPad, Mac, Windows or Other. The **Type** box
 in Tag devices sets the type of the devices tagged next; it starts on the
 default type each time the station opens. Right-click > **Device type**
 changes tagged devices, and the list has a Type column (Find matches it).
@@ -1628,26 +1628,47 @@ Every request goes through `Invoke-GoogleRequest`; the `Google` test suite
 replaces it, and its pretend browser answers the real loopback listener, so
 the tests never reach Google.
 
-## Jamf, read only (`26-Jamf.ps1`)
+## Jamf (`26-Jamf.ps1`)
 
-iPads (the types in `JamfDeviceTypes`, else `["iPad"]`) are looked up in
-Jamf Pro by serial for audits and Manage > Device. The station never writes
-to Jamf and neither sends nor reads anything about students: a device's
-location user fields are not read.
+iPads (the types in `JamfMobileTypes`, else `["iPad"]`) and Macs (the types
+in `JamfComputerTypes`, else `["Mac"]`) are looked up in Jamf Pro by serial
+for audits and Manage > Device, and, with an update client, told about
+hand-outs, check-ins and carts. The only student data sent is the student ID
+(as the device's username); a device's location user fields are never read
+back.
 
-- **Sign-in**: Setup > Jamf sign-in... takes the Jamf Pro address and a
-  read-only API client (an API role with Read Mobile Devices). Test and save
+- **Sign-in**: Setup > Jamf sign-in... takes the Jamf Pro address, a
+  read-only API client (Read Mobile Devices, Read Computers) and optionally
+  an update client (adds Update Mobile Devices, Update Computers, Read
+  Buildings). Test and save tests each client and
   gets a token (`POST /api/oauth/token`, client credentials) and reads
   `GET /api/v1/jamf-pro-version`; only a working sign-in is saved, in
-  `data\jamf-signin.dat`, the secret encrypted with DPAPI for this Windows
+  `data\jamf-signin.dat`, the secrets encrypted with DPAPI for this Windows
   user (like `google-signin.dat`). Not backed up; `data\` is git-ignored.
-- **Look-up**: `GET /JSSResource/mobiledevices/serialnumber/<serial>` (JSON);
-  404 = not in Jamf. `ConvertTo-JamfDevice` keeps managed, supervised, OS and
-  build, model, asset tag, last inventory update, building and room, Lost
-  Mode, Activation Lock and battery. Tokens are reused until a minute before
-  they expire. Every call goes through `Invoke-JamfRequest` (the tests replace it).
-- **Audit**: `Add-JamfToAuditRow` fills a tagged iPad's row (or a serial
-  neither the station nor Google knows) and `Get-JamfAuditFlags` flags it.
+- **Look-up**: `GET /JSSResource/mobiledevices/serialnumber/<serial>` or
+  `/JSSResource/computers/serialnumber/<serial>` (JSON); 404 = not in Jamf.
+  `ConvertTo-JamfDevice` keeps managed, supervised, OS and build, model,
+  asset tag, last inventory update (and a Mac's last check-in), building,
+  room, PO number, Lost Mode, Activation Lock, battery, and for Macs
+  FileVault (boot partition) and Automated Device Enrollment. Tokens are
+  cached per client until a minute before they expire. Every call goes
+  through `Invoke-JamfRequest` (the tests replace it).
+- **Audit**: `Add-JamfToAuditRow` fills a tagged iPad's or Mac's row (or a
+  serial neither the station nor Google knows: tried as a mobile device,
+  then a computer) and `Get-JamfAuditFlags` flags it.
+- **Update Jamf**: `Invoke-StationGoogleSync` hands iPads and Macs to
+  `Invoke-StationJamfSync`, so the Update Google box, the banner and the
+  retry list cover them. `Get-JamfUpdatePlan` builds what is sent from the
+  station's records only: asset tag (when Jamf has none), username = student
+  ID (cleared on check-in), building = the school if `GET
+  /JSSResource/buildings` has it, room = the cart slot label (a leftover
+  `#n` label is cleared), PO number = the tagging Batch / PO text (when Jamf
+  has none). One `PUT` of XML to the same serial URL with just those fields.
+  Each field is logged to `data\jamf-changes.csv` (google-changes columns;
+  backed up, and in the touch history as Kind `Jamf`). A failure goes on the
+  Google retry list with an error starting `Jamf:`;
+  `Invoke-GooglePendingAutoRetry` looks those up in Jamf (no Google sign-in
+  needed) and sends once Jamf has them. Extension attributes are not sent.
   Saved audits keep the Jamf status in the `GoogleStatus` column
   (`Jamf: Managed, supervised`, or `NOT IN JAMF`).
 

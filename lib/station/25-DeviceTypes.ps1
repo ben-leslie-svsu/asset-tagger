@@ -18,7 +18,7 @@
 
 $script:DeviceTypesPath = Join-Path (Split-Path -Parent $script:AssignPath) 'device-types.csv'
 $script:DeviceTypesHeader = 'Serial,Type,TimestampUtc,Operator,AssetID'
-$script:DefaultDeviceTypes = @('Chromebook', 'iPad', 'Windows', 'Other')
+$script:DefaultDeviceTypes = @('Chromebook', 'iPad', 'Mac', 'Windows', 'Other')
 $script:TypeBySerial = @{}
 
 function Get-DefaultDeviceType {

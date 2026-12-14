@@ -185,8 +185,8 @@ Pick the school (or type any location) and press <kbd>Enter</kbd>. Every device 
 it empty to tag without staging. It stays set until you change it, even after a restart, so change it when you start
 tagging for another school.</p>
 <h3 id="devicetype">What kind of device: the Type box</h3>
-<p>Next to Find, Tag devices shows a <strong>Type</strong> box: <em>Chromebook</em>, <em>iPad</em>, <em>Windows</em> or
-<em>Other</em>. Pick what you're about to tag before you scan. The banner ends with <em>Recorded as iPad.</em> for
+<p>Next to Find, Tag devices shows a <strong>Type</strong> box: <em>Chromebook</em>, <em>iPad</em>, <em>Mac</em>,
+<em>Windows</em> or <em>Other</em>. Pick what you're about to tag before you scan. The banner ends with <em>Recorded as iPad.</em> for
 anything that isn't a Chromebook. The box goes back to Chromebook every time the station opens.</p>
 <ul>
 <li><strong>Chromebooks</strong> work as before: Update Google, Manage and audits look them up in Google.</li>
@@ -194,8 +194,9 @@ anything that isn't a Chromebook. The box goes back to Chromebook every time the
 maintenance and reports all work the same, but Google isn't looked up or updated for them, and they never go on the
 Google retry list. An audit shows them as <em>iPad: station only</em> (or whichever type) and doesn't flag them as
 missing from Google.</li>
-<li><strong>iPads</strong> are looked up in Jamf once you've signed in to it (<a href="#jamf">Jamf sign-in</a>): audits
-and Manage &gt; Device show Jamf's side. Jamf is only read, never changed.</li>
+<li><strong>iPads and Macs</strong> are looked up in Jamf once you've signed in to it (<a href="#jamf">Jamf sign-in</a>):
+audits and Manage &gt; Device show Jamf's side. With an update client, Update Google also tells Jamf about their
+hand-outs, check-ins and carts (<a href="#jamfupdate">Update Jamf</a>).</li>
 </ul>
 <p>The list has a <strong>Type</strong> column after Serial, and typing <em>iPad</em> in Find shows just the iPads.
 To change a device that's already tagged, select it (or several), then <strong>right-click &gt; Device type</strong>.
@@ -1433,32 +1434,59 @@ asset ID, location or user can't be changed, the OU move isn't tried either. Eve
   <li><strong>NOT SENT ... (403)</strong>: your account isn't allowed to change that Chromebook. Your admin role must
       cover the OU it is in and the OU it is moving to.</li>
 </ul>
-<h3 id="jamf">Jamf: looking up iPads (read only)</h3>
-<p>Apple School Manager and Jamf enrol the iPads; the station only <strong>reads</strong> Jamf, to show an iPad's
-state in audits and Manage. It never changes anything in Jamf, and sends it nothing about students. It doesn't read
-the user fields of a device either (username, name, email).</p>
+<h3 id="jamf">Jamf: iPads and Macs</h3>
+<p>Apple School Manager and Jamf enrol the iPads and Macs. The station looks them up in Jamf to show their state in
+audits and Manage. With a second, update client it also tells Jamf about hand-outs, check-ins and carts
+(<a href="#jamfupdate">Update Jamf</a>). It never reads the user fields of a device back (username, name, email):
+who has a device is only ever set at the station.</p>
 <p><strong>Once, in Jamf Pro</strong> (Settings &gt; API Roles and Clients):</p>
 <ol>
   <li><strong>API Roles &gt; New</strong>: name it <em>ATS read-only</em> and give it <strong>Read Mobile Devices</strong>
-      only. (Read Buildings is optional.) Nothing that creates, updates or deletes.</li>
+      and <strong>Read Computers</strong>. Nothing that creates, updates or deletes.</li>
+  <li>For Update Jamf, a second role, <em>ATS read-write</em>: <strong>Read</strong> and <strong>Update Mobile
+      Devices</strong>, <strong>Read</strong> and <strong>Update Computers</strong>, and <strong>Read Buildings</strong>.
+      No Create, no Delete, no Send ... Command.</li>
   <li><strong>API Clients &gt; New</strong>: name it <em>ATS - Asset Tagging Station</em>, give it that role, tick
       <strong>Enable API client</strong>, save, then <strong>Generate client secret</strong>. Jamf shows the secret
-      only once.</li>
+      only once. For Update Jamf, make a second client with the read-write role.</li>
 </ol>
 <p><strong>Then at the station</strong>: <strong>Setup &gt; Jamf sign-in...</strong>. Type the Jamf Pro address
-(for example <code>yourdistrict.jamfcloud.com</code>), the client ID and the secret, then <span class="btn">Test and
-save</span>. The station signs in and shows the Jamf Pro version; only then is it saved. The secret is kept in
+(for example <code>yourdistrict.jamfcloud.com</code>), the look-up client's ID and secret and, under <em>Update Jamf
+(optional)</em>, the update client's, then <span class="btn">Test and save</span>. The station signs in with each and
+shows the Jamf Pro version; only then is it saved. The secrets are kept in
 <code>data\jamf-signin.dat</code>, encrypted for your Windows account on this PC, so it can't be read on another PC
-or by another user. It isn't in the backups. To change the client, type the new ID and secret; to keep the saved
-secret, leave the box empty. <span class="btn">Sign out</span> deletes it.</p>
-<p><strong>What you see</strong>: in an audit, each iPad's <em>Status</em> (Jamf: Managed, supervised; Managed, not
+or by another user. They aren't in the backups. To change a client, type the new ID and secret; to keep a saved
+secret, leave its box empty. Clear the update client's ID to stop Update Jamf. <span class="btn">Sign out</span> deletes it.</p>
+<p><strong>What you see for an iPad</strong>: in an audit, its <em>Status</em> (Jamf: Managed, supervised; Managed, not
 supervised; or Not managed), OS version and build, the last Jamf inventory update (in <em>Last sync</em>), and its
 building and room (in <em>OU</em>). Flags: not in Jamf, not managed, not supervised, Lost Mode on, no Jamf update for
 30 days or more, a different or missing asset tag in Jamf, or decommissioned here but still managed. A serial that
 neither the station nor Google knows is looked up in Jamf too. Manage &gt; Device shows the same for an iPad, with its
 battery and Activation Lock. Without a sign-in, iPads are tracked at the station only, as before.</p>
+<p><strong>For a Mac</strong>: managed or not, macOS version and build, the last check-in (in <em>Last sync</em>),
+building and room, FileVault and how it was enrolled. Flags: not in Jamf, not managed, FileVault off, not enrolled
+through Automated Device Enrollment, no Jamf check-in for 30 days or more, a different or missing asset tag, or
+decommissioned here but still managed. A serial nobody knows is tried as an iPad, then as a Mac.</p>
 <p>iPads have no "last signed-in user" or "last used" time in Jamf (except Shared iPads), so those columns stay
 empty for them.</p>
+<h3 id="jamfupdate">Update Jamf</h3>
+<p>With an update client saved, the <a href="#updategoogle">Update Google</a> box also covers iPads and Macs: each
+hand-out, check-in and cart move tells Jamf, the way it tells Google about a Chromebook. What is sent:</p>
+<ul>
+  <li><strong>Asset tag</strong>: the station's, only when Jamf has none. A different one in Jamf is left alone (an
+      audit flags it).</li>
+  <li><strong>Username</strong>: the student ID of who has it at the station; cleared on a check-in. Only the ID: never
+      the student's name or email.</li>
+  <li><strong>Building</strong>: the school (the cart's, the hand-out's or the staged one), only if Jamf already has a
+      building with exactly that name (Settings &gt; Buildings). Otherwise the banner says it wasn't sent.</li>
+  <li><strong>Room</strong>: the cart slot label (<em>Cart 3 #12</em>); cleared when the device leaves the cart.</li>
+  <li><strong>PO number</strong>: the Batch / PO text from tagging, only when Jamf has none.</li>
+</ul>
+<p>A check-in sends only the username and a missing asset tag. The banner says <em>Jamf updated: user, building.</em>
+If Jamf can't be told (not enrolled yet, refused, unreachable) the banner says <em>JAMF NOT UPDATED</em> and the
+device goes on the same retry list as Google's; the background retry sends it once Jamf has it. Every field sent is
+logged in <code>data\jamf-changes.csv</code> and shows in the device's touch history. Nothing is sent to an iPad's
+screen, and no commands: those still come from Jamf policies. Extension attributes aren't sent yet.</p>
 
 <h3 id="shortcut">A Start menu shortcut</h3>
 <p>To start the station from the Start menu or the taskbar, run this once in PowerShell from the station folder:</p>

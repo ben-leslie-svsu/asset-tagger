@@ -9,12 +9,14 @@ function XCheck([string]$n, [bool]$ok, [string]$d = '') {
 }
 Write-Host "`n=== Jamf ==="
 
-$free = @($script:Pool | Where-Object { $script:AssignedById.ContainsKey($_) -and -not $script:IssuedByAsset.ContainsKey($_) -and -not $script:ConditionByAsset.ContainsKey($_) } | Select-Object -First 3)
-XCheck 'three free tagged devices' ($free.Count -eq 3) "$($free.Count)"
-$a1, $a2, $a3 = $free
+$free = @($script:Pool | Where-Object { $script:AssignedById.ContainsKey($_) -and -not $script:IssuedByAsset.ContainsKey($_) -and -not $script:ConditionByAsset.ContainsKey($_) -and -not (Get-DeviceCart $_) } | Select-Object -First 5)
+XCheck 'five free tagged devices' ($free.Count -eq 5) "$($free.Count)"
+$a1, $a2, $a3, $a4, $a5 = $free
 $sn = @{}; foreach ($a in $free) { $sn[$a] = [string]$script:AssignedById[$a] }
-[void](Set-DevicesType -AssetIds $free -Type 'iPad')
-XCheck 'they are iPads now' (@($free | Where-Object { (Get-DeviceType $_) -eq 'iPad' }).Count -eq 3 -and (Test-JamfType 'iPad') -and -not (Test-JamfType 'Chromebook'))
+[void](Set-DevicesType -AssetIds @($a1, $a2, $a3) -Type 'iPad')
+[void](Set-DevicesType -AssetIds @($a4, $a5) -Type 'Mac')
+XCheck 'three iPads and two Macs now' (@($a1, $a2, $a3 | Where-Object { (Get-DeviceType $_) -eq 'iPad' }).Count -eq 3 -and (Get-DeviceType $a4) -eq 'Mac' -and (Test-JamfType 'iPad') -and (Test-JamfType 'Mac') -and -not (Test-JamfType 'Chromebook'))
+XCheck '  kinds: iPad mobile, Mac computer, Chromebook none' ((Get-JamfKind 'iPad') -eq 'mobile' -and (Get-JamfKind 'Mac') -eq 'computer' -and (Get-JamfKind 'Chromebook') -eq '')
 Remove-JamfSignIn
 
 function New-ClassicIpad($serial, $asset, [bool]$managed, [bool]$sup, [bool]$lost, $epoch) {
@@ -23,6 +25,17 @@ function New-ClassicIpad($serial, $asset, [bool]$managed, [bool]$sup, [bool]$los
             managed = $managed; supervised = $sup; asset_tag = $asset; last_inventory_update_epoch = $epoch; battery_level = 81 }
         security = [pscustomobject]@{ lost_mode_enabled = $lost; activation_lock_enabled = $false }
         location = [pscustomobject]@{ username = 'made-up-user-1'; real_name = 'Made Up Person'; email_address = 'made-up-1@example.org'; building = 'Main'; room = '114' }
+        purchasing = [pscustomobject]@{ po_number = '' }
+    }
+}
+function New-ClassicMac($serial, $asset, [bool]$managed, [bool]$ade, [string]$fv, $epoch) {
+    [pscustomobject]@{
+        general = [pscustomobject]@{ id = 31; name = "Mac $serial"; serial_number = $serial; asset_tag = $asset; remote_management = [pscustomobject]@{ managed = $managed }
+            supervised = $true; last_contact_time_epoch = $epoch; report_date_epoch = $epoch; management_status = [pscustomobject]@{ enrolled_via_dep = $ade } }
+        hardware = [pscustomobject]@{ model = 'MacBook Air (M2, 2022)'; os_version = '15.2'; os_build = '24C101'
+            storage = @([pscustomobject]@{ disk = 'disk0'; partitions = @([pscustomobject]@{ name = 'Macintosh HD (Boot Partition)'; type = 'boot'; filevault2_status = $fv }) }) }
+        location = [pscustomobject]@{ username = 'made-up-user-2'; real_name = 'Made Up Person'; building = ''; room = 'Lab 2 #4' }
+        purchasing = [pscustomobject]@{ po_number = 'PO-OLD-1' }
     }
 }
 $recent = [long]([DateTime]::UtcNow.AddHours(-3) - [DateTime]'1970-01-01').TotalMilliseconds
@@ -32,20 +45,41 @@ $script:JamfDevs = @{
     $sn[$a2] = New-ClassicIpad $sn[$a2] 'OTHER-9' $true $false $true $stale
     'JAMFONLY01' = New-ClassicIpad 'JAMFONLY01' '' $true $true $false $recent
 }
+$script:JamfMacs = @{
+    $sn[$a4] = New-ClassicMac $sn[$a4] '' $true $true 'Encrypted' $recent
+    $sn[$a5] = New-ClassicMac $sn[$a5] $a5 $true $false 'Not Encrypted' $stale
+}
+$script:JPut = New-Object System.Collections.ArrayList
+$script:JPutFail = ''
 $script:JCalls = New-Object System.Collections.ArrayList
 function Invoke-JamfRequest {
-    param([string]$Method, [string]$Uri, $Body = $null, [string]$Token = '')
-    [void]$script:JCalls.Add(@{ Method = $Method; Uri = $Uri; Body = "$Body"; Token = $Token })
+    param([string]$Method, [string]$Uri, $Body = $null, [string]$Token = '', [switch]$Xml)
+    [void]$script:JCalls.Add(@{ Method = $Method; Uri = $Uri; Body = "$Body"; Token = $Token; Xml = [bool]$Xml })
     if ($Uri -like '*/api/oauth/token') {
-        if ("$Body" -match 'client_secret=good-secret' -and "$Body" -match 'grant_type=client_credentials') { return [pscustomobject]@{ access_token = 'JT-1'; expires_in = 1199 } }
+        if ("$Body" -notmatch 'grant_type=client_credentials') { throw 'bad grant' }
+        if ("$Body" -match 'client_id=client-abc&client_secret=good-secret') { return [pscustomobject]@{ access_token = 'JT-1'; expires_in = 1199 } }
+        if ("$Body" -match 'client_id=client-rw&client_secret=write-secret') { return [pscustomobject]@{ access_token = 'JW-1'; expires_in = 1199 } }
         throw (New-Object System.Exception('Jamf did not accept the client ID or secret (or the API client is turned off).'))
     }
-    if ($Method -ne 'Get') { throw "The station only reads Jamf: $Method $Uri" }
-    if ($Token -ne 'JT-1') { throw "no token on $Uri" }
+    if ($Method -eq 'Put') {
+        if ($Token -ne 'JW-1') { throw "a change without the update client: $Uri" }
+        if (-not $Xml) { throw 'not XML' }
+        if ($script:JPutFail) { throw (New-Object System.Exception($script:JPutFail)) }
+        [void]$script:JPut.Add(@{ Uri = $Uri; Body = [xml]"$Body" })
+        return ''
+    }
+    if ($Method -ne 'Get') { throw "unexpected $Method $Uri" }
+    if ($Token -ne 'JT-1' -and $Token -ne 'JW-1') { throw "no token on $Uri" }
     if ($Uri -like '*/api/v1/jamf-pro-version') { return [pscustomobject]@{ version = '11.9.0' } }
+    if ($Uri -like '*/JSSResource/buildings') { return [pscustomobject]@{ buildings = @([pscustomobject]@{ id = 1; name = 'Main' }, [pscustomobject]@{ id = 2; name = 'North School' }) } }
     if ($Uri -match '/JSSResource/mobiledevices/serialnumber/(.+)$') {
         $s = [Uri]::UnescapeDataString($Matches[1])
         if ($script:JamfDevs.ContainsKey($s)) { return [pscustomobject]@{ mobile_device = $script:JamfDevs[$s] } }
+        return $null
+    }
+    if ($Uri -match '/JSSResource/computers/serialnumber/(.+)$') {
+        $s = [Uri]::UnescapeDataString($Matches[1])
+        if ($script:JamfMacs.ContainsKey($s)) { return [pscustomobject]@{ computer = $script:JamfMacs[$s] } }
         return $null
     }
     throw "unexpected call $Method $Uri"
@@ -66,7 +100,7 @@ Show-JamfDialog -Test {
     XCheck 'window: not signed in, Sign out off, secret hidden' ($u.State.Text -like 'Not signed in*' -and -not $u.SignOut.Enabled -and $u.Secret.UseSystemPasswordChar)
     $u.Url.Text = 'example-district.jamfcloud.com/'; $u.ClientId.Text = 'client-abc'; $u.Secret.Text = 'wrong-secret'
     $ok = & $u.DoSave
-    XCheck '  wrong secret: not saved, says why' (-not $ok -and -not (Test-JamfReady) -and $u.State.Text -like 'NOT SAVED: Jamf did not accept*') $u.State.Text
+    XCheck '  wrong secret: not saved, says why' (-not $ok -and -not (Test-JamfReady) -and $u.State.Text -like 'NOT SAVED: look-up client: Jamf did not accept*') $u.State.Text
     $u.Secret.Text = 'good-secret'
     $ok = & $u.DoSave
     XCheck '  right secret: saved, version shown, https added' ($ok -and (Test-JamfReady) -and $u.State.Text -match 'Signed in to https://example-district\.jamfcloud\.com \(Jamf Pro 11\.9\.0\)\. Saved\.' -and $u.SignOut.Enabled -and $u.Secret.Text -eq '') $u.State.Text
@@ -119,8 +153,96 @@ Remove-Item -LiteralPath $pg.Path, $ap -ErrorAction SilentlyContinue
 
 # ---- Manage > Device
 $tx = Format-JamfLookup $sn[$a2] (Find-JamfMobileDevice $sn[$a2])
-XCheck 'Manage text: in Jamf, Lost Mode, read only' ($tx -like 'IN JAMF*' -and $tx -match 'LOST MODE IS ON' -and $tx -match 'Status:\s+Managed, not supervised' -and $tx -match 'Read only') $tx
+XCheck 'Manage text: in Jamf, Lost Mode' ($tx -like 'IN JAMF*' -and $tx -match 'LOST MODE IS ON' -and $tx -match 'Status:\s+Managed, not supervised') $tx
 XCheck '  not in Jamf' ((Format-JamfLookup 'X1' $null) -like 'NOT IN JAMF*')
+
+# ---- Macs
+$script:JCalls.Clear()
+$m4 = Find-JamfDevice -Serial $sn[$a4] -Kind 'computer'
+XCheck 'Mac look-up: computer, managed, OS with build, FileVault on, ADE, PO' ($m4.Kind -eq 'computer' -and $m4.Managed -and $m4.OsVersion -eq '15.2 (24C101)' -and $m4.FileVault -eq $true -and $m4.Ade -eq $true -and $m4.PoNumber -eq 'PO-OLD-1' -and $m4.Model -like 'MacBook Air*' -and $m4.LastContact) "$($m4.OsVersion) | $($m4.FileVault) | $($m4.Ade)"
+XCheck '  asked the computers endpoint only' (@($script:JCalls | Where-Object { $_.Uri -match 'JSSResource' }).Count -eq 1 -and $script:JCalls[-1].Uri -match '/JSSResource/computers/serialnumber/')
+XCheck '  the user fields are not read' (-not ($m4.PSObject.Properties.Name -match 'user|real|email'))
+$r5 = Get-AuditRow $a5
+$f5 = @($r5.Flags)
+XCheck 'audit, Mac with problems: FileVault off, not ADE, stale check-in; no supervised flag' ($r5.Device.Kind -eq 'computer' -and ($f5 -contains 'FileVault off') -and ($f5 -contains 'Not enrolled through Automated Device Enrollment') -and @($f5 | Where-Object { $_ -match '^No Jamf check-in for \d+ days$' }).Count -eq 1 -and -not ($f5 -contains 'Not supervised')) ($f5 -join '; ')
+$r4m = Get-AuditRow $a4
+XCheck 'audit, Mac with no asset tag in Jamf: flagged' (@($r4m.Flags) -contains 'No asset tag in Jamf') (@($r4m.Flags) -join '; ')
+$mt = Format-JamfLookup $sn[$a5] $r5.Device
+XCheck 'Manage text for a Mac: check-in, FileVault OFF, not ADE' ($mt -match 'Check-in:' -and $mt -match 'FileVault:\s+OFF' -and $mt -match 'NOT through Automated') $mt
+$ru = Get-AuditRow 'JAMFONLY01'
+XCheck 'an unknown serial is tried as an iPad, then as a Mac' ($ru.Device.Kind -eq 'mobile')
+
+# ---- Update Jamf: no update client yet
+XCheck 'no update client: Update Jamf is off' (-not (Test-JamfWriteReady))
+$script:JCalls.Clear()
+$nr = Invoke-StationGoogleSync -AssetId $a1 -Kind 'HandOut'
+XCheck '  a hand-out of an iPad sends nothing, no retry' ($nr.Ok -and $nr.Text -eq '' -and -not @($script:JCalls | Where-Object { $_.Method -eq 'Put' }).Count -and -not (Get-GooglePending).ContainsKey($a1)) $nr.Text
+
+# ---- the update client
+Show-JamfDialog -Test {
+    param($u)
+    $u.WriteId.Text = 'client-rw'
+    $ok = & $u.DoSave
+    XCheck 'update client with no secret: not saved' (-not $ok -and $u.State.Text -like "NOT SAVED: type the update client*" -and -not (Test-JamfWriteReady)) $u.State.Text
+    $u.WriteSecret.Text = 'wrong'
+    $ok = & $u.DoSave
+    XCheck '  wrong secret: not saved, says which client' (-not $ok -and $u.State.Text -like 'NOT SAVED: update client: Jamf did not accept*') $u.State.Text
+    $u.WriteSecret.Text = 'write-secret'
+    $ok = & $u.DoSave
+    XCheck '  right secret: saved, both clients, look-up secret kept' ($ok -and (Test-JamfWriteReady) -and (Read-JamfSignIn).Secret -eq 'good-secret' -and $u.State.Text -match 'update client signed in too' -and $u.WriteSecret.Text -eq '') $u.State.Text
+}
+$raw = Get-Content -LiteralPath $script:JamfSignInPath -Raw
+XCheck '  neither secret is in the file as text' ($raw -notmatch 'write-secret' -and $raw -notmatch 'good-secret' -and (Read-JamfSignIn).WriteSecret -eq 'write-secret')
+
+# ---- Update Jamf: a hand-out (made-up student, in memory only)
+$script:IssuedByAsset[$a1] = @{ StudentId = 'TEST-STU-1'; Name = 'x'; At = '2026-12-14T10:00:00Z' }
+$oldPlace = $script:PlaceByAsset[$a1]
+$script:PlaceByAsset[$a1] = @{ StudentId = 'TEST-STU-1'; Action = 'Issued'; School = 'North School'; Location = 'North School'; OU = ''; At = '2026-12-14T10:00:00Z' }
+$plan = Get-JamfUpdatePlan -AssetId $a1 -Device (Find-JamfDevice -Serial $sn[$a1] -Kind 'mobile') -Kind 'HandOut' -Buildings @('Main', 'North School')
+$pf = @{}; foreach ($p in $plan) { $pf[$p.Field] = $p }
+XCheck 'plan: asset tag already right (not sent), username = student ID, building North School' (-not $pf.AssetTag.Send -and $pf.Username.Send -and $pf.Username.New -eq 'TEST-STU-1' -and $pf.Building.Send -and $pf.Building.New -eq 'North School') (($plan | ForEach-Object { "$($_.Field)=$($_.New)/$($_.Send)" }) -join ' ')
+$script:JCalls.Clear(); $script:JPut.Clear()
+$hr = Invoke-StationGoogleSync -AssetId $a1 -Kind 'HandOut'
+XCheck 'hand-out of an iPad: Jamf updated, said so' ($hr.Ok -and $hr.Text -like 'Jamf updated:*user*building*' -and $script:JPut.Count -eq 1) $hr.Text
+$x = $script:JPut[0].Body
+XCheck '  one PUT to the mobile device by serial, XML: username and building only' ($script:JPut[0].Uri -match "/JSSResource/mobiledevices/serialnumber/$([regex]::Escape($sn[$a1]))$" -and $x.mobile_device.location.username -eq 'TEST-STU-1' -and $x.mobile_device.location.building -eq 'North School' -and -not $x.mobile_device.general -and -not $x.mobile_device.location.real_name -and -not $x.mobile_device.location.email_address) $x.OuterXml
+XCheck '  no Google call, Google untouched' (-not @($script:JCalls | Where-Object { $_.Uri -match 'google' }).Count)
+$log = @(Import-Csv -LiteralPath $script:JamfChangesPath)
+XCheck '  logged in jamf-changes.csv, google-changes columns' (@($log | Where-Object { $_.AssetID -eq $a1 -and $_.Field -eq 'Username' -and $_.Result -eq 'sent' }).Count -eq 1 -and ((Get-Content -LiteralPath $script:JamfChangesPath -TotalCount 1) -eq 'TimestampUtc,AssetID,Serial,DeviceID,Field,Before,After,Result,Operator'))
+XCheck '  in the backups and the touch history' ((@(Get-BackupFiles) -contains $script:JamfChangesPath) -and @(Get-TouchRows -AssetId $a1 | Where-Object { $_.Kind -eq 'Jamf' -and $_.What -like 'Jamf: username*' }).Count -eq 1)
+
+# a building Jamf doesn't have: not sent, said so
+$script:PlaceByAsset[$a1].School = 'Nowhere Elementary'
+$plan = Get-JamfUpdatePlan -AssetId $a1 -Device (Find-JamfDevice -Serial $sn[$a1] -Kind 'mobile') -Kind 'HandOut' -Buildings @('Main')
+$b = @($plan | Where-Object { $_.Field -eq 'Building' })[0]
+XCheck 'a school Jamf has no building for: not sent, says so' (-not $b.Send -and $b.Note -like 'Jamf has no building named Nowhere Elementary*') $b.Note
+
+# ---- a check-in of a Mac: username cleared, missing asset tag filled
+$script:JCalls.Clear(); $script:JPut.Clear()
+$cr = Invoke-StationGoogleSync -AssetId $a4 -Kind 'CheckIn'
+$x = if ($script:JPut.Count) { $script:JPut[0].Body } else { $null }
+XCheck 'check-in of a Mac: PUT to the computer, username cleared, asset tag filled, nothing else' ($cr.Ok -and $script:JPut.Count -eq 1 -and $script:JPut[0].Uri -match '/JSSResource/computers/serialnumber/' -and $x.computer.general.asset_tag -eq $a4 -and $x.computer.location.username -eq '' -and -not $x.computer.location.building -and -not $x.computer.purchasing) "$($cr.Text) | $(if ($x) { $x.OuterXml })"
+
+# ---- a Mac out of a cart: the old slot label in Room is cleared
+$plan = Get-JamfUpdatePlan -AssetId $a4 -Device $m4 -Kind 'HandOut' -Buildings @('Main')
+$rm = @($plan | Where-Object { $_.Field -eq 'Room' })[0]
+XCheck 'a slot label left in Room is cleared when not in a cart' ($rm -and $rm.Send -and $rm.New -eq '') "$($rm.Now)"
+XCheck '  Jamf''s PO number is kept' (-not @($plan | Where-Object { $_.Field -eq 'PoNumber' }).Count)
+
+# ---- Jamf refuses: retry list, then the background retry sends it
+$script:JPutFail = 'Jamf refused the change: Invalid building'
+$fr = Invoke-StationGoogleSync -AssetId $a1 -Kind 'HandOut'
+XCheck 'refused: JAMF NOT UPDATED, on the retry list, logged failed' (-not $fr.Ok -and $fr.Text -like 'JAMF NOT UPDATED: Jamf refused*retry list*' -and (Get-GooglePending).ContainsKey($a1) -and (Get-GooglePending)[$a1].Error -like 'Jamf:*' -and @(Import-Csv -LiteralPath $script:JamfChangesPath | Where-Object { $_.AssetID -eq $a1 -and $_.Result -like 'failed*' }).Count -ge 1) $fr.Text
+$script:JPutFail = ''
+$oldUg = $cfg.UpdateGoogleOnHandOut; $cfg['UpdateGoogleOnHandOut'] = $true
+$script:GoogleRetryNext = @{}
+$script:JPut.Clear()
+$done = @(Invoke-GooglePendingAutoRetry -Max 3)
+XCheck 'background retry: Jamf told, off the list, no Google sign-in needed' ($done.Count -eq 1 -and $done[0].AssetId -eq $a1 -and $done[0].Ok -and $script:JPut.Count -eq 1 -and -not (Get-GooglePending).ContainsKey($a1)) (($done | ForEach-Object { "$($_.AssetId): $($_.Text)" }) -join ' / ')
+$cfg['UpdateGoogleOnHandOut'] = $oldUg
+$script:IssuedByAsset.Remove($a1)
+if ($oldPlace) { $script:PlaceByAsset[$a1] = $oldPlace } else { $script:PlaceByAsset.Remove($a1) }
+XCheck 'no call ever sent a name or email' (-not @($script:JCalls | Where-Object { $_.Body -match 'real_name|email|Made Up' }).Count)
 
 # ---- signing out
 Show-JamfDialog -Test { param($u) & $u.DoSignOut; XCheck 'Sign out deletes the saved secret' (-not (Test-JamfReady) -and -not (Test-Path -LiteralPath $script:JamfSignInPath) -and $u.State.Text -like 'Signed out*') $u.State.Text }

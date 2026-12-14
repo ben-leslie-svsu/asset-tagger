@@ -77,7 +77,7 @@ function Get-TouchRows {
     <#
         Every recorded touch, from the station's logs: When (UTC text), Kind,
         What, By, Note, AssetId, Serial. -AssetId / -Serial: only that device.
-        Kinds: Tagging, Hand-out, Check-in, Status, Google, Cart, Maintenance,
+        Kinds: Tagging, Hand-out, Check-in, Status, Google, Jamf, Cart, Maintenance,
         Audit. Student names are left out (the ID is enough to look them up).
     #>
     param([string]$AssetId = '', [string]$Serial = '')
@@ -102,9 +102,10 @@ function Get-TouchRows {
         $w = if ("$($r.Status)") { "Marked $(Get-ConditionLabel "$($r.Status)")" } else { 'Back in service' }
         & $add $r.TimestampUtc 'Status' $w $r.Operator $r.Notes $r.AssetID $r.Serial
     }
-    # One Google action can write several rows (status, then notes): one touch.
+    # One Google (or Jamf) action can write several rows (status, then notes): one touch.
+    foreach ($src in @(@{ Kind = 'Google'; Path = $script:GoogleChangesPath }, @{ Kind = 'Jamf'; Path = $script:JamfChangesPath })) {
     $g = [ordered]@{}
-    foreach ($r in (& $read $script:GoogleChangesPath)) {
+    foreach ($r in (& $read $src.Path)) {
         if (-not (& $hit $r.AssetID $r.Serial)) { continue }
         $k = "$($r.TimestampUtc)|$($r.Operator)|$($r.AssetID)|$($r.Serial)"
         if (-not $g.Contains($k)) { $g[$k] = @{ R = $r; F = New-Object System.Collections.ArrayList; Bad = $false } }
@@ -114,7 +115,8 @@ function Get-TouchRows {
     }
     foreach ($e in $g.Values) {
         $r = $e.R
-        & $add $r.TimestampUtc 'Google' ("Google: $(@($e.F) -join ', ')" + $(if ($e.Bad) { ' (failed)' } else { '' })) $r.Operator '' $r.AssetID $r.Serial
+        & $add $r.TimestampUtc $src.Kind ("$($src.Kind): $(@($e.F) -join ', ')" + $(if ($e.Bad) { ' (failed)' } else { '' })) $r.Operator '' $r.AssetID $r.Serial
+    }
     }
     foreach ($r in (& $read $script:CartLogPath)) {
         if (-not (& $hit $r.AssetID $r.Serial)) { continue }

@@ -758,6 +758,11 @@ function Invoke-StationGoogleSync {
     # is not told, and nothing goes on the retry list. One left there from
     # before its type was set comes off it.
     if (${function:Test-DeviceUsesGoogle} -and -not (Test-DeviceUsesGoogle $AssetId)) {
+        # An iPad or Mac: Jamf is told instead, with an update client (26-Jamf.ps1).
+        if (${function:Invoke-StationJamfSync} -and (Get-JamfKind (Get-DeviceType $AssetId))) {
+            if ($null -ne $Found -and "$($Found.Source)" -ne 'Jamf') { $Found = $null }
+            return (Invoke-StationJamfSync -AssetId $AssetId -Kind $Kind -Found $Found)
+        }
         if ($was) { try { Add-GooglePendingRow $AssetId $sn $Kind 'done' } catch { } }
         return @{ Ok = $true; Text = '' }
     }
@@ -907,9 +912,27 @@ function Invoke-GooglePendingAutoRetry {
     if (-not $cfg.UpdateGoogleOnHandOut) { return @() }
     $pend = Get-GooglePending
     if (-not $pend.Count) { return @() }
-    if (-not (Read-GoogleSignIn) -or -not (Test-GoogleCanWrite) -or (Test-GoogleUnreachable)) { return @() }
     $now = Get-Date
-    $due = @($pend.Values | Where-Object { -not $script:GoogleRetryNext.ContainsKey($_.AssetId) -or $script:GoogleRetryNext[$_.AssetId] -le $now } |
+    # iPads and Macs waiting for Jamf first (26-Jamf.ps1): looked up in Jamf,
+    # updated once Jamf has them. They don't need a Google sign-in.
+    $jamfOk = [bool](${function:Test-JamfWriteReady} -and (Test-JamfWriteReady))
+    $isJamf = { param($a) [bool](${function:Get-JamfKind} -and (Get-JamfKind (Get-DeviceType $a))) }
+    $jdue = @($pend.Values | Where-Object { $jamfOk -and (& $isJamf $_.AssetId) -and (-not $script:GoogleRetryNext.ContainsKey($_.AssetId) -or $script:GoogleRetryNext[$_.AssetId] -le $now) } | Sort-Object { $_.AssetId })
+    foreach ($p in @($jdue | Select-Object -First $Max)) {
+        $a = $p.AssetId
+        $script:GoogleRetryNext[$a] = $now
+        if (-not $script:AssignedById.ContainsKey($a)) { Add-GooglePendingRow $a $p.Serial $p.Action 'done' 'no longer at the station'; continue }
+        $sn = [string]$script:AssignedById[$a]
+        if (-not $sn) { continue }
+        try { $jd = Find-JamfDevice -Serial $sn -Kind (Get-JamfKind (Get-DeviceType $a)) -Write } catch { break }
+        if (-not $jd) { continue }
+        $r = Invoke-StationJamfSync -AssetId $a -Kind (Get-GoogleRetryKind $a) -Found $jd
+        if (-not $r.Ok) { $script:GoogleRetryNext[$a] = $now.AddHours(1) }
+        [void]$out.Add(@{ AssetId = $a; Ok = [bool]$r.Ok; Text = [string]$r.Text })
+        Update-GoogleRows @($a)
+    }
+    if (-not (Read-GoogleSignIn) -or -not (Test-GoogleCanWrite) -or (Test-GoogleUnreachable)) { return @($out) }
+    $due = @($pend.Values | Where-Object { -not (& $isJamf $_.AssetId) -and -not $script:GoogleRetryNext.ContainsKey($_.AssetId) -or $script:GoogleRetryNext[$_.AssetId] -le $now } |
         Sort-Object { if ($script:GoogleRetryNext.ContainsKey($_.AssetId)) { $script:GoogleRetryNext[$_.AssetId].Ticks } else { 0 } }, { $_.AssetId })
     foreach ($p in @($due | Select-Object -First $Max)) {
         $a = $p.AssetId
@@ -954,7 +977,7 @@ function Invoke-GoogleRetryTick {
     $ok = @($done | Where-Object { $_.Ok })
     if ($ok.Count -and -not $script:ManageOn -and $pnlStatus.BackColor -eq $clrIdle) {
         $what = @($ok | ForEach-Object { "$($_.AssetId): $($_.Text)" }) -join ' '
-        Set-Status 'GOOGLE CAUGHT UP' "$what It was on the retry list; the station sent it once the Chromebook showed up in Google." 'idle'
+        Set-Status 'CAUGHT UP' "$what It was on the retry list; the station sent it once the device showed up in Google or Jamf." 'idle'
     }
 }
 

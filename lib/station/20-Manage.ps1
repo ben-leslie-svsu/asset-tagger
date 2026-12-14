@@ -604,11 +604,11 @@ function New-ManageWindow {
         $u.Station.Text = Get-ManageStationText $t
         if (-not $t.Serial) { $u.GoogleDev.Text = $t.Note }
         elseif ($t.Tagged -and ${function:Test-DeviceUsesGoogle} -and -not (Test-DeviceUsesGoogle $t.AssetId)) {
-            # An iPad: Jamf's side instead, when signed in to Jamf (26-Jamf.ps1).
+            # An iPad or Mac: Jamf's side instead, when signed in to Jamf (26-Jamf.ps1).
             $ty = Get-DeviceType $t.AssetId
             if (${function:Test-JamfType} -and (Test-JamfType $ty) -and (Test-JamfReady)) {
                 & $u.Say $u.GoogleDev 'Looking it up in Jamf...'
-                try { $u.GoogleDev.Text = Format-JamfLookup $t.Serial (Find-JamfMobileDevice $t.Serial) }
+                try { $u.GoogleDev.Text = Format-JamfLookup $t.Serial (Find-JamfDevice -Serial $t.Serial -Kind (Get-JamfKind $ty)) }
                 catch { $u.GoogleDev.Text = "COULD NOT LOOK IT UP IN JAMF`r`n`r`n$($_.Exception.Message)" }
             }
             elseif (${function:Test-JamfType} -and (Test-JamfType $ty)) { $u.GoogleDev.Text = "$(Get-NotInGoogleText $t.AssetId)`r`n`r`nSign in to Jamf (Setup > Jamf sign-in...) to see it in Jamf." }
