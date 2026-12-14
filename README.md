@@ -1686,6 +1686,24 @@ back.
   Saved audits keep the Jamf status in the `GoogleStatus` column
   (`Jamf: Managed, supervised`, or `NOT IN JAMF`).
 
+### iPads and Macs in Jamf (`28-JamfDevices.ps1`)
+
+Reports > iPads and Macs in Jamf... `Update-JamfDeviceCopy` pages through
+`GET /api/v2/mobile-devices/detail` (sections GENERAL, HARDWARE,
+USER_AND_LOCATION, PURCHASING) and `GET /api/v1/computers-inventory` (falls
+back to v4 on 404; GENERAL, HARDWARE, OPERATING_SYSTEM, USER_AND_LOCATION,
+PURCHASING), 200 a page, and resolves Macs' `buildingId` with
+`GET /api/v1/buildings` (update client first, for Read Buildings). It saves
+`data\jamf-devices.csv` (`Kind,JamfId,Serial,Name,AssetTag,Model,OsVersion,
+Managed,Supervised,LastSeen,Building,Room,PoNumber`): from
+userAndLocation only building and room are kept. Not backed up (it can be
+read again). `Get-JamfInventoryRows` matches it to the station by serial
+(statuses NotInAts, NoTag, TagUsed, WrongType, TagDiffers, InAts, NotInJamf);
+`Select-JamfInventoryRows` filters by kind, building, room, status and text.
+Add checked to ATS builds a `Get-OldListPlan` from the Jamf asset tags and
+serials and runs `Invoke-OldListImport` (source "Jamf Pro", so Undo last
+import works), then `Set-DeviceType`. Set type from Jamf fixes WrongType rows.
+
 ## Manage (carts, batch actions, reports)
 
 The **Manage** button in the top row (and right-click > **Manage this

@@ -1503,6 +1503,35 @@ device goes on the same retry list as Google's; the background retry sends it on
 logged in <code>data\jamf-changes.csv</code> and shows in the device's touch history. Nothing is sent to an iPad's
 screen, and no commands: those still come from Jamf policies. Extension attributes aren't sent yet.</p>
 
+<h3 id="jamfdevices">iPads and Macs in Jamf</h3>
+<p><strong>Reports &gt; iPads and Macs in Jamf...</strong> lists every iPad and Mac in Jamf Pro beside what the station
+knows about it. Press <span class="btn">Refresh from Jamf</span> to read the list (it is saved, so the window opens at
+once next time; refresh it when Jamf has changed). The look-up client is enough; to show Macs' building names, the
+update client (or the look-up client's role) needs Read Buildings.</p>
+<p><strong>Filter</strong> by kind (iPads, Macs or both), building, room (the rooms of the building picked), status, or
+any text in Find (serial, name, asset tag, model, PO). Click a column heading to sort by it; click again to reverse.
+The statuses:</p>
+<ul>
+  <li><em>Not in ATS: can be added</em>: Jamf has it with an asset tag; the station doesn't have it.</li>
+  <li><em>Not in ATS: no asset tag in Jamf</em>: tag it at the station as usual (Tag devices, Type iPad or Mac).</li>
+  <li><em>Not in ATS: its asset tag is used here</em>: Jamf's asset tag is already on another device at the station.
+      Check both.</li>
+  <li><em>In ATS as another type</em>: tagged here, but as a Chromebook (say).</li>
+  <li><em>In ATS: asset tag differs</em>: the station and Jamf have different asset tags for it.</li>
+  <li><em>In ATS</em>: all agrees. <em>Needs attention</em> shows everything else.</li>
+  <li><em>Tagged here, not in Jamf</em>: an iPad or Mac at the station that Jamf doesn't have.</li>
+</ul>
+<p>Tick devices (or <span class="btn">Check all shown</span> after filtering), then:</p>
+<ul>
+  <li><span class="btn">Add checked to ATS</span>: the ticked devices that can be added go into the station with their
+      asset tag from Jamf, recorded as iPad or Mac, ready to hand out. You see how many first; anything that can't be
+      added is listed and left alone. Nothing prints. <strong>Fix &gt; Undo last import</strong> takes them back.</li>
+  <li><span class="btn">Set type from Jamf</span>: ticked devices tagged here as another type become iPad or Mac.</li>
+  <li><span class="btn">Save as CSV...</span>: the rows as shown, for a spreadsheet.</li>
+</ul>
+<p>The saved list (<code>data\jamf-devices.csv</code>) holds no student data: only building and room are kept from
+Jamf's location fields, never the username, name or email.</p>
+
 <h3 id="shortcut">A Start menu shortcut</h3>
 <p>To start the station from the Start menu or the taskbar, run this once in PowerShell from the station folder:</p>
 <pre><code>powershell -NoProfile -ExecutionPolicy Bypass -File tools\Install-Shortcut.ps1</code></pre>
