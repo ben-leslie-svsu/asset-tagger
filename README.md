@@ -1456,6 +1456,20 @@ Drive, check that your district allows student records there; a district
 shared drive is the safer home. The roster (`students.csv`) is backed up too -
 see Backups for why.
 
+### Working on (`27-WorkType.ps1`)
+
+A `ToolStripComboBox` at the right of the menu bar (`$cboWork`) picks the
+type the station works on (`$script:WorkType`, saved as `WorkingType` in
+config.json; default: the default device type). `Get-ListIds` keeps only
+that type outside Tag devices (`Select-WorkTypeIds`; asset IDs on no device
+yet count as the default type) and drops the Google-only Chromebooks unless
+it is a Google type; the row cache is keyed on it. `Test-WrongWorkType` stops
+Hand out, Check in and Bulk return scans of another type;
+`Invoke-WorkspaceScan` refuses Chromebooks when it is not a Google type;
+Manage > Device, the batch list and cart filling refuse other types
+(`Get-WrongWorkTypeText`). Audits are not filtered. Changing it moves Tag
+devices' Type box to the same type.
+
 ### Device types (`25-DeviceTypes.ps1`)
 
 Each device has a type: Chromebook, iPad, Mac, Windows or Other. The **Type** box

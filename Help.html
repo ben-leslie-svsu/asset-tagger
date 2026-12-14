@@ -201,6 +201,21 @@ hand-outs, check-ins and carts (<a href="#jamfupdate">Update Jamf</a>).</li>
 <p>The list has a <strong>Type</strong> column after Serial, and typing <em>iPad</em> in Find shows just the iPads.
 To change a device that's already tagged, select it (or several), then <strong>right-click &gt; Device type</strong>.
 Manage &gt; Device shows the type on the station side. Every device tagged before types existed is a Chromebook.</p>
+<h3 id="worktype">One type at a time: Working on</h3>
+<p>The <strong>Working on</strong> box at the right end of the menu bar picks the device type the station works on:
+<em>Chromebook</em>, <em>iPad</em>, <em>Mac</em> and so on. Hand out, Check in and Manage then list and act on that type
+only, so Chromebooks and iPads are never mixed there:</p>
+<ul>
+<li>The list shows only devices of that type. Blank asset IDs (not on a device yet) show with Chromebook.</li>
+<li>Scanning a device of another type does nothing. The banner says <em>WRONG DEVICE TYPE</em> and which type it
+is. Pick that type in Working on to work on it.</li>
+<li>Manage &gt; Device won't show a device of another type, a batch with one in its list does nothing and names it,
+and a cart won't take one.</li>
+<li><strong>Audits take every type</strong>, whatever Working on says, so one walk through a room checks
+everything.</li>
+<li>Tag devices' Type box follows Working on, so new devices are tagged as that type. You can still change it.</li>
+</ul>
+<p>Working on is remembered after a restart.</p>
 
 <h2 id="colours">3. What the colours mean</h2>
 <table>

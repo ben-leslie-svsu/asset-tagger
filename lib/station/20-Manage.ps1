@@ -600,6 +600,9 @@ function New-ManageWindow {
         $v = $u.Dev.Text.Trim()
         if (-not $v) { $u.Station.Text = ''; $u.GoogleDev.Text = ''; & $u.Refresh; return }
         $t = Resolve-ManageTarget $v
+        # Another type than Working on (27-WorkType.ps1): not shown, nothing to act on.
+        $wt = if ($t.Tagged -and ${function:Get-WrongWorkTypeText}) { Get-WrongWorkTypeText $t.AssetId } else { '' }
+        if ($wt) { $u.Station.Text = "WRONG DEVICE TYPE`r`n`r`n$wt"; $u.GoogleDev.Text = ''; & $u.Refresh; return }
         $u.Target = $t
         $u.Station.Text = Get-ManageStationText $t
         if (-not $t.Serial) { $u.GoogleDev.Text = $t.Note }
@@ -820,6 +823,9 @@ function New-ManageWindow {
         # A cart's own barcode picks that cart.
         $other = Resolve-CartScan $v
         if ($other) { & $u.FillCarts $other.Id; $u.CartScan.Text = ''; $u.CartResult.Text = "Cart $($other.Id) picked. Scan its devices."; return }
+        $vd = Resolve-Device $v
+        $wt = if ($vd.State -eq 'tagged' -and ${function:Get-WrongWorkTypeText}) { Get-WrongWorkTypeText $vd.AssetId } else { '' }
+        if ($wt) { $u.CartResult.Text = "NOT PUT IN: $wt"; return }
         try {
             $r = Add-DeviceToCart -Device $v -CartId $c.Id -Slot ([int]$u.CartSlot.Value)
             $u.CartResult.Text = $r.Text
@@ -891,6 +897,12 @@ function New-ManageWindow {
         $k = & $u.ActionKey
         $targets = @(Get-ManageTargets (& $u.ListLines))
         if (-not $targets.Count) { $u.BatchResult.Text = 'The list is empty: scan devices into it first.'; return }
+        # Every device must be of the type being worked on (27-WorkType.ps1).
+        $wrong = if (${function:Get-WrongWorkTypeText}) { @($targets | Where-Object { $_.Tagged -and (Get-WrongWorkTypeText $_.AssetId) }) } else { @() }
+        if ($wrong.Count) {
+            $u.BatchResult.Text = "NOTHING DONE: the station is working on $($script:WorkType), and the list has other types: " + (@($wrong | ForEach-Object { "$($_.AssetId) ($(Get-DeviceType $_.AssetId))" }) -join ', ') + '. Take them off the list, or pick their type in Working on (top right of the menu bar).'
+            return
+        }
         $n = $targets.Count
         $what = "$n device$(if ($n -ne 1) { 's' })"
         $reason = ''; $decom = $false; $cartId = ''; $ou = ''; $comment = ''

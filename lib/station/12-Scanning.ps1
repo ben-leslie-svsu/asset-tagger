@@ -718,6 +718,8 @@ function Invoke-HandOutScan([string]$Value) {
         Set-Status 'NOT A TAGGED DEVICE' "'$Value' is not an asset tag or serial of a device this station has, and not a Chromebook in Google either. Nothing was done. Tag new boxes in Tag new devices first." 'error'
         return
     }
+    # Another type than Working on (27-WorkType.ps1): nothing is done.
+    if (${function:Test-WrongWorkType} -and (Test-WrongWorkType $d.AssetId)) { return }
     Select-DeviceRow $d.AssetId
     if (-not $script:PendingStudent) {
         $cond = Get-DeviceCondition $d.AssetId
@@ -757,6 +759,7 @@ function Invoke-BulkReturnScan([string]$Value) {
         Set-Status 'NOT A TAGGED DEVICE' "'$Value' is not an asset tag or serial of a device this station has tagged. Nothing was checked in." 'error'
         return
     }
+    if (${function:Test-WrongWorkType} -and (Test-WrongWorkType $d.AssetId)) { return }
     $a = $d.AssetId
     Select-DeviceRow $a
     if ($null -eq $script:BulkReturnCount) { $script:BulkReturnCount = 0 }
@@ -830,6 +833,10 @@ function Invoke-CheckInScan([string]$Value) {
         # A Chromebook in Google Workspace the station doesn't have yet: added.
         if (Invoke-WorkspaceScan $Value 'CheckIn') { return }
         Set-Status 'NOT A TAGGED DEVICE' "'$Value' is not an asset tag or serial of a device this station has, and not a Chromebook in Google either. Nothing was checked in." 'error'
+        return
+    }
+    if (${function:Test-WrongWorkType} -and (Test-WrongWorkType $d.AssetId)) {
+        if ($pd -and $pd.AssetId -ne $d.AssetId) { Clear-PendingDevice; $lblStatusSub.Text += " $($pd.AssetId) was not checked in." }
         return
     }
     Select-DeviceRow $d.AssetId

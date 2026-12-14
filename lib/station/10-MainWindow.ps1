@@ -746,6 +746,12 @@ function Get-ListIds {
     # saved copy of Google's list, that the station doesn't have.
     $ws = if (${function:Get-WorkspaceListIds}) { @(Get-WorkspaceListIds) } else { @() }
     $own = @(@($script:Pool) + $extra)
+    # Only the type being worked on (27-WorkType.ps1); the Chromebooks from
+    # Google's list only when that is a Google type.
+    if (${function:Select-WorkTypeIds}) {
+        $own = @(Select-WorkTypeIds $own)
+        if (-not (Test-WorkTypeGoogle)) { $ws = @() }
+    }
     # Only the devices of the OUs picked, unless Find has text (21-Workspace.ps1).
     if (${function:Get-SchoolListFilter}) {
         $f = Get-SchoolListFilter
@@ -766,7 +772,7 @@ function Get-RowCacheSig {
     $files = @($script:AssignPath, $script:GoogleDevicesPath) + @(foreach ($n in 'asset_ids.csv', 'device-staging.csv', 'device-places.csv', 'old-list.csv', 'carts.csv', 'cart-log.csv', 'device-types.csv', 'device-status.csv', 'import-followups.csv', 'students.csv') { Join-Path $d $n })
     $t = foreach ($p in $files) { if ($p -and [IO.File]::Exists($p)) { [IO.File]::GetLastWriteTimeUtc($p).Ticks } else { 0 } }
     $ous = if (${function:Get-DistributionOus}) { @(Get-DistributionOus) -join ';' } else { '' }
-    return "$($script:ScanMode)|$ous|$($t -join ',')"
+    return "$($script:ScanMode)|$($script:WorkType)|$ous|$($t -join ',')"
 }
 function Find-CachedRow([string]$Id) {
     foreach ($c in @($script:RowCache.Values)) { $it = $c.Items[$Id]; if ($it) { return $it } }

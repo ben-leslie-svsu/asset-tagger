@@ -635,6 +635,16 @@ function Invoke-WorkspaceScan {
         happened), $false when Google doesn't know it either.
     #>
     param([string]$Value, [string]$For = 'HandOut')
+    # Working on a type that isn't in Google (27-WorkType.ps1): a Chromebook
+    # Google knows is the wrong type; anything else is not a device at all.
+    if (${function:Test-WorkTypeGoogle} -and -not (Test-WorkTypeGoogle)) {
+        $w = Find-WorkspaceDevice $Value
+        if ($w -and -not $w.Error) {
+            Set-Status 'WRONG DEVICE TYPE' "'$Value' is a Chromebook in Google Workspace; the station is working on $($script:WorkType). Nothing was done. To work on it, pick Chromebook in Working on (top right of the menu bar)." 'error'
+            return $true
+        }
+        return $false
+    }
     $w = Find-WorkspaceDevice $Value
     if (-not $w) {
         if (Test-UnknownStudent $Value) { return $true }
