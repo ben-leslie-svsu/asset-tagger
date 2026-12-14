@@ -1142,6 +1142,13 @@ on this PC and isn't backed up - Refresh makes it again.</div>
       or <strong>issues.csv</strong> open in Excel, or a sync client copying it. The station waits a few seconds first,
       then gives up and saves nothing. Close the file and try again. If a tag label printed but was not saved, throw it
       away and scan the serial again - the same asset ID prints again.</dd>
+  <dt>A box says "The station could not start".</dt>
+  <dd>Something stopped the station before its window opened - most often <strong>config.json</strong> broken by a hand
+      edit. The box gives the reason. Fix it (or put back config.json from a backup) and start the station again. Send
+      the message to IT if you can't tell what it means.</dd>
+  <dt>Untag says the device "is still checked out" and to check it in by hand.</dt>
+  <dd>The untag was saved, but the check-in could not be (usually <strong>issues.csv</strong> open in Excel). Close the
+      file, then check the device in from <strong>Students</strong> or by scanning it in <span class="btn">Check in</span>.</dd>
   <dt>The scan did nothing, or put text somewhere odd.</dt>
   <dd>The cursor was not in the scan box (its frame was amber). Click into the big box right above the list and scan again.</dd>
   <dt>It says the serial is not valid.</dt>

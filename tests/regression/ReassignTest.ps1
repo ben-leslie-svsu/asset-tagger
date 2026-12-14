@@ -175,6 +175,27 @@ Check 'a failed print says so and logs nothing'  ((Get-Log).Count -eq $n0 -and $
 Check 'the menu has Reprint asset tag'           ($src -match "ToolStripMenuItem 'Reprint asset tag'" -and $src -match '\$miReprint\.Enabled = \$miReassign\.Enabled')
 
 Write-Host "`n--- 4. untag any row ---"
+# A locked log: the Void is saved first, so nothing changes - not even the
+# hand-out, which must not be checked in when the untag isn't saved.
+$n0 = (Get-Log).Count; $sn6 = $script:AssignedById['1006']
+$logBytes = [IO.File]::ReadAllBytes($script:AssignPath)
+$script:IssuedByAsset = @{ '1006' = @{ Name = 'Test Student'; StudentId = '0' } }
+$script:ReturnCalls = 0
+function Invoke-Return([string]$AssetId, [string]$Note) { $script:ReturnCalls++; $script:IssuedByAsset.Remove($AssetId) }
+$fs = [System.IO.File]::Open($script:AssignPath, 'Open', 'ReadWrite', 'None')
+$err = ''; try { $null = Invoke-Untag -AssetId '1006' } catch { $err = $_.Exception.Message }
+$fs.Close()
+Check 'a locked log: Untag says so'             ($err -match 'open or locked') $err
+Check '  and nothing changed'                   ((Get-Log).Count -eq $n0 -and $script:AssignedById['1006'] -eq $sn6 -and $script:ReturnCalls -eq 0 -and $script:IssuedByAsset.ContainsKey('1006')) "log $((Get-Log).Count)/$n0 sn $($script:AssignedById['1006']) returns $($script:ReturnCalls) issued $($script:IssuedByAsset.Count)"
+# A check-in that can't be saved: the untag stands, and the banner says to check it in by hand.
+function Invoke-Return([string]$AssetId, [string]$Note) { throw 'issues.csv is locked' }
+$r = Invoke-Untag -AssetId '1006'
+Check 'check-in not saved: still untagged'      (-not $script:AssignedById.ContainsKey('1006') -and (Get-Log)[-1].Status -eq 'Void')
+Check '  and the banner says check it in by hand' ($r.Kind -eq 'error' -and $r.Sub -match 'check it in by hand') $r.Sub
+$script:IssuedByAsset = @{}
+Remove-Item Function:\Invoke-Return
+[IO.File]::WriteAllBytes($script:AssignPath, $logBytes)
+Initialize-Data
 $n0 = (Get-Log).Count; $script:Calls.Clear()
 $script:LastAssetId = '1003'; $script:LastSerial = 'EEE55555'
 $r = Invoke-Untag -AssetId '1003' -Batch 'PO-9'
@@ -288,6 +309,23 @@ Check 'Reassign is not a bottom button'         (@($btnLines | Where-Object { $_
 Check '  it is in the Fix menu instead'          ($src -match "New-MenuItem 'Reassign or untag an asset ID\.\.\.' \{ Invoke-MenuButton \`$btnReassign \}")
 Check 'the list has a right-click entry'        ($src -match '\$lvPool\.ContextMenuStrip\s*=\s*\$cmPool')
 Check 'the button starts on the selected row'   ($src -match 'Show-ReassignDialog -Owner \$form -AssetId \(Get-SelectedTaggedId\)')
+
+Write-Host "`n--- replaying a hand-edited log ---"
+$keepLog = $script:AssignPath
+$script:AssignPath = Join-Path $Tmp 'edited.csv'
+Set-Content $script:AssignPath @(
+    $script:AssignHeader,
+    '"1001","XXX11111","Assigned","2026-11-01T10:00:00Z","op",""',
+    '"1002","XXX11111","Assigned","2026-11-01T11:00:00Z","op","edited by hand"',
+    '"1001","XXX11111","Void","2026-11-01T12:00:00Z","op",""',
+    '"1003","YYY11111","Assigned","2026-11-01T13:00:00Z","op",""',
+    '"1003","ZZZ11111","Assigned","2026-11-01T14:00:00Z","op","no Void before it"'
+) -Encoding UTF8
+Initialize-Data
+Check 'a Void keeps a serial paired with another ID' ($script:AssignedBySerial['XXX11111'] -eq '1002') "$($script:AssignedBySerial['XXX11111'])"
+Check 'an Assigned with no Void drops the old serial' (-not $script:AssignedBySerial.ContainsKey('YYY11111') -and $script:AssignedBySerial['ZZZ11111'] -eq '1003')
+$script:AssignPath = $keepLog
+Initialize-Data
 
 Remove-Item $Tmp -Recurse -Force
 Write-Host ("`n================  {0} passed, {1} failed  ================" -f $pass, $fail)

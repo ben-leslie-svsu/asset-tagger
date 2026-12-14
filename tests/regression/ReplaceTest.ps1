@@ -156,6 +156,13 @@ Check 'a failed print throws'                 $threw
 Check 'and records nothing'                   ((Get-LogLines) -eq $lines0 -and $script:Queue.Count -eq $q0 -and ($script:Queue -contains '1007'))
 $threw = $false; try { $null = Invoke-LabelReplacement -Plan (P 'AAA11111' '1006') } catch { $threw = $true }
 Check 'a refused plan cannot be printed'      ($threw -and $script:Printed.Count -eq $n0)
+# A locked log: both rows are one write, made before anything in memory changes.
+$lines0 = Get-LogLines; $q0 = $script:Queue.Count
+$fs = [System.IO.File]::Open($script:AssignPath, 'Open', 'ReadWrite', 'None')
+$threw = $false; try { $null = Invoke-LabelReplacement -Plan (P 'NEWDEV8888' '1007') } catch { $threw = $true }
+$fs.Close()
+Check 'a locked log: recording throws'        $threw
+Check '  and nothing changed in memory'       ((Get-LogLines) -eq $lines0 -and $script:Queue.Count -eq $q0 -and ($script:Queue -contains '1007') -and -not $script:AssignedById.ContainsKey('1007') -and -not $script:AssignedBySerial.ContainsKey('NEWDEV8888'))
 
 Write-Host "`n--- 6. on Avery sheets it joins the batch ---"
 $script:IsAvery = $true

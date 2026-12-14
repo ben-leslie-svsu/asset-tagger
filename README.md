@@ -285,7 +285,7 @@ Once you pick a file you get a dialog that:
 If nothing is auto-detected, the dialog says so and waits for you to choose.
 
 Blanks are skipped and duplicates are collapsed automatically. The result is
-written to `asset_ids.csv` in this folder, so it persists across restarts.
+written to `data\asset_ids.csv`, so it persists across restarts.
 
 > Importing never un-tags anything. Assignments live in `assignments.csv`, and
 > an ID that's already been used stays used even if you re-import the list.
@@ -1040,8 +1040,9 @@ banner and appends the details (time, message, script line and stack) to
 
 Writes to `assignments.csv` and `issues.csv` retry for about 3 seconds if the
 file is locked (Excel, a sync client, a backup copy), then fail with a plain
-message and save nothing. Each action is saved before the station changes its
-own state:
+message and save nothing. A write that fails part-way is cut back before the
+retry, so a row is never saved twice. Each action is saved before the station
+changes its own state:
 
 * **Tagging** - the Assigned row is written before the asset ID is used up. If
   the write fails the banner says **LABEL PRINTED BUT NOT SAVED**; throw that
@@ -1049,6 +1050,31 @@ own state:
 * **Reassign** - the Void and Assigned rows are written together in one write,
   so a pairing is never half-changed. If the corrected label printed but the
   save failed, the window says so; click Reassign again with printing unticked.
+* **Replace a label** - the Assigned and Reprint rows go in one write, before the
+  asset ID leaves the list.
+* **Untag** - the Void row is written first, then a device that was out is
+  checked in. If only the check-in can't be saved, the device stays untagged and
+  the red banner says to check it in by hand.
+* **Void last** and a failed save while tagging on **Avery** sheets also take the
+  label off the waiting sheet, so the next sheet never prints one asset ID twice.
+
+Files the station rewrites whole - `config.json`, `asset_ids.csv`,
+`students.csv`, `carts.csv`, the saved copy of Google's list and the Google
+sign-in file - are written to `<file>.tmp` first and then swapped in
+(`Write-TextFileAtomic`), so a crash or power cut mid-save never leaves one cut
+short.
+
+**Start-up errors.** The launchers hide the console window, so an error before
+the window opens (a `config.json` broken by a hand edit, say) is shown in a
+**The station could not start** message box. The command-line modes
+(`-SelfTest`, `-TestImport`, `-TestTemplate`, `-ImportExisting`, `-UiTest`)
+still print to the console.
+
+**Files from other systems.** Rosters, asset lists and old lists exported by
+other systems often have no byte-order mark. The station reads a file's BOM if
+it has one; otherwise it reads it as UTF-8 when it is valid UTF-8, and in the
+PC's ANSI code page (Excel's plain "CSV") when it isn't, so accented names come
+through intact (`Read-TextFileAuto`).
 
 ## Duplicate protection
 
@@ -1056,6 +1082,14 @@ Scanning a serial that is already tagged shows an amber **ALREADY TAGGED**
 banner naming the existing asset ID, and **nothing is printed and no asset ID is
 consumed**. It works whether the scanner sends the bare serial or a prefixed
 form like `S/N: 5CG1234ABC`.
+
+**Prefixes (`StripPrefixes`).** At most one prefix comes off a scan - the
+longest that matches. A prefix followed by a separator (`SN: X`, `SN X`,
+`S/N:X`) always comes off. One run straight into the serial (`SN5CG1234ABC`)
+comes off only when the whole value fails `SerialPattern` and what is left
+passes it, so a real serial that starts with `SN` is never cut short. With the
+default loose `SerialPattern` a run-in `SN` therefore stays; if a scanner ever
+sends one, set a tighter pattern (for example `^[A-Z0-9]{10}$`).
 
 **Box QR codes.** HP boxes carry a QR code holding a GS1 Digital Link, e.g.
 `https://hpsmart.com/QRC/I0B/01/00199251611490/21/CND6201G0W?240=...`. The
@@ -1414,7 +1448,8 @@ two columns, serial and asset number.
 **Privacy.** `issues.csv` holds student names and IDs, and it is backed up like
 `assignments.csv`, including to `BackupFolder`. If that is a personal Google
 Drive, check that your district allows student records there; a district
-shared drive is the safer home. The roster itself is deliberately not backed up.
+shared drive is the safer home. The roster (`students.csv`) is backed up too -
+see Backups for why.
 
 ### Schools: staging, location and OU
 

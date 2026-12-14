@@ -228,11 +228,11 @@ function Save-GoogleSignIn([string]$RefreshToken, [string]$Email, [string]$Scope
     $o = [ordered]@{
         Email     = $Email
         Scope     = $Scope
-        SavedUtc  = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')
+        SavedUtc  = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture)
         WindowsUser = "$env:USERDOMAIN\$env:USERNAME"
         Token     = (ConvertFrom-SecureString -SecureString $sec)   # DPAPI, this user on this PC
     }
-    ($o | ConvertTo-Json) | Set-Content -LiteralPath $script:GoogleSignInPath -Encoding UTF8
+    Write-TextFileAtomic -Path $script:GoogleSignInPath -Lines @(($o | ConvertTo-Json))
 }
 
 function Read-GoogleSignIn {
@@ -810,7 +810,7 @@ function Write-GoogleChange {
     if (-not (Test-Path -LiteralPath $script:GoogleChangesPath)) {
         Set-Content -LiteralPath $script:GoogleChangesPath -Value 'TimestampUtc,AssetID,Serial,DeviceID,Field,Before,After,Result,Operator' -Encoding UTF8
     }
-    $f = @([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ'), $AssetId, $Device.Serial, $Device.DeviceId, $Row.Field, $Row.Now, $Row.New, $Result, $env:USERNAME)
+    $f = @([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture), $AssetId, $Device.Serial, $Device.DeviceId, $Row.Field, $Row.Now, $Row.New, $Result, $env:USERNAME)
     Add-LogLines $script:GoogleChangesPath @((($f | ForEach-Object { ConvertTo-CsvField ([string]$_) }) -join ','))
     # The list's Google updated column (21-Workspace.ps1), kept up to date
     # without reading the whole file again.

@@ -13,7 +13,7 @@ function Get-FunctionText([string]$Text, [string]$Name) {
     $d = 0; for ($i = $start; $i -lt $lines.Count; $i++) { $d += ([regex]::Matches($lines[$i], '\{')).Count; $d -= ([regex]::Matches($lines[$i], '\}')).Count
         if ($d -le 0 -and $i -gt $start) { return ($lines[$start..$i] -join "`n") } }
 }
-foreach ($fn in 'ConvertTo-CsvField', 'Get-CleanSerial', 'Find-TaggedAssetId', 'Get-AssetIdMatch', 'Initialize-Students', 'Find-Student', 'Format-Student',
+foreach ($fn in 'Write-TextFileAtomic', 'ConvertTo-CsvField', 'Get-CleanSerial', 'Find-TaggedAssetId', 'Get-AssetIdMatch', 'Initialize-Students', 'Find-Student', 'Format-Student',
                 'Get-StudentDevices', 'Get-StudentSuggestions', 'Resolve-StudentText', 'Format-LocalTime', 'Get-DeviceHistory', 'Invoke-DeviceHandOut', 'Get-RosterSummary', 'Add-LogLines', 'Add-IssueRow', 'Resolve-Device', 'Get-IssuePlan', 'Invoke-Issue', 'Invoke-Return',
                 'Find-StudentColumns', 'Get-RowText', 'Get-RosterImportPlan', 'Save-Roster', 'Get-BackupFiles', 'Get-RecordHash', 'Invoke-PrintStudentLabel', 'Resolve-AppPath',
                 'Initialize-Conditions', 'Get-DeviceCondition', 'Test-SpareDevice', 'Format-DeviceCondition',
@@ -168,6 +168,19 @@ Check 'the serial is read out of an HP box QR code' ((Get-CleanSerial 'https://h
 Check 'and out of a GS1 element string'           ((Get-CleanSerial '(01)00199251611490(21)CND6201G0W(240)BV0X0UT') -eq 'CND6201G0W')
 Check 'a QR code with no serial is left alone (and refused later)' ((Get-CleanSerial 'https://hpsmart.com/QRC/I0B/01/00199251611490') -match '^https://')
 Check 'an ordinary serial is unchanged'           ((Get-CleanSerial 'S/N: CND62044Q3') -eq 'CND62044Q3')
+
+Write-Host "`n--- serial prefixes: at most one comes off ---"
+$savedPrefixes = $cfg.StripPrefixes; $savedPattern = $cfg.SerialPattern
+$cfg.StripPrefixes = @('S/N:', 'SN:', 'SERIAL:', 'S/N', 'SN')
+Check 'a serial that starts with SN keeps it'     ((Get-CleanSerial 'SNX12345') -eq 'SNX12345') (Get-CleanSerial 'SNX12345')
+Check 'S/N: SN12345 loses only the S/N:'          ((Get-CleanSerial 'S/N: SN12345') -eq 'SN12345') (Get-CleanSerial 'S/N: SN12345')
+Check 'SN: and a space'                           ((Get-CleanSerial 'SN: 5CG1234ABC') -eq '5CG1234ABC')
+Check 'SN and a space'                            ((Get-CleanSerial 'SN 5CG1234ABC') -eq '5CG1234ABC')
+Check 'S/N: run straight in'                      ((Get-CleanSerial 'S/N:CND62044Q3') -eq 'CND62044Q3')
+Check 'SN run in stays while the pattern allows it' ((Get-CleanSerial 'SN5CG1234ABC') -eq 'SN5CG1234ABC')
+$cfg.SerialPattern = '^[A-Z0-9]{10}$'
+Check 'SN run in comes off when only the rest fits a tight pattern' ((Get-CleanSerial 'SN5CG1234ABC') -eq '5CG1234ABC') (Get-CleanSerial 'SN5CG1234ABC')
+$cfg.StripPrefixes = $savedPrefixes; $cfg.SerialPattern = $savedPattern
 
 Write-Host "`n--- the scan box, through -UiTest (dry run, copy of the folder) ---"
 $dir = Join-Path $PSScriptRoot 'stu-copy'; if (Test-Path $dir) { Remove-Item $dir -Recurse -Force }

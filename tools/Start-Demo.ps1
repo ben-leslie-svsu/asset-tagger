@@ -15,6 +15,12 @@
     the station (for tests).
 #>
 param([switch]$PrepareOnly)
+# Demo.cmd hides the console: show an error that ends the script in a box.
+trap {
+    if ($PrepareOnly) { break }
+    try { Add-Type -AssemblyName System.Windows.Forms; [void][System.Windows.Forms.MessageBox]::Show("The demo could not start:`r`n`r`n$($_.Exception.Message)", 'Asset Tagging Station demo') } catch { }
+    exit 1
+}
 
 $ErrorActionPreference = 'Stop'
 $app = Split-Path -Parent $PSScriptRoot

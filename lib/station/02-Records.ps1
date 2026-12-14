@@ -74,6 +74,10 @@ function Initialize-Data {
     foreach ($r in @(Import-Csv -LiteralPath $script:AssignPath)) {
         switch ("$($r.Status)") {
             'Assigned' {
+                # An Assigned with no Void before it (a hand-edited log): the
+                # ID's previous serial no longer points at it.
+                $prev = $script:AssignedById["$($r.AssetID)"]
+                if ($prev -and "$prev" -ne "$($r.Serial)" -and "$($script:AssignedBySerial["$prev"])" -eq "$($r.AssetID)") { $script:AssignedBySerial.Remove("$prev") | Out-Null }
                 $script:AssignedById["$($r.AssetID)"]    = "$($r.Serial)"
                 $script:AssignedBySerial["$($r.Serial)"] = "$($r.AssetID)"
                 $script:AssignedAt["$($r.AssetID)"]      = "$($r.TimestampUtc)"
@@ -81,8 +85,14 @@ function Initialize-Data {
             }
             'Void' {
                 $script:ImportedIds.Remove("$($r.AssetID)")
+                # Only serial entries that still point at THIS ID: the row's
+                # serial, and the serial the ID was actually on. One since
+                # paired with another ID keeps that pairing.
+                $was = $script:AssignedById["$($r.AssetID)"]
+                foreach ($sk in @("$($r.Serial)", "$was")) {
+                    if ($sk -and "$($script:AssignedBySerial[$sk])" -eq "$($r.AssetID)") { $script:AssignedBySerial.Remove($sk) | Out-Null }
+                }
                 $script:AssignedById.Remove("$($r.AssetID)")    | Out-Null
-                $script:AssignedBySerial.Remove("$($r.Serial)") | Out-Null
                 $script:AssignedAt.Remove("$($r.AssetID)")      | Out-Null
             }
             # A replacement label. Changes no assignment and takes nothing from
@@ -113,8 +123,17 @@ function Add-LogLines {
     #>
     param([string]$Path, [string[]]$Lines)
     $last = $null
+    # A write that fails part-way (disk full, a sync client cutting in) can
+    # leave some of the rows behind; they are cut off again before the retry,
+    # so a retry never saves the same rows twice.
+    $full = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path)
+    $len0 = if ([System.IO.File]::Exists($full)) { (New-Object System.IO.FileInfo $full).Length } else { -1 }
     for ($i = 0; $i -lt 12; $i++) {
         try {
+            if ($i -gt 0 -and $len0 -ge 0 -and (New-Object System.IO.FileInfo $full).Length -gt $len0) {
+                $fs = [System.IO.File]::Open($full, 'Open', 'ReadWrite', 'None')
+                try { $fs.SetLength($len0) } finally { $fs.Close() }
+            }
             Add-Content -LiteralPath $Path -Value $Lines -Encoding UTF8 -ErrorAction Stop
             return
         } catch {
@@ -126,13 +145,89 @@ function Add-LogLines {
     throw "Could not save to $name - it is open or locked by another program (Excel? OneDrive/Drive sync?). Close it and try again. ($($last.Exception.Message))"
 }
 
+function Get-TextBytesEncoding([byte[]]$Bytes) {
+    # How a text file is encoded: a BOM decides; with none, UTF-8 if every byte
+    # sequence is valid UTF-8, else the PC's ANSI code page (Excel's "CSV" on
+    # Windows). Name is what Import-Csv / Get-Content -Encoding take.
+    $b = $Bytes
+    if ($b.Length -ge 3 -and $b[0] -eq 0xEF -and $b[1] -eq 0xBB -and $b[2] -eq 0xBF) { return @{ Name = 'UTF8'; Encoding = [System.Text.Encoding]::UTF8; Skip = 3 } }
+    if ($b.Length -ge 4 -and $b[0] -eq 0xFF -and $b[1] -eq 0xFE -and $b[2] -eq 0 -and $b[3] -eq 0) { return @{ Name = 'UTF32'; Encoding = [System.Text.Encoding]::UTF32; Skip = 4 } }
+    if ($b.Length -ge 2 -and $b[0] -eq 0xFF -and $b[1] -eq 0xFE) { return @{ Name = 'Unicode'; Encoding = [System.Text.Encoding]::Unicode; Skip = 2 } }
+    if ($b.Length -ge 2 -and $b[0] -eq 0xFE -and $b[1] -eq 0xFF) { return @{ Name = 'BigEndianUnicode'; Encoding = [System.Text.Encoding]::BigEndianUnicode; Skip = 2 } }
+    try {
+        $null = (New-Object System.Text.UTF8Encoding($false, $true)).GetString($b)
+        return @{ Name = 'UTF8'; Encoding = [System.Text.Encoding]::UTF8; Skip = 0 }
+    } catch {
+        return @{ Name = 'Default'; Encoding = [System.Text.Encoding]::Default; Skip = 0 }
+    }
+}
+
+function Read-FileBytesShared([string]$Path) {
+    # Opened with sharing, so reading never blocks a write.
+    $full = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path)
+    $fs = [System.IO.File]::Open($full, 'Open', 'Read', 'ReadWrite')
+    try {
+        $ms = New-Object System.IO.MemoryStream
+        $fs.CopyTo($ms)
+        return ,$ms.ToArray()
+    } finally { $fs.Dispose() }
+}
+
+function Read-TextFileAuto([string]$Path) {
+    # A file from outside the station (a roster, an asset list, an old list),
+    # read in whatever encoding it was saved in (Get-TextBytesEncoding).
+    $b = Read-FileBytesShared $Path
+    $e = Get-TextBytesEncoding $b
+    return $e.Encoding.GetString($b, $e.Skip, $b.Length - $e.Skip)
+}
+
+function Get-TextFileEncodingName([string]$Path) {
+    return (Get-TextBytesEncoding (Read-FileBytesShared $Path)).Name
+}
+
+function Write-TextFileAtomic {
+    <#
+        Rewrites a whole file so a crash, power cut or sync lock part-way never
+        leaves it cut short: the text goes to <file>.tmp first, which is then
+        swapped in (File.Replace; a plain copy over where the drive can't swap).
+        UTF-8 with a BOM and CRLF, as Set-Content -Encoding UTF8 writes. A lock
+        is retried for about 3 seconds, then a plain-English error is thrown and
+        the file is left as it was.
+    #>
+    param([string]$Path, [string[]]$Lines)
+    $full = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path)
+    $text = (@($Lines) -join "`r`n") + "`r`n"
+    $enc = New-Object System.Text.UTF8Encoding($true)
+    $tmp = "$full.tmp"
+    $last = $null
+    for ($i = 0; $i -lt 12; $i++) {
+        try {
+            [System.IO.File]::WriteAllText($tmp, $text, $enc)
+            if ([System.IO.File]::Exists($full)) {
+                # [NullString]: a plain $null would reach .NET as '' (no backup wanted).
+                try { [System.IO.File]::Replace($tmp, $full, [NullString]::Value) }
+                catch [System.PlatformNotSupportedException] { [System.IO.File]::Copy($tmp, $full, $true); [System.IO.File]::Delete($tmp) }
+            } else {
+                [System.IO.File]::Move($tmp, $full)
+            }
+            return
+        } catch {
+            $last = $_
+            Start-Sleep -Milliseconds 250
+        }
+    }
+    try { if ([System.IO.File]::Exists($tmp)) { [System.IO.File]::Delete($tmp) } } catch { }
+    $name = [System.IO.Path]::GetFileName($full)
+    throw "Could not save $name - it is open or locked by another program (Excel? OneDrive/Drive sync?). Close it and try again. ($($last.Exception.Message))"
+}
+
 function Format-AssignmentRow {
     param([string]$AssetId, [string]$Serial, [string]$Status, [string]$Notes)
     @(
         (ConvertTo-CsvField $AssetId),
         (ConvertTo-CsvField $Serial),
         (ConvertTo-CsvField $Status),
-        (ConvertTo-CsvField ([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ'))),
+        (ConvertTo-CsvField ([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture))),
         (ConvertTo-CsvField $env:USERNAME),
         (ConvertTo-CsvField $Notes)
     ) -join ','
@@ -157,8 +252,7 @@ function Read-CsvRecords([string]$Path) {
     # too many or too few shows up. Opened with sharing, so it never blocks a
     # write.
     if (-not $Path -or -not (Test-Path -LiteralPath $Path)) { return @() }
-    $fs = [System.IO.File]::Open($Path, 'Open', 'Read', 'ReadWrite')
-    try { $text = (New-Object System.IO.StreamReader($fs, [System.Text.Encoding]::UTF8, $true)).ReadToEnd() } finally { $fs.Dispose() }
+    $text = Read-TextFileAuto $Path
     Add-Type -AssemblyName Microsoft.VisualBasic
     $p = New-Object Microsoft.VisualBasic.FileIO.TextFieldParser((New-Object System.IO.StringReader($text)))
     $p.TextFieldType = 'Delimited'; $p.SetDelimiters(','); $p.HasFieldsEnclosedInQuotes = $true; $p.TrimWhiteSpace = $false

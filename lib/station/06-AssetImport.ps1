@@ -37,7 +37,7 @@ function Read-ExcelFile([string]$Path) {
         throw "This looks like an Excel file, but Excel is not available to read it. Save the sheet as CSV and import that instead."
     }
 
-    $wb = $null
+    $wb = $null; $ws = $null; $used = $null
     try {
         $excel.Visible = $false
         $excel.DisplayAlerts = $false
@@ -64,7 +64,11 @@ function Read-ExcelFile([string]$Path) {
     } finally {
         if ($wb) { try { $wb.Close($false) } catch { } }
         try { $excel.Quit() } catch { }
-        try { [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($excel) } catch { }
+        # Every COM object, newest first, or EXCEL.EXE can stay running.
+        foreach ($o in @($used, $ws, $wb, $excel)) {
+            if ($null -ne $o) { try { [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($o) } catch { } }
+        }
+        [GC]::Collect(); [GC]::WaitForPendingFinalizers()
     }
 }
 
@@ -76,7 +80,9 @@ function Read-TabularFile([string]$Path) {
         return Read-ExcelFile $Path
     }
 
-    $firstLine = Get-Content -LiteralPath $Path -TotalCount 1
+    # Exports from other systems often have no BOM: UTF-8 or the ANSI code page.
+    $enc = Get-TextFileEncodingName $Path
+    $firstLine = Get-Content -LiteralPath $Path -TotalCount 1 -Encoding $enc
     if ($null -eq $firstLine) { throw "File is empty: $Path" }
 
     $delims = @{
@@ -88,7 +94,7 @@ function Read-TabularFile([string]$Path) {
     $delim = ($delims.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 1).Key
     if ($delims[$delim] -eq 0) { $delim = ',' }
 
-    $rows = @(Import-Csv -LiteralPath $Path -Delimiter $delim)
+    $rows = @(Import-Csv -LiteralPath $Path -Delimiter $delim -Encoding $enc)
     if ($rows.Count -eq 0) { throw "No data rows found in $Path" }
     $cols = @($rows[0].PSObject.Properties.Name)
     return @{ Columns = $cols; Rows = $rows }
@@ -123,5 +129,5 @@ function Save-Pool([string[]]$Ids) {
     $lines = New-Object System.Collections.ArrayList
     [void]$lines.Add($cfg.AssetIdColumn)
     foreach ($id in $Ids) { [void]$lines.Add((ConvertTo-CsvField $id)) }
-    Set-Content -LiteralPath $script:AssetCsvPath -Value $lines -Encoding UTF8
+    Write-TextFileAtomic -Path $script:AssetCsvPath -Lines $lines
 }

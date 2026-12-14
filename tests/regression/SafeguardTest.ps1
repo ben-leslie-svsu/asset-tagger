@@ -18,7 +18,8 @@ function Get-FunctionText {
     }
     throw "function $Name not closed"
 }
-foreach ($fn in @('ConvertTo-CsvField', 'Add-LogLines', 'Get-RowText', 'Get-CleanSerial', 'Format-LocalTime', 'Read-CsvRecords', 'Get-RecordProblems',
+foreach ($fn in @('Get-TextBytesEncoding', 'Read-FileBytesShared', 'Read-TextFileAuto', 'Get-TextFileEncodingName', 'Write-TextFileAtomic', 'Read-TabularFile',
+                  'ConvertTo-CsvField', 'Add-LogLines', 'Get-RowText', 'Get-CleanSerial', 'Format-LocalTime', 'Read-CsvRecords', 'Get-RecordProblems',
                   'Get-ReviewedPath', 'Get-ReviewedKeys', 'Add-ReviewedKeys', 'Get-RosterImportPlan', 'Lock-Station', 'Get-BoxKey', 'Test-TypedEntry',
                   'Confirm-TypedSerial', 'Read-Reason', 'Export-CheckupReport')) {
     . ([scriptblock]::Create((Get-FunctionText $src $fn)))
@@ -199,6 +200,31 @@ Check 'setup buttons are menu-only now'        (@($src -split "`r?`n" | Where-Ob
 Check 'one row of buttons stays at the bottom' (@($src -split "`r?`n" | Where-Object { $_ -match '^\$btn\w+\s*=\s*New-ActionButton' }).Count -eq 3)
 Check 'leaving the menu returns to the scan box' ($src -match 'Add_MenuDeactivate\(\{ \$txtScan.Focus\(\)')
 Check 'shortcuts: Ctrl+I, Ctrl+E, Ctrl+L, Ctrl+T, Ctrl+P, Ctrl+K' (@('Keys]::I', 'Keys]::E', 'Keys]::L', 'Keys]::T', 'Keys]::P', 'Keys]::K' | Where-Object { $src.Contains("`$ctrl -bor [System.Windows.Forms.$_") }).Count -eq 6)
+
+Write-Host "`n--- files from other systems: encodings ---"
+$jose = "Jos$([char]0xE9)"
+$enc8 = New-Object System.Text.UTF8Encoding($false)
+$pU = Join-Path $Tmp 'roster-utf8.csv'; [IO.File]::WriteAllText($pU, "StudentID,Name`r`n1001,$jose`r`n", $enc8)
+$pA = Join-Path $Tmp 'roster-ansi.csv'; [IO.File]::WriteAllText($pA, "StudentID,Name`r`n1001,$jose`r`n", [Text.Encoding]::GetEncoding(1252))
+$pB = Join-Path $Tmp 'roster-bom.csv';  [IO.File]::WriteAllText($pB, "StudentID,Name`r`n1001,$jose`r`n", (New-Object System.Text.UTF8Encoding($true)))
+foreach ($p in $pU, $pA, $pB) {
+    $d = Read-TabularFile $p
+    Check "a roster read right: $([IO.Path]::GetFileName($p))" ($d.Rows[0].Name -eq $jose -and $d.Columns[0] -eq 'StudentID') "$($d.Rows[0].Name) / $($d.Columns -join ',')"
+}
+Check 'Read-CsvRecords reads ANSI too'           ((@(Read-CsvRecords $pA))[1].Fields[1] -eq $jose)
+
+Write-Host "`n--- whole-file saves ---"
+$pW = Join-Path $Tmp 'whole.csv'
+Write-TextFileAtomic -Path $pW -Lines @('A', $jose)
+$b = [IO.File]::ReadAllBytes($pW)
+Check 'a new file: UTF-8 with a BOM and CRLF'    ($b[0] -eq 0xEF -and [IO.File]::ReadAllText($pW) -eq "A`r`n$jose`r`n")
+Write-TextFileAtomic -Path $pW -Lines @('B')
+Check 'rewritten in place, no .tmp left'         ([IO.File]::ReadAllText($pW) -eq "B`r`n" -and -not (Test-Path "$pW.tmp"))
+$fs = [IO.File]::Open($pW, 'Open', 'ReadWrite', 'None')
+$err = ''; try { Write-TextFileAtomic -Path $pW -Lines @('C') } catch { $err = $_.Exception.Message }
+$fs.Close()
+Check 'a locked file: a plain error'             ($err -match 'open or locked') $err
+Check '  and the file is as it was'              ([IO.File]::ReadAllText($pW) -eq "B`r`n" -and -not (Test-Path "$pW.tmp"))
 
 Remove-Item $Tmp -Recurse -Force
 Write-Host ("`n================  {0} passed, {1} failed  ================" -f $pass, $fail)

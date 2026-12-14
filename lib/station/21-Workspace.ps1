@@ -106,7 +106,7 @@ function Set-GoogleCacheDevice($Device) {
         [void]$lines.Add((($script:GoogleCacheColumns | ForEach-Object { ConvertTo-CsvField ([string]$r.$_) }) -join ','))
     }
     [void]$lines.Add((($script:GoogleCacheColumns | ForEach-Object { ConvertTo-CsvField ([string]$dv[$_]) }) -join ','))
-    Set-Content -LiteralPath $p -Value $lines -Encoding UTF8
+    Write-TextFileAtomic -Path $p -Lines $lines
     try { (Get-Item -LiteralPath $p).LastWriteTimeUtc = $was } catch { }
     $script:GoogleCacheVersion++
 }
@@ -426,7 +426,7 @@ function Add-GoogleException {
     if (-not (Test-Path -LiteralPath $script:GoogleExceptionsPath)) {
         Set-Content -LiteralPath $script:GoogleExceptionsPath -Value 'TimestampUtc,Serial,GoogleAssetId,StationAssetId,OU,Status,Issue,Operator' -Encoding UTF8
     }
-    $f = @([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ'), $Device.Serial, $Device.AssetId, $StationAsset, $Device.OU, $Device.Status, $Issue, $env:USERNAME)
+    $f = @([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture), $Device.Serial, $Device.AssetId, $StationAsset, $Device.OU, $Device.Status, $Issue, $env:USERNAME)
     try { Add-LogLines $script:GoogleExceptionsPath @((($f | ForEach-Object { ConvertTo-CsvField ([string]$_) }) -join ',')) } catch { }
 }
 
@@ -647,7 +647,7 @@ function Add-GooglePendingRow([string]$AssetId, [string]$Serial, [string]$Action
     if (-not (Test-Path -LiteralPath $script:GooglePendingPath)) {
         Set-Content -LiteralPath $script:GooglePendingPath -Value 'TimestampUtc,AssetID,Serial,Action,Result,Error,Operator' -Encoding UTF8
     }
-    $f = @([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ'), $AssetId, $Serial, $Action, $Result, $Err, $env:USERNAME)
+    $f = @([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture), $AssetId, $Serial, $Action, $Result, $Err, $env:USERNAME)
     Add-LogLines $script:GooglePendingPath @((($f | ForEach-Object { ConvertTo-CsvField ([string]$_) }) -join ','))
     $script:GooglePendingCache = $null
 }

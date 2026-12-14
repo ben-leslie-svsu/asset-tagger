@@ -421,11 +421,22 @@ function New-SequenceIds {
 
 function Get-CleanSerial([string]$Raw) {
     $s = "$Raw".Trim()
+    # At most ONE prefix comes off: the longest that matches. A prefix followed
+    # by a separator ("SN: X", "SN X", "S/N:X") always comes off. One run
+    # straight into the serial ("SN5CG...") comes off only when the whole value
+    # fails SerialPattern and what is left passes it - so a real serial that
+    # starts with SN is never cut short.
+    $best = ''
     foreach ($p in @($cfg.StripPrefixes)) {
         if ([string]::IsNullOrEmpty($p)) { continue }
-        if ($s.StartsWith($p, [System.StringComparison]::OrdinalIgnoreCase)) {
-            $s = $s.Substring($p.Length).Trim()
-        }
+        if ($p.Length -gt $best.Length -and $s.StartsWith($p, [System.StringComparison]::OrdinalIgnoreCase)) { $best = $p }
+    }
+    if ($best) {
+        $rest = $s.Substring($best.Length)
+        $sep = (-not [char]::IsLetterOrDigit($best[-1])) -or ($rest.Length -gt 0 -and -not [char]::IsLetterOrDigit($rest[0]))
+        $rest = $rest.TrimStart(" `t:#".ToCharArray()).Trim()
+        if ($sep) { $s = $rest }
+        elseif ($cfg.SerialPattern -and $s -notmatch $cfg.SerialPattern -and $rest -match $cfg.SerialPattern) { $s = $rest }
     }
     # The QR code on HP (and many other) boxes is a GS1 Digital Link:
     #   https://hpsmart.com/QRC/I0B/01/<GTIN>/21/<serial>?240=<part>&422=<country>

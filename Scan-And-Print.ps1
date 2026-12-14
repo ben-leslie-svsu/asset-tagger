@@ -33,6 +33,20 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+# The launchers start this with a hidden console, so an error that ends the
+# script (a broken config.json, say) would leave nothing on screen. Show it in
+# a message box instead. The command-line modes print to the console as before.
+trap {
+    if ($SelfTest -or $TestImport -or $TestTemplate -or $ImportExisting -or $UiTest) { break }
+    $msg = "$($_.Exception.Message)"
+    try {
+        Add-Type -AssemblyName System.Windows.Forms
+        [void][System.Windows.Forms.MessageBox]::Show("The station could not start:`r`n`r`n$msg", 'Asset Tagging Station',
+            [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Error)
+    } catch { Write-Host $msg }
+    exit 1
+}
+
 # The station is split into parts in lib\station\, dot-sourced below in order,
 # so they share this script's variables. In them $PSScriptRoot would be
 # lib\station, so they use these instead.

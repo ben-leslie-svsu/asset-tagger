@@ -17,16 +17,23 @@ import usb_cdc
 
 import enroll_script as es
 
+# hide_drive = yes hides the drive even when enroll.txt has mistakes: a typo
+# must not leave the file (and any password in it) readable. Holding A still
+# brings the drive back to fix it. The drive is left showing only when A could
+# NOT bring it back: the file can't be read at all, or A's pin doesn't exist.
+hide = False
+pin = None
 try:
     with open('/enroll.txt') as f:
         cfg = es.parse(f.read())
-    hide = cfg.setting_bool('hide_drive') and not cfg.errors
-    pin_name = es.hardware(cfg)['buttons'][0][1]
+    if cfg.setting_bool('hide_drive'):
+        pin = getattr(board, es.hardware(cfg)['buttons'][0][1])
+        hide = True
 except Exception:
-    hide = False          # no readable config: keep the drive so it can be fixed
+    hide = False          # no readable config or no button A: keep the drive so it can be fixed
 
 if hide:
-    btn = digitalio.DigitalInOut(getattr(board, pin_name))
+    btn = digitalio.DigitalInOut(pin)
     btn.direction = digitalio.Direction.INPUT
     btn.pull = digitalio.Pull.UP
     time.sleep(0.05)

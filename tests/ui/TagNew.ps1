@@ -61,6 +61,12 @@ $hidden = @($ids0 | Where-Object { -not $script:ItemById.ContainsKey($_) })[0]
 $it = Find-CachedRow $hidden
 $it.SubItems[5].Text = 'stale'; Update-RowContent $hidden
 XCheck 'Find: a row it hides is kept current' ($it -and $it.SubItems[5].Text -ne 'stale')
+# A row Find shows has a second copy kept for the list without Find text.
+$shownId = $ids0[0]
+$copies = @(Get-RowItems $shownId)
+foreach ($c in $copies) { $c.SubItems[5].Text = 'stale' }
+Update-RowContent $shownId
+XCheck 'Find: both copies of a shown row kept current' ($copies.Count -ge 2 -and -not @($copies | Where-Object { $_.SubItems[5].Text -eq 'stale' }).Count)
 $b0 = $script:PoolBuilds
 Set-Filter ''
 XCheck 'Find cleared: the same rows again, not built afresh' ($lvPool.Items.Count -eq $all0 -and [object]::ReferenceEquals($script:ItemById[$hidden], $it) -and $script:PoolBuilds -eq $b0 + 1)

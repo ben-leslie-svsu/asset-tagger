@@ -131,13 +131,18 @@ function Invoke-TagScan([string]$serial) {
         Add-AssignmentRow $assetId $serial 'Assigned' $txtBatch.Text
     } catch {
         # Not recorded, so the ID is not used up: scanning again reprints the same ID.
+        # An Avery label only queued comes off the sheet, or the next sheet would
+        # print this ID twice.
+        if (Test-ActiveIsAvery) {
+            try { $q = Get-AveryQueuedItem $assetId; if ($q) { [void]$script:AveryQueue.Remove($q); Update-AveryUi } } catch { }
+        }
         Set-Status 'LABEL PRINTED BUT NOT SAVED' "$($_.Exception.Message)  Throw away the $assetId label, then scan $serial again." 'error'
         return
     }
     $script:Queue.RemoveAt(0)
     $script:AssignedById[$assetId]    = $serial
     $script:AssignedBySerial[$serial] = $assetId
-    $script:AssignedAt[$assetId]      = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')
+    $script:AssignedAt[$assetId]      = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture)
     $script:LastAssetId = $assetId
     $script:LastSerial  = $serial
     $script:LastTaggedId     = $assetId
@@ -221,8 +226,9 @@ $txtScan.Add_KeyDown({
         $_.SuppressKeyPress = $true
         $_.Handled = $true
         $script:LastEntryTyped = Test-TypedEntry $txtScan
-        Invoke-Scan $txtScan.Text
-        $script:LastEntryTyped = $false
+        # Cleared even if the scan throws, or the next scanned serial would be
+        # treated as typed.
+        try { Invoke-Scan $txtScan.Text } finally { $script:LastEntryTyped = $false }
     }
 })
 
@@ -555,6 +561,9 @@ $btnVoid.Add_Click({
     $note = "voided: $why"
     if ("$($txtBatch.Text)".Trim()) { $note += " - $("$($txtBatch.Text)".Trim())" }
     Add-AssignmentRow $id $sn 'Void' $note
+    # Its label waiting on an Avery sheet comes off too (the ID may be reused).
+    $q = Get-AveryQueuedItem $id
+    if ($q) { [void]$script:AveryQueue.Remove($q); Update-AveryUi }
     $script:AssignedById.Remove($id)     | Out-Null
     $script:AssignedBySerial.Remove($sn) | Out-Null
     $script:AssignedAt.Remove($id)       | Out-Null

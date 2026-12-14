@@ -619,10 +619,13 @@ function Set-RowStyle($Item, [string]$Id) {
 }
 
 function Update-RowContent([string]$Id) {
-    # A row a search hides is kept current too (Build-PoolView -Reuse shows it again).
+    # Every copy of the row: the one shown and those kept for the list with and
+    # without Find text (Build-PoolView -Reuse shows them again).
     $script:HayCache.Remove($Id)
-    $item = $script:ItemById[$Id]
-    if (-not $item) { $item = Find-CachedRow $Id; if (-not $item) { return } }
+    foreach ($item in @(Get-RowItems $Id)) { Update-RowItem $item $Id }
+}
+
+function Update-RowItem([System.Windows.Forms.ListViewItem]$item, [string]$Id) {
     # A Chromebook from Google the station doesn't have (21-Workspace.ps1).
     if (${function:Test-WorkspaceRow} -and (Test-WorkspaceRow $Id)) { Update-WorkspaceRow $item $Id; return }
     $assigned = $script:AssignedById.ContainsKey($Id)
@@ -675,7 +678,7 @@ function Update-NextPointer {
     $old = $script:NextId
     $script:NextId = if ($script:Queue.Count -gt 0) { $script:Queue[0] } else { $null }
     foreach ($id in @($old, $script:NextId)) {
-        if ($id -and $script:ItemById.ContainsKey($id)) { Set-RowStyle $script:ItemById[$id] $id }
+        if ($id) { foreach ($it in @(Get-RowItems $id)) { Set-RowStyle $it $id } }
     }
 }
 
@@ -763,6 +766,17 @@ function Get-RowCacheSig {
 function Find-CachedRow([string]$Id) {
     foreach ($c in @($script:RowCache.Values)) { $it = $c.Items[$Id]; if ($it) { return $it } }
     return $null
+}
+function Get-RowItems([string]$Id) {
+    # The row shown for $Id plus every cached copy of it, each once.
+    $out = [System.Collections.Generic.List[System.Windows.Forms.ListViewItem]]::new()
+    $it = $script:ItemById[$Id]; if ($it) { $out.Add($it) }
+    foreach ($c in @($script:RowCache.Values)) {
+        $it = $c.Items[$Id]
+        if ($it -and -not $out.Contains($it)) { $out.Add($it) }
+    }
+    # Not ,@(): an empty result must loop zero times in the callers' @(...).
+    foreach ($x in $out) { $x }
 }
 
 $script:PoolBuilds = 0
@@ -915,8 +929,7 @@ function Update-FreePointer {
     $script:NextFreeId = if ($script:ScanMode -eq 'HandOut') { Get-NextFreeDevice } else { $null }
     foreach ($id in @($old, $script:NextFreeId, $script:NextId)) {
         if (-not $id) { continue }
-        $it = $script:ItemById[$id]; if (-not $it) { $it = Find-CachedRow $id }
-        if ($it) { Set-RowStyle $it $id }
+        foreach ($it in @(Get-RowItems $id)) { Set-RowStyle $it $id }
     }
 }
 
