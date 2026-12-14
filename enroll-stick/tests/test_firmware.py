@@ -33,6 +33,7 @@ class Sim:
         self.cdc_off = False
         self.shown = []
         self.led = []                      # values written to the onboard LED
+        self.run_reason = 'startup'        # supervisor.runtime.run_reason
 
     def sleep(self, s):
         self.t += max(s, 0.001)
@@ -51,6 +52,17 @@ def modules(sim, button_pins):
     t.sleep = sim.sleep
     t.monotonic = lambda: sim.t
     m['time'] = t
+
+    sup = types.ModuleType('supervisor')
+
+    class RunReason:
+        STARTUP = 'startup'
+        AUTO_RELOAD = 'auto_reload'
+        SUPERVISOR_RELOAD = 'supervisor_reload'
+        REPL_RELOAD = 'repl_reload'
+    sup.RunReason = RunReason
+    sup.runtime = types.SimpleNamespace(run_reason=sim.run_reason)
+    m['supervisor'] = sup
 
     board = types.ModuleType('board')
     for i in range(30):
@@ -290,6 +302,19 @@ class Firmware(unittest.TestCase):
 
     def test_autostart_runs_after_the_countdown(self):
         cfg = '[settings]\nautostart = A 20\n[button A]\nPRESS ENTER'
+        sim = Sim([], cfg)
+        run_file('code.py', sim, PICO)
+        self.assertEqual(typed(sim), ['ENTER'])
+
+    def test_autostart_waits_for_a_real_power_up(self):
+        # Saving enroll.txt reloads code.py: no countdown then, or it would
+        # type into the PC doing the editing.
+        cfg = '[settings]\nautostart = A 2\n[button A]\nPRESS ENTER'
+        for reason in ('auto_reload', 'repl_reload', 'supervisor_reload'):
+            sim = Sim([], cfg)
+            sim.run_reason = reason
+            run_file('code.py', sim, PICO)
+            self.assertEqual(sim.out, [], reason)
         sim = Sim([], cfg)
         run_file('code.py', sim, PICO)
         self.assertEqual(typed(sim), ['ENTER'])

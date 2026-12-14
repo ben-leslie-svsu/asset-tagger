@@ -293,12 +293,28 @@ def main():
             screen.show('Stopped', str(e), 'red')
 
 
+def powered_up():
+    # True when this run follows power-up or a reset, not a reload after a
+    # file was saved (or Ctrl+D on the serial console). A CircuitPython too
+    # old to say counts as power-up, as before.
+    try:
+        import supervisor
+        return supervisor.runtime.run_reason == supervisor.RunReason.STARTUP
+    except (ImportError, AttributeError):
+        return True
+
+
 def countdown(cfg, screen, light, buttons, menu):
     # autostart = A 30: once, after power-up, run A when the time is up unless
     # a button is pressed first (which only cancels). Returns the button to
     # run, or None.
     auto = es.autostart(cfg)
     if not auto:
+        return None
+    # Only after a real power-up. CircuitPython also restarts this program
+    # whenever a file on the drive is saved; counting down then would type
+    # into the PC that is editing enroll.txt (a password, in some setups).
+    if not powered_up():
         return None
     name, secs = auto
     label = cfg.button(name).label

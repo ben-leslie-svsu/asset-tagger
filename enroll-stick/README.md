@@ -191,7 +191,9 @@ already used, Powerwash it first (see below).
 `autostart = A 30` runs button A by itself 30 seconds after the stick gets
 power, so you can plug it in, power on the Chromebook and walk to the next one.
 The screen counts down, and any button during the countdown cancels it (the
-press doesn't run anything). It happens once per power-up.
+press doesn't run anything). It happens once per power-up: saving a file on
+the stick restarts its program but doesn't start the countdown, so editing
+`enroll.txt` on your PC never sets it off. Unplug and plug in again to test it.
 
 It's off in the examples because it also fires on any other computer the stick
 is plugged into, including yours while you edit `enroll.txt` (with the Display
