@@ -1,0 +1,51 @@
+# Plain Pico, one button: enroll on a press, skip the asset ID box on the next.
+#
+# No timer: nothing happens until the button is pressed, so the stick can go
+# in with the power cable while the Chromebook is off.
+#
+#   1. Get the Chromebook online yourself (Wi-Fi by hand, or a USB Ethernet
+#      adapter). The stick can't see the screen, so it can't pick a network.
+#   2. Press the button. It presses Ctrl+Alt+E, waits for the enrollment
+#      sign-in, types the email + Enter, waits for the password page, types
+#      the password + Enter. The LED then blinks slowly.
+#   3. When the asset ID / location box shows, press the button again: it
+#      presses Esc to skip it. The LED goes steady - unplug, next Chromebook.
+#
+# Esc waits for a press because enrolling takes a different time on every
+# Chromebook, and an Esc that lands early could cancel the enrollment.
+#
+# The button, wired to GP15 (pin 20) and GND (pin 18): a push button, the
+# click (SW) of a joystick module (its GND to GND; leave +5V, VRx and VRy
+# off), or a wire touched across the two pins. Holding it while plugging into
+# a PC shows the drive (hide_drive = yes).
+#
+# The stick holds a password: use an account that can ONLY enroll devices,
+# keep hide_drive = yes, and lock the stick away when not in use. Keep your
+# real copy of this file in enroll-stick\private\ (git-ignored), never here.
+# If the account has 2-step verification, do the check on the Chromebook.
+#
+# If the email or password is typed before its page shows, lengthen the WAIT
+# before it. Google asks for them on separate pages, so Enter (not Tab) goes
+# between them.
+
+[settings]
+hardware = pico
+buttons = A:GP15
+hide_drive = yes
+type_delay = 0.03
+
+[vars]
+EMAIL = your-enroll-account@svsu.org
+PASSWORD = change-me
+
+[button A: Enroll]
+PRESS CTRL ALT E
+# The enrollment sign-in box takes a few seconds to load.
+WAIT 5
+TYPELN {EMAIL}
+# Password page.
+WAIT 3
+TYPELN {PASSWORD}
+# Enrolling. Press once the asset ID / location box shows.
+WAITBUTTON Asset ID box showing? Press to skip it
+PRESS ESC
