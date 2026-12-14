@@ -114,7 +114,7 @@ function Split-IntoChunks($Items, [int]$Size) {
 }
 
 function Assert-GoogleCanWrite {
-    if (-not (Test-GoogleCanWrite)) { throw 'This Google sign-in only allows look-ups. Setup > Google Admin..., Sign in again, and allow changes to Chrome devices.' }
+    if (-not (Test-GoogleCanWrite)) { throw 'This Google sign-in only allows look-ups. Setup > Google sign-in..., Sign in again, and allow changes to Chrome devices.' }
 }
 
 # ---------------------------------------------------------------- status

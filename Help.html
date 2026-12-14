@@ -88,23 +88,46 @@ closing the window, or a power cut, loses nothing.</p>
   <thead><tr><th scope="col">Menu</th><th scope="col">What's in it</th></tr></thead>
   <tbody>
     <tr><td><strong>File</strong></td><td>Import asset IDs... (<kbd>Ctrl</kbd>+<kbd>I</kbd>), Generate asset IDs...,
-      Import student roster..., <a href="#syncstudents">Sync students from Google...</a>, Import existing devices..., <a href="#adddevice">Add an existing device...</a>,
-      Undo last import..., Open the station folder, Back up now, Exit</td></tr>
+      Import student roster..., <a href="#syncstudents">Sync students from Google...</a>, <a href="#sheets">Student barcode sheets...</a>,
+      Import existing devices..., <a href="#adddevice">Add an existing device...</a>, Back up now,
+      <a href="#restore">Restore from a backup...</a>, Open the station folder, Exit</td></tr>
     <tr><td><strong>Reports</strong></td><td>Assignment report (<kbd>Ctrl</kbd>+<kbd>P</kbd>), Check-up report...
-      (<kbd>Ctrl</kbd>+<kbd>K</kbd>), Check the records..., Student barcode sheets..., <a href="#livelist">Today's hand-outs (live)</a> (<kbd>Ctrl</kbd>+<kbd>H</kbd>), Export CSV for the asset system (<kbd>Ctrl</kbd>+<kbd>E</kbd>), Export this list (CSV)</td></tr>
+      (<kbd>Ctrl</kbd>+<kbd>K</kbd>), Check the records..., <a href="#livelist">Today's hand-outs (live)</a> (<kbd>Ctrl</kbd>+<kbd>H</kbd>),
+      <a href="#manage-reports">Chromebook reports (Manage)...</a>, <a href="#manage">Manage Chromebooks</a> (<kbd>Ctrl</kbd>+<kbd>M</kbd>),
+      Export for the asset system (serial, asset ID) (<kbd>Ctrl</kbd>+<kbd>E</kbd>), Export the list as shown</td></tr>
     <tr><td><strong>Fix</strong></td><td>Reprint a label... (<kbd>Ctrl</kbd>+<kbd>R</kbd>), Void last,
-      <a href="#mistakes">Undo last hand-out, Undo last check-in, Void a check-in...</a>, Reassign or untag an asset ID... (asset IDs shouldn't be reused, so this one is only in the menu)</td></tr>
+      <a href="#mistakes">Undo last hand-out, Undo last check-in, Void a check-in...</a>, <a href="#undoimport">Undo last import...</a>, Reassign or untag an asset ID... (asset IDs shouldn't be reused, so this one is only in the menu)</td></tr>
     <tr><td><strong>Setup</strong></td><td>Labels... (<kbd>Ctrl</kbd>+<kbd>L</kbd>), Students... (<kbd>Ctrl</kbd>+<kbd>T</kbd>),
+      <a href="#settings">Station settings...</a>,
       <a href="#studentlabel">Print a student label with every hand-out</a>,
-      <a href="#updategoogle">Update Google with each hand-out and check-in</a>,
-      <a href="#bulkswap">Bulk swap: check old devices in without asking</a>,
+      <a href="#updategoogle">Update Google with each hand-out and check-in</a>, then under
+      <strong>Today's mode</strong> (off each time the station starts):
+      <a href="#bulkswap">Bulk swap: check old devices in without asking</a> and
       <a href="#bulkreturn">Bulk return: check devices in without the student</a> (these two are also the
       <strong>Bulk swap</strong> and <strong>Bulk return</strong> boxes on the main window),
-      <a href="#google">Google Admin (look up or update a Chromebook)...</a></td></tr>
-    <tr><td><strong>Help</strong></td><td>Help guide (<kbd>F1</kbd>), About...</td></tr>
+      <a href="#google">Google sign-in...</a> (look up or update a Chromebook)</td></tr>
+    <tr><td><strong>Help</strong></td><td>Help guide (<kbd>F1</kbd>), <a href="#shortcuts">Keyboard shortcuts</a>,
+      Open the error log (<code>errors.log</code>, the details behind SOMETHING WENT WRONG), About...</td></tr>
   </tbody>
 </table>
 <p>After you use the menu, the cursor goes straight back to the scan box, ready for the next scan.</p>
+<h4 id="shortcuts">Keyboard shortcuts</h4>
+<p><kbd>Ctrl</kbd>+<kbd>I</kbd> import asset IDs, <kbd>Ctrl</kbd>+<kbd>P</kbd> assignment report,
+<kbd>Ctrl</kbd>+<kbd>K</kbd> check-up report, <kbd>Ctrl</kbd>+<kbd>H</kbd> today's hand-outs,
+<kbd>Ctrl</kbd>+<kbd>E</kbd> export for the asset system, <kbd>Ctrl</kbd>+<kbd>R</kbd> reprint a label,
+<kbd>Ctrl</kbd>+<kbd>L</kbd> labels, <kbd>Ctrl</kbd>+<kbd>T</kbd> students, <kbd>Ctrl</kbd>+<kbd>M</kbd> Manage
+(press it again to go back to scanning), <kbd>F1</kbd> this guide, <kbd>Esc</kbd> drops the student being held.
+<strong>Help &rarr; Keyboard shortcuts</strong> shows the same list.</p>
+<h4 id="settings">Station settings</h4>
+<p><strong>Setup &rarr; Station settings...</strong> holds the settings that used to need <code>config.json</code>
+edited by hand. They are saved and used straight away, with no restart:</p>
+<ul>
+  <li><strong>Practice mode (dry run)</strong>: nothing prints and nothing is recorded, so scanning to try things uses
+      no asset IDs. The banner says <strong>DRY RUN MODE</strong> while it's on. Untick it to tag for real.</li>
+  <li><strong>Off-PC backup folder</strong>: see <a href="#backups">Backups</a>. <span class="btn">Browse...</span> picks it.</li>
+  <li><strong>Warn when this many asset IDs or fewer are left</strong>: the counters turn red at this number.</li>
+  <li><strong>Retry devices Google could not update every ... minutes</strong>: see <a href="#updategoogle">Update Google</a>; 0 turns it off.</li>
+</ul>
 <p>From the top down: <span class="btn">Hand out</span>, <span class="btn">Check in</span> and
 <a href="#manage"><span class="btn">Manage</span></a> (Manage swaps everything below the top row for its tabs), with
 <span class="btn">Tag new devices</span> on its own at the far right. Beside them are the boxes for the mode you're in:
@@ -481,7 +504,7 @@ hand-out and check-in</strong>) is on to start with, and saved. While it's ticke
       changes. A device Google refuses is tried again once an hour. To send them straight away, use
       <a href="#manage-reports">Manage &rarr; Reports &rarr; Needs reconciling</a> &rarr;
       <span class="btn">Retry Google updates</span>, which also says why each one is still waiting.
-      <code>GoogleRetryMinutes</code> in config.json changes how often (0 turns it off).</li>
+      <a href="#settings">Setup &rarr; Station settings...</a> changes how often (0 turns it off).</li>
   <li><strong>When the station opens</strong>, it doesn't wait the 5 minutes: a few seconds after the window appears
       (once nobody is scanning), it tries everything on the retry list, up to 20 devices; any more follow in the
       regular 5-minute tries.</li>
@@ -551,7 +574,7 @@ minutes, the device is let go (<strong>CHECK-IN EXPIRED</strong>) and has to be 
 collected. If it was taken from <strong>another student</strong>, it goes back to that student if they have no other
 device. The banner says <strong>UNDONE</strong> and what moved. Undo from the banner or the Fix menu needs no reason;
 from the device window it asks why (wrong student, wrong device...). A device handed out by an import is undone with
-<strong>File &rarr; Undo last import...</strong> instead.</p>
+<strong>Fix &rarr; Undo last import...</strong> instead.</p>
 <h4 id="handback">Hand a device back to a student</h4>
 <p>In the device window (double-click a row), the list shows every student who has had the device. Right-click one
 and choose <strong>Hand back to <em>name</em>...</strong>. The station asks first, and says what else will happen:</p>
@@ -730,7 +753,7 @@ every device still <strong>Not collected</strong>, with the student's grade and 
 To collect just one, right-click its row and choose <strong>Back in service as a spare...</strong>, or press
 <span class="btn">Collected...</span> on the banner when you scan it.</p>
 <h3 id="sheets">Student barcode sheets</h3>
-<p><strong>Reports &rarr; Student barcode sheets...</strong> makes letter-size pages to print from the browser: each
+<p><strong>File &rarr; Student barcode sheets...</strong> makes letter-size pages to print from the browser: each
 student's name, grade, a barcode of their student ID, the device they have now, a tick box, and a blank for the new
 asset ID. Scanning a barcode on the sheet in Hand out works exactly like scanning their ID card.</p>
 <ul>
@@ -828,7 +851,7 @@ a second device, is noted and the device is loaded without them. Importing the s
 (the IDs it prints for new devices) is left out and listed, whether or not that ID has been used yet. Importing never
 moves the <strong>Next ID</strong>.</p>
 <h4 id="undoimport">Undo last import</h4>
-<p><strong>File &rarr; Undo last import...</strong> takes the most recent import back. It first says what it will do:</p>
+<p><strong>Fix &rarr; Undo last import...</strong> takes the most recent import back. It first says what it will do:</p>
 <ul>
   <li>the devices it loaded are untagged, and the ones it handed out are checked back in from those students;</li>
   <li>the entries it left waiting for a scan are removed;</li>
@@ -852,7 +875,7 @@ Run it again to undo the import before that. After an undo, the same file can be
 </ol>
 <p>Nothing prints - the device already has its label. A typed serial has to be typed twice, as when tagging. The
 device then works like any other: it's in the list (Status <strong>Old list</strong>, or <strong>Handed out</strong> once a student has it), it can be handed out, checked
-in, and so on. It's recorded the same way as an imported device, so <strong>File &rarr; Undo last import...</strong>
+in, and so on. It's recorded the same way as an imported device, so <strong>Fix &rarr; Undo last import...</strong>
 takes it back if you got it wrong.</p>
 <p>It refuses, and says why, when: the serial or asset ID is already on another device here; the asset ID is one of
 this station's own unused IDs (use <strong>Fix &rarr; Reprint a label...</strong> with the serial instead - that
@@ -934,9 +957,9 @@ are waiting.</p>
       tagged, who tagged it, the batch / PO, and which student has it. It also lists anything voided, every
       replacement label printed, and every device handed out or checked in.
       Print it or save it as a PDF.</li>
-  <li><strong>Reports &rarr; Export CSV for the asset system</strong> saves a two-column file (serial, asset number) for importing into the
+  <li><strong>Reports &rarr; Export for the asset system (serial, asset ID)</strong> saves a two-column file (serial, asset number) for importing into the
       asset system.</li>
-  <li><strong>Reports &rarr; Export this list (CSV)</strong> saves the main list as it is on screen - the rows the search
+  <li><strong>Reports &rarr; Export the list as shown</strong> saves the main list as it is on screen - the rows the search
       box shows, in the order you sorted, with the columns that are open (Issued to and the Google columns too) - in
       <code>data\exports\</code> and opens it. For example: search a school's name in Check in, sort by Issued to, then
       export. It holds students' names, so it stays on this PC.</li>
@@ -952,8 +975,8 @@ device is left out of the export and listed separately in the report.</p>
       record problems. For the dates you chose it also lists
       reprints, voids and untags, and exceptions, each with its reason.</li>
   <li><strong>Check the records...</strong> - see the record check below.</li>
-  <li><strong>Student barcode sheets...</strong> - see <a href="#sheets">Student barcode sheets</a>.</li>
   <li><strong>Today's hand-outs (live)</strong> - see <a href="#livelist">Today's hand-outs (live list)</a>.</li>
+  <li><strong>Chromebook reports (Manage)...</strong> - opens Manage on its <a href="#manage-reports">Reports</a> tab.</li>
 </ul>
 <h3 id="records">Checking the records</h3>
 <p>Every time the station starts, it reads through its two logs (<code>assignments.csv</code> and
@@ -1020,7 +1043,7 @@ at once.</p>
       top-level OU. <span class="btn">New OU...</span> makes a new, empty OU in Google for the cart: type its name and
       pick the OU it goes inside (the school's top-level OU to start, or the OU already in the box). It takes that OU's
       settings; the station never changes an OU's settings. This needs the Google sign-in to allow making OUs: the
-      first time, Setup &rarr; Google Admin... &rarr; Sign in again, and allow it.</li>
+      first time, Setup &rarr; Google sign-in... &rarr; Sign in again, and allow it.</li>
   <li><span class="btn">Print labels...</span> makes a page with the cart's barcode (<code>CART-A114</code>) and a label
       for each slot. Print it from the browser, cut the slot labels apart and stick each on its slot.</li>
   <li>Scan devices into the box under the list: each goes in the next empty slot, or the slot number you set. Scanning
@@ -1060,7 +1083,7 @@ not in Google).</p>
 </ul>
 
 <h3 id="recycle">Recycling Chromebooks</h3>
-<p><span class="btn">File &rarr; Recycle Chromebooks...</span> is for a pile of Chromebooks going to recycling. Scan each
+<p><span class="btn">Recycle Chromebooks...</span> at the top right of <a href="#manage">Manage</a> is for a pile of Chromebooks going to recycling. Scan each
 one (asset tag or serial) into the box at the top; a list pasted in works too. Each is looked up in Google as it is
 scanned, and the list shows what Google says of it:</p>
 <ul>
@@ -1250,7 +1273,7 @@ through a bulk swap. Use it to show someone the station, or to practise, without
   <li>It can open next to the real station, but scans go to whichever window is in front. Close the demo before going back to real work. Its banner says <strong>DRY RUN MODE</strong>.</li>
 </ul>
 <h3 id="google">Google Admin: looking up and updating a Chromebook</h3>
-<p><strong>Setup &rarr; Google Admin (look up or update a Chromebook)...</strong>, or right-click a device in the list &rarr;
+<p><strong>Setup &rarr; Google sign-in...</strong>, or right-click a device in the list &rarr;
 <strong>Look up in Google Admin...</strong>, shows what Google Admin has for that Chromebook: whether it is enrolled,
 its status, model, OU, asset ID, location, user and last sync. When the device was tagged here, the asset ID is
 compared with the station's (<em>matches</em>, <em>not in Google yet</em> or <em>DIFFERENT</em>).</p>
@@ -1382,8 +1405,8 @@ starts, every 10 minutes while it's open, and when it closes. A copy is only mad
 hand-out, a check-in, a device marked broken or a new roster all count. <span class="btn">File</span> &rarr;
 <span class="btn">Back up now</span> makes one straight away, for example before a big import or before switching the PC off
 for the day.</p>
-<p>Copies always go to <code>data\backups\</code> in the station's folder. If <code>BackupFolder</code> is set in
-<code>config.json</code>, they also go to that folder, in a subfolder named after this PC. Point it at a Google Drive or
+<p>Copies always go to <code>data\backups\</code> in the station's folder. If an off-PC backup folder is set in
+<a href="#settings">Setup &rarr; Station settings...</a> (<code>BackupFolder</code> in <code>config.json</code>), they also go to that folder, in a subfolder named after this PC. Point it at a Google Drive or
 OneDrive folder, or a network share, so the record survives if this PC dies. Each place keeps the newest 30 copies plus the
 last copy of each day for 90 days, so a mistake found a week later can still be undone from a copy made before it.</p>
 <p>The text right of the counters shows the time of the last copy. It turns amber with:</p>
@@ -1393,7 +1416,13 @@ last copy of each day for 90 days, so a mistake found a week later can still be 
       the app that sends it to the cloud is closed, so it hasn't left this PC. Start Google Drive from the Start menu and
       check it's signed in. The warning clears within a minute.</li>
 </ul>
-<p><strong>To restore:</strong></p>
+<h4 id="restore">Restoring a backup</h4>
+<p><strong>File &rarr; Restore from a backup...</strong> lists the copies on this PC, newest first. Pick the one from
+just <em>before</em> the problem and press <span class="btn">Restore</span>. It first makes a copy of how things are
+now (so a wrong pick can be undone by restoring that copy), then puts every record file back together, and the station
+closes: start it again. Anything done after that backup was made has to be done again. The settings
+(<code>config.json</code>) are only put back if <strong>Also restore the settings</strong> is ticked.</p>
+<p><strong>By hand</strong>, for example from the off-PC folder when this PC died:</p>
 <ol>
   <li>Close the station.</li>
   <li>Open <code>data\backups\</code> (or, if this PC died, the <code>BackupFolder</code> on Google Drive, then the folder

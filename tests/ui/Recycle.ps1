@@ -1,5 +1,5 @@
 # Dot-sourced at the end of Scan-And-Print.ps1 -UiTest (ASSET_TAGGER_UITEST_EXTRA).
-# File > Recycle Chromebooks...: the look-up list, ticking, the note added in
+# Manage > Recycle Chromebooks...: the look-up list, ticking, the note added in
 # Google, disable / deprovision, and Decommissioned at the station. Sandbox
 # data only; nothing reaches Google: Invoke-GoogleRequest is replaced below.
 # No student names or IDs are printed; the "last users" are made up.
@@ -82,7 +82,9 @@ $j = Join-GoogleNotes $long 'NEW'
 XCheck '  over 500: the oldest lines go, the new one stays' ($j.Length -le 500 -and $j.EndsWith("`nNEW") -and $j -notmatch 'old line 1 ' -and $j -match 'old line 20 ') "$($j.Length)"
 
 # ---- the menu
-XCheck 'File > Recycle Chromebooks...' (@($mnuFile.DropDownItems | Where-Object { $_.Text -eq 'Recycle Chromebooks...' }).Count -eq 1)
+$mh = Initialize-ManageHost
+XCheck 'Manage > Recycle Chromebooks... button' ($mh.Recycle.Text -eq 'Recycle Chromebooks...' -and $mh.Recycle.Parent -eq $pnlManage -and $mh.Recycle.Right -lt $mh.Google.Left)
+XCheck '  not in the File menu any more' (@($mnuFile.DropDownItems | Where-Object { $_.Text -eq 'Recycle Chromebooks...' }).Count -eq 0)
 
 # A device handed out at the station.
 Set-ScanMode 'HandOut' -Quiet

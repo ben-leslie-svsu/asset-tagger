@@ -281,7 +281,7 @@ function New-GoogleOrgUnit {
     if ($Name -match '[/\\]') { throw 'An OU name cannot have / or \ in it: pick the parent OU below instead.' }
     if ($Name.Length -gt 100) { throw 'An OU name can be at most 100 characters.' }
     if (-not (Read-GoogleSignIn)) { throw 'Not signed in to Google (Manage > Google sign-in).' }
-    if (-not (Test-GoogleCanCreateOu)) { throw "This Google sign-in can't create OUs. Setup > Google Admin..., Sign in again, and allow it." }
+    if (-not (Test-GoogleCanCreateOu)) { throw "This Google sign-in can't create OUs. Setup > Google sign-in..., Sign in again, and allow it." }
     $path = if ($Parent -eq '/') { "/$Name" } else { "$Parent/$Name" }
     if ((@(Get-OuChoices) | Where-Object { $_ -eq $path }).Count) { throw "$path is already an OU." }
     $token = Get-GoogleAccessToken
@@ -360,7 +360,7 @@ function Get-GoogleAccessToken {
     # A current access token, refreshed from the saved sign-in when needed.
     if ($script:GoogleAccess -and $script:GoogleAccess.Expires -gt [DateTime]::UtcNow) { return $script:GoogleAccess.Token }
     $s = Read-GoogleSignIn
-    if (-not $s) { throw 'Not signed in to Google. Setup > Google Admin..., then Sign in.' }
+    if (-not $s) { throw 'Not signed in to Google. Setup > Google sign-in..., then Sign in.' }
     $client = Read-GoogleClient (Find-GoogleClientFile)
     try {
         $t = Invoke-GoogleRequest -Method Post -Uri $client.TokenUri -Body @{
@@ -535,7 +535,7 @@ function Get-GoogleStudent {
     $id = "$StudentId".Trim()
     if ($id -notmatch '^[A-Za-z0-9._-]+$') { throw "'$id' can't be part of an email address." }
     if ($script:GoogleStudentCache.ContainsKey($id)) { $c = $script:GoogleStudentCache[$id]; if ($c) { return $c } else { return $null } }
-    if (-not (Test-GoogleCanReadUsers)) { throw "This Google sign-in can't read students' accounts. Setup > Google Admin..., Sign in again, and allow it." }
+    if (-not (Test-GoogleCanReadUsers)) { throw "This Google sign-in can't read students' accounts. Setup > Google sign-in..., Sign in again, and allow it." }
     $dom = Get-StudentEmailDomain
     if (-not $dom) { throw 'No student email domain: set StudentEmailDomain in config.json, or sign in to Google Admin.' }
     $token = Get-GoogleAccessToken
@@ -598,7 +598,7 @@ function Get-GoogleStudentList {
         <digits>@<student domain> and it isn't suspended.
         Returns @{ Students; BySchool; Suspended; NotStudent }.
     #>
-    if (-not (Test-GoogleCanReadUsers)) { throw "This Google sign-in can't read students' accounts. Setup > Google Admin..., Sign in again, and allow it." }
+    if (-not (Test-GoogleCanReadUsers)) { throw "This Google sign-in can't read students' accounts. Setup > Google sign-in..., Sign in again, and allow it." }
     $tops = @($script:Schools.Values | Where-Object { "$($_.Top)".Trim() })
     if (-not $tops.Count) { throw 'schools.csv has no school with a top-level OU (a row with a blank Grade), so there is nothing to sync.' }
     $dom = Get-StudentEmailDomain
@@ -662,7 +662,7 @@ function Invoke-GoogleStudentSync($Owner) {
     # File > Sync students from Google...
     $title = 'Sync students from Google'
     $show = { param($t, $icon) [void][System.Windows.Forms.MessageBox]::Show($Owner, $t, $title, [System.Windows.Forms.MessageBoxButtons]::OK, $icon) }
-    if (-not (Read-GoogleSignIn)) { & $show 'Not signed in to Google. Setup > Google Admin..., then Sign in.' ([System.Windows.Forms.MessageBoxIcon]::Information); return }
+    if (-not (Read-GoogleSignIn)) { & $show 'Not signed in to Google. Setup > Google sign-in..., then Sign in.' ([System.Windows.Forms.MessageBoxIcon]::Information); return }
     $old = [System.Windows.Forms.Cursor]::Current
     [System.Windows.Forms.Cursor]::Current = [System.Windows.Forms.Cursors]::WaitCursor
     try { $s = Get-GoogleStudentSyncPlan }
@@ -1163,9 +1163,11 @@ function Show-GoogleDialog {
     $ui.Dialog.Dispose()
 }
 
-# Setup > Google Admin..., and right-click a device > Look up in Google...
+# Setup > Google sign-in..., and right-click a device > Look up in Google...
 [void]$mnuSetup.DropDownItems.Add((New-Object System.Windows.Forms.ToolStripSeparator))
-[void]$mnuSetup.DropDownItems.Add((New-MenuItem 'Google Admin (look up or update a Chromebook)...' { Show-GoogleDialog -Owner $form -AssetId (Get-SelectedTaggedId); Reset-Input }))
+# Signing in is what Setup is for; one device's look-up is on right-click
+# (Look up in Google Admin...) and in Manage > Device.
+[void]$mnuSetup.DropDownItems.Add((New-MenuItem 'Google sign-in...' { Show-GoogleDialog -Owner $form; Reset-Input }))
 $miGoogle = New-Object System.Windows.Forms.ToolStripMenuItem 'Look up in Google Admin...'
 $miGoogle.Add_Click({
     $id = Get-SelectedTaggedId

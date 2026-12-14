@@ -596,7 +596,7 @@ function Format-UndoImportPlan($Plan) {
 }
 
 function Invoke-UndoLastImport {
-    # File > Undo last import... Returns the result, or $null.
+    # Fix > Undo last import... Returns the result, or $null.
     param($Owner)
     $title = 'Undo last import'
     $imp = Get-LastImport
@@ -614,7 +614,7 @@ function Invoke-UndoLastImport {
     try { $r = Invoke-UndoImport $plan } catch {
         Write-ErrorLog $_ $title
         Initialize-Data; Initialize-Students; Build-PoolView; Update-NextPointer; Update-Counters
-        Set-Status 'UNDO DID NOT FINISH' "$($_.Exception.Message) Run File > Undo last import... again - what is already undone is not repeated." 'error'
+        Set-Status 'UNDO DID NOT FINISH' "$($_.Exception.Message) Run Fix > Undo last import... again - what is already undone is not repeated." 'error'
         return $null
     }
     Build-PoolView

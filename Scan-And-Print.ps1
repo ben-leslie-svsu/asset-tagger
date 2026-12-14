@@ -812,7 +812,7 @@ if ($ImportExisting) {
     $r = Invoke-OldListImport -Plan $plan -Source $ImportExisting
     Write-Host "IMPORTED : $($r.Tagged) tagged, $($r.HandedOut) handed out, $($r.Waiting) waiting. Import ID $($r.ImportId)."
     Write-Host "Station  : tagged $($script:AssignedById.Count), next ID $($script:NextId), $($script:Queue.Count) left"
-    Write-Host 'File > Undo last import... in the station takes it back.'
+    Write-Host 'Fix > Undo last import... in the station takes it back.'
     $form.Dispose()
     return
 }

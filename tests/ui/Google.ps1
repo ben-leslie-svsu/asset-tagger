@@ -495,7 +495,7 @@ $err = ''; try { $null = Invoke-GoogleLookup 'DMX24101B' } catch { $err = $_.Exc
 XCheck 'signed out: look-up says sign in' ($err -like 'Not signed in to Google*') $err
 
 # Menu and right-click entries are there.
-XCheck 'Setup menu entry' (@($mnuSetup.DropDownItems | Where-Object { $_.Text -like 'Google Admin*' }).Count -eq 1)
+XCheck 'Setup menu entry' (@($mnuSetup.DropDownItems | Where-Object { $_.Text -eq 'Google sign-in...' }).Count -eq 1)
 XCheck 'right-click entry' (@($cmPool.Items | Where-Object { $_.Text -like 'Look up in Google Admin*' }).Count -eq 1)
 
 Remove-Item -LiteralPath $cf -ErrorAction SilentlyContinue

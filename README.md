@@ -754,11 +754,16 @@ in the scan box.
 
 | Menu | Items |
 | --- | --- |
-| File | Import asset IDs... (Ctrl+I), Generate asset IDs..., Import student roster..., Import existing devices..., Add an existing device..., Undo last import..., Open the station folder, Back up now, Exit |
-| Reports | Assignment report (Ctrl+P), Check-up report... (Ctrl+K), Check the records..., Student barcode sheets..., Today's hand-outs (live) (Ctrl+H), Export CSV for the asset system (Ctrl+E), Export this list (CSV) |
-| Fix | Reprint a label... (Ctrl+R), Void last, Undo last hand-out, Undo last check-in, Void a check-in..., Reassign or untag an asset ID... |
-| Setup | Labels... (Ctrl+L), Students... (Ctrl+T), Print a student label with every hand-out, Bulk swap: check old devices in without asking, Bulk return: check devices in without the student |
-| Help | Help guide (F1), About... (version, folders, PC) |
+| File | Import asset IDs... (Ctrl+I), Generate asset IDs..., Import student roster..., Sync students from Google..., Student barcode sheets..., Import existing devices..., Add an existing device..., Back up now, Restore from a backup..., Open the station folder, Exit |
+| Reports | Assignment report (Ctrl+P), Check-up report... (Ctrl+K), Check the records..., Today's hand-outs (live) (Ctrl+H), Chromebook reports (Manage)... (`Enter-ManageMode -Tab Reports`), Manage Chromebooks (Ctrl+M, the Manage button), Export for the asset system (serial, asset ID) (Ctrl+E), Export the list as shown |
+| Fix | Reprint a label... (Ctrl+R), Void last, Undo last hand-out, Undo last check-in, Void a check-in..., Undo last import..., Reassign or untag an asset ID... |
+| Setup | Labels... (Ctrl+L), Students... (Ctrl+T), Station settings... (`Show-StationSettings`), Print a student label with every hand-out, Update Google with each hand-out and check-in, then under a "Today's mode" heading (`lblTodayMode`, never saved): Bulk swap and Bulk return; Google sign-in... |
+| Help | Help guide (F1), Keyboard shortcuts (`Show-KeyboardShortcuts`), Open the error log (`errors.log` in Notepad), About... (version, folders, PC) |
+
+**Station settings...** (`Show-StationSettings`, 16-Menus.ps1, `-Test` for
+the suite) edits `DryRun` (shown as Practice mode), `BackupFolder` (with a
+folder picker), `LowStockWarning` and `GoogleRetryMinutes`, writes them with
+`Save-Config` and uses them straight away. Per-label settings stay in Labels....
 
 The **Manage** button beside the mode buttons works like a fourth mode: its
 tabs replace the banner, scan box, list and print controls (see
@@ -768,7 +773,7 @@ back to the mode it left.
 - **Import asset IDs...** (File) — load or extend the pool from a file.
 - **Generate asset IDs...** (File) — build a sequential run from a starting number.
 - **Assignment report** (Reports) — printable HTML report of every pairing.
-- **Export CSV for the asset system** (Reports) — two-column serial/asset export.
+- **Export for the asset system (serial, asset ID)** (Reports) — two-column serial/asset export.
 - **Labels...** (Setup) — the list of labels, with a picture of whichever one is
   selected: use, new, duplicate, rename, delete, and **Edit design...** to
   change how a label prints (engine, design, and which named object takes the
@@ -1322,7 +1327,7 @@ The sync never touches `issues.csv`: who has a device only changes through a
 tech's hand-out or check-in. A holder missing from Google is listed and keeps
 the device.
 
-**Student barcode sheets** (Reports menu, `Export-StudentSheets`). Writes
+**Student barcode sheets** (File menu, `Export-StudentSheets`). Writes
 `reports\student-sheets-<time>.html`: per homeroom (youngest grade first) or
 per grade or one list (`Get-StudentSheetGroups`), sorted by last name, filtered
 by grade, by homeroom (`-Homerooms`) and by everyone / without a device / with
@@ -1518,7 +1523,7 @@ no `schools.csv` and no school for the device, none of this shows.
 
 ## Google Admin (look-up and Update Google)
 
-**Setup > Google Admin (look up or update a Chromebook)...**, or right-click a row >
+**Setup > Google sign-in...**, or right-click a row >
 **Look up in Google Admin...**, finds a Chromebook in Google Admin by serial
 (or by asset tag, through the station's own serial for it) and shows its
 status, model, OU, asset ID, location, user, enrollment and last sync. A
@@ -1737,7 +1742,7 @@ ListViewItems once per Show (`ReportItems`, with each row's search text);
 (`ConvertTo-ReportTsv`) and Send to Batch take `ShownReportRows`: the rows on
 screen, in that order.
 
-**Export this list** (Reports menu, `Export-PoolList` in 10-MainWindow.ps1):
+**Export the list as shown** (Reports menu, `Export-PoolList` in 10-MainWindow.ps1):
 the main list's shown rows and open columns (width above 0) to
 `data\exports\list-<mode>[-<search>]-<stamp>.csv`, then opens it.
 
@@ -1780,7 +1785,7 @@ device stop it, so it never leaves a follow-up. The station's own unused IDs
 are refused (Fix > Reprint a label... records those). Never prints. A typed
 serial goes through `Confirm-TypedSerial`.
 
-**Undo last import** (File menu, `Invoke-UndoLastImport`). Each import gets an
+**Undo last import** (Fix menu, `Invoke-UndoLastImport`). Each import gets an
 ID and a row in `data\imports.csv`
 (`ImportId,Action,TimestampUtc,Operator,Source,Tagged,HandedOut,Waiting,Notes`,
 add-only, backed up). `Get-LastImport` is the newest `Imported` row without an
@@ -1937,7 +1942,7 @@ opens columns 6 and 7, `Last sign-in (Google)` and `Last sync (Google)`
 
 ## Recycle Chromebooks (`22-Recycle.ps1`)
 
-File > Recycle Chromebooks... (`Show-RecycleWindow`, `-Test` for the suite).
+The **Recycle Chromebooks...** button at the top right of Manage (`btnRecycle`; `Show-RecycleWindow`, `-Test` for the suite).
 
 - **Look-up**: each scanned or pasted value goes through `Resolve-ManageTarget`
   and `Get-RecycleRow`: `Get-LiveGoogleDevice` (search by serial; for a value
@@ -2076,7 +2081,7 @@ would:
 | `19-Fleet.ps1` | Google in bulk: disable, re-enable, deprovision, wipe users, reboot, move, Update Google for a list; the copy of the Chromebook list and its reports |
 | `20-Manage.ps1` | Manage (Device, Carts, Batch, Reports), shown in the main window as a fourth mode, and the Manage button (opens on `$script:LastHandledId`, set by `Invoke-Issue` / `Invoke-Return`, when it changed since Manage was last open) |
 | `21-Workspace.ps1` | Chromebooks from Google Workspace in Hand out and Check in (OUs..., safeguards), Update Google on each hand-out and check-in, the retry list, Needs reconciling |
-| `22-Recycle.ps1` | File > Recycle Chromebooks...: look up a scanned pile in Google (last user, last used, last sync), disable or deprovision the ticked ones with a note in Google, mark them Decommissioned |
+| `22-Recycle.ps1` | Manage > Recycle Chromebooks...: look up a scanned pile in Google (last user, last used, last sync), disable or deprovision the ticked ones with a note in Google, mark them Decommissioned |
 
 Rules for editing:
 
@@ -2163,6 +2168,15 @@ The station copies every record it keeps into a timestamped folder
   `G:\My Drive\asset-tagger-backups`.
   Environment variables work (`%USERPROFILE%\...`). The computer-name subfolder
   keeps stations apart if there is ever more than one.
+
+**File > Restore from a backup...** (`Show-RestoreDialog` in 16-Menus.ps1,
+`Get-BackupList` and `Invoke-RestoreBackup` in 05-Backup.ps1) lists the local
+copies newest first. Restoring reads the picked folder into memory, makes a
+forced safety copy (`Invoke-Backup -Wait -Force`), then writes back every
+record file the folder has and deletes any it lacks (the backup predates that
+file); `config.json` only with the box ticked. Timers are stopped first and the
+station closes afterwards, since what it holds in memory is from before.
+`BackupFolder` can be set in Setup > Station settings....
 
 Each place keeps the newest `BackupKeep` (default 30) copies **plus the last
 copy of each day** for `BackupKeepDays` (default 90; `0` turns the daily

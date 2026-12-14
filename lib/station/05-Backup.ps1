@@ -139,6 +139,57 @@ function Invoke-Backup {
     return $dir
 }
 
+function Get-BackupList {
+    # The copies on this PC, newest first: Name (yyyyMMdd-HHmmss), Path, When
+    # and Files (how many record files it holds). For File > Restore from a backup.
+    $root = Get-BackupLocalRoot
+    $dirs = @(Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue |
+              Where-Object { $_.Name -match '^\d{8}-\d{6}$' } | Sort-Object Name -Descending)
+    foreach ($d in $dirs) {
+        [pscustomobject]@{
+            Name  = $d.Name
+            Path  = $d.FullName
+            When  = [datetime]::ParseExact($d.Name, 'yyyyMMdd-HHmmss', [Globalization.CultureInfo]::InvariantCulture)
+            Files = @(Get-ChildItem -LiteralPath $d.FullName -File -ErrorAction SilentlyContinue).Count
+        }
+    }
+}
+
+function Invoke-RestoreBackup {
+    <#
+        Puts the records back as they were in a backup folder. First a fresh
+        copy of how things are now (so the restore can itself be undone with
+        another restore), then each record file: copied back when the backup
+        has it, removed when it doesn't (the backup is from before that file
+        existed). config.json only with -IncludeConfig.
+        Returns the safety copy's folder. The station must restart afterwards:
+        what it holds in memory is from before.
+    #>
+    param([Parameter(Mandatory)][string]$Folder, [switch]$IncludeConfig)
+    if (-not (Test-Path -LiteralPath $Folder -PathType Container)) { throw "The backup folder $Folder is not there." }
+    # Read the backup first: the safety copy prunes old folders, and this one
+    # may be the oldest.
+    $files = @{}
+    foreach ($f in @(Get-ChildItem -LiteralPath $Folder -File)) { $files[$f.Name.ToLowerInvariant()] = [IO.File]::ReadAllBytes($f.FullName) }
+    if (-not $files.Count) { throw "The backup folder $Folder is empty." }
+    $safety = ''
+    if (Test-Path -LiteralPath $script:AssignPath) { $safety = Invoke-Backup -Wait -Force }
+    foreach ($target in @(Get-BackupFiles)) {
+        if ($target -eq $ConfigPath -and -not $IncludeConfig) { continue }
+        $key = [IO.Path]::GetFileName($target).ToLowerInvariant()
+        if ($files.ContainsKey($key)) {
+            $dir = Split-Path -Parent $target
+            if ($dir -and -not (Test-Path -LiteralPath $dir)) { $null = New-Item -ItemType Directory -Path $dir -Force }
+            [IO.File]::WriteAllBytes($target, $files[$key])
+        } elseif (Test-Path -LiteralPath $target) {
+            Remove-Item -LiteralPath $target -Force
+        }
+    }
+    # The next timed copy compares with the restored files, not the old hash.
+    $script:Backup.LastHash = ''
+    return $safety
+}
+
 function Start-RemoteBackup {
     param([string]$Dir, [switch]$Wait)
     $target = Get-BackupRemoteRoot

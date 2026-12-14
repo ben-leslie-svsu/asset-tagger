@@ -864,7 +864,7 @@ function Export-PoolList {
 }
 
 function Invoke-PoolListExport {
-    # Reports > Export this list (CSV): saves it, says where, and opens it.
+    # Reports > Export the list as shown: saves it, says where, and opens it.
     try {
         $r = Export-PoolList
         $script:LastListExport = $r.Path

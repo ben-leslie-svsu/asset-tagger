@@ -115,7 +115,7 @@ function Invoke-TagScan([string]$serial) {
                 return
             }
         }
-        Set-Status 'DRY RUN' "Would print $assetId for $serial. Nothing printed and nothing recorded: $assetId is still the next ID. To tag for real, set DryRun to false in config.json and restart." 'warn'
+        Set-Status 'DRY RUN' "Would print $assetId for $serial. Nothing printed and nothing recorded: $assetId is still the next ID. To tag for real, untick Practice mode in Setup > Station settings...." 'warn'
         return
     }
 

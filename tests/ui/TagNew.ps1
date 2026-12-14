@@ -82,7 +82,7 @@ $csv = @(Import-Csv -LiteralPath $script:LastListExport)
 $open = @(for ($i = 0; $i -lt $lvPool.Columns.Count; $i++) { if ($lvPool.Columns[$i].Width -gt 0) { $lvPool.Columns[$i].Text } })
 XCheck 'export this list: the rows shown, the open columns, the search in the name' ($csv.Count -eq $lvPool.Items.Count -and (@($csv[0].PSObject.Properties.Name) -join '|') -eq ($open -join '|') -and $csv[0].'Asset ID' -eq $lvPool.Items[0].SubItems[1].Text -and $script:LastListExport -like "*\exports\list-hand-out-*" -and $lblStatus.Text -eq 'LIST EXPORTED') "$($csv.Count) $script:LastListExport"
 Set-Filter ''
-XCheck '  a Reports menu item' (@($mnuReports.DropDownItems | Where-Object { $_.Text -eq 'Export this list (CSV)' }).Count -eq 1)
+XCheck '  a Reports menu item' (@($mnuReports.DropDownItems | Where-Object { $_.Text -eq 'Export the list as shown' }).Count -eq 1)
 Set-ScanMode 'Tag' -Quiet; Build-PoolView
 
 # A saved Google list that has one tagged pool device: it leaves Tag devices.

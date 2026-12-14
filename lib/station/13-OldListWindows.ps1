@@ -205,7 +205,7 @@ function Invoke-ImportOldList {
     Update-Counters
     Show-NextRow
     $msg = "Loaded $($r.Tagged) tagged devices ($($r.HandedOut) handed out to students). $($r.Waiting) wait for a scan."
-    Set-Status 'EXISTING DEVICES IMPORTED' "$msg From $name. File > Undo last import... takes it back. Help > Help guide, 'Devices from an older list', says what to do with the waiting ones." 'ok'
+    Set-Status 'EXISTING DEVICES IMPORTED' "$msg From $name. Fix > Undo last import... takes it back. Help > Help guide, 'Devices from an older list', says what to do with the waiting ones." 'ok'
     if (-not $Columns) {
         [void][System.Windows.Forms.MessageBox]::Show($Owner, $msg, $title, [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Information)
     }
@@ -306,5 +306,5 @@ function Complete-AddExistingDevice($Result) {
     Build-PoolView; Update-MatchLabel; Update-NextPointer; Update-FreePointer; Update-Counters
     Select-DeviceRow $Result.AssetId
     $to = if ($Result.Student) { " It is handed out to $(Format-Student $Result.Student)." } else { ' Nobody has it yet - hand it out as usual.' }
-    Set-Status "ADDED $($Result.AssetId)" "$($Result.AssetId) (serial $($Result.Serial)) is in the station now.$to Nothing printed. File > Undo last import... takes it back." 'ok'
+    Set-Status "ADDED $($Result.AssetId)" "$($Result.AssetId) (serial $($Result.Serial)) is in the station now.$to Nothing printed. Fix > Undo last import... takes it back." 'ok'
 }

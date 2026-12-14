@@ -342,6 +342,9 @@ function New-ManageWindow {
     $who = New-ManLabel $dlg '' 12 12 700 36 -Bold
     $who.Name = 'lblWho'
     $btnG = New-ManButton $dlg 'btnGoogle' 'Google sign-in...' 740 12 148 30
+    # Recycling a pile of Chromebooks (22-Recycle.ps1) is device work, so it
+    # opens from here rather than the File menu.
+    $btnRec = New-ManButton $dlg 'btnRecycle' 'Recycle Chromebooks...' 576 12 156 30
 
     $tabs = New-Object System.Windows.Forms.TabControl
     $tabs.Name = 'tabsManage'
@@ -479,7 +482,7 @@ function New-ManageWindow {
     $bExp.Width = 110; $bTo.Left = 594
 
     $script:ManUi = @{
-        Form = $dlg; Who = $who; Google = $btnG; Tabs = $tabs; Close = $close
+        Form = $dlg; Who = $who; Google = $btnG; Recycle = $btnRec; Tabs = $tabs; Close = $close
         Dev = $txtDev; Find = $btnFind; Station = $txtSt; GoogleDev = $txtGd; DevResult = $txtDr
         DevUpdate = $bUpd; DevCartIn = $bIn; DevCartOut = $bOut; DevDisable = $bDis; DevReenable = $bRe; DevDeprovision = $bDep; DevWipeUsers = $bWipe; DevReboot = $bBoot
         Carts = $lvC; CartNew = $bNew; CartEdit = $bEdit; CartDelete = $bDel; CartLabels = $bLab; Slots = $lvS; SlotOut = $bSOut
@@ -1006,6 +1009,10 @@ function New-ManageWindow {
         Show-GoogleDialog -Owner $script:ManUi.Form
         & $script:ManUi.Refresh
     })
+    $btnRec.Add_Click({
+        Show-RecycleWindow -Owner $script:ManUi.Form
+        & $script:ManUi.Refresh
+    })
 
     & $script:ManUi.FillCarts
     & $script:ManUi.ShowParams
@@ -1072,12 +1079,14 @@ function Initialize-ManageHost {
     $u = New-ManageWindow
     $old = $u.Form
     $pnlManage.SuspendLayout()
-    foreach ($c in @($u.Who, $u.Google, $u.Tabs)) { $pnlManage.Controls.Add($c) }
+    foreach ($c in @($u.Who, $u.Google, $u.Recycle, $u.Tabs)) { $pnlManage.Controls.Add($c) }
     $w = $pnlManage.ClientSize.Width; $h = $pnlManage.ClientSize.Height
     $u.Google.Location = New-Object System.Drawing.Point(($w - 12 - $u.Google.Width), 12)
     $u.Google.Anchor = 'Top,Right'
+    $u.Recycle.Location = New-Object System.Drawing.Point(($u.Google.Left - 8 - $u.Recycle.Width), 12)
+    $u.Recycle.Anchor = 'Top,Right'
     $u.Who.Location = New-Object System.Drawing.Point(12, 12)
-    $u.Who.Width = $u.Google.Left - 24
+    $u.Who.Width = $u.Recycle.Left - 24
     $u.Who.Anchor = 'Top,Left,Right'
     $u.Tabs.Location = New-Object System.Drawing.Point(12, 54)
     $u.Tabs.Size = New-Object System.Drawing.Size(($w - 24), ($h - 54 - 12))
@@ -1111,7 +1120,8 @@ function Set-ManageFocus {
 
 function Enter-ManageMode {
     # -AssetId: show this device on the Device tab (looked up in Google too).
-    param([string]$AssetId = '')
+    # -Tab: open on that tab (Reports > Chromebook reports (Manage)...).
+    param([string]$AssetId = '', [string]$Tab = '')
     $u = Initialize-ManageHost
     $script:ManageOn = $true
     Update-ModeButtons
@@ -1130,6 +1140,9 @@ function Enter-ManageMode {
     } elseif ($u.Target) {
         # The station's side may have moved on (a hand-out, say) since.
         $u.Station.Text = Get-ManageStationText $u.Target
+    }
+    if ($Tab) {
+        foreach ($p in $u.Tabs.TabPages) { if ($p.Text -eq $Tab) { $u.Tabs.SelectedTab = $p } }
     }
     Set-ManageFocus -Tab
 }

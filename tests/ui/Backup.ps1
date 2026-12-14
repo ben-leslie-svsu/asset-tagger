@@ -116,4 +116,66 @@ XCheck 'real check restored' ((Get-SyncClientProblem -Path 'G:\My Drive\b\PC' -R
 Update-BackupLabel
 XCheck 'tooltip mentions the roster and daily copies' ($ttBackup.GetToolTip($lblBackup) -match 'roster' -and $ttBackup.GetToolTip($lblBackup) -match 'one a day') $ttBackup.GetToolTip($lblBackup)
 
+Write-Host "`n=== 6. Restore from a backup ==="
+$Bdir = Invoke-Backup -Wait -Force
+$Bhash = (Get-FileHash -LiteralPath (Join-Path $Bdir 'assignments.csv')).Hash
+$cartName = [IO.Path]::GetFileName($script:CartsPath)
+$cartInB = Test-Path -LiteralPath (Join-Path $Bdir $cartName)
+Start-Sleep -Milliseconds 1100
+Add-Content -LiteralPath $script:AssignPath -Value 'AFTER-THE-BACKUP' -Encoding UTF8
+if (-not $cartInB) { Set-Content -LiteralPath $script:CartsPath -Value 'made after the backup' -Encoding UTF8 }
+$cfgMark = (Get-Content -LiteralPath $ConfigPath -Raw)
+$list = @(Get-BackupList)
+XCheck 'backups listed newest first' ($list.Count -ge 2 -and $list[0].When -ge $list[1].When -and $list[0].Files -gt 0) "$($list.Count)"
+$safety = Show-RestoreDialog -Test {
+    param($d)
+    $lv = $d.Controls['lvBackups']
+    XCheck '  window lists every backup, newest picked' ($lv.Items.Count -eq $list.Count -and $lv.Items[0].Selected -and $lv.Items[0].Tag.Path -eq $list[0].Path)
+    XCheck '  settings not restored unless ticked' (-not $d.Controls['chkConfig'].Checked)
+    foreach ($it in $lv.Items) { $it.Selected = ($it.Tag.Path -eq $Bdir) }
+    [System.Windows.Forms.DialogResult]::OK
+}
+XCheck 'records put back as they were' ((Get-FileHash -LiteralPath $script:AssignPath).Hash -eq $Bhash)
+XCheck 'a file the backup did not have is removed' ($cartInB -or -not (Test-Path -LiteralPath $script:CartsPath))
+XCheck 'safety copy made first, holding the newer records' ([bool]$safety -and (Get-Content -LiteralPath (Join-Path $safety 'assignments.csv') -Raw) -match 'AFTER-THE-BACKUP') "$safety"
+XCheck 'config.json left alone' ((Get-Content -LiteralPath $ConfigPath -Raw) -eq $cfgMark)
+XCheck 'banner says RESTORED' ($lblStatus.Text -eq 'RESTORED' -and $lblStatusSub.Text -match 'Start the station again') "$($lblStatus.Text) / $($lblStatusSub.Text)"
+$none = Show-RestoreDialog -Test { [System.Windows.Forms.DialogResult]::Cancel }
+XCheck 'cancel: nothing restored' ($null -eq $none -and (Get-FileHash -LiteralPath $script:AssignPath).Hash -eq $Bhash)
+$threw = $false; try { $null = Invoke-RestoreBackup -Folder (Join-Path $localRoot 'not-there') } catch { $threw = $true }
+XCheck 'a missing folder is refused' $threw
+Initialize-Data
+
+Write-Host "`n=== 7. Station settings ==="
+$low0 = [int]$cfg.LowStockWarning; $retry0 = [int]$cfg.GoogleRetryMinutes; $bk0 = [string]$cfg.BackupFolder
+$saved = Show-StationSettings -Test {
+    param($d)
+    XCheck '  shows the current values' ([int]$d.Controls['numLowStock'].Value -eq $low0 -and $d.Controls['txtBackupFolder'].Text -eq $bk0 -and $d.Controls['chkDryRun'].Checked -eq [bool]$cfg.DryRun)
+    $d.Controls['numLowStock'].Value = 7
+    $d.Controls['numGoogleRetry'].Value = 12
+    [System.Windows.Forms.DialogResult]::OK
+}
+$j = Get-Content -LiteralPath $ConfigPath -Raw | ConvertFrom-Json
+XCheck 'saved: used straight away' ($saved -and [int]$cfg.LowStockWarning -eq 7 -and [int]$cfg.GoogleRetryMinutes -eq 12) "$($cfg.LowStockWarning) $($cfg.GoogleRetryMinutes)"
+XCheck 'saved: written to config.json' ([int]$j.LowStockWarning -eq 7 -and [int]$j.GoogleRetryMinutes -eq 12 -and [string]$j.BackupFolder -eq $bk0)
+XCheck 'saved: banner' ($lblStatus.Text -eq 'SETTINGS SAVED') $lblStatus.Text
+$c = Show-StationSettings -Test { param($d) $d.Controls['numLowStock'].Value = 99; [System.Windows.Forms.DialogResult]::Cancel }
+XCheck 'cancel: nothing changed' (-not $c -and [int]$cfg.LowStockWarning -eq 7)
+$null = Show-StationSettings -Test { param($d) $d.Controls['numLowStock'].Value = $low0; $d.Controls['numGoogleRetry'].Value = $retry0; [System.Windows.Forms.DialogResult]::OK }
+
+Write-Host "`n=== 8. Menus ==="
+function Get-MenuTexts($m) { @($m.DropDownItems | ForEach-Object { $_.Text }) }
+$f = Get-MenuTexts $mnuFile; $r = Get-MenuTexts $mnuReports; $x = Get-MenuTexts $mnuFix; $s = Get-MenuTexts $mnuSetup; $h = Get-MenuTexts $mnuHelpTop
+XCheck 'File: Restore from a backup..., right after Back up now' ($f.IndexOf('Restore from a backup...') -eq $f.IndexOf('Back up now') + 1) ($f -join '|')
+XCheck 'File: no Recycle or Undo last import' ($f -notcontains 'Recycle Chromebooks...' -and $f -notcontains 'Undo last import...')
+XCheck 'File: Student barcode sheets...' ($f -contains 'Student barcode sheets...')
+XCheck 'Fix: Undo last import...' ($x -contains 'Undo last import...')
+XCheck 'Reports: Chromebook reports and the renamed exports' ($r -contains 'Chromebook reports (Manage)...' -and $r -contains 'Export for the asset system (serial, asset ID)' -and $r -contains 'Export the list as shown' -and $r -notcontains 'Student barcode sheets...') ($r -join '|')
+$mm = @($mnuReports.DropDownItems | Where-Object { $_.Text -eq 'Manage Chromebooks' })
+XCheck 'Ctrl+M: Manage' ($mm.Count -eq 1 -and $mm[0].ShortcutKeys -eq ([System.Windows.Forms.Keys]::Control -bor [System.Windows.Forms.Keys]::M))
+XCheck 'Setup: Station settings... and Google sign-in...' ($s -contains 'Station settings...' -and $s -contains 'Google sign-in...' -and $s -notcontains 'Google Admin...') ($s -join '|')
+$ti = $s.IndexOf("Today's mode (off each time the station starts)")
+XCheck "Setup: Today's mode heads Bulk swap and Bulk return" ($ti -ge 0 -and $s[$ti + 1] -like 'Bulk swap*' -and $s[$ti + 2] -like 'Bulk return*') ($s -join '|')
+XCheck 'Help: Keyboard shortcuts, Open the error log' ($h -contains 'Keyboard shortcuts' -and $h -contains 'Open the error log')
+
 Write-Host "`nBACKUP RESULT: $script:XPass passed, $script:XFail failed"

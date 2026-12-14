@@ -230,7 +230,7 @@ function Update-BackupLabel {
     $lblBackup.ForeColor = if ($s.Warn) { [System.Drawing.Color]::FromArgb(176, 106, 0) } else { [System.Drawing.Color]::FromArgb(110, 114, 120) }
     $remote = Get-BackupRemoteRoot
     $tip = "Copies of every record: assignments, hand-outs, the asset ID list, the roster, device status and config.json.`r`nKept: the newest $([int]$cfg.BackupKeep), plus one a day for $([int]$cfg.BackupKeepDays) days. File > Back up now makes one straight away.`r`nOn this PC: $(Get-BackupLocalRoot)"
-    $tip += if ($remote) { "`r`nOff this PC: $remote" } else { "`r`nOff this PC: not set up (BackupFolder in config.json)" }
+    $tip += if ($remote) { "`r`nOff this PC: $remote" } else { "`r`nOff this PC: not set up (Setup > Station settings...)" }
     $sync = Get-SyncClientProblem
     if ($sync -and -not $script:Backup.RemoteError) { $tip += "`r`n`r`n$sync, so the off-PC copies are sitting on this PC and not reaching the cloud. Start it from the Start menu and check it is signed in." }
     if ($script:Backup.RemoteError) { $tip += "`r`n`r`nLast off-PC copy failed: $($script:Backup.RemoteError)`r`nIs the Google Drive / OneDrive app running and signed in, or the share reachable? It is retried every few minutes." }
@@ -261,7 +261,7 @@ function Invoke-BackupFromMenu {
     }
     $remote = Get-BackupRemoteRoot
     if (-not $remote) {
-        Set-Status 'BACKED UP (THIS PC ONLY)' "$where. No off-PC folder is set up (BackupFolder in config.json), so a dead PC would take this with it." 'warn'
+        Set-Status 'BACKED UP (THIS PC ONLY)' "$where. No off-PC folder is set up (Setup > Station settings...), so a dead PC would take this with it." 'warn'
     } elseif ($script:Backup.RemoteError) {
         Set-Status 'OFF-PC COPY FAILED' "Saved on this PC, but not to $remote ($($script:Backup.RemoteError)). It is retried every few minutes; hover the backup line at the bottom right for details." 'warn'
     } elseif ($script:Backup.Pending) {
@@ -271,6 +271,171 @@ function Invoke-BackupFromMenu {
     } else {
         Set-Status 'BACKED UP' "$where. Off this PC: $remote" 'ok'
     }
+}
+
+function New-SmallDialog([string]$Title, [int]$W, [int]$H) {
+    $dlg = New-Object System.Windows.Forms.Form
+    Register-StationForm $dlg
+    $dlg.Text = $Title
+    $dlg.FormBorderStyle = 'FixedDialog'; $dlg.MaximizeBox = $false; $dlg.MinimizeBox = $false
+    $dlg.StartPosition = 'CenterParent'; $dlg.ShowInTaskbar = $false
+    $dlg.ClientSize = New-Object System.Drawing.Size($W, $H)
+    $dlg.Font = New-Object System.Drawing.Font('Segoe UI', 9)
+    return $dlg
+}
+
+function Add-DialogControl($Dlg, [string]$Type, [string]$Name, [string]$Text, [int]$X, [int]$Y, [int]$W, [int]$H) {
+    $c = New-Object "System.Windows.Forms.$Type"
+    if ($Name) { $c.Name = $Name }
+    if ($Text) { $c.Text = $Text }
+    $c.Location = New-Object System.Drawing.Point($X, $Y)
+    $c.Size = New-Object System.Drawing.Size($W, $H)
+    $Dlg.Controls.Add($c)
+    return $c
+}
+
+function Show-RestoreDialog {
+    # File > Restore from a backup...: pick one of the copies on this PC and
+    # put the records back as they were then (Invoke-RestoreBackup). The
+    # station closes afterwards, because what it has in memory is from before.
+    # -Test (self-test) gets the built window, never shown; its result is used.
+    param($Owner = $form, [scriptblock]$Test = $null)
+    $list = @(Get-BackupList)
+    if (-not $list.Count) {
+        Set-Status 'NO BACKUPS' "There are no backups on this PC yet ($(Get-BackupLocalRoot)). File > Back up now makes one." 'warn'
+        return $null
+    }
+    $dlg = New-SmallDialog 'Restore from a backup' 520 420
+    $lbl = Add-DialogControl $dlg 'Label' '' '' 14 12 492 52
+    $lbl.Text = "Puts every record back as it was at the time picked: assignments, hand-outs, the asset ID list, the roster, carts and device status. A copy of how things are now is made first, so this can be undone by restoring that copy. The station closes afterwards; start it again."
+    $lv = Add-DialogControl $dlg 'ListView' 'lvBackups' '' 14 70 492 250
+    $lv.View = 'Details'; $lv.FullRowSelect = $true; $lv.MultiSelect = $false; $lv.HideSelection = $false
+    [void]$lv.Columns.Add('Backed up', 300)
+    [void]$lv.Columns.Add('Files', 80)
+    foreach ($b in $list) {
+        $it = New-Object System.Windows.Forms.ListViewItem ($b.When.ToString('dddd d MMM yyyy, h:mm:ss tt'))
+        [void]$it.SubItems.Add([string]$b.Files)
+        $it.Tag = $b
+        [void]$lv.Items.Add($it)
+    }
+    $lv.Items[0].Selected = $true
+    $chk = Add-DialogControl $dlg 'CheckBox' 'chkConfig' 'Also restore the settings (config.json): labels, printers, Google, schools' 14 328 492 24
+    $ok = Add-DialogControl $dlg 'Button' 'btnRestore' 'Restore' 298 374 100 32
+    $ok.DialogResult = [System.Windows.Forms.DialogResult]::OK
+    $cancel = Add-DialogControl $dlg 'Button' 'btnCancel' 'Cancel' 406 374 100 32
+    $cancel.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
+    $dlg.AcceptButton = $ok; $dlg.CancelButton = $cancel
+    $lv.Add_SelectedIndexChanged({ $ok.Enabled = $lv.SelectedItems.Count -gt 0 })
+    try {
+        if ($Test) { $null = $dlg.Handle; $res = & $Test $dlg }
+        else { $res = $dlg.ShowDialog($Owner) }
+        # The items' own flag: SelectedItems needs the window to have been shown.
+        $sel = @($lv.Items | Where-Object { $_.Selected })
+        if ($res -ne [System.Windows.Forms.DialogResult]::OK -or -not $sel.Count) { return $null }
+        $pick = $sel[0].Tag
+        $withCfg = [bool]$chk.Checked
+    } finally { $dlg.Dispose() }
+    if (-not $Test) {
+        $what = if ($withCfg) { 'the records and the settings' } else { 'the records (not the settings)' }
+        $ans = [System.Windows.Forms.MessageBox]::Show($Owner,
+            "Put $what back as they were on $($pick.When.ToString('dddd d MMM yyyy, h:mm tt'))?`r`n`r`nAnything done since then is replaced. A copy of how things are now is made first. The station closes afterwards.",
+            'Restore from a backup', [System.Windows.Forms.MessageBoxButtons]::YesNo, [System.Windows.Forms.MessageBoxIcon]::Warning,
+            [System.Windows.Forms.MessageBoxDefaultButton]::Button2)
+        if ($ans -ne [System.Windows.Forms.DialogResult]::Yes) { return $null }
+    }
+    # No timer may write what it has in memory over the restored files.
+    if (-not $Test) { foreach ($t in @($script:BackupTimer, $script:PrintTimer, $script:GoogleRetryTimer)) { if ($t) { $t.Stop() } } }
+    try { $safety = Invoke-RestoreBackup -Folder $pick.Path -IncludeConfig:$withCfg }
+    catch { Set-Status 'NOT RESTORED' "$($_.Exception.Message)" 'error'; return $null }
+    $from = if ($safety) { " How things were just before is in $safety." } else { '' }
+    Set-Status 'RESTORED' "Records put back as they were on $($pick.When.ToString('d MMM yyyy, h:mm tt')).$from Start the station again." 'ok'
+    if (-not $Test -and -not $UiTest) {
+        [void][System.Windows.Forms.MessageBox]::Show($Owner,
+            "Restored.$from`r`n`r`nThe station closes now. Start it again to carry on.",
+            'Restore from a backup', [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Information)
+        $form.Close()
+    }
+    return $safety
+}
+
+function Show-StationSettings {
+    # Setup > Station settings...: the station-wide settings that used to need
+    # config.json edited by hand. Label and printer settings are in Labels....
+    # -Test (self-test) gets the built window, never shown; its result is used.
+    param($Owner = $form, [scriptblock]$Test = $null)
+    $dlg = New-SmallDialog 'Station settings' 520 340
+    $chkDry = Add-DialogControl $dlg 'CheckBox' 'chkDryRun' 'Practice mode (dry run): nothing prints and nothing is recorded' 14 14 492 24
+    $chkDry.Checked = [bool]$cfg.DryRun
+    $l1 = Add-DialogControl $dlg 'Label' '' 'Off-PC backup folder: a Google Drive or OneDrive folder, or a share. Empty: copies stay on this PC only.' 14 52 492 34
+    $txtBk = Add-DialogControl $dlg 'TextBox' 'txtBackupFolder' '' 14 90 400 24
+    $txtBk.Text = [string]$cfg.BackupFolder
+    $btnBrowse = Add-DialogControl $dlg 'Button' 'btnBrowse' 'Browse...' 420 88 86 28
+    $btnBrowse.Add_Click({
+        $fb = New-Object System.Windows.Forms.FolderBrowserDialog
+        $fb.Description = 'Folder for the off-PC backups (a folder for this PC is made inside it)'
+        if ($txtBk.Text -and (Test-Path -LiteralPath ([Environment]::ExpandEnvironmentVariables($txtBk.Text)))) { $fb.SelectedPath = [Environment]::ExpandEnvironmentVariables($txtBk.Text) }
+        if ($fb.ShowDialog($dlg) -eq [System.Windows.Forms.DialogResult]::OK) { $txtBk.Text = $fb.SelectedPath }
+        $fb.Dispose()
+    })
+    $null = Add-DialogControl $dlg 'Label' '' 'Warn when this many asset IDs or fewer are left:' 14 136 340 22
+    $numLow = Add-DialogControl $dlg 'NumericUpDown' 'numLowStock' '' 420 134 86 24
+    $numLow.Minimum = 0; $numLow.Maximum = 100000
+    $numLow.Value = [Math]::Max(0, [Math]::Min(100000, [int]$cfg.LowStockWarning))
+    $null = Add-DialogControl $dlg 'Label' '' 'Retry devices Google could not update every (minutes, 0 = off):' 14 172 400 22
+    $numRetry = Add-DialogControl $dlg 'NumericUpDown' 'numGoogleRetry' '' 420 170 86 24
+    $numRetry.Minimum = 0; $numRetry.Maximum = 1440
+    $numRetry.Value = [Math]::Max(0, [Math]::Min(1440, [int]$cfg.GoogleRetryMinutes))
+    $null = Add-DialogControl $dlg 'Label' '' 'Saved in config.json and used straight away.' 14 220 492 22
+    $ok = Add-DialogControl $dlg 'Button' 'btnSave' 'Save' 298 294 100 32
+    $ok.DialogResult = [System.Windows.Forms.DialogResult]::OK
+    $cancel = Add-DialogControl $dlg 'Button' 'btnCancel' 'Cancel' 406 294 100 32
+    $cancel.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
+    $dlg.AcceptButton = $ok; $dlg.CancelButton = $cancel
+    try {
+        if ($Test) { $null = $dlg.Handle; $res = & $Test $dlg }
+        else { $res = $dlg.ShowDialog($Owner) }
+        if ($res -ne [System.Windows.Forms.DialogResult]::OK) { return $false }
+        $wasDry = [bool]$cfg.DryRun
+        $cfg['DryRun'] = [bool]$chkDry.Checked
+        $cfg['BackupFolder'] = "$($txtBk.Text)".Trim()
+        $cfg['LowStockWarning'] = [int]$numLow.Value
+        $cfg['GoogleRetryMinutes'] = [int]$numRetry.Value
+    } finally { $dlg.Dispose() }
+    try { Save-Config }
+    catch { Set-Status 'SETTINGS NOT SAVED' "$($_.Exception.Message)" 'error'; return $false }
+    # Off-PC copy owed to a newly set folder: the next timed check sends it.
+    $script:Backup.LastRemote = $null; $script:Backup.RemoteError = ''
+    if (${function:Update-BackupLabel}) { Update-BackupLabel }
+    if (${function:Update-Counters}) { Update-Counters }
+    if ($cfg.DryRun -and -not $wasDry) { Set-Status 'PRACTICE MODE ON' 'Dry run: no labels print and nothing is recorded. Turn it off in Setup > Station settings... to tag for real.' 'warn' }
+    elseif (-not $cfg.DryRun -and $wasDry) { Set-Status 'PRACTICE MODE OFF' 'Labels print and every tag is recorded.' 'ok' }
+    else { Set-Status 'SETTINGS SAVED' 'Station settings saved.' 'ok' }
+    return $true
+}
+
+function Show-KeyboardShortcuts {
+    $text = @(
+        'Ctrl+I    Import asset IDs'
+        'Ctrl+P    Assignment report'
+        'Ctrl+K    Check-up report'
+        "Ctrl+H    Today's hand-outs (live)"
+        'Ctrl+E    Export for the asset system'
+        'Ctrl+R    Reprint a label'
+        'Ctrl+L    Labels'
+        'Ctrl+T    Students'
+        'Ctrl+M    Manage (again: back to scanning)'
+        'F1        Help guide'
+        'Esc       Drop the student being held'
+    ) -join "`r`n"
+    [void][System.Windows.Forms.MessageBox]::Show($form, $text, 'Keyboard shortcuts',
+        [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Information)
+}
+
+function Open-ErrorLog {
+    $path = Join-Path (Split-Path -Parent $script:AssignPath) 'errors.log'
+    if (-not (Test-Path -LiteralPath $path)) { Set-Status 'NO ERRORS LOGGED' "Nothing has gone wrong badly enough to log ($path is not there)." 'ok'; return }
+    try { Start-Process -FilePath 'notepad.exe' -ArgumentList "`"$path`"" }
+    catch { Set-Status 'COULD NOT OPEN THE LOG' "$($_.Exception.Message)" 'error' }
 }
 
 $script:BackupTimer = New-Object System.Windows.Forms.Timer
@@ -486,7 +651,7 @@ function Initialize-Ui {
     if ($script:Pool.Count -eq 0) {
         Set-Status 'NO ASSET IDS LOADED' 'Click "Import asset IDs..." to load your list from a CSV or Excel file.' 'warn'
     } elseif ($cfg.DryRun) {
-        Set-Status 'DRY RUN MODE' 'No labels print and nothing is recorded, so scanning boxes to try the flow uses no IDs. To tag for real, set DryRun to false in config.json and restart.' 'warn'
+        Set-Status 'DRY RUN MODE' 'No labels print and nothing is recorded, so scanning boxes to try the flow uses no IDs. To tag for real, untick Practice mode in Setup > Station settings....' 'warn'
     } elseif (-not (Test-SelectedPrinter)) {
         Set-Status 'PRINTER NOT FOUND' "'$($cfg.PrinterName)' is not installed on this PC. Pick one from the Printer list at the bottom." 'error'
     } else {
@@ -545,6 +710,10 @@ $mnuFile = New-Object System.Windows.Forms.ToolStripMenuItem '&File'
     Set-ScanSuggestions ($script:ScanMode -in 'HandOut', 'CheckIn')
     Reset-Input
 }))
+# (Sync students from Google... goes in here, 17-Google.ps1.) Printed from the
+# roster, so it sits with the student items.
+[void]$mnuFile.DropDownItems.Add((New-MenuItem 'Student barcode sheets...' { Show-StudentSheetsDialog -Owner $form; Reset-Input }))
+[void]$mnuFile.DropDownItems.Add((New-Object System.Windows.Forms.ToolStripSeparator))
 [void]$mnuFile.DropDownItems.Add((New-MenuItem 'Import existing devices...' {
     $null = Invoke-ImportOldList $form
     Reset-Input
@@ -553,14 +722,11 @@ $mnuFile = New-Object System.Windows.Forms.ToolStripMenuItem '&File'
     $null = Show-AddExistingDeviceDialog $form
     Reset-Input
 }))
-[void]$mnuFile.DropDownItems.Add((New-MenuItem 'Recycle Chromebooks...' { Show-RecycleWindow -Owner $form; Reset-Input }))
-[void]$mnuFile.DropDownItems.Add((New-MenuItem 'Undo last import...' {
-    $null = Invoke-UndoLastImport $form
-    Reset-Input
-}))
+# Recycle Chromebooks... is in Manage (20-Manage.ps1); Undo last import... in Fix.
 [void]$mnuFile.DropDownItems.Add((New-Object System.Windows.Forms.ToolStripSeparator))
-[void]$mnuFile.DropDownItems.Add((New-MenuItem 'Open the station folder' { Invoke-MenuButton $btnFolder }))
 [void]$mnuFile.DropDownItems.Add((New-MenuItem 'Back up now' { Invoke-BackupFromMenu; Reset-Input }))
+[void]$mnuFile.DropDownItems.Add((New-MenuItem 'Restore from a backup...' { Show-RestoreDialog -Owner $form; Reset-Input }))
+[void]$mnuFile.DropDownItems.Add((New-MenuItem 'Open the station folder' { Invoke-MenuButton $btnFolder }))
 [void]$mnuFile.DropDownItems.Add((New-Object System.Windows.Forms.ToolStripSeparator))
 [void]$mnuFile.DropDownItems.Add((New-MenuItem 'Exit' { $form.Close() }))
 
@@ -570,11 +736,15 @@ $miRptCheckup.ShortcutKeys = $ctrl -bor [System.Windows.Forms.Keys]::K
 [void]$mnuReports.DropDownItems.Add($miRptAssign)
 [void]$mnuReports.DropDownItems.Add($miRptCheckup)
 [void]$mnuReports.DropDownItems.Add($miRptRecords)
-[void]$mnuReports.DropDownItems.Add((New-MenuItem 'Student barcode sheets...' { Show-StudentSheetsDialog -Owner $form; Reset-Input }))
 [void]$mnuReports.DropDownItems.Add((New-MenuItem "Today's hand-outs (live)" { $null = Show-LiveHandOuts; Reset-Input } ($ctrl -bor [System.Windows.Forms.Keys]::H)))
+# The Chromebook reports from Google's copy live in Manage > Reports; this
+# opens them from here so they aren't only behind the Manage button.
+[void]$mnuReports.DropDownItems.Add((New-MenuItem 'Chromebook reports (Manage)...' { Enter-ManageMode -Tab 'Reports' }))
+# Ctrl+M: the Manage button from the keyboard (again: back to scanning).
+[void]$mnuReports.DropDownItems.Add((New-MenuItem 'Manage Chromebooks' { Invoke-MenuButton $btnManage } ($ctrl -bor [System.Windows.Forms.Keys]::M)))
 [void]$mnuReports.DropDownItems.Add((New-Object System.Windows.Forms.ToolStripSeparator))
-[void]$mnuReports.DropDownItems.Add((New-MenuItem 'Export CSV for the asset system' { Invoke-MenuButton $btnExport } ($ctrl -bor [System.Windows.Forms.Keys]::E)))
-[void]$mnuReports.DropDownItems.Add((New-MenuItem 'Export this list (CSV)' { Invoke-PoolListExport }))
+[void]$mnuReports.DropDownItems.Add((New-MenuItem 'Export for the asset system (serial, asset ID)' { Invoke-MenuButton $btnExport } ($ctrl -bor [System.Windows.Forms.Keys]::E)))
+[void]$mnuReports.DropDownItems.Add((New-MenuItem 'Export the list as shown' { Invoke-PoolListExport }))
 
 # Fixing a label or a pairing. Reassign lives only here: asset IDs are not
 # meant to be reused, so it is a deliberate trip to the menu.
@@ -590,12 +760,17 @@ $mnuFix = New-Object System.Windows.Forms.ToolStripMenuItem 'F&ix'
     else { Set-Status 'VOID A CHECK-IN' 'Select the device in the list first (type its asset ID in Find), then choose Fix > Void a check-in... again. In Check in you can also scan it: the banner offers Void check-in....' 'info' }
     Reset-Input
 }))
+[void]$mnuFix.DropDownItems.Add((New-MenuItem 'Undo last import...' {
+    $null = Invoke-UndoLastImport $form
+    Reset-Input
+}))
 [void]$mnuFix.DropDownItems.Add((New-Object System.Windows.Forms.ToolStripSeparator))
 [void]$mnuFix.DropDownItems.Add((New-MenuItem 'Reassign or untag an asset ID...' { Invoke-MenuButton $btnReassign }))
 
 $mnuSetup = New-Object System.Windows.Forms.ToolStripMenuItem '&Setup'
 [void]$mnuSetup.DropDownItems.Add((New-MenuItem 'Labels...' { Invoke-MenuButton $btnLabels } ($ctrl -bor [System.Windows.Forms.Keys]::L)))
 [void]$mnuSetup.DropDownItems.Add((New-MenuItem 'Students...' { Invoke-MenuButton $btnStudents } ($ctrl -bor [System.Windows.Forms.Keys]::T)))
+[void]$mnuSetup.DropDownItems.Add((New-MenuItem 'Station settings...' { $null = Show-StationSettings -Owner $form; Reset-Input }))
 # Bulk swap: for handing out a batch of new devices to students who have one.
 # Hand out then checks their old device in without asking. Never saved: it is
 # off every time the station starts, so one-off swaps always ask.
@@ -636,7 +811,6 @@ $miStudentLabels.Add_CheckedChanged({
     Reset-Input
 })
 $mnuSetup.Add_DropDownOpening({ $script:LabelMenuSync = $true; $miStudentLabels.Checked = [bool]$cfg.PrintStudentLabel; $miUpdateGoogle.Checked = [bool]$cfg.UpdateGoogleOnHandOut; $script:LabelMenuSync = $false })
-[void]$mnuSetup.DropDownItems.Add($miStudentLabels)
 # Update Google with each hand-out and check-in: saved, on to start with.
 $miUpdateGoogle = New-Object System.Windows.Forms.ToolStripMenuItem 'Update Google with each hand-out and check-in'
 $miUpdateGoogle.CheckOnClick = $true
@@ -649,7 +823,6 @@ $miUpdateGoogle.Add_CheckedChanged({
     else { Set-Status 'GOOGLE UPDATES OFF' 'Hand-outs and check-ins are recorded here only. Send them later with Manage > Update Google.' 'warn' }
     Reset-Input
 })
-[void]$mnuSetup.DropDownItems.Add($miBulkSwap)
 # Bulk return: for the pile of old devices after a bulk swap. Check in then takes
 # the device alone. Never saved, like bulk swap.
 $script:BulkReturn = $false
@@ -670,8 +843,16 @@ $miBulkReturn.Add_CheckedChanged({
     Update-StudentPrompt
     Reset-Input
 })
-[void]$mnuSetup.DropDownItems.Add($miBulkReturn)
+# Saved settings first, then the two switches that are only for today.
+[void]$mnuSetup.DropDownItems.Add($miStudentLabels)
 [void]$mnuSetup.DropDownItems.Add($miUpdateGoogle)
+[void]$mnuSetup.DropDownItems.Add((New-Object System.Windows.Forms.ToolStripSeparator))
+$lblTodayMode = New-Object System.Windows.Forms.ToolStripLabel "Today's mode (off each time the station starts)"
+$lblTodayMode.Name = 'lblTodayMode'
+$lblTodayMode.ForeColor = [System.Drawing.Color]::FromArgb(110, 114, 120)
+[void]$mnuSetup.DropDownItems.Add($lblTodayMode)
+[void]$mnuSetup.DropDownItems.Add($miBulkSwap)
+[void]$mnuSetup.DropDownItems.Add($miBulkReturn)
 
 # The same two switches as boxes on the main window (right of Find), so it is
 # obvious when one is on: amber while on. A click flips the menu item, which
@@ -722,6 +903,8 @@ Sync-BulkBox $chkBulkSwap $false; Sync-BulkBox $chkBulkReturn $false
 $mnuHelpTop = New-Object System.Windows.Forms.ToolStripMenuItem '&Help'
 # F1 is already handled by the form (HelpRequested); the menu only shows it.
 [void]$mnuHelpTop.DropDownItems.Add((New-MenuItem 'Help guide' { Open-HelpGuide; Reset-Input } -KeyText 'F1'))
+[void]$mnuHelpTop.DropDownItems.Add((New-MenuItem 'Keyboard shortcuts' { Show-KeyboardShortcuts; Reset-Input }))
+[void]$mnuHelpTop.DropDownItems.Add((New-MenuItem 'Open the error log' { Open-ErrorLog; Reset-Input }))
 [void]$mnuHelpTop.DropDownItems.Add((New-MenuItem 'About...' {
     $ver = $script:AppVersion
     [void][System.Windows.Forms.MessageBox]::Show($form,

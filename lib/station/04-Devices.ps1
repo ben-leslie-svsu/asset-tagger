@@ -1503,7 +1503,7 @@ function Get-HandOutUndo([string]$AssetId) {
     }
     if ($iA -lt 0) { $u.Why = 'its hand-out is not in issues.csv.'; return $u }
     for ($i = $iA - 1; $i -ge 0; $i--) { if ("$($rows[$i].AssetID)" -eq $a) { $prevA = $rows[$i]; break } }
-    if ("$($rows[$iA].Notes)" -like 'imported from*') { $u.Why = 'it was handed out by an import - use File > Undo last import.' }
+    if ("$($rows[$iA].Notes)" -like 'imported from*') { $u.Why = 'it was handed out by an import - use Fix > Undo last import.' }
     # Taken from another student by this hand-out ('handed to <name> (<id>)').
     if ($prevA -and "$($prevA.Action)" -eq 'Returned' -and "$($prevA.Notes)" -eq "handed to $($u.Name) ($($u.StudentId))") {
         $u.From = @{ Id = "$($prevA.StudentID)"; Name = "$($prevA.StudentName)" }

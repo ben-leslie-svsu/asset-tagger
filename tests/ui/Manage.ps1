@@ -622,6 +622,16 @@ XCheck 'back in Manage: the same tabs, what it showed last' ($script:ManageOn -a
 XMouse $btnManage
 XCheck '  top-row boxes back (Check in: batch and bulk return, no school)' ((XIsOn $txtBatch) -and (XIsOn $chkBulkReturn) -and -not (XIsOn $txtQual) -and -not (XIsOn $cboSchool) -and -not (XIsOn $chkStudentLabel))
 XCheck 'Manage again: back to the mode it left' (-not $script:ManageOn -and $script:ScanMode -eq 'CheckIn' -and $script:ModeButtons[2].BackColor.ToArgb() -eq $script:ModeColours.CheckIn.Button.ToArgb())
+$miRep = @($mnuReports.DropDownItems | Where-Object { $_.Text -eq 'Chromebook reports (Manage)...' })[0]
+$miRep.PerformClick()
+XCheck 'Reports > Chromebook reports (Manage)...: Manage on its Reports tab' ($script:ManageOn -and $h.Tabs.SelectedTab.Text -eq 'Reports') "$($h.Tabs.SelectedTab.Text)"
+$h.Tabs.SelectedIndex = 0
+$miM = @($mnuReports.DropDownItems | Where-Object { $_.Text -eq 'Manage Chromebooks' })[0]
+$miM.PerformClick()
+XCheck 'Ctrl+M item while in Manage: back to the mode it left' (-not $script:ManageOn -and $script:ScanMode -eq 'CheckIn')
+$miM.PerformClick()
+XCheck '  and again: Manage' ($script:ManageOn)
+$miM.PerformClick()
 $src = Get-Content -LiteralPath (Join-Path $script:AppRoot 'lib\station\04-Devices.ps1') -Raw
 XCheck 'hand-out and check-in note the device for Manage' (([regex]::Matches($src, 'Add-IssueRow[^\r\n]*\r?\n\s*\$script:LastHandledId = \$a')).Count -eq 2)
 $script:LastHandledId = $a1

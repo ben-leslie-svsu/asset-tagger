@@ -19,7 +19,7 @@ $freeS = @($script:Roster.Keys | Where-Object { -not @(Get-StudentDevices $_).Co
 
 Write-Host "`n=== student labels ==="
 XCheck 'off: menu unchecked' (-not $cfg.PrintStudentLabel -and -not $miStudentLabels.Checked)
-XCheck 'menu item sits above Bulk swap' (($mnuSetup.DropDownItems.IndexOf($miStudentLabels) + 1) -eq $mnuSetup.DropDownItems.IndexOf($miBulkSwap))
+XCheck "menu item with the saved settings, above Today's mode and Bulk swap" (($mnuSetup.DropDownItems.IndexOf($miStudentLabels) + 1) -eq $mnuSetup.DropDownItems.IndexOf($miUpdateGoogle) -and $mnuSetup.DropDownItems.IndexOf($miStudentLabels) -lt $mnuSetup.DropDownItems.IndexOf($miBulkSwap))
 $script:SwapAnswerOverride = $false
 $miBulkSwap.Checked = $true
 XCheck 'bulk swap on, No to labels: stays off, banner says so' (-not $cfg.PrintStudentLabel -and $lblStatusSub.Text -match 'No student labels print') $lblStatusSub.Text

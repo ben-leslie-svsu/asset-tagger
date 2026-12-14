@@ -1,5 +1,5 @@
 # Part of the Asset Tagging Station - dot-sourced by Scan-And-Print.ps1, in order.
-# Recycle Chromebooks (File > Recycle Chromebooks...): scan a pile of them
+# Recycle Chromebooks (Manage > Recycle Chromebooks...): scan a pile of them
 # (asset tags or serials), see what Google says of each - status, last user,
 # last day used, last sync, OU - tick some or all, then disable or deprovision
 # them in Google with the recycle reason added to each one's notes there, and
