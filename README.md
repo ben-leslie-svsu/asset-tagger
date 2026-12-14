@@ -755,7 +755,7 @@ in the scan box.
 | Menu | Items |
 | --- | --- |
 | File | Import asset IDs... (Ctrl+I), Generate asset IDs..., Import student roster..., Sync students from Google..., Student barcode sheets..., Import existing devices..., Add an existing device..., Back up now, Restore from a backup..., Open the station folder, Exit |
-| Reports | Assignment report (Ctrl+P), Check-up report... (Ctrl+K), Check the records..., Today's hand-outs (live) (Ctrl+H), Chromebook reports (Manage)... (`Enter-ManageMode -Tab Reports`), Manage Chromebooks (Ctrl+M, the Manage button), Export for the asset system (serial, asset ID) (Ctrl+E), Export the list as shown |
+| Reports | Assignment report (Ctrl+P), Check-up report... (Ctrl+K), Check the records..., Today's hand-outs (live) (Ctrl+H), Grade report..., Student device history... (both 23-Reports.ps1), Chromebook reports (Manage)... (`Enter-ManageMode -Tab Reports`), Manage Chromebooks (Ctrl+M, the Manage button), Export for the asset system (serial, asset ID) (Ctrl+E), Export the list as shown |
 | Fix | Reprint a label... (Ctrl+R), Void last, Undo last hand-out, Undo last check-in, Void a check-in..., Undo last import..., Reassign or untag an asset ID... |
 | Setup | Labels... (Ctrl+L), Students... (Ctrl+T), Station settings... (`Show-StationSettings`), Print a student label with every hand-out, Update Google with each hand-out and check-in, then under a "Today's mode" heading (`lblTodayMode`, never saved): Bulk swap and Bulk return; Google sign-in... |
 | Help | Help guide (F1), Keyboard shortcuts (`Show-KeyboardShortcuts`), Open the error log (`errors.log` in Notepad), About... (version, folders, PC) |
@@ -1635,10 +1635,16 @@ Manage (a RadioButton raises Click when it merely gets focus). Four tabs:
 - **Reports**: a copy of the Chromebook list, and reports from it; Export CSV
   and Send to Batch list.
 
-Every question goes through `Confirm-ManageAction`, `Read-DeprovisionChoice`
-and `Read-ManageCart`, which the `Manage` test suite replaces. Deprovision
-needs a reason and the word `DEPROVISION` typed out; it can also mark the
-devices Decommissioned at the station (not ones a student has).
+Every question goes through `Confirm-ManageAction`, `Read-DeprovisionChoice`,
+`Read-DisableChoice` and `Read-ManageCart`, which the `Manage` test suite
+replaces. Deprovision needs a reason and the word `DEPROVISION` typed out; it
+can also mark the devices Decommissioned at the station (not ones a student
+has). Disable and Deprovision have an optional Notes box: `Add-StatusChangeNotes`
+appends `yyyy-MM-dd Disabled: <notes>` (or `Deprovisioned (<reason>): <notes>`)
+to each changed Chromebook's notes in Google, read fresh first, through the
+same `Add-GoogleRecycleNote` / `Join-GoogleNotes` as Recycle (500-character
+limit, oldest lines first), logged in google-changes.csv; a deprovision's
+notes also go on the station's Decommissioned mark.
 
 ### Carts (`18-Carts.ps1`)
 
@@ -2081,6 +2087,7 @@ would:
 | `19-Fleet.ps1` | Google in bulk: disable, re-enable, deprovision, wipe users, reboot, move, Update Google for a list; the copy of the Chromebook list and its reports |
 | `20-Manage.ps1` | Manage (Device, Carts, Batch, Reports), shown in the main window as a fourth mode, and the Manage button (opens on `$script:LastHandledId`, set by `Invoke-Issue` / `Invoke-Return`, when it changed since Manage was last open) |
 | `21-Workspace.ps1` | Chromebooks from Google Workspace in Hand out and Check in (OUs..., safeguards), Update Google on each hand-out and check-in, the retry list, Needs reconciling |
+| `23-Reports.ps1` | Reports > Grade report... (`Get-GradeReport`, `Export-GradeReport`, `Show-GradeReportDialog`: per grade, students with and without a device, two devices, and from the saved Google copy the last account signed in and last sync, flagged when it isn't the student) and Reports > Student device history... (`Get-StudentDeviceHistory` from issues.csv, `Export-StudentHistory`). Pages in `data\reports\`; read-only |
 | `22-Recycle.ps1` | Manage > Recycle Chromebooks...: look up a scanned pile in Google (last user, last used, last sync), disable or deprovision the ticked ones with a note in Google, mark them Decommissioned |
 
 Rules for editing:

@@ -36,7 +36,7 @@ $old = [DateTime]::UtcNow.AddDays(-120).ToString('yyyy-MM-ddTHH:mm:ss.000Z')
 $now = [DateTime]::UtcNow.AddHours(-2).ToString('yyyy-MM-ddTHH:mm:ss.000Z')
 function New-FakeDev($id, $serial, $status, $ou, $sync, $aue) {
     [pscustomobject]@{ deviceId = $id; serialNumber = $serial; status = $status; model = 'HP Chromebook 11 G9 EE'; orgUnitPath = $ou
-        annotatedAssetId = ''; annotatedLocation = ''; annotatedUser = ''; lastSync = $sync; lastEnrollmentTime = $sync; osVersion = '131.0.6778.191'; autoUpdateThrough = $aue }
+        annotatedAssetId = ''; annotatedLocation = ''; annotatedUser = ''; lastSync = $sync; lastEnrollmentTime = $sync; osVersion = '131.0.6778.191'; autoUpdateThrough = $aue; notes = '' }
 }
 $script:FakeDevs = [ordered]@{
     d1 = New-FakeDev 'd1' $sn[$a1] 'ACTIVE' $fisherTop $now '2030-06-01'
@@ -327,6 +327,9 @@ XCheck 'right-click: Manage this device' (@($cmPool.Items | Where-Object { $_.Te
 
 # ---- the window, built but not shown
 function Confirm-ManageAction([string]$Title, [string]$Text) { $script:Asked = "$Title|$Text"; return $script:Answer }
+# The disable question with its notes box: no answer is a cancel.
+$script:DisComment = ''
+function Read-DisableChoice([int]$Count) { $script:DisCount = $Count; if (-not $script:Answer) { return $null }; return @{ Comment = $script:DisComment } }
 $script:Answer = $true
 $u = New-ManageWindow -Device $a1
 # A window never shown has no handles: list selections and tab page sizes need them.
@@ -360,12 +363,17 @@ XCheck 'device: reboot queued, and its state shown' ($u.DevResult.Text -like 'Re
 $w = & $u.DoDevUpdate -NoShow
 XCheck 'device: Update Google window opens' ($w -and $w.Rows.Count -eq 4)
 $w.Dialog.Dispose()
-$script:Answer = $false
+$script:Answer = $false; $script:DisCount = 0
 & $u.DoDevStatus 'Disable'
-XCheck 'device: disable, said no: nothing sent' ($script:FakeDevs.d1.status -eq 'ACTIVE' -and $script:Asked -like "Disable in Google|Disable $a1*")
-$script:Answer = $true
+XCheck 'device: disable, cancelled: nothing sent' ($script:FakeDevs.d1.status -eq 'ACTIVE' -and $script:DisCount -eq 1)
+$script:Answer = $true; $script:DisComment = "Reported stolen`r`n police report 1234"
 & $u.DoDevStatus 'Disable'
 XCheck 'device: disabled, and looked up again' ($script:FakeDevs.d1.status -eq 'DISABLED' -and $u.DevResult.Text -like '*1 done*' -and $u.DevReenable.Enabled -and -not $u.DevDisable.Enabled) $u.DevResult.Text
+$today = (Get-Date).ToString('yyyy-MM-dd')
+XCheck 'device: disable notes added to Google''s notes, dated, on one line' ($script:FakeDevs.d1.notes -eq "$today Disabled: Reported stolen police report 1234" -and $u.DevResult.Text -like '*Note added in Google to 1 of 1*') "$($script:FakeDevs.d1.notes) | $($u.DevResult.Text)"
+$gc = @(Import-Csv -LiteralPath $script:GoogleChangesPath | Where-Object { $_.Field -eq 'Notes' })
+XCheck '  and kept on this PC (google-changes.csv)' ($gc.Count -ge 1) "$($gc.Count)"
+$script:DisComment = ''
 XCheck 'device: disabled: no wipe users or reboot' (-not $u.DevWipeUsers.Enabled -and -not $u.DevReboot.Enabled)
 & $u.DoDevStatus 'Reenable'
 XCheck 'device: re-enabled' ($script:FakeDevs.d1.status -eq 'ACTIVE')
@@ -375,8 +383,10 @@ function Read-ManageCart([string]$Title) { return @{ CartId = 'A114'; Slot = 4 }
 & $u.DoDevCartIn
 XCheck 'device: into a cart slot' ((Format-DeviceCart $a1) -eq 'Room 114 Cart A #4' -and $u.DevResult.Text -like '*Update Google...*') $u.DevResult.Text
 # Deprovision from the window, marked decommissioned here.
-function Read-DeprovisionChoice([int]$Count) { $script:DepCount = $Count; return @{ Reason = 'Retiring the device'; Decommission = $true } }
+function Read-DeprovisionChoice([int]$Count) { $script:DepCount = $Count; return @{ Reason = 'Retiring the device'; Decommission = $true; Comment = 'End of life' } }
 & $u.DoDevStatus 'Deprovision'
+XCheck 'device: deprovision notes in Google and on the station''s mark' ($script:FakeDevs.d1.notes -like "*`n$today Deprovisioned (retiring the device): End of life" -and "$((Get-DeviceCondition $a1).Note)" -eq 'Deprovisioned in Google: End of life') "$($script:FakeDevs.d1.notes) | $((Get-DeviceCondition $a1).Note)"
+
 XCheck 'device: deprovisioned, decommissioned here, out of the cart' ($script:FakeDevs.d1.status -eq 'DEPROVISIONED' -and (Get-DeviceCondition $a1).Status -eq 'Decommissioned' -and -not (Get-DeviceCart $a1) -and $u.DevResult.Text -like "*$a1 marked Decommissioned*") $u.DevResult.Text
 XCheck 'device: deprovisioned: no status buttons' (-not $u.DevDisable.Enabled -and -not $u.DevReenable.Enabled -and -not $u.DevDeprovision.Enabled)
 $u.Dev.Text = 'ZZUNTAGGED1'
@@ -390,7 +400,12 @@ $d.Text.Text = 'deprovision'
 XCheck 'deprovision window: lower case is not enough' (-not $d.Ok.Enabled)
 $d.Text.Text = 'DEPROVISION'
 XCheck 'deprovision window: typed, OK on' ($d.Ok.Enabled)
+XCheck 'deprovision window: a notes box, everything inside' ($d.Notes.Multiline -and @($d.Dialog.Controls | Where-Object { $_.Bottom -gt $d.Dialog.ClientSize.Height }).Count -eq 0 -and $d.Notes.Bottom -lt $d.Text.Top)
 $d.Dialog.Dispose()
+$d = New-DisableDialog 2
+XCheck 'disable window: a notes box, OK on, everything inside' ($d.Notes.Multiline -and $d.Ok.Enabled -and @($d.Dialog.Controls | Where-Object { $_.Bottom -gt $d.Dialog.ClientSize.Height }).Count -eq 0)
+$d.Dialog.Dispose()
+XCheck 'no notes typed: nothing added' ((Add-StatusChangeNotes @(@{ Result = 'done'; Device = @{ DeviceId = 'x' } }) 'Disable' '' '  ') -eq '')
 
 # Carts tab.
 $e = & $u.DoCartEdit -New -NoShow
@@ -469,7 +484,8 @@ XCheck 'batch: count' ($u.ListCount.Text -eq '3 devices') $u.ListCount.Text
 $u.Action.SelectedItem = 'Disable in Google'
 XCheck 'batch: no parameter box for disable' (-not $u.Ou.Visible -and -not $u.Cart.Visible)
 & $u.DoBatch
-XCheck 'batch: disable' ($script:FakeDevs.d2.status -eq 'DISABLED' -and $u.BatchResult.Text -like 'Disable in Google: 1 done, 0 failed, 1 skipped.*') $u.BatchResult.Text
+XCheck 'batch: disable' ($script:FakeDevs.d2.status -eq 'DISABLED' -and $u.BatchResult.Text -like 'Disable in Google: 1 done, 0 failed, 1 skipped.*' -and $script:DisCount -eq 2) "$($u.BatchResult.Text) asked for $script:DisCount"
+XCheck 'batch: no notes typed: Google''s notes left alone' ($script:FakeDevs.d2.notes -eq '' -and $u.BatchResult.Text -notlike '*Note added*')
 $u.Action.SelectedItem = 'Move to an OU in Google'
 XCheck 'batch: OU box for a move, a drop-down of OUs' ((XIsOn $u.Ou) -and -not (XIsOn $u.Cart) -and (@($u.Ou.Items) -contains $fisherTop) -and (@($u.Ou.Items) -contains $amhsTop))
 $u.Ou.Text = ''

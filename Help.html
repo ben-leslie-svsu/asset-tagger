@@ -93,6 +93,7 @@ closing the window, or a power cut, loses nothing.</p>
       <a href="#restore">Restore from a backup...</a>, Open the station folder, Exit</td></tr>
     <tr><td><strong>Reports</strong></td><td>Assignment report (<kbd>Ctrl</kbd>+<kbd>P</kbd>), Check-up report...
       (<kbd>Ctrl</kbd>+<kbd>K</kbd>), Check the records..., <a href="#livelist">Today's hand-outs (live)</a> (<kbd>Ctrl</kbd>+<kbd>H</kbd>),
+      <a href="#gradereport">Grade report...</a>, <a href="#studenthistory">Student device history...</a>,
       <a href="#manage-reports">Chromebook reports (Manage)...</a>, <a href="#manage">Manage Chromebooks</a> (<kbd>Ctrl</kbd>+<kbd>M</kbd>),
       Export for the asset system (serial, asset ID) (<kbd>Ctrl</kbd>+<kbd>E</kbd>), Export the list as shown</td></tr>
     <tr><td><strong>Fix</strong></td><td>Reprint a label... (<kbd>Ctrl</kbd>+<kbd>R</kbd>), Void last,
@@ -978,6 +979,29 @@ device is left out of the export and listed separately in the report.</p>
   <li><strong>Today's hand-outs (live)</strong> - see <a href="#livelist">Today's hand-outs (live list)</a>.</li>
   <li><strong>Chromebook reports (Manage)...</strong> - opens Manage on its <a href="#manage-reports">Reports</a> tab.</li>
 </ul>
+<h3 id="gradereport">Grade report</h3>
+<p><strong>Reports &rarr; Grade report...</strong> lists each grade with how many students it has, how many have a device
+and how many don't. Tick the grades you want (each line shows its counts) and press <span class="btn">Make report</span>.
+The page opens in the browser, to print or save as a PDF. For each grade it lists:</p>
+<ul>
+  <li><strong>Without a device</strong>: name, student ID and homeroom, for chasing up.</li>
+  <li><strong>With a device</strong>: which asset ID and serial, and when it was handed out. A student with two devices
+      is marked <strong>(has 2)</strong>.</li>
+  <li>When Manage &rarr; Reports has a saved copy of Google's Chromebook list: the <strong>last account signed in</strong>
+      to each device and its <strong>last sync</strong>. A device last used by someone else is marked
+      <strong>not this student</strong>, which usually means the devices got swapped. These are only shown: the station
+      never changes who a device is issued to from Google.</li>
+</ul>
+<p>The grades come from the roster's Grade column. <a href="#syncstudents">Sync students from Google</a> fills it from
+each student's OU, so syncing first gives the grades as Google has them. Untick either list at the bottom of the window
+for a shorter page.</p>
+<h3 id="studenthistory">Student device history</h3>
+<p><strong>Reports &rarr; Student device history...</strong>: scan the student's card or type their ID (their name
+shows as you type) and press <span class="btn">Make report</span>. The page lists every device they have had at this
+station, newest first: asset ID, serial, when it was handed out and checked in and by whom, the note (such as a swap
+reason), and <strong>Has it now</strong> on the current one. The device window (double-click a row) shows the same
+thing the other way round: every student a device has had.</p>
+<p>Both reports hold students' names. They are saved in <code>data\reports\</code> and stay on this PC.</p>
 <h3 id="records">Checking the records</h3>
 <p>Every time the station starts, it reads through its two logs (<code>assignments.csv</code> and
 <code>issues.csv</code>) and checks that they add up: no asset ID on two serials or one serial on two asset IDs, no
@@ -1011,12 +1035,19 @@ location, user, ChromeOS version, the date its automatic updates end, last sync)
   <li><span class="btn">Update Google...</span>: the same window as in <a href="#google-update">Update Google</a>.</li>
   <li><span class="btn">Put in cart...</span> and <span class="btn">Take out of cart</span>: see <a href="#carts">Carts</a>.</li>
   <li><span class="btn">Disable</span>: for a lost or stolen Chromebook. It shows a "disabled" screen and can't be used
-      until you press <span class="btn">Re-enable</span>. Nothing on it is wiped.</li>
+      until you press <span class="btn">Re-enable</span>. Nothing on it is wiped. The <strong>Notes</strong> box is for
+      why (for example, <em>reported stolen, police report 1234</em>).</li>
   <li><span class="btn">Deprovision...</span>: for a Chromebook leaving the fleet (retired, replaced, sent for repair).
       It stops getting policies and apps and frees its license; to use it again it must be wiped and enrolled again.
       The station asks why (Google records it), and you type <strong>DEPROVISION</strong> to go ahead. Leave
       <strong>Also mark them Decommissioned at the station</strong> ticked to take it out of service here too (and out of
-      its cart). A device a student still has is not marked: check it in first.</li>
+      its cart). A device a student still has is not marked: check it in first. Anything typed in <strong>Notes</strong>
+      goes on the station's Decommissioned mark too.</li>
+  <li><strong>Notes</strong> (Disable and Deprovision, here and on the Batch tab) are optional. What you type is added as
+      a dated line to the end of the Chromebook's <strong>Notes</strong> in Google Admin, for example
+      <em>2026-12-14 Disabled: reported stolen, police report 1234</em>. Notes already there are kept (Google allows 500
+      characters, so the oldest lines go first). Each note is also in <code>google-changes.csv</code> on this PC. Leave it
+      empty and Google's notes aren't touched.</li>
   <li><span class="btn">Wipe users</span>: removes every account from the Chromebook, with its local files (Downloads)
       and settings, so it's clean for the next student. Google Drive and the accounts themselves aren't touched, and the
       Chromebook stays enrolled with its policies. It can't be undone.</li>
@@ -1075,7 +1106,7 @@ not in Google).</p>
   <li><strong>Update Google</strong>: sends what the station is sure of for each device - asset ID, location, user and OU,
       as <a href="#google-update">Update Google</a> would tick them. Rows it isn't sure of are left out.</li>
   <li><strong>Move to an OU</strong>: pick the OU from the drop-down, or type the full OU path, starting with <code>/</code>.</li>
-  <li><strong>Disable</strong>, <strong>Re-enable</strong>, <strong>Deprovision...</strong>: as on the Device tab, 50 at a time.</li>
+  <li><strong>Disable</strong>, <strong>Re-enable</strong>, <strong>Deprovision...</strong>: as on the Device tab (with the same Notes box), 50 at a time.</li>
   <li><strong>Wipe users</strong>, <strong>Reboot</strong>: as on the Device tab, sent to each active Chromebook on the
       list; each runs when that Chromebook is next online.</li>
   <li><strong>Put in a cart</strong> (next empty slots, in the order scanned) and <strong>Take out of their carts</strong>:

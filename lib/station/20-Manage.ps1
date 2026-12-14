@@ -114,7 +114,7 @@ function New-DeprovisionDialog([int]$Count) {
     $dlg.Text = 'Deprovision in Google'
     $dlg.FormBorderStyle = 'FixedDialog'; $dlg.MaximizeBox = $false; $dlg.MinimizeBox = $false
     $dlg.StartPosition = 'CenterParent'; $dlg.ShowInTaskbar = $false
-    $dlg.ClientSize = New-Object System.Drawing.Size(520, 330)
+    $dlg.ClientSize = New-Object System.Drawing.Size(520, 420)
     $dlg.Font = New-Object System.Drawing.Font('Segoe UI', 9)
     $dlg.BackColor = [System.Drawing.Color]::White
     $what = if ($Count -eq 1) { 'this Chromebook' } else { "these $Count Chromebooks" }
@@ -132,27 +132,90 @@ function New-DeprovisionDialog([int]$Count) {
     $chk.Location = New-Object System.Drawing.Point(16, 150); $chk.Size = New-Object System.Drawing.Size(488, 22)
     $chk.Checked = $true
     $dlg.Controls.Add($chk)
-    $null = New-ManLabel $dlg 'Type DEPROVISION to go ahead' 16 184 488
-    $txt = New-ManText $dlg 'txtConfirm' 16 204 220 26 -MonoSize 11
-    $ok = New-ManButton $dlg 'btnDeprovisionOk' 'Deprovision' 300 280 110 32
+    $null = New-ManLabel $dlg 'Notes (optional): added to each one''s notes in Google Admin, with the date' 16 182 488
+    $note = New-ManText $dlg 'txtNotes' 16 202 488 60 -Multi
+    $note.MaxLength = 300
+    $null = New-ManLabel $dlg 'Type DEPROVISION to go ahead' 16 274 488
+    $txt = New-ManText $dlg 'txtConfirm' 16 294 220 26 -MonoSize 11
+    $ok = New-ManButton $dlg 'btnDeprovisionOk' 'Deprovision' 300 370 110 32
     $ok.Enabled = $false
     $ok.DialogResult = [System.Windows.Forms.DialogResult]::OK
-    $cancel = New-ManButton $dlg 'btnCancel' 'Cancel' 418 280 86 32
+    $cancel = New-ManButton $dlg 'btnCancel' 'Cancel' 418 370 86 32
     $cancel.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
     $dlg.CancelButton = $cancel
-    $script:DeprovUi = @{ Dialog = $dlg; Reason = $cbo; Decom = $chk; Text = $txt; Ok = $ok }
+    $script:DeprovUi = @{ Dialog = $dlg; Reason = $cbo; Decom = $chk; Notes = $note; Text = $txt; Ok = $ok }
     $txt.Add_TextChanged({ $script:DeprovUi.Ok.Enabled = ($script:DeprovUi.Text.Text.Trim() -ceq 'DEPROVISION') })
     return $script:DeprovUi
 }
 
 function Read-DeprovisionChoice([int]$Count) {
-    # @{ Reason; Decommission }, or $null when cancelled.
+    # @{ Reason; Decommission; Comment }, or $null when cancelled.
     $u = New-DeprovisionDialog $Count
     $owner = if ($script:ManUi) { $script:ManUi.Form } else { $form }
     $r = $u.Dialog.ShowDialog($owner)
-    $out = if ($r -eq [System.Windows.Forms.DialogResult]::OK -and $u.Ok.Enabled) { @{ Reason = [string]$u.Reason.SelectedItem; Decommission = [bool]$u.Decom.Checked } } else { $null }
+    $out = if ($r -eq [System.Windows.Forms.DialogResult]::OK -and $u.Ok.Enabled) { @{ Reason = [string]$u.Reason.SelectedItem; Decommission = [bool]$u.Decom.Checked; Comment = "$($u.Notes.Text)".Trim() } } else { $null }
     $u.Dialog.Dispose()
     return $out
+}
+
+function New-DisableDialog([int]$Count) {
+    # The disable question with a notes box. Built, not shown.
+    $dlg = New-Object System.Windows.Forms.Form
+    Register-StationForm $dlg
+    $dlg.Text = 'Disable in Google'
+    $dlg.FormBorderStyle = 'FixedDialog'; $dlg.MaximizeBox = $false; $dlg.MinimizeBox = $false
+    $dlg.StartPosition = 'CenterParent'; $dlg.ShowInTaskbar = $false
+    $dlg.ClientSize = New-Object System.Drawing.Size(520, 262)
+    $dlg.Font = New-Object System.Drawing.Font('Segoe UI', 9)
+    $dlg.BackColor = [System.Drawing.Color]::White
+    $what = if ($Count -eq 1) { 'this Chromebook' } else { "these $Count Chromebooks" }
+    $null = New-ManLabel $dlg "Disable $what in Google Admin?" 16 12 488 20 -Bold
+    $null = New-ManLabel $dlg 'A disabled Chromebook shows a ''disabled'' screen and can''t be used until it is re-enabled. Use it for a lost or stolen device.' 16 36 488 36
+    $null = New-ManLabel $dlg 'Notes (optional): why, for example "reported stolen, police report 1234". Added to each one''s notes in Google Admin, with the date' 16 80 488 36
+    $note = New-ManText $dlg 'txtNotes' 16 118 488 80 -Multi
+    $note.MaxLength = 300
+    $ok = New-ManButton $dlg 'btnDisableOk' 'Disable' 300 214 110 32
+    $ok.DialogResult = [System.Windows.Forms.DialogResult]::OK
+    $cancel = New-ManButton $dlg 'btnCancel' 'Cancel' 418 214 86 32
+    $cancel.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
+    $dlg.CancelButton = $cancel
+    return @{ Dialog = $dlg; Notes = $note; Ok = $ok }
+}
+
+function Read-DisableChoice([int]$Count) {
+    # @{ Comment }, or $null when cancelled.
+    $u = New-DisableDialog $Count
+    $owner = if ($script:ManUi) { $script:ManUi.Form } else { $form }
+    $r = $u.Dialog.ShowDialog($owner)
+    $out = if ($r -eq [System.Windows.Forms.DialogResult]::OK) { @{ Comment = "$($u.Notes.Text)".Trim() } } else { $null }
+    $u.Dialog.Dispose()
+    return $out
+}
+
+function Get-StatusNoteLine([string]$Action, [string]$Reason, [string]$Comment) {
+    # The dated line added to a Chromebook's notes in Google after Manage
+    # disables or deprovisions it.
+    $what = if ($Action -eq 'Deprovision') { "Deprovisioned ($("$Reason".ToLowerInvariant()))" } else { 'Disabled' }
+    $c = ("$Comment".Trim() -replace '\s*\r?\n\s*', ' ')
+    return "$((Get-Date).ToString('yyyy-MM-dd')) $($what): $c"
+}
+
+function Add-StatusChangeNotes($Results, [string]$Action, [string]$Reason, [string]$Comment) {
+    # Adds the notes line to each device the change went through for. Returns
+    # what happened, or '' when there was no comment. Each note is also in
+    # google-changes.csv on this PC.
+    if (-not "$Comment".Trim()) { return '' }
+    $line = Get-StatusNoteLine $Action $Reason $Comment
+    $done = @($Results | Where-Object { $_.Result -eq 'done' -and $_.Device })
+    if (-not $done.Count) { return '' }
+    $bad = New-Object System.Collections.ArrayList
+    foreach ($x in $done) {
+        $p = Add-GoogleRecycleNote $x.Target $x.Device $line
+        if ($p) { [void]$bad.Add("NOTE NOT ADDED  $(Format-TargetName $x.Target): $p") }
+    }
+    $t = "Note added in Google to $($done.Count - $bad.Count) of $($done.Count): $line"
+    if ($bad.Count) { $t += "`r`n" + (@($bad) -join "`r`n") }
+    return $t
 }
 
 function Read-ManageCart([string]$Title = 'Put in a cart') {
@@ -587,21 +650,25 @@ function New-ManageWindow {
         $u = $script:ManUi
         $t = $u.Target
         $name = Format-TargetName $t
-        $reason = ''; $decom = $false
+        $reason = ''; $decom = $false; $comment = ''
         if ($Action -eq 'Deprovision') {
             $c = Read-DeprovisionChoice 1
             if (-not $c) { return }
-            $reason = $c.Reason; $decom = $c.Decommission
+            $reason = $c.Reason; $decom = $c.Decommission; $comment = "$($c.Comment)"
+        } elseif ($Action -eq 'Disable') {
+            $c = Read-DisableChoice 1
+            if (-not $c) { return }
+            $comment = "$($c.Comment)"
         } else {
-            $q = if ($Action -eq 'Disable') { "Disable $name in Google?`r`n`r`nThe Chromebook shows a 'disabled' screen and can't be used until it is re-enabled. Use it for a lost or stolen device." }
-                 else { "Re-enable $name in Google?`r`n`r`nIt can be signed in to again." }
-            if (-not (Confirm-ManageAction "$Action in Google" $q)) { return }
+            if (-not (Confirm-ManageAction "$Action in Google" "Re-enable $name in Google?`r`n`r`nIt can be signed in to again.")) { return }
         }
         & $u.Say $u.DevResult "Sending to Google..."
         try {
             $r = Invoke-GoogleStatusChange -Targets @($t) -Action $Action -Reason $reason
             $txt = $r.Text
-            if ($decom) { $txt += "`r`n" + (Set-DecommissionedAfterDeprovision $r.Results) }
+            $nt = Add-StatusChangeNotes $r.Results $Action $reason $comment
+            if ($nt) { $txt += "`r`n" + $nt }
+            if ($decom) { $txt += "`r`n" + (Set-DecommissionedAfterDeprovision $r.Results -Note (Get-DeprovisionStationNote $comment)) }
             & $u.DoFind
             $u.DevResult.Text = $txt
         } catch { $u.DevResult.Text = "NOTHING SENT: $($_.Exception.Message)"; & $u.Refresh }
@@ -791,7 +858,7 @@ function New-ManageWindow {
         if (-not $targets.Count) { $u.BatchResult.Text = 'The list is empty: scan devices into it first.'; return }
         $n = $targets.Count
         $what = "$n device$(if ($n -ne 1) { 's' })"
-        $reason = ''; $decom = $false; $cartId = ''; $ou = ''
+        $reason = ''; $decom = $false; $cartId = ''; $ou = ''; $comment = ''
         switch ($k) {
             'Move' {
                 $ou = $u.Ou.Text.Trim()
@@ -801,7 +868,7 @@ function New-ManageWindow {
             'Deprovision' {
                 $c = Read-DeprovisionChoice $n
                 if (-not $c) { return }
-                $reason = $c.Reason; $decom = $c.Decommission
+                $reason = $c.Reason; $decom = $c.Decommission; $comment = "$($c.Comment)"
             }
             'CartIn' {
                 if ($u.Cart.SelectedIndex -lt 0) { $u.BatchResult.Text = 'Make a cart first (Carts tab).'; return }
@@ -809,7 +876,11 @@ function New-ManageWindow {
                 if (-not (Confirm-ManageAction 'Put in a cart' "Put $what in cart $cartId?")) { return }
             }
             'CartOut' { if (-not (Confirm-ManageAction 'Take out of carts' "Take $what out of their carts?")) { return } }
-            'Disable' { if (-not (Confirm-ManageAction 'Disable in Google' "Disable $what in Google?`r`n`r`nEach shows a 'disabled' screen until it is re-enabled.")) { return } }
+            'Disable' {
+                $c = Read-DisableChoice $n
+                if (-not $c) { return }
+                $comment = "$($c.Comment)"
+            }
             'Reenable' { if (-not (Confirm-ManageAction 'Re-enable in Google' "Re-enable $what in Google?")) { return } }
             'WipeUsers' { if (-not (Confirm-ManageAction 'Wipe users in Google' (Get-DeviceCommandQuestion 'WipeUsers' $what))) { return } }
             'Reboot' { if (-not (Confirm-ManageAction 'Reboot in Google' (Get-DeviceCommandQuestion 'Reboot' $what))) { return } }
@@ -828,7 +899,11 @@ function New-ManageWindow {
                 default { Invoke-GoogleStatusChange -Targets $targets -Action $k -Reason $reason -Progress $prog }
             }
             $txt = $r.Text
-            if ($decom) { $txt += "`r`n`r`n" + (Set-DecommissionedAfterDeprovision $r.Results) }
+            if ($k -in 'Disable', 'Deprovision') {
+                $nt = Add-StatusChangeNotes $r.Results $k $reason $comment
+                if ($nt) { $txt += "`r`n`r`n" + $nt }
+            }
+            if ($decom) { $txt += "`r`n`r`n" + (Set-DecommissionedAfterDeprovision $r.Results -Note (Get-DeprovisionStationNote $comment)) }
             $u.BatchResult.Text = $txt
         } catch { $u.BatchResult.Text = "NOTHING DONE: $($_.Exception.Message)" }
         $u.Run.Enabled = $true
@@ -1021,6 +1096,13 @@ function New-ManageWindow {
     $bExp.Enabled = $false; $bTo.Enabled = $false
     & $script:ManUi.Refresh
     return $script:ManUi
+}
+
+function Get-DeprovisionStationNote([string]$Comment) {
+    # The note on the station's Decommissioned mark after a deprovision.
+    $c = ("$Comment".Trim() -replace '\s*\r?\n\s*', ' ')
+    if ($c) { return "Deprovisioned in Google: $c" }
+    return 'Deprovisioned in Google'
 }
 
 function Set-DecommissionedAfterDeprovision($Results, [string]$Note = 'Deprovisioned in Google') {
