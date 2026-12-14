@@ -1,0 +1,24 @@
+# Plain Pico with NO button: presses Ctrl+Alt+E by itself 10 seconds after it
+# is plugged in. The person at the Chromebook signs in themselves, so the
+# stick holds no account details at all.
+#
+# At each Chromebook: power it on, wait for the welcome screen (don't sign
+# in), plug the stick in. The LED blinks once a second while it counts down,
+# then Ctrl+Alt+E opens enterprise enrollment and the LED stays on. Unplug it
+# for the next Chromebook - the timer runs once each time it gets power.
+#
+# It also fires on any other computer, including yours while you edit this
+# file: click on the desktop first so no text box has focus. Touching a wire
+# from GP15 (pin 20) to GND (pin 18) during the countdown cancels it.
+#
+# The buttons line stays even with nothing wired: the timer runs button A, and
+# a pin with nothing on it never reads as pressed. Keep the time at 5 seconds
+# or more, so the Chromebook has accepted the stick as a keyboard.
+
+[settings]
+hardware = pico
+buttons = A:GP15
+autostart = A 10
+
+[button A: Enroll]
+PRESS CTRL ALT E

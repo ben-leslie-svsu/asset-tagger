@@ -128,6 +128,7 @@ Pick a ready-made setup from `examples\` (or **Start from** in the editor):
 | File | What it does |
 |---|---|
 | `examples\ctrl-alt-e-only.txt` | Plain Pico, one button: Ctrl+Alt+E and nothing else. |
+| `examples\timer-ctrl-alt-e.txt` | Plain Pico, **no button**: presses Ctrl+Alt+E by itself 10 seconds after it's plugged in (see [Starting without a press](#starting-without-a-press)). Unplug and plug in again for each Chromebook. |
 | `examples\display-pack-guided.txt` | **For the Display Pack 2.0** (one line to change for the 1.14"). A: the whole run (see [Using it](#using-it)). B: join Wi-Fi. X: Ctrl+Alt+E and the account. Y: Enter. |
 | `examples\powerwash.txt` | Display Pack. Resets used Chromebooks: see [Resetting used Chromebooks](#resetting-used-chromebooks-powerwash). |
 | `examples\full-enrollment.txt` | Types the enrollment account and password, waiting for a press between screens. Read [Security](#security) first. |
