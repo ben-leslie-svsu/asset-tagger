@@ -6,6 +6,11 @@ data-full/
 # Hand-made snapshots, some holding roster and issue-log copies.
 archive/
 
+# Enroll-stick setups holding a real account or password. Kept on this PC
+# only; the examples in enroll-stick\examples use made-up values.
+enroll-stick/private/
+*.private.txt
+
 # Label previews the station draws on demand.
 .preview-cache/
 
