@@ -294,6 +294,8 @@ try {
 
 . (Get-StationPart '23-Reports.ps1')
 
+. (Get-StationPart '24-Audit.ps1')
+
 if ($UiTest) {
     # Build and populate every control without ever showing the window.
     # The self-tests were written for a station that starts in Tag devices.

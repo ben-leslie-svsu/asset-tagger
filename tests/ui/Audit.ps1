@@ -1,0 +1,163 @@
+# Dot-sourced at the end of Scan-And-Print.ps1 -UiTest (ASSET_TAGGER_UITEST_EXTRA).
+# Audit devices, Log maintenance, the touch history and the Maintenance and
+# touches report. Sandbox data only; nothing reaches Google: Invoke-GoogleRequest
+# is replaced below. No student names or IDs are printed; "last users" are made up.
+$script:XPass = 0; $script:XFail = 0
+function XCheck([string]$n, [bool]$ok, [string]$d = '') {
+    if ($ok) { $script:XPass++; Write-Host "  PASS  $n" -ForegroundColor Green } else { $script:XFail++; Write-Host "  FAIL  $n  $($d -replace '\r?\n', ' / ')" -ForegroundColor Red }
+}
+function XClick($b) { $m = [System.Windows.Forms.Button].GetMethod('OnClick', [Reflection.BindingFlags]'NonPublic,Instance'); [void]$m.Invoke($b, @([EventArgs]::Empty)) }
+Write-Host "`n=== Audit, maintenance, touches ==="
+
+$free = @($script:Pool | Where-Object { $script:AssignedById.ContainsKey($_) -and -not $script:IssuedByAsset.ContainsKey($_) -and -not $script:ConditionByAsset.ContainsKey($_) } | Select-Object -First 4)
+$st = @($script:Roster.Keys | Where-Object { -not @(Get-StudentDevices $_).Count } | Sort-Object | Select-Object -First 1)
+XCheck 'four free tagged devices and a student' ($free.Count -eq 4 -and $st.Count -eq 1) "$($free.Count)"
+$a1, $a2, $a3, $a4 = $free
+$sn = @{}; foreach ($a in $free) { $sn[$a] = [string]$script:AssignedById[$a] }
+$cfg['StudentEmailDomain'] = 'example.org'
+
+$dir = Split-Path -Parent $script:AssignPath
+$cf = Join-Path $dir 'client_secret_test.json'
+Set-Content -LiteralPath $cf -Value '{"installed":{"client_id":"123-test.apps.googleusercontent.com","client_secret":"test-secret","auth_uri":"https://accounts.google.com/o/oauth2/auth","token_uri":"https://oauth2.googleapis.com/token","redirect_uris":["http://localhost"]}}' -Encoding UTF8
+Save-GoogleSignIn -RefreshToken 'RT-test' -Email 'tech@example.org' -Scope 'openid https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/admin.directory.device.chromeos'
+$script:GoogleAccess = @{ Token = 'AT'; Expires = [DateTime]::UtcNow.AddHours(1) }
+
+$now = [DateTime]::UtcNow.AddHours(-2).ToString('yyyy-MM-ddTHH:mm:ss.000Z')
+$old = [DateTime]::UtcNow.AddDays(-60).ToString('yyyy-MM-ddTHH:mm:ss.000Z')
+function New-FakeDev($id, $serial, $status, $asset, $sync, $aue, $users, $ranges) {
+    [pscustomobject]@{ deviceId = $id; serialNumber = $serial; status = $status; model = 'Test Chromebook'; orgUnitPath = '/Test/Students/Grade 3'
+        annotatedAssetId = $asset; annotatedLocation = ''; annotatedUser = ''; lastSync = $sync; lastEnrollmentTime = $sync; osVersion = '131.0.1'; autoUpdateThrough = $aue
+        notes = ''; recentUsers = $users; activeTimeRanges = $ranges }
+}
+$script:FakeDevs = [ordered]@{
+    d1 = New-FakeDev 'd1' $sn[$a1] 'ACTIVE' $a1 $now '2030-06-01' @() @([pscustomobject]@{ date = '2026-12-01'; activeTime = 9000 })
+    d2 = New-FakeDev 'd2' $sn[$a2] 'DISABLED' 'X-1' $now '2030-06-01' @() @()
+    d3 = New-FakeDev 'd3' $sn[$a3] 'ACTIVE' $a3 $old '2024-06-01' @() @()
+    d4 = New-FakeDev 'd4' $sn[$a4] 'DISABLED' $a4 $now '2030-06-01' @([pscustomobject]@{ type = 'USER_TYPE_MANAGED'; email = 'made-up-9@example.org' }) @()
+}
+$script:Calls = New-Object System.Collections.ArrayList
+function Invoke-GoogleRequest {
+    param([string]$Method, [string]$Uri, $Body = $null, [string]$Token = '', [switch]$Json)
+    [void]$script:Calls.Add(@{ Method = $Method; Uri = $Uri; Body = $Body })
+    if ($Uri -like '*/token') { return [pscustomobject]@{ access_token = 'AT'; expires_in = 3599 } }
+    if ($Method -ne 'Get') { throw "An audit only reads: $Method $Uri" }
+    if ($Uri -match '/devices/chromeos/([^/?:]+)\?') { return $script:FakeDevs[$Matches[1]] }
+    if ($Uri -like '*/devices/chromeos?*') {
+        $q = [Uri]::UnescapeDataString(([regex]::Match($Uri, '[?&]query=([^&]*)')).Groups[1].Value)
+        if ($q -like 'asset_id:*') { $x = $q.Substring(9); return [pscustomobject]@{ chromeosdevices = @($script:FakeDevs.Values | Where-Object { $_.annotatedAssetId -eq $x }) } }
+        $s = $q -replace '^id:', ''
+        return [pscustomobject]@{ chromeosdevices = @($script:FakeDevs.Values | Where-Object { $_.serialNumber -eq $s }) }
+    }
+    throw "unexpected call $Method $Uri"
+}
+
+Set-ScanMode 'HandOut' -Quiet
+Invoke-Scan $st[0]; Invoke-Scan $sn[$a4]
+XCheck 'one device handed out to work with' ($script:IssuedByAsset.ContainsKey($a4))
+Set-ScanMode 'Tag' -Quiet
+if (Test-Path -LiteralPath $script:MaintenancePath) { Remove-Item -LiteralPath $script:MaintenancePath }
+if (Test-Path -LiteralPath $script:AuditsDir) { Remove-Item -LiteralPath $script:AuditsDir -Recurse }
+function Get-CoreHash { (@($script:AssignPath, $script:IssuePath, $script:ConditionPath, $script:CartsPath, $script:GoogleChangesPath) | ForEach-Object { if (Test-Path -LiteralPath $_) { (Get-FileHash -LiteralPath $_).Hash } else { '-' } }) -join '+' }
+$recordsBefore = Get-CoreHash
+
+Write-Host "`n--- the audit window"
+Show-AuditWindow -Test {
+    param($u)
+    $null = $u.Dialog.Handle; $null = $u.List.Handle
+    $top = @($u.Dialog.Controls)
+    $hit = @(for ($i = 0; $i -lt $top.Count; $i++) { for ($k = $i + 1; $k -lt $top.Count; $k++) { if ($top[$i].Bounds.IntersectsWith($top[$k].Bounds)) { "$($top[$i].Name) x $($top[$k].Name)" } } })
+    XCheck 'the window lays out (nothing overlaps)' (-not $hit.Count) ($hit -join '; ')
+    $u.Scan.Text = $a1; & $u.DoAdd
+    XCheck 'a scan: what it is, in the result line' ($u.Result.Text -like "$a1 $($sn[$a1]): Available, ACTIVE*") $u.Result.Text
+    $u.Scan.Text = "$($sn[$a2])`r`n$a3 $a4 ZZNOTHERE1"; & $u.DoAdd
+    $u.Scan.Text = $sn[$a1]; & $u.DoAdd
+    XCheck 'a pasted list; a repeat left out' ($u.Rows.Count -eq 5 -and $u.Result.Text -like "*Already scanned: $($sn[$a1])*") "$($u.Rows.Count) $($u.Result.Text)"
+    $c = @{}; foreach ($it in $u.List.Items) { $c[$it.Tag.Target.Input] = @($it.SubItems | ForEach-Object { $_.Text }) }
+    $r1 = $c[$a1]
+    XCheck 'columns: assigned, status, OS, last used, sync, OU; clean device not flagged' ($r1[2] -eq 'Available' -and $r1[3] -eq 'ACTIVE' -and $r1[4] -eq '131.0.1' -and $r1[5] -eq '2026-12-01' -and $r1[7] -and $r1[8] -eq 'Grade 3' -and $r1[9] -eq '') ($r1 -join ' | ')
+    XCheck 'flag: another asset ID in Google' ($c[$sn[$a2]][9] -like "*Google has asset ID X-1*") ($c[$sn[$a2]] -join ' | ')
+    XCheck 'flags: no sync for 60 days, updates ended' ($c[$a3][9] -like '*No sync for 60 days*' -and $c[$a3][9] -like '*Updates ended 2024-06*') $c[$a3][9]
+    $f4 = $c[$a4][9]
+    XCheck 'flags: handed out but disabled, last used by someone else' ($f4 -like '*Handed out here, but DISABLED in Google*' -and $f4 -like '*Last used by someone else*' -and $c[$a4][2] -like "*($($st[0]))" -and $c[$a4][6] -eq 'made-up-9@example.org') $f4
+    XCheck 'flags: not tagged, not in Google' ($c['ZZNOTHERE1'][3] -eq 'NOT FOUND' -and $c['ZZNOTHERE1'][9] -like 'Not tagged here; Not in Google*')
+    XCheck 'flagged rows amber; the count says so' (@($u.List.Items | Where-Object { $_.BackColor.ToArgb() -eq [System.Drawing.Color]::FromArgb(255, 243, 205).ToArgb() }).Count -eq 4 -and $u.Count.Text -like '5 scanned, 4 flagged.*') $u.Count.Text
+    XClick $u.Flagged
+    XCheck 'Show flagged only' ($u.List.Items.Count -eq 4 -and $u.Flagged.Text -eq 'Show all')
+    XClick $u.Flagged
+    $lines = @(Get-Content -LiteralPath $u.File)
+    XCheck 'saved as it goes in data\audits\' ($u.File -like "$($script:AuditsDir)\audit-*.csv" -and $lines.Count -eq 6 -and $lines[0] -like 'ScannedUtc,Operator,AssetID,Serial,StudentID,*Flags') "$($lines.Count)"
+    $aud = @(Import-Csv -LiteralPath $script:MaintenancePath | Where-Object { $_.Type -eq 'Audited' })
+    XCheck '  each scan a touch (Audited)' ($aud.Count -eq 5) "$($aud.Count)"
+    $pg = Export-AuditPage $u.Rows
+    $html = Get-Content -LiteralPath $pg.Path -Raw
+    XCheck 'Open as a page: every row, flagged ones marked' ($pg.Count -eq 5 -and $pg.Flagged -eq 4 -and ([regex]::Matches($html, '<tr class="flag">')).Count -eq 4 -and $html -match 'DISABLED 2') "$($pg.Count) $($pg.Flagged)"
+    Remove-Item -LiteralPath $pg.Path
+    foreach ($it in $u.List.Items) { $it.Selected = ($it.Tag.Target.Input -eq 'ZZNOTHERE1') }
+    XClick $u.Remove
+    XCheck 'Remove' ($u.Rows.Count -eq 4)
+    $f0 = $u.File
+    Start-Sleep -Milliseconds 1100
+    XClick $u.New
+    XCheck 'New audit: empty, a new file' ($u.Rows.Count -eq 0 -and $u.File -ne $f0 -and $u.List.Items.Count -eq 0)
+}
+XCheck 'an audit changes no record (only adds Audited touches) and sends nothing' ((Get-CoreHash) -eq $recordsBefore -and -not @($script:Calls | Where-Object { $_.Method -ne 'Get' -and $_.Uri -notlike '*/token' }).Count)
+
+Write-Host "`n--- maintenance and touches"
+$n = Show-MaintenanceDialog -Targets @(@{ AssetId = $a1; Serial = $sn[$a1] }) -Owner $form -Test {
+    param($d)
+    $cbo = $d.Controls['cboMaintType']
+    XCheck 'maintenance window: the types' ($cbo.Items.Count -eq $script:DefaultMaintenanceTypes.Count -and "$($cbo.Items[0])" -eq 'Cleaned')
+    $cbo.SelectedItem = 'Screen replaced'
+    $d.Controls['txtMaintNotes'].Text = "Ticket 55`r`nnew panel"
+    [System.Windows.Forms.DialogResult]::OK
+}
+$m = @(Import-Csv -LiteralPath $script:MaintenancePath | Where-Object { $_.Type -ne 'Audited' })
+XCheck 'logged: type, notes on one line, who, the device' ($n -eq 1 -and $m.Count -eq 1 -and $m[0].AssetID -eq $a1 -and $m[0].Serial -eq $sn[$a1] -and $m[0].Type -eq 'Screen replaced' -and $m[0].Notes -eq 'Ticket 55 new panel' -and $m[0].Operator -eq $env:USERNAME -and $lblStatus.Text -eq 'MAINTENANCE LOGGED')
+$n = Show-MaintenanceDialog -Targets @(@{ AssetId = $a2; Serial = $sn[$a2] }, @{ AssetId = $a3; Serial = $sn[$a3] }) -Owner $form -Test { [System.Windows.Forms.DialogResult]::OK }
+XCheck 'several at once: one line each' ($n -eq 2 -and @(Import-Csv -LiteralPath $script:MaintenancePath | Where-Object { $_.Type -eq 'Cleaned' }).Count -eq 2)
+$n = Show-MaintenanceDialog -Targets @(@{ AssetId = $a1; Serial = $sn[$a1] }) -Owner $form -Test { [System.Windows.Forms.DialogResult]::Cancel }
+XCheck 'cancel: nothing logged' ($n -eq 0)
+$cfg['MaintenanceTypes'] = @('Wiped', 'Stickered')
+XCheck 'MaintenanceTypes in config.json replaces the list' ((@(Get-MaintenanceTypes) -join ',') -eq 'Wiped,Stickered')
+$cfg.Remove('MaintenanceTypes')
+
+$t4 = @(Get-TouchRows -AssetId $a4 -Serial $sn[$a4])
+XCheck 'touches: tagging, the hand-out and the audit, newest first' ((@($t4 | ForEach-Object { $_.Kind }) -contains 'Tagging') -and (@($t4 | ForEach-Object { $_.Kind }) -contains 'Hand-out') -and $t4[0].Kind -eq 'Audit' -and [string]::CompareOrdinal($t4[0].When, $t4[-1].When) -ge 0) (@($t4 | ForEach-Object { $_.Kind }) -join ',')
+XCheck '  no student names, the ID only' (@($t4 | Where-Object { $_.What -like 'Handed out to *' -and $_.What -ne "Handed out to $($st[0])" }).Count -eq 0)
+$s1 = Get-TouchSummary $a1 $sn[$a1]
+XCheck 'touch summary: count and last maintenance' ($s1.Maintenance -eq 1 -and $s1.LastMaintenance.What -eq 'Screen replaced' -and $s1.Count -ge 3) "$($s1.Count) $($s1.Maintenance)"
+$hp = Export-DeviceTouchHistory -AssetId $a1 -Serial $sn[$a1]
+$html = Get-Content -LiteralPath $hp.Path -Raw
+XCheck 'touch history page' ($hp.Path -like '*\reports\touches-*.html' -and $html -match 'Screen replaced' -and $html -match 'Ticket 55' -and $html -match '1 of them maintenance') $hp.Path
+Remove-Item -LiteralPath $hp.Path
+# A Google change with two rows (status, then notes) is one touch.
+$gl = 'TimestampUtc,AssetID,Serial,DeviceID,Field,Before,After,Result,Operator'
+if (-not (Test-Path -LiteralPath $script:GoogleChangesPath)) { Set-Content -LiteralPath $script:GoogleChangesPath -Value $gl -Encoding UTF8 }
+Add-Content -LiteralPath $script:GoogleChangesPath -Value @("2026-12-10T10:00:00Z,$a2,$($sn[$a2]),d2,Status,ACTIVE,DISABLED,sent,tech2", "2026-12-10T10:00:00Z,$a2,$($sn[$a2]),d2,Notes,,x,sent,tech2") -Encoding UTF8
+$g2 = @(Get-TouchRows -AssetId $a2 | Where-Object { $_.Kind -eq 'Google' })
+XCheck 'a Google action with two rows: one touch' ($g2.Count -eq 1 -and $g2[0].What -eq 'Google: status DISABLED, notes' -and $g2[0].By -eq 'tech2') (@($g2 | ForEach-Object { $_.What }) -join ' / ')
+
+$rep = Show-TouchReportDialog -Owner $form -Test { [System.Windows.Forms.DialogResult]::OK }
+$html = if ($rep) { Get-Content -LiteralPath $rep.Path -Raw } else { '' }
+XCheck 'Maintenance and touches report: last 30 days by default' ($rep -and $rep.Maintenance -eq 3 -and $html -match [regex]::Escape($env:USERNAME) -and $html -match 'Screen replaced' -and $html -match 'Most touched devices' -and $lblStatus.Text -eq 'MAINTENANCE AND TOUCHES') "$($rep.Maintenance)"
+if ($rep) { Remove-Item -LiteralPath $rep.Path }
+$old = Export-TouchReport -From (Get-Date '2020-01-01') -To (Get-Date '2020-01-31')
+XCheck '  dates with nothing: says so' ($old.Touches -eq 0 -and (Get-Content -LiteralPath $old.Path -Raw) -match 'Nothing recorded in these dates')
+Remove-Item -LiteralPath $old.Path
+
+Write-Host "`n--- where they open"
+$items = @($mnuReports.DropDownItems | ForEach-Object { $_.Text })
+XCheck 'Reports: Audit devices first; Maintenance and touches after Student device history' ($items[0] -eq 'Audit devices (scan a pile)...' -and $items[[array]::IndexOf($items, 'Student device history...') + 1] -eq 'Maintenance and touches...') ($items -join '|')
+$cm = @($cmPool.Items | ForEach-Object { $_.Text })
+XCheck 'right-click a device: Log maintenance..., Touch history' ($cm -contains 'Log maintenance...' -and $cm -contains 'Touch history')
+XCheck 'maintenance.csv is backed up' (@(Get-BackupFiles) -contains $script:MaintenancePath)
+$mh = Initialize-ManageHost
+XCheck 'Manage: Audit devices... button, left of Recycle' ($mh.AuditAll.Text -eq 'Audit devices...' -and $mh.AuditAll.Parent -eq $pnlManage -and $mh.AuditAll.Right -lt $mh.Recycle.Left)
+$u = New-ManageWindow -Device $a1
+XCheck 'Manage > Device: Log maintenance... and Touch history buttons' ($u.DevMaint.Text -eq 'Log maintenance...' -and $u.DevTouches.Text -eq 'Touch history')
+$tx = Get-ManageStationText (Resolve-ManageTarget $a1)
+XCheck 'Manage > Device: touches and the last maintenance in the station side' ($tx -match 'Touches:\s+\d+' -and $tx -match 'Maintenance: 1, last Screen replaced') $tx
+$u.Form.Dispose()
+
+Remove-Item -LiteralPath $cf -ErrorAction SilentlyContinue
+Write-Host "$script:XPass passed, $script:XFail failed"

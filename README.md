@@ -1662,6 +1662,8 @@ Putting a device in a cart (Carts tab, Device tab, `Invoke-CartBatch`) calls
 or student ID, cart OU). Failures go on the retry list; `Get-GoogleRetryKind`
 gives a device in a cart `Cart`, so the retry sends the cart place too.
 
+| `data\maintenance.csv` | `AssetID,Serial,Type,TimestampUtc,Operator,Notes`. Add-only. Maintenance entries, and `Type` `Audited` for each audit scan (notes: the audit file). Backed up. |
+| `data\audits\audit-*.csv` | One per audit: `ScannedUtc,Operator,AssetID,Serial,StudentID,AtStation,GoogleStatus,Model,OsVersion,LastUsed,LastUser,LastSync,OU,Flags`. Not backed up. |
 | `data\cart-log.csv` | `TimestampUtc,AssetID,Serial,CartID,Slot,Action,Operator,Notes`. Add-only; `Action` is `In` or `Out`, and the last row per device says where it is. |
 
 Both are backed up. A device in a cart:
@@ -2087,6 +2089,7 @@ would:
 | `19-Fleet.ps1` | Google in bulk: disable, re-enable, deprovision, wipe users, reboot, move, Update Google for a list; the copy of the Chromebook list and its reports |
 | `20-Manage.ps1` | Manage (Device, Carts, Batch, Reports), shown in the main window as a fourth mode, and the Manage button (opens on `$script:LastHandledId`, set by `Invoke-Issue` / `Invoke-Return`, when it changed since Manage was last open) |
 | `21-Workspace.ps1` | Chromebooks from Google Workspace in Hand out and Check in (OUs..., safeguards), Update Google on each hand-out and check-in, the retry list, Needs reconciling |
+| `24-Audit.ps1` | Reports > Audit devices (scan a pile)... and Manage > Audit devices... (`Show-AuditWindow`, `Get-AuditRow` on top of Recycle's `Get-RecycleRow`, `Get-AuditFlags`, `Add-AuditFileRow` to `data\audits\audit-*.csv`, `Export-AuditPage`); Log maintenance... (`Show-MaintenanceDialog`, `Add-MaintenanceRow` to `maintenance.csv`, types from `MaintenanceTypes` or the defaults); touch history merged from every log (`Get-TouchRows`, `Get-TouchSummary`, `Export-DeviceTouchHistory`) and Reports > Maintenance and touches... (`Export-TouchReport`) |
 | `23-Reports.ps1` | Reports > Grade report... (`Get-GradeReport`, `Export-GradeReport`, `Show-GradeReportDialog`: per grade, students with and without a device, two devices, and from the saved Google copy the last account signed in and last sync, flagged when it isn't the student) and Reports > Student device history... (`Get-StudentDeviceHistory` from issues.csv, `Export-StudentHistory`). Pages in `data\reports\`; read-only |
 | `22-Recycle.ps1` | Manage > Recycle Chromebooks...: look up a scanned pile in Google (last user, last used, last sync), disable or deprovision the ticked ones with a note in Google, mark them Decommissioned |
 

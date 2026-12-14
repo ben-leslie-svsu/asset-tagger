@@ -1,0 +1,522 @@
+# Device audits, maintenance and the touch history.
+#   Audit devices...     scan a pile; each is looked up at the station and in
+#                        Google (status, OS, last used, last user, last sync)
+#                        and anything that doesn't add up is flagged. Every
+#                        audit is saved in data\audits\ as it goes.
+#   Log maintenance...   a repair, a clean, an inspection: maintenance.csv.
+#   Touch history        everything done to a device and by whom, put together
+#                        from the station's own logs (tag log, hand-outs,
+#                        status, Google changes, carts, maintenance, audits).
+#   Reports > Maintenance and touches...: per tech and per device, for dates.
+# Google is only read here: nothing about who has a device changes from it.
+
+$script:MaintenancePath = Join-Path (Split-Path -Parent $script:AssignPath) 'maintenance.csv'
+$script:AuditsDir = Join-Path (Split-Path -Parent $script:AssignPath) 'audits'
+$script:MaintenanceHeader = 'AssetID,Serial,Type,TimestampUtc,Operator,Notes'
+# What a maintenance entry can be. MaintenanceTypes in config.json replaces it.
+$script:DefaultMaintenanceTypes = @('Cleaned', 'Inspected / tested', 'Screen replaced', 'Keyboard replaced', 'Battery replaced',
+    'Charging port repaired', 'Hinge or case repaired', 'Powerwashed / re-enrolled', 'Sent for repair', 'Back from repair', 'Other')
+$script:AuditStaleDays = 30
+
+# ---------------------------------------------------------------- maintenance
+
+function Get-MaintenanceTypes {
+    $t = @($cfg.MaintenanceTypes | Where-Object { "$_".Trim() } | ForEach-Object { "$_".Trim() })
+    if ($t.Count) { return $t }
+    return $script:DefaultMaintenanceTypes
+}
+
+function Add-MaintenanceRow {
+    # One maintenance (or audit) entry. -Type 'Audited' is what an audit scan writes.
+    param([string]$AssetId, [string]$Serial, [string]$Type, [string]$Notes = '')
+    if (-not "$AssetId$Serial".Trim()) { throw 'No device to log.' }
+    if (-not "$Type".Trim()) { throw 'Pick what was done.' }
+    if (-not (Test-Path -LiteralPath $script:MaintenancePath)) { Set-Content -LiteralPath $script:MaintenancePath -Value $script:MaintenanceHeader -Encoding UTF8 }
+    $n = ("$Notes".Trim() -replace '\s*\r?\n\s*', ' ')
+    $f = @($AssetId, $Serial, "$Type".Trim(), [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture), $env:USERNAME, $n)
+    Add-LogLines $script:MaintenancePath @((($f | ForEach-Object { ConvertTo-CsvField $_ }) -join ','))
+}
+
+function Show-MaintenanceDialog {
+    # Log maintenance for one or more devices (@{ AssetId; Serial } each).
+    # Returns how many were logged, or 0. -Test gets the built window, never shown.
+    param($Targets, $Owner = $null, [scriptblock]$Test = $null)
+    $ts = @(@($Targets) | Where-Object { $_ -and "$($_.AssetId)$($_.Serial)" })
+    if (-not $ts.Count) { return 0 }
+    $what = if ($ts.Count -eq 1) { $(if ($ts[0].AssetId) { "$($ts[0].AssetId) (serial $($ts[0].Serial))" } else { "serial $($ts[0].Serial)" }) } else { "$($ts.Count) devices" }
+    $dlg = New-SmallDialog 'Log maintenance' 460 300
+    $null = Add-DialogControl $dlg 'Label' '' "What was done to $what. It goes in the device's touch history and the Maintenance and touches report." 14 12 432 36
+    $null = Add-DialogControl $dlg 'Label' '' 'What was done' 14 56 432 20
+    $cbo = Add-DialogControl $dlg 'ComboBox' 'cboMaintType' '' 14 78 432 24
+    $cbo.DropDownStyle = 'DropDownList'
+    foreach ($t in @(Get-MaintenanceTypes)) { [void]$cbo.Items.Add($t) }
+    $cbo.SelectedIndex = 0
+    $null = Add-DialogControl $dlg 'Label' '' 'Notes (optional): parts, ticket number, what was wrong' 14 112 432 20
+    $txt = Add-DialogControl $dlg 'TextBox' 'txtMaintNotes' '' 14 134 432 100
+    $txt.Multiline = $true; $txt.MaxLength = 300; $txt.ScrollBars = 'Vertical'
+    $ok = Add-DialogControl $dlg 'Button' 'btnMaintSave' 'Log it' 238 254 100 32
+    $ok.DialogResult = [System.Windows.Forms.DialogResult]::OK
+    $cancel = Add-DialogControl $dlg 'Button' 'btnCancel' 'Cancel' 346 254 100 32
+    $cancel.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
+    $dlg.AcceptButton = $ok; $dlg.CancelButton = $cancel
+    try {
+        if ($Test) { $null = $dlg.Handle; $res = & $Test $dlg }
+        else { $o = if ($Owner) { $Owner } else { $form }; $res = $dlg.ShowDialog($o) }
+        if ($res -ne [System.Windows.Forms.DialogResult]::OK) { return 0 }
+        $type = [string]$cbo.SelectedItem; $notes = "$($txt.Text)"
+    } finally { $dlg.Dispose() }
+    $n = 0
+    foreach ($t in $ts) { Add-MaintenanceRow -AssetId ([string]$t.AssetId) -Serial ([string]$t.Serial) -Type $type -Notes $notes; $n++ }
+    Set-Status 'MAINTENANCE LOGGED' "$type logged for $what." 'ok'
+    return $n
+}
+
+# ---------------------------------------------------------------- touch history
+
+function Get-TouchRows {
+    <#
+        Every recorded touch, from the station's logs: When (UTC text), Kind,
+        What, By, Note, AssetId, Serial. -AssetId / -Serial: only that device.
+        Kinds: Tagging, Hand-out, Check-in, Status, Google, Cart, Maintenance,
+        Audit. Student names are left out (the ID is enough to look them up).
+    #>
+    param([string]$AssetId = '', [string]$Serial = '')
+    $sk = if ($Serial) { "$Serial".Trim().ToUpperInvariant() } else { '' }
+    $one = [bool]($AssetId -or $sk)
+    $hit = { param($a, $s) (-not $one) -or ($AssetId -and "$a" -eq $AssetId) -or ($sk -and "$s".Trim().ToUpperInvariant() -eq $sk) }
+    $out = New-Object System.Collections.ArrayList
+    $add = { param($When, $Kind, $What, $By, $Note, $A, $S) [void]$out.Add([pscustomobject]@{ When = "$When"; Kind = $Kind; What = $What; By = "$By"; Note = "$Note"; AssetId = "$A"; Serial = "$S" }) }
+    $read = { param($p) if ($p -and (Test-Path -LiteralPath $p)) { @(Import-Csv -LiteralPath $p) } else { @() } }
+    foreach ($r in (& $read $script:AssignPath)) {
+        if (-not (& $hit $r.AssetID $r.Serial)) { continue }
+        $w = switch ("$($r.Status)") { 'Assigned' { 'Tagged' } 'Reprint' { 'Label reprinted' } 'Void' { 'Tag voided' } default { "$($r.Status)" } }
+        & $add $r.TimestampUtc 'Tagging' $w $r.Operator $r.Notes $r.AssetID $r.Serial
+    }
+    foreach ($r in (& $read $script:IssuePath)) {
+        if (-not (& $hit $r.AssetID $r.Serial)) { continue }
+        if ("$($r.Action)" -eq 'Issued') { & $add $r.TimestampUtc 'Hand-out' "Handed out to $($r.StudentID)" $r.Operator $r.Notes $r.AssetID $r.Serial }
+        elseif ("$($r.Action)" -eq 'Returned') { & $add $r.TimestampUtc 'Check-in' "Checked in from $($r.StudentID)" $r.Operator $r.Notes $r.AssetID $r.Serial }
+    }
+    foreach ($r in (& $read $script:ConditionPath)) {
+        if (-not (& $hit $r.AssetID $r.Serial)) { continue }
+        $w = if ("$($r.Status)") { "Marked $(Get-ConditionLabel "$($r.Status)")" } else { 'Back in service' }
+        & $add $r.TimestampUtc 'Status' $w $r.Operator $r.Notes $r.AssetID $r.Serial
+    }
+    # One Google action can write several rows (status, then notes): one touch.
+    $g = [ordered]@{}
+    foreach ($r in (& $read $script:GoogleChangesPath)) {
+        if (-not (& $hit $r.AssetID $r.Serial)) { continue }
+        $k = "$($r.TimestampUtc)|$($r.Operator)|$($r.AssetID)|$($r.Serial)"
+        if (-not $g.Contains($k)) { $g[$k] = @{ R = $r; F = New-Object System.Collections.ArrayList; Bad = $false } }
+        $f = if ("$($r.Field)" -eq 'Status') { "status $($r.After)" } else { "$($r.Field)".ToLowerInvariant() }
+        if (-not $g[$k].F.Contains($f)) { [void]$g[$k].F.Add($f) }
+        if ("$($r.Result)" -like 'failed*') { $g[$k].Bad = $true }
+    }
+    foreach ($e in $g.Values) {
+        $r = $e.R
+        & $add $r.TimestampUtc 'Google' ("Google: $(@($e.F) -join ', ')" + $(if ($e.Bad) { ' (failed)' } else { '' })) $r.Operator '' $r.AssetID $r.Serial
+    }
+    foreach ($r in (& $read $script:CartLogPath)) {
+        if (-not (& $hit $r.AssetID $r.Serial)) { continue }
+        & $add $r.TimestampUtc 'Cart' "$($r.Action) cart $($r.CartID)$(if ("$($r.Slot)") { " slot $($r.Slot)" })" $r.Operator $r.Notes $r.AssetID $r.Serial
+    }
+    foreach ($r in (& $read $script:MaintenancePath)) {
+        if (-not (& $hit $r.AssetID $r.Serial)) { continue }
+        $kind = if ("$($r.Type)" -eq 'Audited') { 'Audit' } else { 'Maintenance' }
+        & $add $r.TimestampUtc $kind "$($r.Type)" $r.Operator $r.Notes $r.AssetID $r.Serial
+    }
+    return @($out | Sort-Object When -Descending)
+}
+
+function Get-TouchSummary([string]$AssetId, [string]$Serial) {
+    # @{ Count; Last (row or $null); Maintenance; LastMaintenance } for the Manage text.
+    $rows = @(Get-TouchRows -AssetId $AssetId -Serial $Serial)
+    $m = @($rows | Where-Object { $_.Kind -eq 'Maintenance' })
+    return @{ Count = $rows.Count; Last = $(if ($rows.Count) { $rows[0] } else { $null }); Maintenance = $m.Count; LastMaintenance = $(if ($m.Count) { $m[0] } else { $null }) }
+}
+
+function Export-DeviceTouchHistory {
+    # The touch history page for one device; returns @{ Path; Count }.
+    param([string]$AssetId = '', [string]$Serial = '')
+    $rows = @(Get-TouchRows -AssetId $AssetId -Serial $Serial)
+    $h = { param($s) ConvertTo-HtmlText ([string]$s) }
+    $name = if ($AssetId) { "$AssetId$(if ($Serial) { " (serial $Serial)" })" } else { "serial $Serial" }
+    $sb = New-Object System.Text.StringBuilder
+    [void]$sb.AppendLine('<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Touch history</title><style>')
+    [void]$sb.AppendLine((Get-ReportCss))
+    [void]$sb.AppendLine('</style></head><body>')
+    [void]$sb.AppendLine(('<h1>Touch history: {0}</h1>' -f (& $h $name)))
+    $m = @($rows | Where-Object { $_.Kind -eq 'Maintenance' }).Count
+    $techs = @($rows | ForEach-Object { $_.By } | Where-Object { $_ } | Select-Object -Unique).Count
+    [void]$sb.AppendLine(('<div class="sub">{0} touches, {1} of them maintenance, by {2} people. Made {3} by {4}.</div>' -f $rows.Count, $m, $techs, (& $h (Get-Date -Format 'yyyy-MM-dd h:mm tt')), (& $h $env:USERNAME)))
+    if (-not $rows.Count) { [void]$sb.AppendLine('<p class="empty">Nothing recorded for this device at this station.</p>') }
+    else {
+        [void]$sb.AppendLine('<table><thead><tr><th>When</th><th>Kind</th><th>What</th><th>By</th><th>Note</th></tr></thead><tbody>')
+        foreach ($r in $rows) {
+            [void]$sb.AppendLine(('<tr><td>{0}</td><td>{1}</td><td>{2}</td><td>{3}</td><td>{4}</td></tr>' -f (& $h (Format-ReportDate $r.When)), (& $h $r.Kind), (& $h $r.What), (& $h $r.By), (& $h $r.Note)))
+        }
+        [void]$sb.AppendLine('</tbody></table>')
+    }
+    [void]$sb.AppendLine('</body></html>')
+    $safe = ("$(if ($AssetId) { $AssetId } else { $Serial })" -replace '[^\w-]', '_')
+    $path = Join-Path (Get-ReportsFolder) ('touches-{0}-{1}.html' -f $safe, (Get-Date -Format 'yyyyMMdd-HHmmss'))
+    Set-Content -LiteralPath $path -Value $sb.ToString() -Encoding UTF8
+    return @{ Path = $path; Count = $rows.Count }
+}
+
+function Export-TouchReport {
+    # Reports > Maintenance and touches...: what each person did, which
+    # devices get touched most, and every maintenance entry, From..To (local
+    # dates, both included). Returns @{ Path; Touches; Maintenance; Devices }.
+    param([datetime]$From, [datetime]$To)
+    $fromU = $From.Date.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss')
+    $toU = $To.Date.AddDays(1).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss')
+    $rows = @(Get-TouchRows | Where-Object { $_.When.Length -ge 19 -and [string]::CompareOrdinal($_.When.Substring(0, 19), $fromU) -ge 0 -and [string]::CompareOrdinal($_.When.Substring(0, 19), $toU) -lt 0 })
+    $kinds = @('Tagging', 'Hand-out', 'Check-in', 'Status', 'Google', 'Cart', 'Maintenance', 'Audit')
+    $h = { param($s) ConvertTo-HtmlText ([string]$s) }
+    $sb = New-Object System.Text.StringBuilder
+    [void]$sb.AppendLine('<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Maintenance and touches</title><style>')
+    [void]$sb.AppendLine((Get-ReportCss))
+    [void]$sb.AppendLine('</style></head><body><h1>Maintenance and touches</h1>')
+    [void]$sb.AppendLine(('<div class="sub">{0} to {1}. {2} touches on {3} devices. Made {4} by {5}.</div>' -f $From.ToString('yyyy-MM-dd'), $To.ToString('yyyy-MM-dd'), $rows.Count,
+        @($rows | ForEach-Object { if ($_.AssetId) { $_.AssetId } else { $_.Serial } } | Select-Object -Unique).Count, (& $h (Get-Date -Format 'yyyy-MM-dd h:mm tt')), (& $h $env:USERNAME)))
+
+    [void]$sb.AppendLine('<h2 class="first">By person</h2>')
+    if (-not $rows.Count) { [void]$sb.AppendLine('<p class="empty">Nothing recorded in these dates.</p>') }
+    else {
+        [void]$sb.AppendLine('<table><thead><tr><th>Who</th>' + (($kinds | ForEach-Object { "<th class=`"n`">$_</th>" }) -join '') + '<th class="n">All</th><th class="n">Devices</th></tr></thead><tbody>')
+        foreach ($p in @($rows | Group-Object By | Sort-Object Count -Descending)) {
+            $cells = foreach ($k in $kinds) { '<td class="n">{0}</td>' -f @($p.Group | Where-Object { $_.Kind -eq $k }).Count }
+            $dev = @($p.Group | ForEach-Object { if ($_.AssetId) { $_.AssetId } else { $_.Serial } } | Select-Object -Unique).Count
+            [void]$sb.AppendLine(('<tr><td>{0}</td>{1}<td class="n"><strong>{2}</strong></td><td class="n">{3}</td></tr>' -f (& $h $(if ($p.Name) { $p.Name } else { '(unknown)' })), ($cells -join ''), $p.Count, $dev))
+        }
+        [void]$sb.AppendLine('</tbody></table>')
+    }
+
+    $m = @($rows | Where-Object { $_.Kind -eq 'Maintenance' })
+    [void]$sb.AppendLine(('<h2>Maintenance ({0})</h2>' -f $m.Count))
+    if (-not $m.Count) { [void]$sb.AppendLine('<p class="empty">No maintenance logged in these dates.</p>') }
+    else {
+        [void]$sb.AppendLine('<table><thead><tr><th>What</th><th class="n">Times</th><th class="n">Devices</th></tr></thead><tbody>')
+        foreach ($t in @($m | Group-Object What | Sort-Object Count -Descending)) {
+            [void]$sb.AppendLine(('<tr><td>{0}</td><td class="n">{1}</td><td class="n">{2}</td></tr>' -f (& $h $t.Name), $t.Count, @($t.Group | ForEach-Object { "$($_.AssetId)|$($_.Serial)" } | Select-Object -Unique).Count))
+        }
+        [void]$sb.AppendLine('</tbody></table>')
+        [void]$sb.AppendLine('<table><thead><tr><th>When</th><th>Asset ID</th><th>Serial</th><th>What</th><th>By</th><th>Note</th></tr></thead><tbody>')
+        foreach ($r in $m) { [void]$sb.AppendLine(('<tr><td>{0}</td><td class="mono">{1}</td><td class="mono">{2}</td><td>{3}</td><td>{4}</td><td>{5}</td></tr>' -f (& $h (Format-ReportDate $r.When)), (& $h $r.AssetId), (& $h $r.Serial), (& $h $r.What), (& $h $r.By), (& $h $r.Note))) }
+        [void]$sb.AppendLine('</tbody></table>')
+    }
+
+    [void]$sb.AppendLine('<h2>Most touched devices</h2>')
+    $byDev = @($rows | Group-Object { if ($_.AssetId) { $_.AssetId } else { "serial $($_.Serial)" } } | Sort-Object Count -Descending | Select-Object -First 25)
+    if (-not $byDev.Count) { [void]$sb.AppendLine('<p class="empty">None.</p>') }
+    else {
+        [void]$sb.AppendLine('<table><thead><tr><th>Device</th><th class="n">Touches</th><th class="n">Maintenance</th><th>Last</th><th>By</th></tr></thead><tbody>')
+        foreach ($d in $byDev) {
+            $last = @($d.Group | Sort-Object When -Descending)[0]
+            [void]$sb.AppendLine(('<tr><td class="mono">{0}</td><td class="n">{1}</td><td class="n">{2}</td><td>{3}: {4}</td><td>{5}</td></tr>' -f (& $h $d.Name), $d.Count, @($d.Group | Where-Object { $_.Kind -eq 'Maintenance' }).Count, (& $h (Format-ReportDate $last.When)), (& $h $last.What), (& $h $last.By)))
+        }
+        [void]$sb.AppendLine('</tbody></table>')
+    }
+    [void]$sb.AppendLine('<p class="note">Put together from the station''s own logs: the tag log, hand-outs and check-ins, device status, Google changes, carts, maintenance and audits.</p>')
+    [void]$sb.AppendLine('</body></html>')
+    $path = Join-Path (Get-ReportsFolder) ('touches-report-{0}.html' -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
+    Set-Content -LiteralPath $path -Value $sb.ToString() -Encoding UTF8
+    return @{ Path = $path; Touches = $rows.Count; Maintenance = $m.Count; Devices = $byDev.Count }
+}
+
+function Show-TouchReportDialog {
+    # Pick the dates (the last 30 days to start). -Test gets the built window.
+    param($Owner = $form, [scriptblock]$Test = $null)
+    $dlg = New-SmallDialog 'Maintenance and touches' 420 190
+    $null = Add-DialogControl $dlg 'Label' '' 'What each person did to devices, which devices get touched most, and every maintenance entry logged. Opens in the browser.' 14 12 392 36
+    $null = Add-DialogControl $dlg 'Label' '' 'From' 14 62 50 20
+    $dFrom = Add-DialogControl $dlg 'DateTimePicker' 'dtFrom' '' 64 58 140 24
+    $dFrom.Format = 'Short'; $dFrom.Value = (Get-Date).Date.AddDays(-30)
+    $null = Add-DialogControl $dlg 'Label' '' 'To' 218 62 30 20
+    $dTo = Add-DialogControl $dlg 'DateTimePicker' 'dtTo' '' 250 58 140 24
+    $dTo.Format = 'Short'; $dTo.Value = (Get-Date).Date
+    $ok = Add-DialogControl $dlg 'Button' 'btnMake' 'Make report' 198 144 100 32
+    $ok.DialogResult = [System.Windows.Forms.DialogResult]::OK
+    $cancel = Add-DialogControl $dlg 'Button' 'btnCancel' 'Cancel' 306 144 100 32
+    $cancel.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
+    $dlg.AcceptButton = $ok; $dlg.CancelButton = $cancel
+    try {
+        if ($Test) { $null = $dlg.Handle; $res = & $Test $dlg }
+        else { $res = $dlg.ShowDialog($Owner) }
+        if ($res -ne [System.Windows.Forms.DialogResult]::OK) { return $null }
+        $f = $dFrom.Value.Date; $t = $dTo.Value.Date
+    } finally { $dlg.Dispose() }
+    if ($t -lt $f) { $x = $f; $f = $t; $t = $x }
+    $out = Export-TouchReport -From $f -To $t
+    Set-Status 'MAINTENANCE AND TOUCHES' "$($out.Touches) touches, $($out.Maintenance) maintenance, $($f.ToString('yyyy-MM-dd')) to $($t.ToString('yyyy-MM-dd')). Opening $([IO.Path]::GetFileName($out.Path))." 'ok'
+    if (-not $Test) { Start-Process $out.Path }
+    return $out
+}
+
+# ---------------------------------------------------------------- audit
+
+function Get-AuditRow([string]$Value) {
+    # One scanned device, looked up at the station and in Google (the same
+    # look-up as Recycle), with Assigned, StudentId and Flags added.
+    $row = Get-RecycleRow $Value
+    $t = $row.Target
+    $row.StudentId = ''
+    $row.Assigned = if (-not $t.Tagged) { 'Not tagged here' } else { Get-RecycleStationText $t }
+    if ($t.Tagged -and $script:IssuedByAsset.ContainsKey($t.AssetId)) {
+        $iss = $script:IssuedByAsset[$t.AssetId]
+        $row.StudentId = [string]$iss.StudentId
+        $row.Assigned = "$($iss.Name) ($($iss.StudentId))"
+    }
+    $row.Flags = @(Get-AuditFlags $row)
+    return $row
+}
+
+function Get-AuditFlags($Row) {
+    # What doesn't add up for one audited device, in a few words each.
+    $t = $Row.Target; $d = $Row.Device
+    $f = New-Object System.Collections.ArrayList
+    if (-not $t.Tagged) { [void]$f.Add('Not tagged here') }
+    if (-not $d) { [void]$f.Add('Not in Google'); return @($f) }
+    $st = "$($d.Status)"
+    $cond = if ($t.Tagged) { Get-DeviceCondition $t.AssetId } else { $null }
+    if ($Row.StudentId -and $st -ne 'ACTIVE') { [void]$f.Add("Handed out here, but $st in Google") }
+    if ($cond -and $cond.Status -eq 'Decommissioned' -and $st -eq 'ACTIVE') { [void]$f.Add('Decommissioned here, still active in Google') }
+    if ($t.Tagged -and "$($d.AssetId)" -and "$($d.AssetId)" -ne $t.AssetId) { [void]$f.Add("Google has asset ID $($d.AssetId)") }
+    if ($t.Tagged -and -not "$($d.AssetId)") { [void]$f.Add('No asset ID in Google') }
+    if ($Row.StudentId -and $Row.LastUser) {
+        $i = Get-StudentInfo $Row.StudentId
+        $dom = ''; try { $dom = Get-StudentEmailDomain } catch { }
+        $mail = if ($i -and "$($i.Email)") { "$($i.Email)" } elseif ($dom) { "$($Row.StudentId)@$dom" } else { '' }
+        if ($Row.LastUser -eq '(personal account)' -or ($mail -and $Row.LastUser -ne $mail)) { [void]$f.Add('Last used by someone else') }
+    }
+    $sync = [DateTime]::MinValue
+    $styles = [System.Globalization.DateTimeStyles]::AssumeUniversal -bor [System.Globalization.DateTimeStyles]::AdjustToUniversal
+    if ($st -eq 'ACTIVE' -and "$($d.LastSync)" -and [DateTime]::TryParse("$($d.LastSync)", [System.Globalization.CultureInfo]::InvariantCulture, $styles, [ref]$sync)) {
+        $days = [int]([DateTime]::UtcNow - $sync).TotalDays
+        if ($days -ge $script:AuditStaleDays) { [void]$f.Add("No sync for $days days") }
+    }
+    $aue = [DateTime]::MinValue
+    if ("$($d.AutoUpdateThrough)" -and [DateTime]::TryParse("$($d.AutoUpdateThrough)", [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::None, [ref]$aue) -and $aue -lt (Get-Date).Date) {
+        [void]$f.Add("Updates ended $($aue.ToString('yyyy-MM'))")
+    }
+    return @($f)
+}
+
+function Get-AuditCells($Row) {
+    $t = $Row.Target; $d = $Row.Device
+    $asset = if ($t.AssetId) { $t.AssetId } else { '' }
+    $serial = if ($t.Serial) { $t.Serial } else { $t.Input }
+    $flags = @($Row.Flags) -join '; '
+    if (-not $d) { return @($asset, $serial, $Row.Assigned, 'NOT FOUND', '', '', '', '', '', $(if ($Row.Problem) { "$flags; $($Row.Problem)" } else { $flags })) }
+    $sync = if ("$($d.LastSync)") { Format-LocalTime "$($d.LastSync)" } else { '' }
+    return @($asset, $serial, $Row.Assigned, [string]$d.Status, [string]$d.OsVersion, $Row.LastUsed, $Row.LastUser, $sync, (Format-OuName ([string]$d.OU)), $flags)
+}
+
+function Add-AuditFileRow([string]$Path, $Row) {
+    # The audit as it goes: one line per scan in data\audits\audit-<when>.csv,
+    # and an 'Audited' touch for the device.
+    if (-not (Test-Path -LiteralPath $script:AuditsDir)) { $null = New-Item -ItemType Directory -Path $script:AuditsDir }
+    if (-not (Test-Path -LiteralPath $Path)) { Set-Content -LiteralPath $Path -Value 'ScannedUtc,Operator,AssetID,Serial,StudentID,AtStation,GoogleStatus,Model,OsVersion,LastUsed,LastUser,LastSync,OU,Flags' -Encoding UTF8 }
+    $t = $Row.Target; $d = $Row.Device
+    $at = if ($Row.StudentId) { 'Handed out' } else { [string]$Row.Assigned }
+    $f = @([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture), $env:USERNAME, $t.AssetId, $(if ($t.Serial) { $t.Serial } else { $t.Input }), $Row.StudentId, $at,
+           $(if ($d) { $d.Status } else { 'NOT FOUND' }), $(if ($d) { $d.Model }), $(if ($d) { $d.OsVersion }), $Row.LastUsed, $Row.LastUser, $(if ($d) { $d.LastSync }), $(if ($d) { $d.OU }), (@($Row.Flags) -join '; '))
+    Add-LogLines $Path @((($f | ForEach-Object { ConvertTo-CsvField "$_" }) -join ','))
+    try { Add-MaintenanceRow -AssetId ([string]$t.AssetId) -Serial $(if ($t.Serial) { [string]$t.Serial } else { [string]$t.Input }) -Type 'Audited' -Notes ([IO.Path]::GetFileNameWithoutExtension($Path)) } catch { }
+}
+
+function Export-AuditPage($Rows, [string]$Title = 'Device audit') {
+    # A printable page of the audit list; returns @{ Path; Count; Flagged }.
+    $rs = @($Rows)
+    $h = { param($s) ConvertTo-HtmlText ([string]$s) }
+    $sb = New-Object System.Text.StringBuilder
+    [void]$sb.AppendLine('<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Device audit</title><style>')
+    [void]$sb.AppendLine((Get-ReportCss))
+    [void]$sb.AppendLine('tr.flag td { background: #fff8e1; }</style></head><body>')
+    [void]$sb.AppendLine(('<h1>{0}</h1>' -f (& $h $Title)))
+    $flagged = @($rs | Where-Object { @($_.Flags).Count }).Count
+    $byStatus = @($rs | Group-Object { if ($_.Device) { [string]$_.Device.Status } else { 'NOT FOUND' } } | ForEach-Object { "$($_.Name) $($_.Count)" }) -join ', '
+    [void]$sb.AppendLine(('<div class="sub">{0} devices scanned ({1}); {2} flagged. Made {3} by {4}.</div>' -f $rs.Count, (& $h $byStatus), $flagged, (& $h (Get-Date -Format 'yyyy-MM-dd h:mm tt')), (& $h $env:USERNAME)))
+    [void]$sb.AppendLine('<table><thead><tr><th>Asset ID</th><th>Serial</th><th>Assigned to</th><th>In Google</th><th>OS</th><th>Last used</th><th>Last user</th><th>Last sync</th><th>OU</th><th>Flags</th></tr></thead><tbody>')
+    foreach ($r in $rs) {
+        $c = @(Get-AuditCells $r)
+        $cls = if (@($r.Flags).Count) { ' class="flag"' } else { '' }
+        [void]$sb.AppendLine(("<tr$cls>" + (($c | ForEach-Object { '<td>{0}</td>' -f (& $h $_) }) -join '') + '</tr>'))
+    }
+    [void]$sb.AppendLine('</tbody></table>')
+    [void]$sb.AppendLine('<p class="note">Google is only read: nothing at the station was changed by this audit.</p></body></html>')
+    $path = Join-Path (Get-ReportsFolder) ('audit-{0}.html' -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
+    Set-Content -LiteralPath $path -Value $sb.ToString() -Encoding UTF8
+    return @{ Path = $path; Count = $rs.Count; Flagged = $flagged }
+}
+
+function Show-AuditWindow {
+    # -Test (self-test): gets the built window, never shown, with its parts
+    # ($script:AuditUi); the window is disposed after.
+    param($Owner = $null, [scriptblock]$Test = $null)
+    $dlg = New-Object System.Windows.Forms.Form
+    Register-StationForm $dlg
+    $dlg.Text = 'Audit devices'
+    $dlg.FormBorderStyle = 'Sizable'; $dlg.MinimizeBox = $false
+    $dlg.StartPosition = 'CenterParent'; $dlg.ShowInTaskbar = $false
+    $dlg.ClientSize = New-Object System.Drawing.Size(1180, 640)
+    $dlg.MinimumSize = New-Object System.Drawing.Size(900, 480)
+    $dlg.Font = New-Object System.Drawing.Font('Segoe UI', 9)
+    $dlg.BackColor = [System.Drawing.Color]::White
+
+    $null = New-ManLabel $dlg 'Scan each device in the pile. Each is looked up at the station and in Google; anything that doesn''t add up is flagged (amber). The audit is saved as you go. Nothing is changed.' 16 12 1148 36
+    $null = New-ManLabel $dlg 'Scan or type an asset tag or serial (Enter)' 16 52 300
+    $txtScan = New-ManText $dlg 'txtAuditScan' 16 72 300 28 -MonoSize 12
+    $btnLook = New-ManButton $dlg 'btnAuditLookup' 'Look up' 324 71 90
+    $lblN = New-ManLabel $dlg 'No devices yet.' 428 78 736
+    $lblN.Name = 'lblAuditCount'
+    $lv = New-ManList $dlg 'lvAudit' 16 108 1148 420 @('Asset', 64, 'Serial', 100, 'Assigned to', 170, 'In Google', 90, 'OS', 90, 'Last used', 78, 'Last user', 170, 'Last sync', 110, 'OU', 110, 'Flags', 300)
+    $lv.Anchor = 'Top,Bottom,Left,Right'
+    $lv.MultiSelect = $true
+    $btnFlag = New-ManButton $dlg 'btnAuditFlagged' 'Show flagged only' 16 536 136
+    $btnMaint = New-ManButton $dlg 'btnAuditMaint' 'Log maintenance...' 158 536 136
+    $btnTouch = New-ManButton $dlg 'btnAuditTouches' 'Touch history' 300 536 110
+    $btnRemove = New-ManButton $dlg 'btnAuditRemove' 'Remove' 416 536 80
+    $btnPage = New-ManButton $dlg 'btnAuditPage' 'Open as a page' 502 536 120
+    $btnFolder = New-ManButton $dlg 'btnAuditFolder' 'Saved audits' 628 536 110
+    $btnNew = New-ManButton $dlg 'btnAuditNew' 'New audit' 744 536 96
+    foreach ($b in @($btnFlag, $btnMaint, $btnTouch, $btnRemove, $btnPage, $btnFolder, $btnNew)) { $b.Anchor = 'Bottom,Left' }
+    $txtRes = New-ManText $dlg 'txtAuditResult' 16 574 1036 54 -Multi -ReadOnly -MonoSize 9
+    $txtRes.Anchor = 'Bottom,Left,Right'
+    $close = New-ManButton $dlg 'btnAuditClose' 'Close' 1068 596 96 32
+    $close.Anchor = 'Bottom,Right'
+    $close.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
+    $dlg.CancelButton = $close
+
+    $script:AuditUi = @{ Dialog = $dlg; Scan = $txtScan; Lookup = $btnLook; Count = $lblN; List = $lv; Flagged = $btnFlag; Maint = $btnMaint
+        Touches = $btnTouch; Remove = $btnRemove; Page = $btnPage; Folder = $btnFolder; New = $btnNew; Result = $txtRes; Close = $close
+        Rows = (New-Object System.Collections.ArrayList); OnlyFlagged = $false; File = '' }
+    $script:AuditUi.Say = { param([string]$Text) $script:AuditUi.Result.Text = $Text; try { $script:AuditUi.Result.Refresh() } catch { } }
+    $script:AuditUi.NewFile = { $script:AuditUi.File = Join-Path $script:AuditsDir ('audit-{0}.csv' -f (Get-Date -Format 'yyyyMMdd-HHmmss')) }
+    & $script:AuditUi.NewFile
+    $script:AuditUi.Fill = {
+        # The list from Rows (all, or only the flagged ones).
+        $u = $script:AuditUi
+        $u.List.BeginUpdate()
+        $u.List.Items.Clear()
+        foreach ($r in $u.Rows) {
+            if ($u.OnlyFlagged -and -not @($r.Flags).Count) { continue }
+            $c = @(Get-AuditCells $r)
+            $it = New-Object System.Windows.Forms.ListViewItem([string]$c[0])
+            for ($i = 1; $i -lt $c.Count; $i++) { [void]$it.SubItems.Add([string]$c[$i]) }
+            $it.Tag = $r
+            if (-not $r.Device) { $it.ForeColor = [System.Drawing.Color]::FromArgb(178, 34, 34) }
+            if (@($r.Flags).Count) { $it.BackColor = [System.Drawing.Color]::FromArgb(255, 243, 205) }
+            [void]$u.List.Items.Add($it)
+        }
+        $u.List.EndUpdate()
+        $n = $u.Rows.Count
+        $fl = @($u.Rows | Where-Object { @($_.Flags).Count }).Count
+        $u.Count.Text = if (-not $n) { 'No devices yet.' } else { "$n scanned, $fl flagged$(if ($u.OnlyFlagged) { ' (showing flagged only)' }). Saved in $([IO.Path]::GetFileName($u.File))." }
+        $u.Flagged.Text = if ($u.OnlyFlagged) { 'Show all' } else { 'Show flagged only' }
+    }
+    $script:AuditUi.DoAdd = {
+        $u = $script:AuditUi
+        $vals = @("$($u.Scan.Text)" -split '[\s,;]+' | Where-Object { $_ })
+        $u.Scan.Clear()
+        if (-not $vals.Count) { return }
+        $again = New-Object System.Collections.ArrayList; $added = 0
+        foreach ($v in $vals) {
+            $tg = Resolve-ManageTarget $v
+            $dup = @($u.Rows | Where-Object { $_.Target.Input -eq $tg.Input -or ($tg.Serial -and $_.Target.Serial -and $_.Target.Serial.ToUpperInvariant() -eq $tg.Serial.ToUpperInvariant()) -or ($_.Target.AssetId -and $_.Target.AssetId -eq $tg.Input) })
+            if ($dup.Count) { [void]$again.Add($v); continue }
+            & $u.Say "Looking up $v..."
+            $row = Get-AuditRow $v
+            [void]$u.Rows.Add($row)
+            try { Add-AuditFileRow $u.File $row } catch { }
+            $added++
+        }
+        & $u.Fill
+        if ($u.List.Items.Count) { $u.List.Items[$u.List.Items.Count - 1].EnsureVisible() }
+        $last = $u.Rows[$u.Rows.Count - 1]
+        $msg = if ($added) { $c = @(Get-AuditCells $last); "$($c[0]) $($c[1]): $($c[2]), $($c[3])$(if (@($last.Flags).Count) { " - $(@($last.Flags) -join '; ')" })" } else { '' }
+        if ($again.Count) { $msg += " Already scanned: $(@($again) -join ', ')." }
+        & $u.Say $msg.Trim()
+        $u.Scan.Focus() | Out-Null
+    }
+    $script:AuditUi.Picked = {
+        # The selected rows' devices as @{ AssetId; Serial }.
+        foreach ($it in @($script:AuditUi.List.SelectedItems)) { $t = $it.Tag.Target; @{ AssetId = [string]$t.AssetId; Serial = $(if ($t.Serial) { [string]$t.Serial } else { [string]$t.Input }) } }
+    }
+    $txtScan.Add_KeyDown({ if ($_.KeyCode -eq [System.Windows.Forms.Keys]::Enter) { $_.SuppressKeyPress = $true; & $script:AuditUi.DoAdd } })
+    $btnLook.Add_Click({ & $script:AuditUi.DoAdd })
+    $btnFlag.Add_Click({ $script:AuditUi.OnlyFlagged = -not $script:AuditUi.OnlyFlagged; & $script:AuditUi.Fill })
+    $btnMaint.Add_Click({
+        $p = @(& $script:AuditUi.Picked)
+        if (-not $p.Count) { & $script:AuditUi.Say 'Select one or more devices in the list first.'; return }
+        $n = Show-MaintenanceDialog -Targets $p -Owner $script:AuditUi.Dialog
+        if ($n) { & $script:AuditUi.Say "Maintenance logged for $n device$(if ($n -ne 1) { 's' })." }
+    })
+    $btnTouch.Add_Click({
+        $p = @(& $script:AuditUi.Picked)
+        if ($p.Count -ne 1) { & $script:AuditUi.Say 'Select one device in the list first.'; return }
+        $r = Export-DeviceTouchHistory -AssetId $p[0].AssetId -Serial $p[0].Serial
+        Start-Process $r.Path
+    })
+    $btnRemove.Add_Click({
+        $u = $script:AuditUi
+        foreach ($it in @($u.List.SelectedItems)) { [void]$u.Rows.Remove($it.Tag) }
+        & $u.Fill
+    })
+    $btnPage.Add_Click({
+        $u = $script:AuditUi
+        if (-not $u.Rows.Count) { & $u.Say 'Scan some devices first.'; return }
+        $r = Export-AuditPage $u.Rows
+        & $u.Say "Saved $([IO.Path]::GetFileName($r.Path)): $($r.Count) devices, $($r.Flagged) flagged."
+        Start-Process $r.Path
+    })
+    $btnFolder.Add_Click({
+        if (-not (Test-Path -LiteralPath $script:AuditsDir)) { $null = New-Item -ItemType Directory -Path $script:AuditsDir }
+        Start-Process -FilePath 'explorer.exe' -ArgumentList "`"$script:AuditsDir`""
+    })
+    $btnNew.Add_Click({
+        $u = $script:AuditUi
+        $u.Rows.Clear(); & $u.NewFile; $u.OnlyFlagged = $false; & $u.Fill
+        & $u.Say 'New audit started.'
+        $u.Scan.Focus() | Out-Null
+    })
+    $dlg.Add_Shown({ $script:AuditUi.Scan.Focus() | Out-Null })
+    & $script:AuditUi.Fill
+    if (-not (Read-GoogleSignIn)) { & $script:AuditUi.Say 'Not signed in to Google (Setup > Google sign-in...): devices are checked against the station only, and all show as not found in Google.' }
+
+    try {
+        if ($Test) { & $Test $script:AuditUi }
+        else { $o = if ($Owner) { $Owner } else { $form }; [void]$dlg.ShowDialog($o) }
+    } finally {
+        $dlg.Dispose()
+        $script:AuditUi = $null
+    }
+}
+
+# ---------------------------------------------------------------- where it opens
+
+$mnuReports.DropDownItems.Insert(0, (New-MenuItem 'Audit devices (scan a pile)...' { Show-AuditWindow -Owner $form; Reset-Input }))
+$mnuReports.DropDownItems.Insert(1, (New-Object System.Windows.Forms.ToolStripSeparator))
+$rptAt = $mnuReports.DropDownItems.Count
+for ($i = 0; $i -lt $mnuReports.DropDownItems.Count; $i++) { if ($mnuReports.DropDownItems[$i].Text -eq 'Student device history...') { $rptAt = $i + 1 } }
+$mnuReports.DropDownItems.Insert($rptAt, (New-MenuItem 'Maintenance and touches...' { $null = Show-TouchReportDialog -Owner $form; Reset-Input }))
+
+# The main list's right-click menu: log maintenance, see the touch history.
+$miMaint = New-Object System.Windows.Forms.ToolStripMenuItem 'Log maintenance...'
+$miMaint.Add_Click({
+    $ids = @(Get-SelectedTaggedIds)
+    if (-not $ids.Count) { Set-Status 'LOG MAINTENANCE' 'Select one or more tagged devices in the list first.' 'info'; return }
+    $null = Show-MaintenanceDialog -Targets @($ids | ForEach-Object { @{ AssetId = $_; Serial = [string]$script:AssignedById[$_] } }) -Owner $form
+    Reset-Input
+})
+$miTouch = New-Object System.Windows.Forms.ToolStripMenuItem 'Touch history'
+$miTouch.Add_Click({
+    $id = Get-SelectedTaggedId
+    if (-not $id) { Set-Status 'TOUCH HISTORY' 'Select a tagged device in the list first.' 'info'; return }
+    $r = Export-DeviceTouchHistory -AssetId $id -Serial ([string]$script:AssignedById[$id])
+    Start-Process $r.Path
+    Reset-Input
+})
+[void]$cmPool.Items.Add($miMaint)
+[void]$cmPool.Items.Add($miTouch)

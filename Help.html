@@ -91,9 +91,10 @@ closing the window, or a power cut, loses nothing.</p>
       Import student roster..., <a href="#syncstudents">Sync students from Google...</a>, <a href="#sheets">Student barcode sheets...</a>,
       Import existing devices..., <a href="#adddevice">Add an existing device...</a>, Back up now,
       <a href="#restore">Restore from a backup...</a>, Open the station folder, Exit</td></tr>
-    <tr><td><strong>Reports</strong></td><td>Assignment report (<kbd>Ctrl</kbd>+<kbd>P</kbd>), Check-up report...
+    <tr><td><strong>Reports</strong></td><td><a href="#audit">Audit devices (scan a pile)...</a>, Assignment report (<kbd>Ctrl</kbd>+<kbd>P</kbd>), Check-up report...
       (<kbd>Ctrl</kbd>+<kbd>K</kbd>), Check the records..., <a href="#livelist">Today's hand-outs (live)</a> (<kbd>Ctrl</kbd>+<kbd>H</kbd>),
       <a href="#gradereport">Grade report...</a>, <a href="#studenthistory">Student device history...</a>,
+      <a href="#touches">Maintenance and touches...</a>,
       <a href="#manage-reports">Chromebook reports (Manage)...</a>, <a href="#manage">Manage Chromebooks</a> (<kbd>Ctrl</kbd>+<kbd>M</kbd>),
       Export for the asset system (serial, asset ID) (<kbd>Ctrl</kbd>+<kbd>E</kbd>), Export the list as shown</td></tr>
     <tr><td><strong>Fix</strong></td><td>Reprint a label... (<kbd>Ctrl</kbd>+<kbd>R</kbd>), Void last,
@@ -1002,6 +1003,39 @@ station, newest first: asset ID, serial, when it was handed out and checked in a
 reason), and <strong>Has it now</strong> on the current one. The device window (double-click a row) shows the same
 thing the other way round: every student a device has had.</p>
 <p>Both reports hold students' names. They are saved in <code>data\reports\</code> and stay on this PC.</p>
+<h3 id="audit">Audit devices (scan a pile)</h3>
+<p><strong>Reports &rarr; Audit devices (scan a pile)...</strong>, or <span class="btn">Audit devices...</span> at the top
+of <a href="#manage">Manage</a>, is for checking a pile of Chromebooks: a storeroom shelf, a returned box, a classroom.
+Scan each one (asset tag or serial; a pasted list works too). Each is looked up at the station and in Google, and the
+list shows:</p>
+<ul>
+  <li><strong>Assigned to</strong>: the student who has it here, or Spare, In a cart, Decommissioned, Not tagged here;</li>
+  <li><strong>In Google</strong> (ACTIVE, DISABLED, DEPROVISIONED or NOT FOUND), <strong>OS</strong> version,
+      <strong>Last used</strong> (the last day it was in use), <strong>Last user</strong> (the last account signed in),
+      <strong>Last sync</strong> with Google's policy servers, and its <strong>OU</strong>;</li>
+  <li><strong>Flags</strong>, with the row in amber, when something doesn't add up: not tagged here, not in Google, handed
+      out here but disabled or deprovisioned in Google, decommissioned here but still active in Google, a different (or
+      no) asset ID in Google, last used by someone other than the student it's assigned to, no sync for 30 days or more,
+      or auto-updates ended.</li>
+</ul>
+<p><span class="btn">Show flagged only</span> narrows the list to the problems. Select rows for
+<span class="btn">Log maintenance...</span> or <span class="btn">Touch history</span>. <span class="btn">Open as a page</span>
+makes a printable page of the list. Every audit is saved as you go, one line per scan, in
+<code>data\audits\audit-&lt;date-time&gt;.csv</code> (<span class="btn">Saved audits</span> opens the folder);
+<span class="btn">New audit</span> starts another file. An audit only reads Google and changes nothing at the station,
+except that each scan counts as a touch in the device's history.</p>
+<h3 id="touches">Maintenance and touches</h3>
+<p><strong>Log maintenance...</strong> records work done on a device: pick what was done (cleaned, inspected, screen,
+keyboard or battery replaced, charging port, hinge or case, powerwashed, sent for or back from repair, other) and add a
+note such as the ticket number. It's on Manage &rarr; Device, on the audit window (for several devices at once) and on
+the right-click menu of the main list. Entries go in <code>data\maintenance.csv</code>, which is backed up.
+<code>MaintenanceTypes</code> in config.json replaces the list of types.</p>
+<p><strong>Touch history</strong> (same places) is everything done to one device at this station and by whom, newest
+first: tagged, labels reprinted, voids, hand-outs and check-ins (student ID only), status changes, Google changes, cart
+moves, maintenance and audit scans. Manage &rarr; Device also shows the number of touches and the last maintenance.</p>
+<p><strong>Reports &rarr; Maintenance and touches...</strong> covers a date range (the last 30 days to start): how many
+touches each person made, by kind, and on how many devices; the maintenance done, by type, with every entry; and the 25
+most-touched devices.</p>
 <h3 id="records">Checking the records</h3>
 <p>Every time the station starts, it reads through its two logs (<code>assignments.csv</code> and
 <code>issues.csv</code>) and checks that they add up: no asset ID on two serials or one serial on two asset IDs, no
@@ -1408,6 +1442,8 @@ to take them away. It only changes your own Start menu, and doesn't need admin r
       right. Add-only.</td></tr>
     <tr><th scope="row"><code>data\carts.csv</code></th><td>The <a href="#carts">carts</a>: ID, school, name, OU, slots.</td></tr>
     <tr><th scope="row"><code>data\cart-log.csv</code></th><td>Every device put in or taken out of a cart, with the slot and who. Add-only.</td></tr>
+    <tr><th scope="row"><code>data\maintenance.csv</code></th><td>Every <a href="#touches">maintenance entry</a> and audit scan: the device, what was done, when, who and the note. Add-only.</td></tr>
+    <tr><th scope="row"><code>data\audits\</code></th><td>One file per <a href="#audit">audit</a>, a line per device scanned, with what the station and Google said and the flags.</td></tr>
     <tr><th scope="row"><code>data\google-devices.csv</code></th><td>The copy of the Chromebook list for <a href="#manage-reports">Manage &rarr; Reports</a> and <a href="#workspace">the OUs in Hand out</a>. Not backed up.</td></tr>
     <tr><th scope="row"><code>data\google-pending.csv</code></th><td>Hand-outs and check-ins <a href="#updategoogle">Google wasn't told about</a> yet, and when each was sent later. Add-only.</td></tr>
     <tr><th scope="row"><code>data\google-exceptions.csv</code></th><td>Chromebooks from Google refused at a scan (no asset ID, or the asset IDs disagree), for the Needs reconciling report. Add-only.</td></tr>
@@ -1418,7 +1454,7 @@ to take them away. It only changes your own Start menu, and doesn't need admin r
     <tr><th scope="row"><code>config.json</code></th><td>Labels, printers and settings (in the station folder itself)</td></tr>
     <tr><th scope="row"><code>data\reports\</code>, <code>data\exports\</code></th><td>Output from the Reports menu</td></tr>
     <tr><th scope="row"><code>data\backups\</code></th><td>Automatic copies of <code>assignments.csv</code>, <code>issues.csv</code>,
-      <code>asset_ids.csv</code>, <code>students.csv</code> (the roster), <code>old-list.csv</code>, <code>device-status.csv</code>, <code>imports.csv</code>, <code>import-followups.csv</code>, <code>device-places.csv</code>, <code>device-staging.csv</code>, <code>schools.csv</code>, <code>google-changes.csv</code> and <code>config.json</code>,
+      <code>asset_ids.csv</code>, <code>students.csv</code> (the roster), <code>old-list.csv</code>, <code>device-status.csv</code>, <code>imports.csv</code>, <code>import-followups.csv</code>, <code>device-places.csv</code>, <code>device-staging.csv</code>, <code>schools.csv</code>, <code>google-changes.csv</code>, <code>maintenance.csv</code> and <code>config.json</code>,
       one folder per copy, named by date and time. The newest 30 are kept, plus the last copy of each day for 90 days.</td></tr>
     <tr><th scope="row"><code>lib\</code>, <code>tools\</code></th><td>Parts of the program, and setup tools for IT (including the
       <a href="#shortcut">Start menu shortcut</a>). The station itself is split into parts in

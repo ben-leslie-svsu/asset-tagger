@@ -385,6 +385,12 @@ function Get-ManageStationText($Target) {
         if ($p.OU) { [void]$l.Add("  OU        $($p.OU)") }
     }
     if ($script:AssignedAt.ContainsKey($a)) { [void]$l.Add("Tagged:     $($script:AssignedAt[$a])") }
+    if (${function:Get-TouchSummary}) {
+        # Everything done to it here (24-Audit.ps1).
+        $ts = Get-TouchSummary $a ([string]$Target.Serial)
+        if ($ts.Last) { [void]$l.Add("Touches:    $($ts.Count), last $(Format-ReportDate $ts.Last.When) by $($ts.Last.By) ($($ts.Last.What))") }
+        if ($ts.LastMaintenance) { [void]$l.Add("Maintenance: $($ts.Maintenance), last $($ts.LastMaintenance.What) $(Format-ReportDate $ts.LastMaintenance.When)") }
+    }
     return ($l -join "`r`n")
 }
 
@@ -408,6 +414,8 @@ function New-ManageWindow {
     # Recycling a pile of Chromebooks (22-Recycle.ps1) is device work, so it
     # opens from here rather than the File menu.
     $btnRec = New-ManButton $dlg 'btnRecycle' 'Recycle Chromebooks...' 576 12 156 30
+    # Audit a pile (24-Audit.ps1): look each one up, flag what doesn't add up.
+    $btnAud = New-ManButton $dlg 'btnAudit' 'Audit devices...' 440 12 128 30
 
     $tabs = New-Object System.Windows.Forms.TabControl
     $tabs.Name = 'tabsManage'
@@ -429,7 +437,9 @@ function New-ManageWindow {
     $txtDev.Text = $Device
     $btnFind = New-ManButton $pDev 'btnFind' 'Look up' 618 29 110 32
     $null = New-ManLabel $pDev 'At the station' 10 72 300 -Bold
-    $txtSt = New-ManText $pDev 'txtStation' 10 92 420 290 -Multi -ReadOnly -MonoSize 9
+    $txtSt = New-ManText $pDev 'txtStation' 10 92 420 254 -Multi -ReadOnly -MonoSize 9
+    $bMaint = New-ManButton $pDev 'btnDevMaint' 'Log maintenance...' 10 352 136
+    $bTouch = New-ManButton $pDev 'btnDevTouches' 'Touch history' 152 352 112
     $null = New-ManLabel $pDev 'In Google Admin' 438 72 300 -Bold
     $txtGd = New-ManText $pDev 'txtGoogleDevice' 438 92 418 290 -Multi -ReadOnly -MonoSize 9
     $bUpd = New-ManButton $pDev 'btnDevUpdate' 'Update Google...' 10 390 128
@@ -545,9 +555,9 @@ function New-ManageWindow {
     $bExp.Width = 110; $bTo.Left = 594
 
     $script:ManUi = @{
-        Form = $dlg; Who = $who; Google = $btnG; Recycle = $btnRec; Tabs = $tabs; Close = $close
+        Form = $dlg; Who = $who; Google = $btnG; Recycle = $btnRec; AuditAll = $btnAud; Tabs = $tabs; Close = $close
         Dev = $txtDev; Find = $btnFind; Station = $txtSt; GoogleDev = $txtGd; DevResult = $txtDr
-        DevUpdate = $bUpd; DevCartIn = $bIn; DevCartOut = $bOut; DevDisable = $bDis; DevReenable = $bRe; DevDeprovision = $bDep; DevWipeUsers = $bWipe; DevReboot = $bBoot
+        DevUpdate = $bUpd; DevCartIn = $bIn; DevCartOut = $bOut; DevDisable = $bDis; DevReenable = $bRe; DevDeprovision = $bDep; DevWipeUsers = $bWipe; DevReboot = $bBoot; DevMaint = $bMaint; DevTouches = $bTouch
         Carts = $lvC; CartNew = $bNew; CartEdit = $bEdit; CartDelete = $bDel; CartLabels = $bLab; Slots = $lvS; SlotOut = $bSOut
         CartScan = $txtCs; CartSlot = $numS; CartPut = $bPut; Audit = $txtAu; AuditRun = $bAud; AuditClear = $bAuC; CartResult = $txtCr
         List = $txtL; ListCount = $lblN; ListClear = $bClr; Action = $cboA; Run = $bRun; ParamLabel = $lblP; Ou = $txtOu; Cart = $cboC; BatchResult = $txtBr
@@ -695,6 +705,19 @@ function New-ManageWindow {
     $bDep.Add_Click({ & $script:ManUi.DoDevStatus 'Deprovision' })
     $bWipe.Add_Click({ & $script:ManUi.DoDevCommand 'WipeUsers' })
     $bBoot.Add_Click({ & $script:ManUi.DoDevCommand 'Reboot' })
+    $bMaint.Add_Click({
+        $u = $script:ManUi; $t = $u.Target
+        if (-not $t -or -not "$($t.AssetId)$($t.Serial)") { $u.DevResult.Text = 'Look up a device first.'; return }
+        $n = Show-MaintenanceDialog -Targets @(@{ AssetId = [string]$t.AssetId; Serial = [string]$t.Serial }) -Owner $u.Form
+        if ($n) { $u.DevResult.Text = 'Maintenance logged.'; $u.Station.Text = Get-ManageStationText $t }
+    })
+    $bTouch.Add_Click({
+        $u = $script:ManUi; $t = $u.Target
+        if (-not $t -or -not "$($t.AssetId)$($t.Serial)") { $u.DevResult.Text = 'Look up a device first.'; return }
+        $r = Export-DeviceTouchHistory -AssetId ([string]$t.AssetId) -Serial ([string]$t.Serial)
+        $u.DevResult.Text = "$($r.Count) touches. Opening $([IO.Path]::GetFileName($r.Path))."
+        Start-Process $r.Path
+    })
 
     # ---------------- Carts
     $script:ManUi.SelectedCart = {
@@ -1088,6 +1111,10 @@ function New-ManageWindow {
         Show-RecycleWindow -Owner $script:ManUi.Form
         & $script:ManUi.Refresh
     })
+    $btnAud.Add_Click({
+        Show-AuditWindow -Owner $script:ManUi.Form
+        & $script:ManUi.Refresh
+    })
 
     & $script:ManUi.FillCarts
     & $script:ManUi.ShowParams
@@ -1161,14 +1188,16 @@ function Initialize-ManageHost {
     $u = New-ManageWindow
     $old = $u.Form
     $pnlManage.SuspendLayout()
-    foreach ($c in @($u.Who, $u.Google, $u.Recycle, $u.Tabs)) { $pnlManage.Controls.Add($c) }
+    foreach ($c in @($u.Who, $u.Google, $u.Recycle, $u.AuditAll, $u.Tabs)) { $pnlManage.Controls.Add($c) }
     $w = $pnlManage.ClientSize.Width; $h = $pnlManage.ClientSize.Height
     $u.Google.Location = New-Object System.Drawing.Point(($w - 12 - $u.Google.Width), 12)
     $u.Google.Anchor = 'Top,Right'
     $u.Recycle.Location = New-Object System.Drawing.Point(($u.Google.Left - 8 - $u.Recycle.Width), 12)
     $u.Recycle.Anchor = 'Top,Right'
+    $u.AuditAll.Location = New-Object System.Drawing.Point(($u.Recycle.Left - 8 - $u.AuditAll.Width), 12)
+    $u.AuditAll.Anchor = 'Top,Right'
     $u.Who.Location = New-Object System.Drawing.Point(12, 12)
-    $u.Who.Width = $u.Recycle.Left - 24
+    $u.Who.Width = $u.AuditAll.Left - 24
     $u.Who.Anchor = 'Top,Left,Right'
     $u.Tabs.Location = New-Object System.Drawing.Point(12, 54)
     $u.Tabs.Size = New-Object System.Drawing.Size(($w - 24), ($h - 54 - 12))
