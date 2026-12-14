@@ -92,23 +92,81 @@ function Set-GoogleCacheDevice($Device) {
     if (-not $Device -or -not "$($Device.Serial)".Trim()) { return }
     $p = $script:GoogleDevicesPath
     if (-not $p -or -not (Test-Path -LiteralPath $p)) { return }
-    $was = (Get-Item -LiteralPath $p).LastWriteTimeUtc
+    $was = [IO.File]::GetLastWriteTimeUtc($p)
+    # The indexes, if they are up to date with the file, are patched below
+    # rather than read again: the copy holds thousands of Chromebooks, and
+    # reading it again after each device froze the station for many seconds.
+    $ixKey = "$($was.Ticks)|$script:GoogleCacheVersion"
+    $ix = if ($script:WorkspaceIndex -and $script:WorkspaceIndex.Key -eq $ixKey) { $script:WorkspaceIndex } else { $null }
+    $en = if ($script:EnrolledCache -and $script:EnrolledCache.At -eq $ixKey) { $script:EnrolledCache } else { $null }
     $sk = ConvertTo-SerialKey $Device.Serial
-    $lines = New-Object System.Collections.ArrayList
-    [void]$lines.Add($script:GoogleCacheColumns -join ',')
+    $did = "$($Device.DeviceId)".Trim()
+    $cols = $script:GoogleCacheColumns
+    $head = $cols -join ','
     # A single look-up doesn't ask for the last user: the copy's is kept.
     $dv = $Device.Clone()
-    foreach ($r in @(Import-Csv -LiteralPath $p)) {
-        if (("$($Device.DeviceId)" -and "$($r.DeviceId)" -eq "$($Device.DeviceId)") -or (ConvertTo-SerialKey $r.Serial) -eq $sk) {
-            if (-not "$($dv['LastUser'])") { $dv['LastUser'] = "$($r.LastUser)" }
-            continue
+    $all = [IO.File]::ReadAllLines($p, [Text.Encoding]::UTF8)
+    $lines = New-Object System.Collections.Generic.List[string]
+    $lines.Add($head)
+    $sTrim = "$($Device.Serial)".Trim()
+    $first = if ($all.Count) { $all[0].TrimStart([char]0xFEFF) } else { '' }
+    if ($first -eq $head) {
+        # Only lines that mention the serial or device ID are parsed; the rest
+        # are copied as they are.
+        for ($i = 1; $i -lt $all.Count; $i++) {
+            $ln = $all[$i]
+            if (-not $ln) { continue }
+            $maybe = ($ln.IndexOf($sTrim, [StringComparison]::OrdinalIgnoreCase) -ge 0) -or ($did -and $ln.IndexOf($did, [StringComparison]::Ordinal) -ge 0)
+            if ($maybe) {
+                $r = @(ConvertFrom-Csv -InputObject $ln -Header $cols)[0]
+                if (($did -and "$($r.DeviceId)" -eq $did) -or (ConvertTo-SerialKey $r.Serial) -eq $sk) {
+                    if (-not "$($dv['LastUser'])") { $dv['LastUser'] = "$($r.LastUser)" }
+                    continue
+                }
+            }
+            $lines.Add($ln)
         }
-        [void]$lines.Add((($script:GoogleCacheColumns | ForEach-Object { ConvertTo-CsvField ([string]$r.$_) }) -join ','))
+    } else {
+        # An older copy with other columns: rewritten in full, the slow way.
+        foreach ($r in @(Import-Csv -LiteralPath $p)) {
+            if (($did -and "$($r.DeviceId)" -eq $did) -or (ConvertTo-SerialKey $r.Serial) -eq $sk) {
+                if (-not "$($dv['LastUser'])") { $dv['LastUser'] = "$($r.LastUser)" }
+                continue
+            }
+            $lines.Add((($cols | ForEach-Object { ConvertTo-CsvField ([string]$r.$_) }) -join ','))
+        }
+        $ix = $null; $en = $null
     }
-    [void]$lines.Add((($script:GoogleCacheColumns | ForEach-Object { ConvertTo-CsvField ([string]$dv[$_]) }) -join ','))
-    Write-TextFileAtomic -Path $p -Lines $lines
-    try { (Get-Item -LiteralPath $p).LastWriteTimeUtc = $was } catch { }
-    $script:GoogleCacheVersion++
+    $lines.Add((($cols | ForEach-Object { ConvertTo-CsvField ([string]$dv[$_]) }) -join ','))
+    Write-TextFileAtomic -Path $p -Lines @($lines)
+    $kept = $false
+    try { [IO.File]::SetLastWriteTimeUtc($p, $was); $kept = ([IO.File]::GetLastWriteTimeUtc($p) -eq $was) } catch { }
+    if (-not $kept -or -not ($ix -or $en)) { $script:GoogleCacheVersion++; return }
+    # The new entry, shaped as Read-GoogleDeviceCache makes them.
+    $nd = @{}; foreach ($c in $cols) { $nd[$c] = "$($dv[$c])" }
+    if ($ix) {
+        # foreach, not Where-Object: thousands of entries.
+        $old = New-Object System.Collections.ArrayList
+        $keep = New-Object System.Collections.ArrayList
+        foreach ($d in $ix.Devices) {
+            if (($did -and "$($d.DeviceId)" -eq $did) -or "$($d.Serial)".Trim().ToUpperInvariant() -eq $sk) { [void]$old.Add($d) } else { [void]$keep.Add($d) }
+        }
+        foreach ($o in $old) {
+            $os = "$($o.Serial)".Trim().ToUpperInvariant()
+            if ($os -and $ix.BySerial[$os] -eq $o) { $ix.BySerial.Remove($os) }
+            $oa = "$($o.AssetId)".Trim().ToUpperInvariant()
+            if ($oa -and $ix.ByAsset.ContainsKey($oa)) { $ix.ByAsset[$oa].Remove($o); if (-not $ix.ByAsset[$oa].Count) { $ix.ByAsset.Remove($oa) } }
+        }
+        [void]$keep.Add($nd)
+        $ix.Devices = $keep.ToArray()
+        if ($sk) { $ix.BySerial[$sk] = $nd }
+        $na = "$($nd.AssetId)".Trim().ToUpperInvariant()
+        if ($na -and "$($nd.Status)" -ne 'DEPROVISIONED') {
+            if (-not $ix.ByAsset.ContainsKey($na)) { $ix.ByAsset[$na] = [System.Collections.ArrayList]::new() }
+            [void]$ix.ByAsset[$na].Add($nd)
+        }
+    }
+    if ($en -and $sTrim) { $en.Set[$sTrim] = $true }
 }
 
 function Find-GoogleDeviceByAsset {
@@ -907,9 +965,12 @@ function Invoke-GooglePendingAutoRetry {
         clear "Google could not be reached". Returns the devices Google was
         told about, or tried to be: @{ AssetId; Ok; Text }.
     #>
-    param([int]$Max = 3)
+    param([int]$Max = 3, [int]$Seconds = 8)
+    # -Seconds: no new device is started after that long, so the window (this
+    # runs on its timer) is never held for long; the rest wait for the next go.
     $out = New-Object System.Collections.ArrayList
     if (-not $cfg.UpdateGoogleOnHandOut) { return @() }
+    $stopAt = (Get-Date).AddSeconds([Math]::Max(1, $Seconds))
     $pend = Get-GooglePending
     if (-not $pend.Count) { return @() }
     $now = Get-Date
@@ -919,6 +980,7 @@ function Invoke-GooglePendingAutoRetry {
     $isJamf = { param($a) [bool](${function:Get-JamfKind} -and (Get-JamfKind (Get-DeviceType $a))) }
     $jdue = @($pend.Values | Where-Object { $jamfOk -and (& $isJamf $_.AssetId) -and (-not $script:GoogleRetryNext.ContainsKey($_.AssetId) -or $script:GoogleRetryNext[$_.AssetId] -le $now) } | Sort-Object { $_.AssetId })
     foreach ($p in @($jdue | Select-Object -First $Max)) {
+        if ((Get-Date) -gt $stopAt) { break }
         $a = $p.AssetId
         $script:GoogleRetryNext[$a] = $now
         if (-not $script:AssignedById.ContainsKey($a)) { Add-GooglePendingRow $a $p.Serial $p.Action 'done' 'no longer at the station'; continue }
@@ -934,7 +996,8 @@ function Invoke-GooglePendingAutoRetry {
     if (-not (Read-GoogleSignIn) -or -not (Test-GoogleCanWrite) -or (Test-GoogleUnreachable)) { return @($out) }
     $due = @($pend.Values | Where-Object { -not (& $isJamf $_.AssetId) -and -not $script:GoogleRetryNext.ContainsKey($_.AssetId) -or $script:GoogleRetryNext[$_.AssetId] -le $now } |
         Sort-Object { if ($script:GoogleRetryNext.ContainsKey($_.AssetId)) { $script:GoogleRetryNext[$_.AssetId].Ticks } else { 0 } }, { $_.AssetId })
-    foreach ($p in @($due | Select-Object -First $Max)) {
+    foreach ($p in @($due | Select-Object -First ([Math]::Max(0, $Max - $out.Count)))) {
+        if ((Get-Date) -gt $stopAt) { break }
         $a = $p.AssetId
         $script:GoogleRetryNext[$a] = $now
         if (-not $script:AssignedById.ContainsKey($a)) {
