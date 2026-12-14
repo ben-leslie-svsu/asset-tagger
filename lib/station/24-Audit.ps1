@@ -321,7 +321,7 @@ function Add-AuditFileRow([string]$Path, $Row) {
     $t = $Row.Target; $d = $Row.Device
     $at = if ($Row.StudentId) { 'Handed out' } else { [string]$Row.Assigned }
     $f = @([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture), $env:USERNAME, $t.AssetId, $(if ($t.Serial) { $t.Serial } else { $t.Input }), $Row.StudentId, $at,
-           $(if ($d) { $d.Status } else { 'NOT FOUND' }), $(if ($d) { $d.Model }), $(if ($d) { $d.OsVersion }), $Row.LastUsed, $Row.LastUser, $(if ($d) { $d.LastSync }), $(if ($d) { $d.OU }), (@($Row.Flags) -join '; '))
+           $(if ($d) { $d.Status } else { 'NOT FOUND' }), $(if ($d) { $d.Model } else { '' }), $(if ($d) { $d.OsVersion } else { '' }), $Row.LastUsed, $Row.LastUser, $(if ($d) { $d.LastSync } else { '' }), $(if ($d) { $d.OU } else { '' }), (@($Row.Flags) -join '; '))
     Add-LogLines $Path @((($f | ForEach-Object { ConvertTo-CsvField "$_" }) -join ','))
     try { Add-MaintenanceRow -AssetId ([string]$t.AssetId) -Serial $(if ($t.Serial) { [string]$t.Serial } else { [string]$t.Input }) -Type 'Audited' -Notes ([IO.Path]::GetFileNameWithoutExtension($Path)) } catch { }
 }
@@ -349,6 +349,76 @@ function Export-AuditPage($Rows, [string]$Title = 'Device audit') {
     $path = Join-Path (Get-ReportsFolder) ('audit-{0}.html' -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
     Set-Content -LiteralPath $path -Value $sb.ToString() -Encoding UTF8
     return @{ Path = $path; Count = $rs.Count; Flagged = $flagged }
+}
+
+function Get-SavedAudits {
+    # The saved audits, newest first: Path, Name, When, Devices, Flagged, By.
+    if (-not (Test-Path -LiteralPath $script:AuditsDir)) { return @() }
+    $files = @(Get-ChildItem -LiteralPath $script:AuditsDir -Filter 'audit-*.csv' -File | Sort-Object Name -Descending)
+    foreach ($f in $files) {
+        $rows = @(Import-Csv -LiteralPath $f.FullName)
+        $when = [datetime]::MinValue
+        $ok = [datetime]::TryParseExact(($f.BaseName -replace '^audit-', ''), 'yyyyMMdd-HHmmss', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::None, [ref]$when)
+        [pscustomobject]@{ Path = $f.FullName; Name = $f.Name; When = $(if ($ok) { $when } else { $f.LastWriteTime }); Devices = $rows.Count
+                           Flagged = @($rows | Where-Object { "$($_.Flags)".Trim() }).Count
+                           By = (@($rows | ForEach-Object { "$($_.Operator)" } | Where-Object { $_ } | Select-Object -Unique) -join ', ') }
+    }
+}
+
+function Read-AuditFile([string]$Path) {
+    # A saved audit as the window's rows, as they were when scanned (no
+    # look-up). A device scanned twice in it shows once, as last scanned.
+    $by = [ordered]@{}
+    foreach ($r in @(Import-Csv -LiteralPath $Path)) {
+        $a = "$($r.AssetID)".Trim(); $s = "$($r.Serial)".Trim()
+        $key = if ($a) { "A|$a" } else { "S|$($s.ToUpperInvariant())" }
+        $t = @{ Input = $(if ($a) { $a } else { $s }); AssetId = $a; Serial = $s; Tagged = [bool]$a; Note = '' }
+        $dev = $null
+        if ("$($r.GoogleStatus)" -and "$($r.GoogleStatus)" -ne 'NOT FOUND') {
+            $dev = @{ Status = "$($r.GoogleStatus)"; Model = "$($r.Model)"; OsVersion = "$($r.OsVersion)"; LastSync = "$($r.LastSync)"; OU = "$($r.OU)" }
+        }
+        $sid = "$($r.StudentID)".Trim()
+        $assigned = if ($sid) { $(if ($script:Roster -and $script:Roster.ContainsKey($sid)) { "$($script:Roster[$sid]) ($sid)" } else { "Handed out ($sid)" }) } else { "$($r.AtStation)" }
+        $by[$key] = @{ Target = $t; Device = $dev; Notes = ''; LastUser = "$($r.LastUser)"; LastUsed = "$($r.LastUsed)"; Problem = ''; Station = "$($r.AtStation)"
+                       StudentId = $sid; Assigned = $assigned; Flags = @("$($r.Flags)" -split ';\s*' | Where-Object { $_.Trim() }); Scanned = "$($r.ScannedUtc)" }
+    }
+    return @($by.Values)
+}
+
+function Show-SavedAuditPicker {
+    # Pick a saved audit: its path, or ''. -Test gets the built window.
+    param($Owner = $null, [scriptblock]$Test = $null)
+    $list = @(Get-SavedAudits)
+    $dlg = New-SmallDialog 'Open a saved audit' 620 400
+    $null = Add-DialogControl $dlg 'Label' '' 'Saved audits, newest first. Opening one shows it as it was when scanned; scans you add go in that audit. Look up again refreshes it.' 14 12 592 36
+    $lv = New-ManList $dlg 'lvSavedAudits' 14 54 592 280 @('Started', 200, 'Devices', 70, 'Flagged', 70, 'By', 230)
+    $lv.MultiSelect = $false
+    foreach ($a in $list) {
+        $it = New-Object System.Windows.Forms.ListViewItem ($a.When.ToString('ddd d MMM yyyy, h:mm tt'))
+        foreach ($x in @([string]$a.Devices, [string]$a.Flagged, [string]$a.By)) { [void]$it.SubItems.Add($x) }
+        $it.Tag = $a
+        [void]$lv.Items.Add($it)
+    }
+    if ($lv.Items.Count) { $lv.Items[0].Selected = $true }
+    $btnDir = Add-DialogControl $dlg 'Button' 'btnAuditsFolder' 'Open the folder' 14 350 120 32
+    $btnDir.Add_Click({
+        if (-not (Test-Path -LiteralPath $script:AuditsDir)) { $null = New-Item -ItemType Directory -Path $script:AuditsDir }
+        Start-Process -FilePath 'explorer.exe' -ArgumentList "`"$script:AuditsDir`""
+    })
+    $ok = Add-DialogControl $dlg 'Button' 'btnOpenAudit' 'Open' 398 350 100 32
+    $ok.DialogResult = [System.Windows.Forms.DialogResult]::OK
+    $ok.Enabled = [bool]$lv.Items.Count
+    $cancel = Add-DialogControl $dlg 'Button' 'btnCancel' 'Cancel' 506 350 100 32
+    $cancel.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
+    $dlg.AcceptButton = $ok; $dlg.CancelButton = $cancel
+    $lv.Add_DoubleClick({ if ($lv.SelectedItems.Count) { $dlg.DialogResult = [System.Windows.Forms.DialogResult]::OK } })
+    try {
+        if ($Test) { $null = $dlg.Handle; $res = & $Test $dlg }
+        else { $o = if ($Owner) { $Owner } else { $form }; $res = $dlg.ShowDialog($o) }
+        $sel = @($lv.Items | Where-Object { $_.Selected })
+        if ($res -ne [System.Windows.Forms.DialogResult]::OK -or -not $sel.Count) { return '' }
+        return [string]$sel[0].Tag.Path
+    } finally { $dlg.Dispose() }
 }
 
 function Show-AuditWindow {
@@ -379,9 +449,10 @@ function Show-AuditWindow {
     $btnTouch = New-ManButton $dlg 'btnAuditTouches' 'Touch history' 300 536 110
     $btnRemove = New-ManButton $dlg 'btnAuditRemove' 'Remove' 416 536 80
     $btnPage = New-ManButton $dlg 'btnAuditPage' 'Open as a page' 502 536 120
-    $btnFolder = New-ManButton $dlg 'btnAuditFolder' 'Saved audits' 628 536 110
+    $btnFolder = New-ManButton $dlg 'btnAuditOpen' 'Open saved...' 628 536 110
     $btnNew = New-ManButton $dlg 'btnAuditNew' 'New audit' 744 536 96
-    foreach ($b in @($btnFlag, $btnMaint, $btnTouch, $btnRemove, $btnPage, $btnFolder, $btnNew)) { $b.Anchor = 'Bottom,Left' }
+    $btnAgain = New-ManButton $dlg 'btnAuditAgain' 'Look up again' 846 536 110
+    foreach ($b in @($btnFlag, $btnMaint, $btnTouch, $btnRemove, $btnPage, $btnFolder, $btnNew, $btnAgain)) { $b.Anchor = 'Bottom,Left' }
     $txtRes = New-ManText $dlg 'txtAuditResult' 16 574 1036 54 -Multi -ReadOnly -MonoSize 9
     $txtRes.Anchor = 'Bottom,Left,Right'
     $close = New-ManButton $dlg 'btnAuditClose' 'Close' 1068 596 96 32
@@ -390,7 +461,7 @@ function Show-AuditWindow {
     $dlg.CancelButton = $close
 
     $script:AuditUi = @{ Dialog = $dlg; Scan = $txtScan; Lookup = $btnLook; Count = $lblN; List = $lv; Flagged = $btnFlag; Maint = $btnMaint
-        Touches = $btnTouch; Remove = $btnRemove; Page = $btnPage; Folder = $btnFolder; New = $btnNew; Result = $txtRes; Close = $close
+        Touches = $btnTouch; Remove = $btnRemove; Page = $btnPage; Folder = $btnFolder; Open = $btnFolder; New = $btnNew; Again = $btnAgain; Result = $txtRes; Close = $close
         Rows = (New-Object System.Collections.ArrayList); OnlyFlagged = $false; File = '' }
     $script:AuditUi.Say = { param([string]$Text) $script:AuditUi.Result.Text = $Text; try { $script:AuditUi.Result.Refresh() } catch { } }
     $script:AuditUi.NewFile = { $script:AuditUi.File = Join-Path $script:AuditsDir ('audit-{0}.csv' -f (Get-Date -Format 'yyyyMMdd-HHmmss')) }
@@ -471,10 +542,37 @@ function Show-AuditWindow {
         & $u.Say "Saved $([IO.Path]::GetFileName($r.Path)): $($r.Count) devices, $($r.Flagged) flagged."
         Start-Process $r.Path
     })
+    $script:AuditUi.DoLoad = {
+        # A saved audit, as it was; new scans go in that file.
+        param([string]$Path)
+        $u = $script:AuditUi
+        $u.Rows.Clear()
+        foreach ($r in @(Read-AuditFile $Path)) { [void]$u.Rows.Add($r) }
+        $u.File = $Path; $u.OnlyFlagged = $false
+        & $u.Fill
+        $when = @(Get-SavedAudits | Where-Object { $_.Path -eq $Path })
+        $w = if ($when.Count) { $when[0].When.ToString('d MMM yyyy, h:mm tt') } else { [IO.Path]::GetFileName($Path) }
+        & $u.Say "Opened the audit from $($w): $($u.Rows.Count) devices, as they were when scanned. Scans you add go in this audit; Look up again refreshes them from Google and the station."
+        $u.Scan.Focus() | Out-Null
+    }
+    $script:AuditUi.DoAgain = {
+        # Every row looked up again now. Not new scans: no touches, nothing written.
+        $u = $script:AuditUi
+        if (-not $u.Rows.Count) { & $u.Say 'Nothing to look up.'; return }
+        $n = $u.Rows.Count
+        for ($i = 0; $i -lt $n; $i++) {
+            & $u.Say "Looking up $($i + 1) of $n again..."
+            $u.Rows[$i] = Get-AuditRow ([string]$u.Rows[$i].Target.Input)
+        }
+        & $u.Fill
+        $fl = @($u.Rows | Where-Object { @($_.Flags).Count }).Count
+        & $u.Say "Looked up $n again: $fl flagged now. Shown only; the saved audit keeps what was found when scanned."
+    }
     $btnFolder.Add_Click({
-        if (-not (Test-Path -LiteralPath $script:AuditsDir)) { $null = New-Item -ItemType Directory -Path $script:AuditsDir }
-        Start-Process -FilePath 'explorer.exe' -ArgumentList "`"$script:AuditsDir`""
+        $p = Show-SavedAuditPicker -Owner $script:AuditUi.Dialog
+        if ($p) { & $script:AuditUi.DoLoad $p }
     })
+    $btnAgain.Add_Click({ & $script:AuditUi.DoAgain })
     $btnNew.Add_Click({
         $u = $script:AuditUi
         $u.Rows.Clear(); & $u.NewFile; $u.OnlyFlagged = $false; & $u.Fill

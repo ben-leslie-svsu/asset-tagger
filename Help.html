@@ -1021,9 +1021,14 @@ list shows:</p>
 <p><span class="btn">Show flagged only</span> narrows the list to the problems. Select rows for
 <span class="btn">Log maintenance...</span> or <span class="btn">Touch history</span>. <span class="btn">Open as a page</span>
 makes a printable page of the list. Every audit is saved as you go, one line per scan, in
-<code>data\audits\audit-&lt;date-time&gt;.csv</code> (<span class="btn">Saved audits</span> opens the folder);
-<span class="btn">New audit</span> starts another file. An audit only reads Google and changes nothing at the station,
-except that each scan counts as a touch in the device's history.</p>
+<code>data\audits\audit-&lt;date-time&gt;.csv</code>; <span class="btn">New audit</span> starts another file. An audit
+only reads Google and changes nothing at the station, except that each scan counts as a touch in the device's history.</p>
+<p><span class="btn">Open saved...</span> lists the saved audits, newest first, with how many devices each has, how many
+were flagged and who scanned them (<span class="btn">Open the folder</span> shows the files). Opening one shows it as it
+was when scanned, so you can carry on: devices you scan next go in that same audit. Opening it again isn't a touch.
+<span class="btn">Look up again</span> refreshes every row from Google and the station as they are now; that is shown
+only, not a touch, and the saved audit keeps what was found when each device was scanned. <span class="btn">Remove</span>
+takes a row off the screen only; it stays in the saved file.</p>
 <h3 id="touches">Maintenance and touches</h3>
 <p><strong>Log maintenance...</strong> records work done on a device: pick what was done (cleaned, inspected, screen,
 keyboard or battery replaced, charging port, hinge or case, powerwashed, sent for or back from repair, other) and add a

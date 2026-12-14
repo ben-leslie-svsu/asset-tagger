@@ -86,6 +86,8 @@ Show-AuditWindow -Test {
     XClick $u.Flagged
     $lines = @(Get-Content -LiteralPath $u.File)
     XCheck 'saved as it goes in data\audits\' ($u.File -like "$($script:AuditsDir)\audit-*.csv" -and $lines.Count -eq 6 -and $lines[0] -like 'ScannedUtc,Operator,AssetID,Serial,StudentID,*Flags') "$($lines.Count)"
+    $zzLine = @(Import-Csv -LiteralPath $u.File | Where-Object { $_.Serial -eq 'ZZNOTHERE1' })
+    XCheck '  a device not in Google: every column in its place' ($zzLine.Count -eq 1 -and $zzLine[0].GoogleStatus -eq 'NOT FOUND' -and $zzLine[0].OU -eq '' -and $zzLine[0].Flags -eq 'Not tagged here; Not in Google') "$($zzLine[0].Flags)"
     $aud = @(Import-Csv -LiteralPath $script:MaintenancePath | Where-Object { $_.Type -eq 'Audited' })
     XCheck '  each scan a touch (Audited)' ($aud.Count -eq 5) "$($aud.Count)"
     $pg = Export-AuditPage $u.Rows
@@ -99,6 +101,31 @@ Show-AuditWindow -Test {
     Start-Sleep -Milliseconds 1100
     XClick $u.New
     XCheck 'New audit: empty, a new file' ($u.Rows.Count -eq 0 -and $u.File -ne $f0 -and $u.List.Items.Count -eq 0)
+
+    # Open saved...: the list of audits, then one as it was.
+    $saved = @(Get-SavedAudits)
+    XCheck 'saved audits listed: devices, flagged, who' ($saved.Count -eq 1 -and $saved[0].Path -eq $f0 -and $saved[0].Devices -eq 5 -and $saved[0].Flagged -eq 4 -and $saved[0].By -eq $env:USERNAME) "$($saved.Count) $($saved[0].Devices) $($saved[0].Flagged)"
+    $pick = Show-SavedAuditPicker -Owner $u.Dialog -Test {
+        param($d)
+        $lv = $d.Controls['lvSavedAudits']
+        XCheck '  picker: one line per audit, newest picked' ($lv.Items.Count -eq 1 -and $lv.Items[0].Selected -and $lv.Items[0].SubItems[1].Text -eq '5' -and $lv.Items[0].SubItems[2].Text -eq '4')
+        [System.Windows.Forms.DialogResult]::OK
+    }
+    XCheck '  Open gives that audit' ($pick -eq $f0) $pick
+    XCheck '  Cancel gives nothing' ((Show-SavedAuditPicker -Owner $u.Dialog -Test { [System.Windows.Forms.DialogResult]::Cancel }) -eq '')
+    $touches0 = @(Import-Csv -LiteralPath $script:MaintenancePath | Where-Object { $_.Type -eq 'Audited' }).Count
+    & $u.DoLoad $pick
+    $c = @{}; foreach ($it in $u.List.Items) { $c[$it.Tag.Target.Input] = @($it.SubItems | ForEach-Object { $_.Text }) }
+    XCheck 'opened: every device in it, as it was' ($u.Rows.Count -eq 5 -and $u.File -eq $f0 -and $c[$a3][9] -like '*No sync for 60 days*' -and $c[$a1][3] -eq 'ACTIVE' -and $c[$a1][4] -eq '131.0.1' -and $c[$a4][2] -like "*($($st[0]))" -and $c[$a4][6] -eq 'made-up-9@example.org' -and $u.Result.Text -like 'Opened the audit from *5 devices*') "$($u.Rows.Count) | $($u.Result.Text)"
+    XCheck '  not found stays not found; flagged count the same' ($c['ZZNOTHERE1'][3] -eq 'NOT FOUND' -and $u.Count.Text -like '5 scanned, 4 flagged*') $u.Count.Text
+    XCheck '  opening is not a touch' (@(Import-Csv -LiteralPath $script:MaintenancePath | Where-Object { $_.Type -eq 'Audited' }).Count -eq $touches0)
+    $script:FakeDevs['d3'].lastSync = $now
+    & $u.DoAgain
+    $c3 = @($u.List.Items | Where-Object { $_.Tag.Target.Input -eq $a3 })[0]
+    XCheck 'Look up again: fresh from Google, not a touch, file unchanged' ($c3.SubItems[9].Text -notlike '*No sync*' -and @(Get-Content -LiteralPath $f0).Count -eq 6 -and @(Import-Csv -LiteralPath $script:MaintenancePath | Where-Object { $_.Type -eq 'Audited' }).Count -eq $touches0 -and $u.Result.Text -like 'Looked up 5 again*') $u.Result.Text
+    $script:FakeDevs['d5'] = New-FakeDev 'd5' 'ZZLATE1' 'ACTIVE' '' $now '2030-06-01' @() @()
+    $u.Scan.Text = 'ZZLATE1'; & $u.DoAdd
+    XCheck 'a scan after opening goes in that audit' ($u.Rows.Count -eq 6 -and @(Get-Content -LiteralPath $f0).Count -eq 7) "$(@(Get-Content -LiteralPath $f0).Count)"
 }
 XCheck 'an audit changes no record (only adds Audited touches) and sends nothing' ((Get-CoreHash) -eq $recordsBefore -and -not @($script:Calls | Where-Object { $_.Method -ne 'Get' -and $_.Uri -notlike '*/token' }).Count)
 
