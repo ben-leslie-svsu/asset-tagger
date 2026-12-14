@@ -147,6 +147,13 @@ function Invoke-TagScan([string]$serial) {
     $script:LastSerial  = $serial
     $script:LastTaggedId     = $assetId
     $script:LastTaggedSerial = $serial
+    # The Type box's type (25-DeviceTypes.ps1): a row only when it isn't the
+    # default, so a Chromebook says nothing.
+    $typeNote = ''
+    if (${function:Set-DeviceType} -and $script:TagType) {
+        try { if (Set-DeviceType -AssetId $assetId -Serial $serial -Type $script:TagType) { $typeNote = " Recorded as $($script:TagType)." } }
+        catch { $typeNote = " Device type NOT saved: $($_.Exception.Message) Right-click it > Device type to set it." }
+    }
     # Staged for the School box's school (04-Devices, "staging").
     $staged = ''
     if ("$($script:StageSchool)".Trim()) {
@@ -179,9 +186,9 @@ function Invoke-TagScan([string]$serial) {
         Update-AveryUi
         $kind = if ($printResult.Full) { 'warn' } else { 'ok' }
         $note = if ($printResult.Full) { ' Sheet is full - print it now.' } else { '' }
-        Set-Status $assetId "Queued for sheet $($printResult.Queued) of $($printResult.Capacity)$which.$note$staged$oldNote" $kind
+        Set-Status $assetId "Queued for sheet $($printResult.Queued) of $($printResult.Capacity)$which.$note$typeNote$staged$oldNote" $kind
     } else {
-        Set-Status $assetId "Printed and paired to $serial$which$mode.$staged$oldNote" 'ok'
+        Set-Status $assetId "Printed and paired to $serial$which$mode.$typeNote$staged$oldNote" 'ok'
     }
     Update-Counters
 }

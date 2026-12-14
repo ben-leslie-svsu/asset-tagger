@@ -1456,6 +1456,26 @@ Drive, check that your district allows student records there; a district
 shared drive is the safer home. The roster (`students.csv`) is backed up too -
 see Backups for why.
 
+### Device types (`25-DeviceTypes.ps1`)
+
+Each device has a type: Chromebook, iPad, Windows or Other. The **Type** box
+in Tag devices sets the type of the devices tagged next; it starts on the
+default type each time the station opens. Right-click > **Device type**
+changes tagged devices, and the list has a Type column (Find matches it).
+
+- `data\device-types.csv` - `Serial,Type,TimestampUtc,Operator,AssetID`,
+  add-only; the last row for a serial wins. Kept by serial, so a replacement
+  label or a reassigned asset ID keeps the type. A device with no row is the
+  default type, so every device tagged before types existed is a Chromebook,
+  and tagging a Chromebook writes no row. Backed up with the other records.
+- Only the Google types are looked up in or updated in Google. Every other
+  type is tracked at the station only: `Invoke-StationGoogleSync` sends nothing
+  for it (and takes it off the retry list), and Manage, Recycle and audits
+  show it as *station only* without a Google call. No data about these devices
+  goes anywhere.
+- `config.json` (all optional): `DeviceTypes` (the list), `DefaultDeviceType`
+  (else `Chromebook`), `GoogleDeviceTypes` (else `["Chromebook"]`).
+
 ### Schools: staging, location and OU
 
 In Tag new devices, **Stage for school** (`$cboSchool`, under Batch / PO,

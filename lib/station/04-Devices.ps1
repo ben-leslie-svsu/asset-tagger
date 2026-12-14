@@ -466,6 +466,7 @@ function Initialize-Students {
     Initialize-Conditions
     if (${function:Initialize-Schools}) { Initialize-Schools; Initialize-Places; Initialize-Staging }
     if (${function:Initialize-Carts}) { Initialize-Carts }
+    if (${function:Initialize-DeviceTypes}) { Initialize-DeviceTypes }
     # Partly imported devices (import-followups.csv), marked in the list.
     if (${function:Initialize-ImportFollowUps}) { Initialize-ImportFollowUps }
 }

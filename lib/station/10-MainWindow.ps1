@@ -313,6 +313,9 @@ $lvPool.Anchor = 'Top,Bottom,Left,Right'
 # Hand out and Check in only (Update-PoolColumns): Google's side.
 [void]$lvPool.Columns.Add('Last sign-in (Google)', 0)
 [void]$lvPool.Columns.Add('Last sync (Google)', 0)
+# Added last so the column numbers above stay put; shown after Serial.
+$colType = $lvPool.Columns.Add('Type', 96)
+$colType.DisplayIndex = 3
 $form.Controls.Add($lvPool)
 
 # Click a column header to sort the list by it; click again to reverse
@@ -630,6 +633,7 @@ function Update-RowItem([System.Windows.Forms.ListViewItem]$item, [string]$Id) {
     if (${function:Test-WorkspaceRow} -and (Test-WorkspaceRow $Id)) { Update-WorkspaceRow $item $Id; return }
     $assigned = $script:AssignedById.ContainsKey($Id)
     $item.SubItems[2].Text = if ($assigned) { $script:AssignedById[$Id] } else { '' }
+    if ($item.SubItems.Count -gt 8) { $item.SubItems[8].Text = if ($assigned -and ${function:Get-DeviceType}) { Get-DeviceType $Id } else { '' } }
     $cond = if ($assigned) { Get-DeviceCondition $Id } else { $null }
     $fu = if ($script:FollowUpEntries -and $script:FollowUpEntries.Count) { Get-DeviceFollowUp $Id } else { $null }
     $issued = [bool]($assigned -and $script:IssuedByAsset -and $script:IssuedByAsset.ContainsKey($Id))
@@ -697,6 +701,7 @@ function Get-RowHay([string]$Id) {
     $serial = if ($script:AssignedById.ContainsKey($Id)) { $script:AssignedById[$Id] } else { '' }
     $iss = if ($script:IssuedByAsset -and $script:IssuedByAsset.ContainsKey($Id)) { $script:IssuedByAsset[$Id] } else { $null }
     $hay = if ($iss) { "$Id $serial $($iss.StudentId) $($iss.Name)" } else { "$Id $serial" }
+    if ($serial -and ${function:Get-SerialType}) { $hay += " $(Get-SerialType $serial)" }
     if ($script:FlaggedAssets -and $script:FlaggedAssets.ContainsKey($Id)) { $hay += " $($script:FlaggedAssets[$Id])" }
     if ($script:CartByAsset -and $script:CartByAsset.ContainsKey($Id) -and ${function:Format-DeviceCart}) { $hay += " In cart $(Format-DeviceCart $Id)" }
     if (-not $serial -and $script:OldByAsset -and $script:OldByAsset.ContainsKey($Id)) {
@@ -758,7 +763,7 @@ $script:RowCache = @{}
 $script:ListIds = $null
 function Get-RowCacheSig {
     $d = Split-Path -Parent $script:AssignPath
-    $files = @($script:AssignPath, $script:GoogleDevicesPath) + @(foreach ($n in 'asset_ids.csv', 'device-staging.csv', 'device-places.csv', 'old-list.csv', 'carts.csv', 'cart-log.csv', 'device-status.csv', 'import-followups.csv', 'students.csv') { Join-Path $d $n })
+    $files = @($script:AssignPath, $script:GoogleDevicesPath) + @(foreach ($n in 'asset_ids.csv', 'device-staging.csv', 'device-places.csv', 'old-list.csv', 'carts.csv', 'cart-log.csv', 'device-types.csv', 'device-status.csv', 'import-followups.csv', 'students.csv') { Join-Path $d $n })
     $t = foreach ($p in $files) { if ($p -and [IO.File]::Exists($p)) { [IO.File]::GetLastWriteTimeUtc($p).Ticks } else { 0 } }
     $ous = if (${function:Get-DistributionOus}) { @(Get-DistributionOus) -join ';' } else { '' }
     return "$($script:ScanMode)|$ous|$($t -join ',')"
@@ -816,7 +821,7 @@ function Build-PoolView {
             if (-not $item) {
                 $item = [System.Windows.Forms.ListViewItem]::new("$n")
                 [void]$item.SubItems.Add($id)
-                for ($k = 0; $k -lt 6; $k++) { [void]$item.SubItems.Add('') }
+                for ($k = 0; $k -lt 7; $k++) { [void]$item.SubItems.Add('') }
                 $cache[$id] = $item
                 $new.Add($id)
             }

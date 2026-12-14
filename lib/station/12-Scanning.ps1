@@ -91,6 +91,7 @@ function Update-TopRowBoxes {
     $m = if ($script:ManageOn) { '' } else { $script:ScanMode }
     $lblQual.Visible = ($m -eq 'Tag'); $txtQual.Visible = ($m -eq 'Tag')
     $lblSchool.Visible = ($m -eq 'Tag'); $cboSchool.Visible = ($m -eq 'Tag')
+    if ($cboType) { $cboType.Visible = ($m -eq 'Tag') }
     Set-StatusColoursForMode $m
     $lblBatch.Visible = [bool]$m; $txtBatch.Visible = [bool]$m
     if ($chkBulkSwap) { $chkBulkSwap.Visible = ($m -eq 'HandOut') }

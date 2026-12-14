@@ -277,6 +277,8 @@ function Get-AuditFlags($Row) {
     $t = $Row.Target; $d = $Row.Device
     $f = New-Object System.Collections.ArrayList
     if (-not $t.Tagged) { [void]$f.Add('Not tagged here') }
+    # An iPad, Windows device or other hardware: the station is all there is.
+    if (-not $d -and $Row.StationOnly) { return @($f) }
     if (-not $d) { [void]$f.Add('Not in Google'); return @($f) }
     $st = "$($d.Status)"
     $cond = if ($t.Tagged) { Get-DeviceCondition $t.AssetId } else { $null }
@@ -308,6 +310,7 @@ function Get-AuditCells($Row) {
     $asset = if ($t.AssetId) { $t.AssetId } else { '' }
     $serial = if ($t.Serial) { $t.Serial } else { $t.Input }
     $flags = @($Row.Flags) -join '; '
+    if (-not $d -and $Row.StationOnly) { return @($asset, $serial, $Row.Assigned, "$($Row.Type): station only", '', '', '', '', '', $flags) }
     if (-not $d) { return @($asset, $serial, $Row.Assigned, 'NOT FOUND', '', '', '', '', '', $(if ($Row.Problem) { "$flags; $($Row.Problem)" } else { $flags })) }
     $sync = if ("$($d.LastSync)") { Format-LocalTime "$($d.LastSync)" } else { '' }
     return @($asset, $serial, $Row.Assigned, [string]$d.Status, [string]$d.OsVersion, $Row.LastUsed, $Row.LastUser, $sync, (Format-OuName ([string]$d.OU)), $flags)
@@ -321,7 +324,7 @@ function Add-AuditFileRow([string]$Path, $Row) {
     $t = $Row.Target; $d = $Row.Device
     $at = if ($Row.StudentId) { 'Handed out' } else { [string]$Row.Assigned }
     $f = @([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture), $env:USERNAME, $t.AssetId, $(if ($t.Serial) { $t.Serial } else { $t.Input }), $Row.StudentId, $at,
-           $(if ($d) { $d.Status } else { 'NOT FOUND' }), $(if ($d) { $d.Model } else { '' }), $(if ($d) { $d.OsVersion } else { '' }), $Row.LastUsed, $Row.LastUser, $(if ($d) { $d.LastSync } else { '' }), $(if ($d) { $d.OU } else { '' }), (@($Row.Flags) -join '; '))
+           $(if ($d) { $d.Status } elseif ($Row.StationOnly) { "$($Row.Type): station only" } else { 'NOT FOUND' }), $(if ($d) { $d.Model } else { '' }), $(if ($d) { $d.OsVersion } else { '' }), $Row.LastUsed, $Row.LastUser, $(if ($d) { $d.LastSync } else { '' }), $(if ($d) { $d.OU } else { '' }), (@($Row.Flags) -join '; '))
     Add-LogLines $Path @((($f | ForEach-Object { ConvertTo-CsvField "$_" }) -join ','))
     try { Add-MaintenanceRow -AssetId ([string]$t.AssetId) -Serial $(if ($t.Serial) { [string]$t.Serial } else { [string]$t.Input }) -Type 'Audited' -Notes ([IO.Path]::GetFileNameWithoutExtension($Path)) } catch { }
 }
@@ -336,7 +339,7 @@ function Export-AuditPage($Rows, [string]$Title = 'Device audit') {
     [void]$sb.AppendLine('tr.flag td { background: #fff8e1; }</style></head><body>')
     [void]$sb.AppendLine(('<h1>{0}</h1>' -f (& $h $Title)))
     $flagged = @($rs | Where-Object { @($_.Flags).Count }).Count
-    $byStatus = @($rs | Group-Object { if ($_.Device) { [string]$_.Device.Status } else { 'NOT FOUND' } } | ForEach-Object { "$($_.Name) $($_.Count)" }) -join ', '
+    $byStatus = @($rs | Group-Object { if ($_.Device) { [string]$_.Device.Status } elseif ($_.StationOnly) { "$($_.Type): station only" } else { 'NOT FOUND' } } | ForEach-Object { "$($_.Name) $($_.Count)" }) -join ', '
     [void]$sb.AppendLine(('<div class="sub">{0} devices scanned ({1}); {2} flagged. Made {3} by {4}.</div>' -f $rs.Count, (& $h $byStatus), $flagged, (& $h (Get-Date -Format 'yyyy-MM-dd h:mm tt')), (& $h $env:USERNAME)))
     [void]$sb.AppendLine('<table><thead><tr><th>Asset ID</th><th>Serial</th><th>Assigned to</th><th>In Google</th><th>OS</th><th>Last used</th><th>Last user</th><th>Last sync</th><th>OU</th><th>Flags</th></tr></thead><tbody>')
     foreach ($r in $rs) {
@@ -374,13 +377,17 @@ function Read-AuditFile([string]$Path) {
         $key = if ($a) { "A|$a" } else { "S|$($s.ToUpperInvariant())" }
         $t = @{ Input = $(if ($a) { $a } else { $s }); AssetId = $a; Serial = $s; Tagged = [bool]$a; Note = '' }
         $dev = $null
-        if ("$($r.GoogleStatus)" -and "$($r.GoogleStatus)" -ne 'NOT FOUND') {
+        $gs = "$($r.GoogleStatus)"
+        $only = $gs -match '^(.+): station only$'
+        $type = if ($only) { $Matches[1] } else { '' }
+        if ($gs -and $gs -ne 'NOT FOUND' -and -not $only) {
             $dev = @{ Status = "$($r.GoogleStatus)"; Model = "$($r.Model)"; OsVersion = "$($r.OsVersion)"; LastSync = "$($r.LastSync)"; OU = "$($r.OU)" }
         }
         $sid = "$($r.StudentID)".Trim()
         $assigned = if ($sid) { $(if ($script:Roster -and $script:Roster.ContainsKey($sid)) { "$($script:Roster[$sid]) ($sid)" } else { "Handed out ($sid)" }) } else { "$($r.AtStation)" }
         $by[$key] = @{ Target = $t; Device = $dev; Notes = ''; LastUser = "$($r.LastUser)"; LastUsed = "$($r.LastUsed)"; Problem = ''; Station = "$($r.AtStation)"
-                       StudentId = $sid; Assigned = $assigned; Flags = @("$($r.Flags)" -split ';\s*' | Where-Object { $_.Trim() }); Scanned = "$($r.ScannedUtc)" }
+                       StudentId = $sid; Assigned = $assigned; Flags = @("$($r.Flags)" -split ';\s*' | Where-Object { $_.Trim() }); Scanned = "$($r.ScannedUtc)"
+                       StationOnly = [bool]$only; Type = $type }
     }
     return @($by.Values)
 }

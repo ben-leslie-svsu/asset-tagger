@@ -47,7 +47,7 @@ function Get-BackupFiles {
     # waiting. The copies stay on this PC and in the station's own backup folder.
     return @(@($script:AssignPath, $script:IssuePath, $script:AssetCsvPath, $script:StudentsPath,
                $script:OldListPath, $script:ConditionPath, $script:ImportLogPath, $script:ImportFollowUpPath,
-               $script:PlacesPath, $script:StagingPath, $script:SchoolsPath, $script:GoogleChangesPath, $script:GooglePendingPath, $script:GoogleExceptionsPath, $script:CartsPath, $script:CartLogPath, $script:MaintenancePath, $ConfigPath) | Where-Object { $_ })
+               $script:PlacesPath, $script:StagingPath, $script:SchoolsPath, $script:GoogleChangesPath, $script:GooglePendingPath, $script:GoogleExceptionsPath, $script:CartsPath, $script:CartLogPath, $script:MaintenancePath, $script:DeviceTypesPath, $ConfigPath) | Where-Object { $_ })
 }
 
 function Get-ExpiredBackups {

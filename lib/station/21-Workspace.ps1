@@ -406,6 +406,7 @@ function Update-WorkspaceRow($Item, [string]$Id) {
     $Item.SubItems[4].Text = ''
     if ($Item.SubItems.Count -gt 5) { $Item.SubItems[5].Text = "Google: $("$($d.OU)".Trim())" }
     if ($Item.SubItems.Count -gt 7) { $g = @(Get-GoogleCopyCells $d); $Item.SubItems[6].Text = $g[0]; $Item.SubItems[7].Text = $g[1] }
+    if ($Item.SubItems.Count -gt 8) { $Item.SubItems[8].Text = 'Chromebook' }
     $Item.Font = $fontRow
     if ($state -eq 'In Google') { $Item.BackColor = [System.Drawing.Color]::White; $Item.ForeColor = [System.Drawing.Color]::FromArgb(90, 96, 106) }
     else { $Item.BackColor = $clrRowBroken; $Item.ForeColor = [System.Drawing.SystemColors]::WindowText }
@@ -753,6 +754,13 @@ function Invoke-StationGoogleSync {
     # background retry), so the serial is not searched twice.
     $sn = if ($script:AssignedById.ContainsKey($AssetId)) { [string]$script:AssignedById[$AssetId] } else { '' }
     $was = (Get-GooglePending).ContainsKey($AssetId)
+    # An iPad, a Windows device or other hardware (25-DeviceTypes.ps1): Google
+    # is not told, and nothing goes on the retry list. One left there from
+    # before its type was set comes off it.
+    if (${function:Test-DeviceUsesGoogle} -and -not (Test-DeviceUsesGoogle $AssetId)) {
+        if ($was) { try { Add-GooglePendingRow $AssetId $sn $Kind 'done' } catch { } }
+        return @{ Ok = $true; Text = '' }
+    }
     try {
         if (-not $sn) { throw "$AssetId has no serial at the station." }
         if (-not (Read-GoogleSignIn)) { throw 'Not signed in to Google (Manage > Google sign-in).' }

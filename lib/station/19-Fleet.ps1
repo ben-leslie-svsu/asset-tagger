@@ -82,6 +82,10 @@ function Get-LiveGoogleDevice($Target) {
     # station didn't tag is tried as a serial, then as Google's asset ID; found
     # by its asset ID, the target takes the device's serial and asset ID, so
     # what comes next (a status change, a look-up again) finds it by serial.
+    # A tagged iPad, Windows device or other hardware is not in Google.
+    if ($Target.Tagged -and $Target.AssetId -and ${function:Test-DeviceUsesGoogle} -and -not (Test-DeviceUsesGoogle $Target.AssetId)) {
+        return @{ Device = $null; Problem = (Get-NotInGoogleText $Target.AssetId); StationOnly = $true }
+    }
     $hits = @()
     if ($Target.Serial) { $found = Find-GoogleDevice $Target.Serial; $hits = @($found) }
     $typed = "$($Target.Input)".Trim()

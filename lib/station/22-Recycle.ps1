@@ -47,10 +47,11 @@ function Get-RecycleRow([string]$Value) {
     # One scanned device, looked up: @{ Target; Device; Notes; LastUser;
     # LastUsed; Problem; Station }. Never throws: what went wrong is Problem.
     $t = Resolve-ManageTarget $Value
-    $row = @{ Target = $t; Device = $null; Notes = ''; LastUser = ''; LastUsed = ''; Problem = ''; Station = (Get-RecycleStationText $t) }
+    $row = @{ Target = $t; Device = $null; Notes = ''; LastUser = ''; LastUsed = ''; Problem = ''; Station = (Get-RecycleStationText $t); StationOnly = $false; Type = '' }
+    if ($t.Tagged -and ${function:Get-DeviceType}) { $row.Type = Get-DeviceType $t.AssetId }
     try {
         $g = Get-LiveGoogleDevice $t
-        if (-not $g.Device) { $row.Problem = $g.Problem; return $row }
+        if (-not $g.Device) { $row.Problem = $g.Problem; $row.StationOnly = [bool]$g.StationOnly; return $row }
         $row.Device = $g.Device
         try {
             $x = Get-GoogleRecycleDetail ([string]$g.Device.DeviceId)

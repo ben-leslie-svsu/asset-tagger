@@ -296,6 +296,8 @@ try {
 
 . (Get-StationPart '24-Audit.ps1')
 
+. (Get-StationPart '25-DeviceTypes.ps1')
+
 if ($UiTest) {
     # Build and populate every control without ever showing the window.
     # The self-tests were written for a station that starts in Tag devices.
@@ -573,7 +575,9 @@ if ($UiTest) {
     # and Update Google in Hand out; Bulk return in Check in).
     $shared = @($lblTemplate, $btnStart, $btnSheet)
     $modeOf = @{}
-    foreach ($c in @($lblQual, $txtQual, $lblSchool, $cboSchool)) { $modeOf[$c] = 'Tag' }
+    foreach ($c in @($lblQual, $txtQual, $lblSchool, $cboSchool, $cboType)) { if ($c) { $modeOf[$c] = 'Tag' } }
+    # OUs... shows in Hand out and Check in; the Type box takes its place in Tag devices.
+    if ($btnOus) { $modeOf[$btnOus] = 'HandOut' }
     foreach ($c in @($chkBulkSwap, $chkStudentLabel, $chkUpdateGoogle)) { if ($c) { $modeOf[$c] = 'HandOut' } }
     $modeOf[$chkBulkReturn] = 'CheckIn'
     $ctls = @($form.Controls)

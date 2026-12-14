@@ -374,6 +374,7 @@ function Get-ManageStationText($Target) {
     $cond = Get-DeviceCondition $a
     $iss = if ($script:IssuedByAsset.ContainsKey($a)) { $script:IssuedByAsset[$a] } else { $null }
     $state = if ($cond) { Format-DeviceCondition $cond } elseif ($iss) { 'Handed out' } elseif (Test-SpareDevice $a) { 'Spare' } elseif (Get-DeviceCart $a) { 'In a cart' } else { 'Tagged' }
+    if (${function:Get-DeviceType}) { $ty = Get-DeviceType $a; if ($ty) { [void]$l.Add("Type:       $ty$(if (-not (Test-GoogleType $ty)) { ' (station only, not in Google)' })") } }
     [void]$l.Add("Status:     $state")
     if ($iss) { [void]$l.Add("Has it:     $($iss.Name) ($($iss.StudentId))$(if ("$($iss.At)".Length -ge 10) { ", since $(Format-LocalTime $iss.At)" })") }
     $dc = Get-DeviceCart $a
@@ -602,6 +603,7 @@ function New-ManageWindow {
         $u.Target = $t
         $u.Station.Text = Get-ManageStationText $t
         if (-not $t.Serial) { $u.GoogleDev.Text = $t.Note }
+        elseif ($t.Tagged -and ${function:Test-DeviceUsesGoogle} -and -not (Test-DeviceUsesGoogle $t.AssetId)) { $u.GoogleDev.Text = Get-NotInGoogleText $t.AssetId }
         elseif (-not (Read-GoogleSignIn)) { $u.GoogleDev.Text = 'Not signed in to Google. Press Google sign-in... (top right).' }
         else {
             & $u.Say $u.GoogleDev 'Looking it up in Google...'
