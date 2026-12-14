@@ -260,6 +260,9 @@ function Get-AuditRow([string]$Value) {
     # One scanned device, looked up at the station and in Google (the same
     # look-up as Recycle), with Assigned, StudentId and Flags added.
     $row = Get-RecycleRow $Value
+    $row.NotInJamf = $false
+    # An iPad (or a serial Google doesn't know) looked up in Jamf (26-Jamf.ps1).
+    if (${function:Add-JamfToAuditRow}) { Add-JamfToAuditRow $row }
     $t = $row.Target
     $row.StudentId = ''
     $row.Assigned = if (-not $t.Tagged) { 'Not tagged here' } else { Get-RecycleStationText $t }
@@ -275,8 +278,10 @@ function Get-AuditRow([string]$Value) {
 function Get-AuditFlags($Row) {
     # What doesn't add up for one audited device, in a few words each.
     $t = $Row.Target; $d = $Row.Device
+    if ($d -and "$($d.Source)" -eq 'Jamf') { return @(Get-JamfAuditFlags $Row) }
     $f = New-Object System.Collections.ArrayList
     if (-not $t.Tagged) { [void]$f.Add('Not tagged here') }
+    if (-not $d -and $Row.NotInJamf) { [void]$f.Add('Not in Jamf'); return @($f) }
     # An iPad, Windows device or other hardware: the station is all there is.
     if (-not $d -and $Row.StationOnly) { return @($f) }
     if (-not $d) { [void]$f.Add('Not in Google'); return @($f) }
@@ -310,10 +315,12 @@ function Get-AuditCells($Row) {
     $asset = if ($t.AssetId) { $t.AssetId } else { '' }
     $serial = if ($t.Serial) { $t.Serial } else { $t.Input }
     $flags = @($Row.Flags) -join '; '
-    if (-not $d -and $Row.StationOnly) { return @($asset, $serial, $Row.Assigned, "$($Row.Type): station only", '', '', '', '', '', $flags) }
+    if (-not $d -and $Row.StationOnly) { return @($asset, $serial, $Row.Assigned, "$($Row.Type): station only", '', '', '', '', '', $(if ($Row.Problem -like 'Jamf:*') { "$flags; $($Row.Problem)".Trim('; ') } else { $flags })) }
+    if (-not $d -and $Row.NotInJamf) { return @($asset, $serial, $Row.Assigned, 'NOT IN JAMF', '', '', '', '', '', $flags) }
     if (-not $d) { return @($asset, $serial, $Row.Assigned, 'NOT FOUND', '', '', '', '', '', $(if ($Row.Problem) { "$flags; $($Row.Problem)" } else { $flags })) }
     $sync = if ("$($d.LastSync)") { Format-LocalTime "$($d.LastSync)" } else { '' }
-    return @($asset, $serial, $Row.Assigned, [string]$d.Status, [string]$d.OsVersion, $Row.LastUsed, $Row.LastUser, $sync, (Format-OuName ([string]$d.OU)), $flags)
+    $ou = if ("$($d.Source)" -eq 'Jamf') { [string]$d.Location } else { Format-OuName ([string]$d.OU) }
+    return @($asset, $serial, $Row.Assigned, [string]$d.Status, [string]$d.OsVersion, $Row.LastUsed, $Row.LastUser, $sync, $ou, $flags)
 }
 
 function Add-AuditFileRow([string]$Path, $Row) {
@@ -324,7 +331,7 @@ function Add-AuditFileRow([string]$Path, $Row) {
     $t = $Row.Target; $d = $Row.Device
     $at = if ($Row.StudentId) { 'Handed out' } else { [string]$Row.Assigned }
     $f = @([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture), $env:USERNAME, $t.AssetId, $(if ($t.Serial) { $t.Serial } else { $t.Input }), $Row.StudentId, $at,
-           $(if ($d) { $d.Status } elseif ($Row.StationOnly) { "$($Row.Type): station only" } else { 'NOT FOUND' }), $(if ($d) { $d.Model } else { '' }), $(if ($d) { $d.OsVersion } else { '' }), $Row.LastUsed, $Row.LastUser, $(if ($d) { $d.LastSync } else { '' }), $(if ($d) { $d.OU } else { '' }), (@($Row.Flags) -join '; '), "$($Row.LabelCheck)")
+           $(if ($d) { $d.Status } elseif ($Row.NotInJamf) { 'NOT IN JAMF' } elseif ($Row.StationOnly) { "$($Row.Type): station only" } else { 'NOT FOUND' }), $(if ($d) { $d.Model } else { '' }), $(if ($d) { $d.OsVersion } else { '' }), $Row.LastUsed, $Row.LastUser, $(if ($d) { $d.LastSync } else { '' }), $(if ($d) { $d.OU } else { '' }), (@($Row.Flags) -join '; '), "$($Row.LabelCheck)")
     Add-LogLines $Path @((($f | ForEach-Object { ConvertTo-CsvField "$_" }) -join ','))
     try { Add-MaintenanceRow -AssetId ([string]$t.AssetId) -Serial $(if ($t.Serial) { [string]$t.Serial } else { [string]$t.Input }) -Type 'Audited' -Notes ([IO.Path]::GetFileNameWithoutExtension($Path)) } catch { }
 }
@@ -387,19 +394,19 @@ function Export-AuditPage($Rows, [string]$Title = 'Device audit') {
     [void]$sb.AppendLine('tr.flag td { background: #fff8e1; }</style></head><body>')
     [void]$sb.AppendLine(('<h1>{0}</h1>' -f (& $h $Title)))
     $flagged = @($rs | Where-Object { @($_.Flags).Count }).Count
-    $byStatus = @($rs | Group-Object { if ($_.Device) { [string]$_.Device.Status } elseif ($_.StationOnly) { "$($_.Type): station only" } else { 'NOT FOUND' } } | ForEach-Object { "$($_.Name) $($_.Count)" }) -join ', '
+    $byStatus = @($rs | Group-Object { if ($_.Device) { [string]$_.Device.Status } elseif ($_.NotInJamf) { 'NOT IN JAMF' } elseif ($_.StationOnly) { "$($_.Type): station only" } else { 'NOT FOUND' } } | ForEach-Object { "$($_.Name) $($_.Count)" }) -join ', '
     $checked = @($rs | Where-Object { "$($_.LabelCheck)" }).Count
     $wrong = @($rs | Where-Object { "$($_.LabelCheck)" -like 'WRONG*' }).Count
     $labels = if ($checked) { " Labels checked: $checked, $wrong wrong." } else { '' }
     [void]$sb.AppendLine(('<div class="sub">{0} devices scanned ({1}); {2} flagged.{5} Made {3} by {4}.</div>' -f $rs.Count, (& $h $byStatus), $flagged, (& $h (Get-Date -Format 'yyyy-MM-dd h:mm tt')), (& $h $env:USERNAME), (& $h $labels)))
-    [void]$sb.AppendLine('<table><thead><tr><th>Asset ID</th><th>Serial</th><th>Assigned to</th><th>In Google</th><th>OS</th><th>Last used</th><th>Last user</th><th>Last sync</th><th>OU</th><th>Flags</th></tr></thead><tbody>')
+    [void]$sb.AppendLine('<table><thead><tr><th>Asset ID</th><th>Serial</th><th>Assigned to</th><th>Status</th><th>OS</th><th>Last used</th><th>Last user</th><th>Last sync</th><th>OU</th><th>Flags</th></tr></thead><tbody>')
     foreach ($r in $rs) {
         $c = @(Get-AuditCells $r)
         $cls = if (@($r.Flags).Count) { ' class="flag"' } else { '' }
         [void]$sb.AppendLine(("<tr$cls>" + (($c | ForEach-Object { '<td>{0}</td>' -f (& $h $_) }) -join '') + '</tr>'))
     }
     [void]$sb.AppendLine('</tbody></table>')
-    [void]$sb.AppendLine('<p class="note">Google is only read: nothing at the station was changed by this audit.</p></body></html>')
+    [void]$sb.AppendLine('<p class="note">Google and Jamf are only read: nothing at the station was changed by this audit.</p></body></html>')
     $path = Join-Path (Get-ReportsFolder) ('audit-{0}.html' -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
     Set-Content -LiteralPath $path -Value $sb.ToString() -Encoding UTF8
     return @{ Path = $path; Count = $rs.Count; Flagged = $flagged }
@@ -431,14 +438,15 @@ function Read-AuditFile([string]$Path) {
         $gs = "$($r.GoogleStatus)"
         $only = $gs -match '^(.+): station only$'
         $type = if ($only) { $Matches[1] } else { '' }
-        if ($gs -and $gs -ne 'NOT FOUND' -and -not $only) {
+        if ($gs -and $gs -ne 'NOT FOUND' -and $gs -ne 'NOT IN JAMF' -and -not $only) {
             $dev = @{ Status = "$($r.GoogleStatus)"; Model = "$($r.Model)"; OsVersion = "$($r.OsVersion)"; LastSync = "$($r.LastSync)"; OU = "$($r.OU)" }
+            if ($gs -like 'Jamf:*') { $dev.Source = 'Jamf'; $dev.Location = "$($r.OU)" }
         }
         $sid = "$($r.StudentID)".Trim()
         $assigned = if ($sid) { $(if ($script:Roster -and $script:Roster.ContainsKey($sid)) { "$($script:Roster[$sid]) ($sid)" } else { "Handed out ($sid)" }) } else { "$($r.AtStation)" }
         $by[$key] = @{ Target = $t; Device = $dev; Notes = ''; LastUser = "$($r.LastUser)"; LastUsed = "$($r.LastUsed)"; Problem = ''; Station = "$($r.AtStation)"
                        StudentId = $sid; Assigned = $assigned; Flags = @("$($r.Flags)" -split ';\s*' | Where-Object { $_.Trim() }); Scanned = "$($r.ScannedUtc)"
-                       StationOnly = [bool]$only; Type = $type; LabelCheck = "$($r.LabelCheck)"
+                       StationOnly = [bool]$only; Type = $type; NotInJamf = ($gs -eq 'NOT IN JAMF'); LabelCheck = "$($r.LabelCheck)"
                        LabelFlag = "$(@("$($r.Flags)" -split ';\s*' | Where-Object { $_ -like 'Wrong label:*' }) -join '')" }
     }
     return @($by.Values)
@@ -507,7 +515,7 @@ function Show-AuditWindow {
     (New-Object System.Windows.Forms.ToolTip).SetToolTip($chkLabels, 'Two scans per device: its asset tag, then the serial number barcode on the maker''s sticker (usually underneath). A sticker serial that isn''t the serial the tag was paired with is flagged as a wrong label.')
     $lblN = New-ManLabel $dlg 'No devices yet.' 816 78 348
     $lblN.Name = 'lblAuditCount'
-    $lv = New-ManList $dlg 'lvAudit' 16 108 1148 420 @('Asset', 64, 'Serial', 100, 'Assigned to', 170, 'In Google', 90, 'OS', 90, 'Last used', 78, 'Last user', 170, 'Last sync', 110, 'OU', 110, 'Flags', 300)
+    $lv = New-ManList $dlg 'lvAudit' 16 108 1148 420 @('Asset', 64, 'Serial', 100, 'Assigned to', 170, 'Status', 150, 'OS', 90, 'Last used', 78, 'Last user', 170, 'Last sync', 110, 'OU', 110, 'Flags', 300)
     $lv.Anchor = 'Top,Bottom,Left,Right'
     $lv.MultiSelect = $true
     $btnFlag = New-ManButton $dlg 'btnAuditFlagged' 'Show flagged only' 16 536 136

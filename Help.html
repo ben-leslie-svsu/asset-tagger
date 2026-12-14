@@ -194,6 +194,8 @@ anything that isn't a Chromebook. The box goes back to Chromebook every time the
 maintenance and reports all work the same, but Google isn't looked up or updated for them, and they never go on the
 Google retry list. An audit shows them as <em>iPad: station only</em> (or whichever type) and doesn't flag them as
 missing from Google.</li>
+<li><strong>iPads</strong> are looked up in Jamf once you've signed in to it (<a href="#jamf">Jamf sign-in</a>): audits
+and Manage &gt; Device show Jamf's side. Jamf is only read, never changed.</li>
 </ul>
 <p>The list has a <strong>Type</strong> column after Serial, and typing <em>iPad</em> in Find shows just the iPads.
 To change a device that's already tagged, select it (or several), then <strong>right-click &gt; Device type</strong>.
@@ -1431,6 +1433,33 @@ asset ID, location or user can't be changed, the OU move isn't tried either. Eve
   <li><strong>NOT SENT ... (403)</strong>: your account isn't allowed to change that Chromebook. Your admin role must
       cover the OU it is in and the OU it is moving to.</li>
 </ul>
+<h3 id="jamf">Jamf: looking up iPads (read only)</h3>
+<p>Apple School Manager and Jamf enrol the iPads; the station only <strong>reads</strong> Jamf, to show an iPad's
+state in audits and Manage. It never changes anything in Jamf, and sends it nothing about students. It doesn't read
+the user fields of a device either (username, name, email).</p>
+<p><strong>Once, in Jamf Pro</strong> (Settings &gt; API Roles and Clients):</p>
+<ol>
+  <li><strong>API Roles &gt; New</strong>: name it <em>ATS read-only</em> and give it <strong>Read Mobile Devices</strong>
+      only. (Read Buildings is optional.) Nothing that creates, updates or deletes.</li>
+  <li><strong>API Clients &gt; New</strong>: name it <em>ATS - Asset Tagging Station</em>, give it that role, tick
+      <strong>Enable API client</strong>, save, then <strong>Generate client secret</strong>. Jamf shows the secret
+      only once.</li>
+</ol>
+<p><strong>Then at the station</strong>: <strong>Setup &gt; Jamf sign-in...</strong>. Type the Jamf Pro address
+(for example <code>yourdistrict.jamfcloud.com</code>), the client ID and the secret, then <span class="btn">Test and
+save</span>. The station signs in and shows the Jamf Pro version; only then is it saved. The secret is kept in
+<code>data\jamf-signin.dat</code>, encrypted for your Windows account on this PC, so it can't be read on another PC
+or by another user. It isn't in the backups. To change the client, type the new ID and secret; to keep the saved
+secret, leave the box empty. <span class="btn">Sign out</span> deletes it.</p>
+<p><strong>What you see</strong>: in an audit, each iPad's <em>Status</em> (Jamf: Managed, supervised; Managed, not
+supervised; or Not managed), OS version and build, the last Jamf inventory update (in <em>Last sync</em>), and its
+building and room (in <em>OU</em>). Flags: not in Jamf, not managed, not supervised, Lost Mode on, no Jamf update for
+30 days or more, a different or missing asset tag in Jamf, or decommissioned here but still managed. A serial that
+neither the station nor Google knows is looked up in Jamf too. Manage &gt; Device shows the same for an iPad, with its
+battery and Activation Lock. Without a sign-in, iPads are tracked at the station only, as before.</p>
+<p>iPads have no "last signed-in user" or "last used" time in Jamf (except Shared iPads), so those columns stay
+empty for them.</p>
+
 <h3 id="shortcut">A Start menu shortcut</h3>
 <p>To start the station from the Start menu or the taskbar, run this once in PowerShell from the station folder:</p>
 <pre><code>powershell -NoProfile -ExecutionPolicy Bypass -File tools\Install-Shortcut.ps1</code></pre>

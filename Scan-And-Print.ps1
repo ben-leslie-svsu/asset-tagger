@@ -298,6 +298,8 @@ try {
 
 . (Get-StationPart '25-DeviceTypes.ps1')
 
+. (Get-StationPart '26-Jamf.ps1')
+
 if ($UiTest) {
     # Build and populate every control without ever showing the window.
     # The self-tests were written for a station that starts in Tag devices.

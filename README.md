@@ -1628,6 +1628,29 @@ Every request goes through `Invoke-GoogleRequest`; the `Google` test suite
 replaces it, and its pretend browser answers the real loopback listener, so
 the tests never reach Google.
 
+## Jamf, read only (`26-Jamf.ps1`)
+
+iPads (the types in `JamfDeviceTypes`, else `["iPad"]`) are looked up in
+Jamf Pro by serial for audits and Manage > Device. The station never writes
+to Jamf and neither sends nor reads anything about students: a device's
+location user fields are not read.
+
+- **Sign-in**: Setup > Jamf sign-in... takes the Jamf Pro address and a
+  read-only API client (an API role with Read Mobile Devices). Test and save
+  gets a token (`POST /api/oauth/token`, client credentials) and reads
+  `GET /api/v1/jamf-pro-version`; only a working sign-in is saved, in
+  `data\jamf-signin.dat`, the secret encrypted with DPAPI for this Windows
+  user (like `google-signin.dat`). Not backed up; `data\` is git-ignored.
+- **Look-up**: `GET /JSSResource/mobiledevices/serialnumber/<serial>` (JSON);
+  404 = not in Jamf. `ConvertTo-JamfDevice` keeps managed, supervised, OS and
+  build, model, asset tag, last inventory update, building and room, Lost
+  Mode, Activation Lock and battery. Tokens are reused until a minute before
+  they expire. Every call goes through `Invoke-JamfRequest` (the tests replace it).
+- **Audit**: `Add-JamfToAuditRow` fills a tagged iPad's row (or a serial
+  neither the station nor Google knows) and `Get-JamfAuditFlags` flags it.
+  Saved audits keep the Jamf status in the `GoogleStatus` column
+  (`Jamf: Managed, supervised`, or `NOT IN JAMF`).
+
 ## Manage (carts, batch actions, reports)
 
 The **Manage** button in the top row (and right-click > **Manage this

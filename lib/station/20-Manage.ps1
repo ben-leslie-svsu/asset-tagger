@@ -603,7 +603,17 @@ function New-ManageWindow {
         $u.Target = $t
         $u.Station.Text = Get-ManageStationText $t
         if (-not $t.Serial) { $u.GoogleDev.Text = $t.Note }
-        elseif ($t.Tagged -and ${function:Test-DeviceUsesGoogle} -and -not (Test-DeviceUsesGoogle $t.AssetId)) { $u.GoogleDev.Text = Get-NotInGoogleText $t.AssetId }
+        elseif ($t.Tagged -and ${function:Test-DeviceUsesGoogle} -and -not (Test-DeviceUsesGoogle $t.AssetId)) {
+            # An iPad: Jamf's side instead, when signed in to Jamf (26-Jamf.ps1).
+            $ty = Get-DeviceType $t.AssetId
+            if (${function:Test-JamfType} -and (Test-JamfType $ty) -and (Test-JamfReady)) {
+                & $u.Say $u.GoogleDev 'Looking it up in Jamf...'
+                try { $u.GoogleDev.Text = Format-JamfLookup $t.Serial (Find-JamfMobileDevice $t.Serial) }
+                catch { $u.GoogleDev.Text = "COULD NOT LOOK IT UP IN JAMF`r`n`r`n$($_.Exception.Message)" }
+            }
+            elseif (${function:Test-JamfType} -and (Test-JamfType $ty)) { $u.GoogleDev.Text = "$(Get-NotInGoogleText $t.AssetId)`r`n`r`nSign in to Jamf (Setup > Jamf sign-in...) to see it in Jamf." }
+            else { $u.GoogleDev.Text = Get-NotInGoogleText $t.AssetId }
+        }
         elseif (-not (Read-GoogleSignIn)) { $u.GoogleDev.Text = 'Not signed in to Google. Press Google sign-in... (top right).' }
         else {
             & $u.Say $u.GoogleDev 'Looking it up in Google...'
