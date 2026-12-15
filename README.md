@@ -2233,6 +2233,10 @@ before, just slower (`$script:NativeReady` is false).
   looked up. A third rule set to keep in step with `Update-RowItem` and
   `Set-RowStyle`; `$script:NoNativeRows = $true` turns it off. `ShortTime` is
   `Format-ShortTime`.
+- `[AssetTagger.Native.Rows]::Counts(...)`: `Update-Counters`' tally (pool
+  devices tagged, spares, out of service, not collected) with the rules of
+  `Get-DeviceCondition` and `Test-SpareDevice`; keep them in step. About 18 ms
+  instead of 300-600 ms on every scan. `$script:NoNativeRows` turns it off too.
 - `[AssetTagger.Native.Records]::Problems(...)`: the start-up record check
   (`Get-RecordProblems`; `Get-RecordProblemsPs` is the PowerShell one, used
   when the helpers aren't loaded). Same problems, same wording, row numbers and
@@ -2242,7 +2246,9 @@ before, just slower (`$script:NativeReady` is false).
   System.Windows.Forms for these (`$script:NativeRefs`).
 
 The `NativeRows` suite builds every mode's list with and without the row
-filler and compares every cell, colour and font. The `Native` suite also
+filler and compares every cell, colour and font, and the counters line with
+and without the compiled tally (with made-up spares and devices out of
+service). The `Native` suite also
 compares the two record checks on the test records and on made-up broken
 logs. It checks the CSV reader and `Import-CsvFile` against
 `Import-Csv` (including the quote and spacing rules), `Find-CsvRows` with and

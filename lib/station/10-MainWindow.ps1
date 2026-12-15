@@ -1052,7 +1052,13 @@ function Get-FreeDeviceText {
 function Update-Counters {
     $total = $script:Pool.Count
     $left = $script:Queue.Count
-    $done = @($script:Pool | Where-Object { $script:AssignedById.ContainsKey($_) }).Count
+    # The tally, compiled when it can be (02b-Native.ps1): every tagged device
+    # is looked at on each scan.
+    $tally = $null
+    if ($script:NativeReady -and -not $script:NoNativeRows -and ('AssetTagger.Native.Rows' -as [type])) {
+        try { $tally = [AssetTagger.Native.Rows]::Counts($script:AssignedById, $script:ConditionByAsset, $script:ReturnedAssets, $script:IssuedByAsset, $script:CartByAsset, [object[]]@($script:Pool)) } catch { $tally = $null }
+    }
+    $done = if ($tally) { $tally[0] } else { @($script:Pool | Where-Object { $script:AssignedById.ContainsKey($_) }).Count }
     $next = if ($script:NextId) { $script:NextId } else { '(none)' }
     # Devices from an older list: those tagged (outside the pool), and those
     # still waiting for a scan.
@@ -1060,9 +1066,12 @@ function Update-Counters {
     $wait = if (${function:Get-OldListWaitingCount}) { Get-OldListWaitingCount } else { 0 }
     $old = if ($outside -gt 0 -or $wait -gt 0) { "     Old list: $outside" + $(if ($wait) { " (+$wait waiting)" } else { '' }) } else { '' }
     $spare = 0; $out = 0; $unc = 0
-    foreach ($k in @($script:AssignedById.Keys)) {
-        $c = Get-DeviceCondition $k
-        if ($c) { if ($c.Status -eq 'NotCollected') { $unc++ } else { $out++ } } elseif (Test-SpareDevice $k) { $spare++ }
+    if ($tally) { $spare = $tally[1]; $out = $tally[2]; $unc = $tally[3] }
+    else {
+        foreach ($k in @($script:AssignedById.Keys)) {
+            $c = Get-DeviceCondition $k
+            if ($c) { if ($c.Status -eq 'NotCollected') { $unc++ } else { $out++ } } elseif (Test-SpareDevice $k) { $spare++ }
+        }
     }
     $svc = ''
     if ($spare -gt 0) { $svc += "     Spares: $spare" }

@@ -241,6 +241,34 @@ namespace AssetTagger.Native {
             return l.ToString(fmt, System.Globalization.CultureInfo.InvariantCulture);
         }
 
+        // Update-Counters' tally, as Get-DeviceCondition and Test-SpareDevice
+        // decide it: { pool devices tagged, spares, out of service, not collected }.
+        public static int[] Counts(IDictionary assignedById, IDictionary conditionByAsset, IDictionary returnedAssets,
+                                   IDictionary issuedByAsset, IDictionary cartByAsset, object[] pool) {
+            int done = 0, spare = 0, outOf = 0, unc = 0;
+            if (assignedById == null) return new int[] { 0, 0, 0, 0 };
+            if (pool != null) {
+                foreach (object o in pool) {
+                    object x = o is PSObject ? ((PSObject)o).BaseObject : o;
+                    if (x != null && assignedById.Contains(x)) done++;
+                }
+            }
+            foreach (object ko in assignedById.Keys) {
+                string k = Str(ko);
+                object cond = null;
+                if (Has(conditionByAsset, k)) {
+                    cond = conditionByAsset[k];
+                    string cs = Str(Prop(cond, "Serial"));
+                    string now = Str(assignedById[k]);
+                    if (cs.Length > 0 && now.Length > 0 && !string.Equals(cs, now, StringComparison.CurrentCultureIgnoreCase)) cond = null;
+                }
+                if (cond != null) {
+                    if (string.Equals(Str(Prop(cond, "Status")), "NotCollected", StringComparison.CurrentCultureIgnoreCase)) unc++; else outOf++;
+                } else if (Has(returnedAssets, k) && !Has(issuedByAsset, k) && !Has(cartByAsset, k)) spare++;
+            }
+            return new int[] { done, spare, outOf, unc };
+        }
+
         public static bool TryFill(System.Windows.Forms.ListViewItem item, string id, RowContext c) {
             if (item == null || id == null || item.SubItems.Count < 9) return false;
             bool assigned = Has(c.AssignedById, id);

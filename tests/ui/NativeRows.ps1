@@ -68,6 +68,33 @@ finally {
     Set-ScanMode $keepMode -Quiet; Build-PoolView
 }
 
+# The counters line: the compiled tally and PowerShell's say the same,
+# with spares, devices out of service, not collected, and a condition left
+# behind by another device on the same asset ID (made in memory only).
+$keepCond = $script:ConditionByAsset.Clone(); $keepRet = $script:ReturnedAssets.Clone(); $keepIss = $script:IssuedByAsset.Clone()
+try {
+    $plain = @($script:AssignedById.Keys | Where-Object { -not $script:IssuedByAsset.ContainsKey($_) -and -not ($script:CartByAsset -and $script:CartByAsset.ContainsKey($_)) -and -not $script:ConditionByAsset.ContainsKey($_) } | Sort-Object | Select-Object -First 6)
+    if ($plain.Count -ge 6) {
+        $script:ReturnedAssets[$plain[0]] = $true; $script:ReturnedAssets[$plain[1]] = $true
+        $script:ConditionByAsset[$plain[2]] = [pscustomobject]@{ Status = 'Broken'; Serial = [string]$script:AssignedById[$plain[2]]; Note = 'test' }
+        $script:ConditionByAsset[$plain[3]] = [pscustomobject]@{ Status = 'NotCollected'; Serial = ''; Note = '' }
+        $script:ConditionByAsset[$plain[4]] = [pscustomobject]@{ Status = 'Decommissioned'; Serial = 'NOT-THIS-ONE'; Note = '' }
+        $script:ReturnedAssets[$plain[4]] = $true
+        $script:ReturnedAssets[$plain[5]] = $true; $script:IssuedByAsset[$plain[5]] = [pscustomobject]@{ StudentId = 'STU900001'; Name = 'Uitest Student' }
+    }
+    $script:NoNativeRows = $true; Update-Counters; $ps = $lblCount.Text
+    $script:NoNativeRows = $false; Update-Counters; $nat = $lblCount.Text
+    XCheck 'counters line: compiled tally as PowerShell' ($nat -eq $ps -and $nat -like 'Pool: *') "compiled '$nat' / PowerShell '$ps'"
+    XCheck '  the test devices are in it' ($plain.Count -lt 6 -or ($nat -like '*Spares:*' -and $nat -like '*Not collected:*' -and $nat -like '*Out of service:*')) $nat
+    $c = [AssetTagger.Native.Rows]::Counts(@{}, $null, $null, $null, $null, @())
+    XCheck '  empty tables: all zero' ((@($c) -join ',') -eq '0,0,0,0') (@($c) -join ',')
+}
+finally {
+    $script:NoNativeRows = $false
+    $script:ConditionByAsset = $keepCond; $script:ReturnedAssets = $keepRet; $script:IssuedByAsset = $keepIss
+    Update-Counters
+}
+
 # Format-ShortTime and the compiled one agree.
 foreach ($t in @('2026-12-11T14:42:05Z', '2025-01-02T03:04:05Z', '', 'nonsense', '12/11/2026 14:42:05')) {
     XCheck "short time '$t': the same" ((Format-ShortTime $t) -eq [AssetTagger.Native.Rows]::ShortTime($t)) "$(Format-ShortTime $t) vs $([AssetTagger.Native.Rows]::ShortTime($t))"
