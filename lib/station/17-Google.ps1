@@ -972,6 +972,9 @@ function New-GoogleDialog {
     $btnUp.Location = New-Object System.Drawing.Point(16, 422); $btnUp.Size = New-Object System.Drawing.Size(140, 32)
     $btnUp.Enabled = $false
     $dlg.Controls.Add($btnUp)
+    # Resizable: the result takes the extra room; the lookup box widens.
+    Set-DialogSizable $dlg $out
+    $txt.Anchor = 'Top,Left,Right'
 
     # Kept in $script:GoogleUi: the click handlers run after this function returns.
     $script:GoogleUi = @{ Dialog = $dlg; Who = $who; SignIn = $btnIn; SignOut = $btnOut; Text = $txt; Lookup = $btnGo; Result = $out; Close = $close; Update = $btnUp; Last = $null }
@@ -1115,6 +1118,9 @@ function New-GoogleUpdateDialog {
     $close.Location = New-Object System.Drawing.Point(708, 394); $close.Size = New-Object System.Drawing.Size(96, 32)
     $dlg.Controls.Add($close)
     $dlg.CancelButton = $close
+    # Resizable: the notes take the extra height, the list the extra width.
+    Set-DialogSizable $dlg $info -Split 0.7
+    Enable-ListFill $lv -Fill 2
 
     $script:GoogleUpd = @{ Dialog = $dlg; List = $lv; Info = $info; Send = $send; Close = $close; Rows = $rows; AssetId = $AssetId; Device = $Device; Result = $null }
     $script:GoogleUpd.Sync = {

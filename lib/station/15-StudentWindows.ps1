@@ -544,6 +544,8 @@ function Show-DeviceDialog {
     $btnClose.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
     $dlg.Controls.Add($btnClose)
     $dlg.CancelButton = $btnClose
+    # Resizable: the history list takes the extra room.
+    Set-DialogSizable $dlg $lv
 
     $refresh = {
         $a = $st.AssetId
@@ -599,8 +601,9 @@ function Show-DeviceDialog {
         $btnService.Text = if ($cond -and $cond.Status -eq 'NotCollected') { 'Collected - make it a spare...' } else { 'Back in service as a spare...' }
         $btnBroken.Visible = -not $held -and -not $cond
         $btnRetire.Visible = -not $held -and -not ($cond -and $cond.Status -eq 'Decommissioned')
-        if ($cond -and $cond.Status -eq 'Broken') { $btnRetire.Location = New-Object System.Drawing.Point(224, 394) }
-        else { $btnRetire.Location = New-Object System.Drawing.Point(154, 476) }
+        # From the rows' own positions, which move when the window is resized.
+        if ($cond -and $cond.Status -eq 'Broken') { $btnRetire.Location = New-Object System.Drawing.Point(224, $btnCheckIn.Top) }
+        else { $btnRetire.Location = New-Object System.Drawing.Point(154, $btnBroken.Top) }
         $btnHand.Text = if ($cfg.PrintStudentLabel) { 'Hand out and print' } else { 'Hand out' }
     }
     $preview = {

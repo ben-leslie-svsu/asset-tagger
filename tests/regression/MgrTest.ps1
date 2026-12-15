@@ -103,7 +103,7 @@ $script:PreviewAnswer = @{ Path = $PvPng; Reason = ''; Cached = $true }
 function Get-LabelPreview { param($Profile, [switch]$Refresh) return $script:PreviewAnswer }
 
 foreach ($fn in @('New-LabelProfile','Get-LabelProfile','Sync-ProfileToConfig','Set-ActiveProfile',
-                  'Get-ProfileSummary','Show-NamePrompt','Show-LabelManager')) {
+                  'Get-ProfileSummary','Show-NamePrompt','Show-LabelManager','Set-DialogSizable')) {
     . ([scriptblock]::Create((Get-FunctionText $src $fn)))
 }
 

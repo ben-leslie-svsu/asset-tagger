@@ -278,6 +278,9 @@ function Show-RecycleWindow {
     $close = New-ManButton $dlg 'btnRecycleClose' 'Close' 868 658 96 32
     $close.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
     $dlg.CancelButton = $close
+    # Resizable: the list takes the extra room, Last user the extra width.
+    Set-DialogSizable $dlg $lv
+    Enable-ListFill $lv -Fill 4
 
     $script:RecycleUi = @{ Dialog = $dlg; Scan = $txtScan; Lookup = $btnLook; Count = $lblN; List = $lv; All = $btnAll; None = $btnNone
         Remove = $btnRemove; Clear = $btnClear; Again = $btnAgain; Comment = $txtCom; Reason = $cbo; Decom = $chk

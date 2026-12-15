@@ -401,6 +401,8 @@ function Show-OuPicker {
     $cancel.Location = New-Object System.Drawing.Point(446, 454); $cancel.Size = New-Object System.Drawing.Size(100, 32)
     $dlg.Controls.Add($cancel)
     $dlg.AcceptButton = $ok; $dlg.CancelButton = $cancel
+    # Resizable: the OU list takes the extra room.
+    Set-DialogSizable $dlg $clb
     try {
         if ($Test) { $null = $dlg.Handle; $res = & $Test $dlg }
         else { $res = $dlg.ShowDialog($form) }

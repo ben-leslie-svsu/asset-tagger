@@ -318,6 +318,9 @@ $lvPool.Anchor = 'Top,Bottom,Left,Right'
 $colType = $lvPool.Columns.Add('Type', 96)
 $colType.DisplayIndex = 3
 $form.Controls.Add($lvPool)
+# The columns fill the list's width: Issued to takes what's left over, and in
+# a narrower window they all shrink a little before it scrolls sideways.
+Enable-ListFill $lvPool -Fill 5 -Floor 0.8
 
 # Click a column header to sort the list by it; click again to reverse
 # (AssetTagger.ListSorter, 08b-Theme.ps1). The sort stays through rebuilds;
@@ -339,10 +342,10 @@ function Update-PoolColumns {
     # or widen the window).
     if ($script:ScanMode -in 'HandOut', 'CheckIn') {
         $lvPool.Columns[4].Text = 'Google updated'
-        if ($lvPool.Columns[6].Width -eq 0) { $lvPool.Columns[4].Width = 150; $lvPool.Columns[6].Width = 200; $lvPool.Columns[7].Width = 140 }
+        if ((Get-ListColumnBase $lvPool 6) -eq 0) { Set-ListColumnBase $lvPool @{ 4 = 150; 6 = 200; 7 = 140 } }
     } else {
         $lvPool.Columns[4].Text = 'Tagged (UTC)'
-        $lvPool.Columns[4].Width = 160; $lvPool.Columns[6].Width = 0; $lvPool.Columns[7].Width = 0
+        Set-ListColumnBase $lvPool @{ 4 = 160; 6 = 0; 7 = 0 }
     }
 }
 

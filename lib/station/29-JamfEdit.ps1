@@ -411,6 +411,9 @@ function New-JamfUpdateDialog {
     $close = Add-DialogControl $dlg 'Button' '' 'Cancel' 708 394 96 32
     $close.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
     $dlg.CancelButton = $close
+    # Resizable: the notes take the extra height, the list the extra width.
+    Set-DialogSizable $dlg $info -Split 0.7
+    Enable-ListFill $lv -Fill 2
     $script:JamfUpd = @{ Dialog = $dlg; List = $lv; Info = $info; Send = $send; Close = $close; Rows = $rows; AssetId = $AssetId; Device = $Device; Result = $null
                          Building = $cboB; Room = $txtR; Orig = @{} }
     $script:JamfUpd.SetByHand = {

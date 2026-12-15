@@ -1812,7 +1812,36 @@ notes also go on the station's Decommissioned mark.
 
 The Carts tab lays itself out for its size (`Set-CartsLayout`, on the tab
 page's Resize): two half-width columns, lists about half the height, never
-smaller than the original 860 x 520 layout.
+smaller than the original 860 x 520 layout. The other tabs do the same
+(`Set-DeviceLayout`, `Set-BatchLayout`, `Set-ReportsLayout`, all with `-Size`
+for the tests): Device puts the two records side by side at half the width
+each, with 70% of the extra height going to them and the rest to the result
+box; Batch widens its list by 30% of the extra width and gives the results the
+rest; Reports fills the page with the list.
+
+### Resizing (`08b-Theme.ps1`)
+
+- `Enable-ListFill $List -Fill n [-Floor f]`: the columns keep their base
+  widths (the ones they were made with) and column `n` takes the leftover
+  width. When the columns are wider than the list, they all shrink by the same
+  amount, down to `f` of their base widths (1.0 = never shrink), and then the
+  list scrolls. Room is always left for a vertical scrollbar. Dragging a
+  column's edge sets that column's base; `Set-ListColumnBase $List @{ n = w }`
+  does it in code (0 hides a column) and `Get-ListColumnBase` reads it. Used for
+  the main list (Issued to, floor 0.8), Reports (Issue), Recycle (Last user)
+  and the Update Google and Update Jamf field lists.
+- `Set-DialogSizable $Dialog $Grow [-Split 0.5]`: a Sizable window whose
+  minimum size is the size it was made at. `$Grow` gets all four anchors.
+  Every other top-level control is anchored by where it sits relative to
+  `$Grow`:
+  - below it: moves with the bottom edge;
+  - starting right of `-Split` of its width: moves with the right edge;
+  - reaching its right edge: stretches sideways;
+  - beside it and as tall as it: stretches downwards.
+
+  Call it once the controls are in place. A control that code moves later must
+  be placed from another control's position, not from fixed numbers (see the
+  device window's Retire button).
 
 Putting a device in a cart (Carts tab, Device tab, `Invoke-CartBatch`) calls
 `Invoke-CartGoogleSync` when Update Google is ticked: `Invoke-StationGoogleSync

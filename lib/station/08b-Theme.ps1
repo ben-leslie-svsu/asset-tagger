@@ -374,6 +374,98 @@ function Set-StationTheme($Root) {
     }
 }
 
+# ---------------------------------------------------------------- resizing
+# Lists whose columns fill their width. Each column keeps the width it was
+# made with (its base); one column (-Fill) takes whatever is left over, so a
+# wider window shows more of it instead of blank space. Narrower than the
+# columns add up to, they shrink together, down to -Floor of their base
+# widths, and then the list scrolls sideways. Dragging a column's edge sets
+# that column's base; a hidden column (width 0) stays hidden.
+$script:ListFill = @{}
+
+function Enable-ListFill($List, [int]$Fill, [double]$Floor = 1.0) {
+    $bases = New-Object 'int[]' $List.Columns.Count
+    for ($i = 0; $i -lt $bases.Count; $i++) { $bases[$i] = $List.Columns[$i].Width }
+    $script:ListFill[$List] = @{ Bases = $bases; Fill = $Fill; Floor = $Floor; Busy = $false }
+    $List.Add_Resize({ param($s, $e) Update-ListFill $s })
+    $List.Add_ColumnWidthChanged({
+        param($s, $e)
+        $f = $script:ListFill[$s]
+        if (-not $f -or $f.Busy -or $e.ColumnIndex -eq $f.Fill -or $e.ColumnIndex -ge $f.Bases.Count) { return }
+        $f.Bases[$e.ColumnIndex] = $s.Columns[$e.ColumnIndex].Width
+        Update-ListFill $s
+    })
+    Update-ListFill $List
+}
+
+function Set-ListColumnBase($List, [hashtable]$Widths) {
+    # @{ column = width }: new base widths (0 hides a column), then refit.
+    $f = $script:ListFill[$List]
+    foreach ($k in $Widths.Keys) {
+        if ($f) { $f.Bases[[int]$k] = [int]$Widths[$k] } else { $List.Columns[[int]$k].Width = [int]$Widths[$k] }
+    }
+    if ($f) { Update-ListFill $List }
+}
+
+function Get-ListColumnBase($List, [int]$Column) {
+    $f = $script:ListFill[$List]
+    if ($f) { return $f.Bases[$Column] }
+    return $List.Columns[$Column].Width
+}
+
+function Update-ListFill($List, [int]$Width = -1) {
+    # -Width: fit for that list width (the tests).
+    $f = $script:ListFill[$List]
+    if (-not $f -or $f.Busy) { return }
+    $b = $f.Bases
+    $total = 0; foreach ($x in $b) { $total += $x }
+    if ($total -le 0) { return }
+    $w = if ($Width -ge 0) { $Width } else { $List.Width }
+    # Room for the border and a vertical scrollbar, so filling never brings
+    # on a sideways one when the list grows long enough to scroll.
+    $avail = $w - 4 - [System.Windows.Forms.SystemInformation]::VerticalScrollBarWidth
+    $scale = 1.0
+    if ($avail -lt $total) { $scale = [Math]::Max($f.Floor, $avail / $total) }
+    $widths = New-Object 'int[]' $b.Count
+    $sum = 0
+    for ($i = 0; $i -lt $b.Count; $i++) { $widths[$i] = [int][Math]::Floor($b[$i] * $scale); $sum += $widths[$i] }
+    if ($b[$f.Fill] -gt 0 -and $sum -lt $avail) { $widths[$f.Fill] += $avail - $sum }
+    $f.Busy = $true
+    try {
+        $List.BeginUpdate()
+        for ($i = 0; $i -lt $b.Count; $i++) { if ($List.Columns[$i].Width -ne $widths[$i]) { $List.Columns[$i].Width = $widths[$i] } }
+    }
+    finally { $List.EndUpdate(); $f.Busy = $false }
+}
+
+function Set-DialogSizable($Dialog, $Grow, [double]$Split = 0.5) {
+    # A window that can be resized, never smaller than it was made, with
+    # -Grow (its main list or text) taking the extra room. Call it once every
+    # control is in place; the others are anchored by where they sit:
+    #   below -Grow                      move down with the bottom edge
+    #   starting right of -Split of its
+    #     width (or right of it)          move with the right edge
+    #   reaching its right edge          stretch sideways
+    #   beside it, as tall as it         stretch downwards
+    # A control placed again later should be placed from another control's
+    # position, not from fixed numbers.
+    $Dialog.FormBorderStyle = 'Sizable'
+    $Dialog.MaximizeBox = $true
+    $Dialog.SizeGripStyle = 'Show'
+    $Dialog.MinimumSize = $Dialog.Size
+    $g = $Grow.Bounds
+    $mid = $g.Left + [int]($g.Width * $Split)
+    foreach ($c in @($Dialog.Controls)) {
+        if ([object]::ReferenceEquals($c, $Grow)) { $c.Anchor = 'Top,Bottom,Left,Right'; continue }
+        $v = if ($c.Top -ge $g.Bottom - 2) { 'Bottom' }
+             elseif ($c.Bottom -gt $g.Top + 2 -and $c.Bottom -ge $g.Bottom - 6) { 'Top,Bottom' }
+             else { 'Top' }
+        $h = if ($c.Left -ge $mid) { 'Right' }
+             elseif ($c.Right -ge $g.Right - 6) { 'Left,Right' }
+             else { 'Left' }
+        $c.Anchor = "$v,$h"
+    }
+}
 function Register-StationForm($Form) {
     # Every window calls this once it is made: the look is applied as it
     # loads, when all its controls are in place.

@@ -1014,6 +1014,8 @@ function Show-LabelManager {
     $btnClose.DialogResult = [System.Windows.Forms.DialogResult]::OK
     $dlg.Controls.Add($btnClose)
     $dlg.CancelButton = $btnClose
+    # Resizable: the preview takes the extra room, the list the extra width.
+    Set-DialogSizable $dlg $pvBox
 
     $st = @{ Result = $null }
 

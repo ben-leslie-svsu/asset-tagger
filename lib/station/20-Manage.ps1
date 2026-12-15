@@ -83,6 +83,70 @@ function Set-CartsLayout {
     $c.Slots.Columns[3].Width = [Math]::Max(150, $col - 242 - 24)
 }
 
+# The other three tabs grow the same way (the page's Resize). Each is never
+# smaller than the old fixed layout (866 x 520); -Size lays out for that size
+# (the tests).
+function Get-ManPageSize($Page, $Size) {
+    $sz = if ($Size) { $Size } else { $Page.ClientSize }
+    return @([Math]::Max(866, $sz.Width), [Math]::Max(520, $sz.Height))
+}
+
+function Set-DeviceLayout {
+    # The station's record and Google's (or Jamf's) side by side, each half
+    # the width; the two records take most of the extra height, the result
+    # box the rest.
+    param($Size = $null)
+    $u = $script:ManUi
+    if (-not $u -or -not $u.DevPage) { return }
+    $W, $H = Get-ManPageSize $u.DevPage $Size
+    $col = [int](($W - 28) / 2); $xR = 18 + $col
+    $u.Dev.Width = [Math]::Min(900, $W - 266)
+    $u.Find.Left = $u.Dev.Right + 8
+    $tH = 290 + [int](($H - 520) * 0.7)
+    $u.Station.SetBounds(10, 92, $col, $tH - 36)
+    $u.DevMaint.Top = 92 + $tH - 30; $u.DevTouches.Top = $u.DevMaint.Top
+    $u.GoogleHead.Left = $xR
+    $u.GoogleDev.SetBounds($xR, 92, $W - 10 - $xR, $tH)
+    $yB = 92 + $tH + 8
+    foreach ($b in @($u.DevUpdate, $u.DevCartIn, $u.DevCartOut, $u.DevDisable, $u.DevReenable, $u.DevDeprovision, $u.DevWipeUsers, $u.DevReboot)) { $b.Top = $yB }
+    $u.DevResult.SetBounds(10, $yB + 38, $W - 20, $H - 12 - ($yB + 38))
+}
+
+function Set-BatchLayout {
+    # The scanned list on the left (a little wider in a big window), the
+    # action and its results taking the rest.
+    param($Size = $null)
+    $u = $script:ManUi
+    if (-not $u -or -not $u.BatchPage) { return }
+    $W, $H = Get-ManPageSize $u.BatchPage $Size
+    $lw = 300 + [int](($W - 866) * 0.3)
+    $x = 10 + $lw + 16; $rw = $W - 10 - $x
+    $u.List.SetBounds(10, 30, $lw, $H - 76)
+    $u.ListCount.Top = $H - 36
+    $u.ListClear.SetBounds(10 + $lw - 100, $H - 42, 100, $u.ListClear.Height)
+    $u.DoLabel.Left = $x
+    $u.Action.SetBounds($x, 30, $rw - 170, $u.Action.Height)
+    $u.Run.Left = $x + $rw - 160
+    $u.ParamLabel.SetBounds($x, 64, $rw, $u.ParamLabel.Height)
+    $u.Ou.SetBounds($x, 84, $rw, $u.Ou.Height)
+    $u.Cart.Left = $x
+    $u.BatchResult.SetBounds($x, 118, $rw, $H - 12 - 118)
+}
+
+function Set-ReportsLayout {
+    # The report list takes the whole page; its Issue column takes the spare
+    # width (Enable-ListFill).
+    param($Size = $null)
+    $u = $script:ManUi
+    if (-not $u -or -not $u.ReportPage) { return }
+    $W, $H = Get-ManPageSize $u.ReportPage $Size
+    $u.CacheLabel.Width = $W - 186
+    $u.CacheRefresh.Left = $W - 166
+    $u.ReportList.SetBounds(10, 120, $W - 20, $H - 168)
+    $u.ReportCount.Top = $H - 38
+    foreach ($b in @($u.ReportOpen, $u.ReportCopy, $u.Export, $u.ToBatch)) { $b.Top = $H - 42 }
+}
+
 function New-ManItem([string[]]$Cells, $Tag) {
     $it = New-Object System.Windows.Forms.ListViewItem([string]$Cells[0])
     for ($i = 1; $i -lt $Cells.Count; $i++) { [void]$it.SubItems.Add([string]$Cells[$i]) }
@@ -489,7 +553,7 @@ function New-ManageWindow {
     $txtL = New-ManText $pBat 'txtBatchList' 10 30 300 444 -Multi -MonoSize 11
     $lblN = New-ManLabel $pBat '0 devices' 10 484 190
     $bClr = New-ManButton $pBat 'btnBatchClear' 'Clear list' 210 478 100
-    $null = New-ManLabel $pBat 'Do this to every device on the list' 326 10 300
+    $lblDo = New-ManLabel $pBat 'Do this to every device on the list' 326 10 300
     $cboA = New-Object System.Windows.Forms.ComboBox
     $cboA.Name = 'cboBatchAction'; $cboA.DropDownStyle = 'DropDownList'
     $cboA.Location = New-Object System.Drawing.Point(326, 30); $cboA.Size = New-Object System.Drawing.Size(360, 24)
@@ -567,7 +631,14 @@ function New-ManageWindow {
         CacheLabel = $lblCache; CacheRefresh = $bRef; Report = $cboR; NumLabel = $lblNum; Number = $numR; Show = $bShow; Retry = $bRetry; ReportList = $lvR; ReportCount = $lblRc; Export = $bExp; ToBatch = $bTo
         ReportFind = $txtRf; ReportPlace = $cboRp; ReportStatus = $cboRs; ReportModel = $cboRm; ReportClear = $bRclr; ReportCopy = $bCopy; ReportOpen = $bOpen
         Target = $null; Live = $null; ReportRows = @(); ReportKind = ''; LastExport = ''; ReportItems = @(); ReportSort = $null; ReportFilling = $false
+        DevPage = $pDev; BatchPage = $pBat; ReportPage = $pRep; DoLabel = $lblDo
     }
+    # Every tab grows with the window (Set-CartsLayout and the three above).
+    Enable-ListFill $lvR -Fill 8
+    $pDev.Add_Resize({ Set-DeviceLayout })
+    $pBat.Add_Resize({ Set-BatchLayout })
+    $pRep.Add_Resize({ Set-ReportsLayout })
+    Set-DeviceLayout; Set-BatchLayout; Set-ReportsLayout
 
     # ---------------- shared
     $script:ManUi.Say = {
