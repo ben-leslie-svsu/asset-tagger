@@ -86,7 +86,9 @@ function New-StudentRecentRow([string]$StudentId, [string]$Serial, [string]$Goog
           elseif ($script:IssuedByAsset.ContainsKey($a)) { if ([string]$script:IssuedByAsset[$a].StudentId -eq $StudentId) { 'Handed out to this student' } else { 'Handed out to another student' } }
           elseif (Get-DeviceCondition $a) { Get-ConditionLabel ([string](Get-DeviceCondition $a).Status) }
           else { 'Not handed out' }
-    return [pscustomobject]@{ AssetId = $(if ($a) { $a } else { "$GoogleAssetId".Trim() }); Serial = $sn; LastSync = $LastSync; SignIn = $SignIn; Station = $st; Tagged = [bool]$a }
+    # Handed out to someone else: who (the Student tab links to them).
+    $holder = if ($a -and $script:IssuedByAsset.ContainsKey($a) -and [string]$script:IssuedByAsset[$a].StudentId -ne $StudentId) { [string]$script:IssuedByAsset[$a].StudentId } else { '' }
+    return [pscustomobject]@{ AssetId = $(if ($a) { $a } else { "$GoogleAssetId".Trim() }); Serial = $sn; LastSync = $LastSync; SignIn = $SignIn; Station = $st; Tagged = [bool]$a; HolderId = $holder }
 }
 
 function Get-StudentGoogleDevices([string]$StudentId, [string]$Mail) {
@@ -114,18 +116,20 @@ function Set-StudentLayout {
     $u.StuCount.Width = $lw
     $u.StuList.SetBounds(10, 88, $lw, $H - 98)
     $x = 10 + $lw + 10; $rw = $W - 10 - $x
-    $u.StuHead.SetBounds($x, 10, $rw, 40)
+    $u.StuHead.SetBounds($x, 6, $rw, 26)
+    $u.StuSub.SetBounds($x, 32, $rw, 20)
     $extra = $H - 520
     $dh = 200 + [int]($extra * 0.55)
     $u.StuDevLabel.SetBounds($x, 56, $rw, 20)
     $u.StuDevices.SetBounds($x, 78, $rw, $dh)
     $y = 78 + $dh + 10
-    $u.StuRecentLabel.SetBounds($x, ($y + 4), ($rw - 150), 20)
-    $u.StuGoogle.SetBounds(($x + $rw - 140), $y, 140, 26)
+    $u.StuRecentLabel.SetBounds($x, ($y + 4), ($rw - 190), 20)
+    $u.StuGoogle.SetBounds(($x + $rw - 180), $y, 180, 26)
     $u.StuRecent.SetBounds($x, $y + 30, $rw, $H - 50 - ($y + 30) - 8)
     $u.StuOpen.Location = New-Object System.Drawing.Point($x, ($H - 46))
     $u.StuHistory.Location = New-Object System.Drawing.Point(($u.StuOpen.Right + 8), ($H - 46))
-    $u.StuSay.SetBounds(($u.StuHistory.Right + 10), ($H - 40), [Math]::Max(60, $W - 10 - ($u.StuHistory.Right + 10)), 24)
+    $u.StuReason.Location = New-Object System.Drawing.Point(($u.StuHistory.Right + 8), ($H - 46))
+    $u.StuSay.SetBounds(($u.StuReason.Right + 10), ($H - 40), [Math]::Max(60, $W - 10 - ($u.StuReason.Right + 10)), 24)
 }
 
 function Add-ManageStudentTab($Page) {
@@ -135,29 +139,60 @@ function Add-ManageStudentTab($Page) {
     $find = New-ManText $Page 'txtStudentFind' 10 30 300 28 -MonoSize 12
     $cnt = New-ManLabel $Page '' 10 64 300
     $cnt.Name = 'lblStudentCount'
-    $lv = New-ManList $Page 'lvStudents' 10 88 300 422 @('Name', 160, 'ID', 70, 'Grade', 40, 'Has', 34)
+    $lv = New-ManList $Page 'lvStudents' 10 88 300 422 @('Name', 150, 'ID', 90, 'Grade', 56, 'Has', 40)
     $lv.MultiSelect = $false
-    $head = New-ManLabel $Page 'Pick a student to see their devices.' 320 10 536 40 -Bold
+    $head = New-ManLabel $Page 'Pick a student to see their devices.' 320 6 536 26 -Bold
     $head.Name = 'lblStudentHead'
+    if (${function:New-ThemeFont}) { $head.Font = New-ThemeFont 'Segoe UI Semibold' 12 }
+    # Under the name: the ID (in the label face), grade and homeroom.
+    $sub = New-ManLabel $Page '' 320 32 536 20
+    $sub.Name = 'lblStudentSub'
+    if ($script:Theme) { $sub.ForeColor = $script:Theme.Slate }
     $dl = New-ManLabel $Page 'Devices handed out here (newest first)' 320 56 536
-    $dev = New-ManList $Page 'lvStudentDevices' 320 78 536 200 @('Asset', 70, 'Serial', 110, 'Type', 90, 'Handed out', 110, 'Checked in', 110, 'By', 80)
+    $dev = New-ManList $Page 'lvStudentDevices' 320 78 536 200 @('Asset', 96, 'Serial', 104, 'Type', 80, 'Handed out', 112, 'Checked in', 112, 'By', 80, 'Reason', 170)
     $dev.MultiSelect = $false
     $rl = New-ManLabel $Page 'Recently signed in to' 320 288 536
-    $rec = New-ManList $Page 'lvStudentRecent' 320 310 536 160 @('Asset', 70, 'Serial', 110, 'Last sync', 110, 'Sign-in', 120, 'At the station', 170)
+    $rec = New-ManList $Page 'lvStudentRecent' 320 310 536 160 @('Asset', 96, 'Serial', 110, 'Last sync', 120, 'Sign-in', 160, 'At the station', 200)
     $rec.MultiSelect = $false
-    $goo = New-ManButton $Page 'btnStudentCheckGoogle' 'Check Google now' 716 284 140 26
+    $goo = New-ManButton $Page 'btnStudentCheckGoogle' 'Check Google now' 676 284 180 26
     $goo.Enabled = $false
     $open = New-ManButton $Page 'btnStudentOpenDevice' 'Open in Device tab' 320 474 140
     $hist = New-ManButton $Page 'btnStudentHistory' 'Device history page' 468 474 150
+    $why = New-ManButton $Page 'btnStudentReason' 'Set reason...' 626 474 110
     $say = New-ManLabel $Page '' 628 480 228
     $say.Name = 'lblStudentSay'
+    if ($script:ThemeReady) {
+        # Status words as coloured pills, asset IDs in the label face, and the
+        # message beside the buttons as a notice that clears itself.
+        [AssetTagger.Skin]::List($lv, 28, -1, 1, $script:FontId)
+        [AssetTagger.Skin]::List($dev, 28, 4, 0, $script:FontId)
+        [AssetTagger.Skin]::List($rec, 28, -2, 0, $script:FontId)
+        [AssetTagger.Skin]::Notice($say, 10)
+    }
+    # Columns fill the lists' width as the window grows (08b-Theme.ps1).
+    if (${function:Enable-ListFill}) { Enable-ListFill $lv 0 0.7; Enable-ListFill $dev 6 0.7; Enable-ListFill $rec 4 0.7 }
+    # Asset IDs and serials open on the Device tab; a Chromebook handed out to
+    # another student links to them.
+    if (${function:Set-ListLinks}) {
+        Set-ListLinks $dev @{ 0 = 'Device'; 1 = 'Device' }
+        Set-ListLinks $rec @{ 0 = 'Device'; 1 = 'Device'; 4 = @('Student', '^Handed out to another student$') }
+    }
     $timer = New-Object System.Windows.Forms.Timer
     $timer.Interval = 250
-    foreach ($k in @{ StuPage = $Page; StuFind = $find; StuCount = $cnt; StuList = $lv; StuHead = $head; StuDevLabel = $dl; StuDevices = $dev
-                      StuRecentLabel = $rl; StuRecent = $rec; StuGoogle = $goo; StuOpen = $open; StuHistory = $hist; StuSay = $say; StuTimer = $timer; StuId = ''; StuPick = $null }.GetEnumerator()) {
+    foreach ($k in @{ StuPage = $Page; StuFind = $find; StuCount = $cnt; StuList = $lv; StuHead = $head; StuSub = $sub; StuDevLabel = $dl; StuDevices = $dev
+                      StuRecentLabel = $rl; StuRecent = $rec; StuGoogle = $goo; StuOpen = $open; StuHistory = $hist; StuReason = $why; StuSay = $say; StuTimer = $timer; StuId = ''; StuPick = $null }.GetEnumerator()) {
         $u[$k.Key] = $k.Value
     }
 
+    $u.StuNote = {
+        # The message beside the buttons: ok (green), warn (amber), error (red)
+        # or plain.
+        param([string]$Text, [string]$Kind = '')
+        $u = $script:ManUi
+        $t = $script:Theme
+        $u.StuSay.ForeColor = if (-not $t) { [System.Drawing.SystemColors]::ControlText } else { switch ($Kind) { 'ok' { $t.Green } 'warn' { $t.Amber } 'error' { $t.Red } default { $t.Ink } } }
+        $u.StuSay.Text = $Text
+    }
     $u.DoStuSearch = {
         $u = $script:ManUi
         $u.StuTimer.Stop()
@@ -184,20 +219,23 @@ function Add-ManageStudentTab($Page) {
         $u.StuId = $Id; $u.StuPick = $null; $u.StuSay.Text = ''
         $u.StuDevices.Items.Clear(); $u.StuRecent.Items.Clear()
         $u.StuGoogle.Enabled = $false
-        if (-not $Id) { $u.StuHead.Text = 'Pick a student to see their devices.'; $u.StuRecentLabel.Text = 'Recently signed in to'; return }
+        if (-not $Id) { $u.StuHead.Text = 'Pick a student to see their devices.'; $u.StuSub.Text = ''; $u.StuRecentLabel.Text = 'Recently signed in to'; return }
         $name = if ($script:Roster.ContainsKey($Id)) { [string]$script:Roster[$Id] } else { '' }
         $i = Get-StudentInfo $Id
         $bits = @()
         if ($i -and $i.Grade) { $bits += "Grade $(Format-GradeText $i.Grade)" }
         if ($i -and $i.Homeroom) { $bits += "Homeroom $($i.Homeroom)" }
-        $u.StuHead.Text = "$(if ($name) { "$name ($Id)" } else { "$Id (not on the roster)" })$(if ($bits) { "`r`n$($bits -join ', ')" })"
+        $u.StuHead.Text = if ($name) { $name } else { "$Id (not on the roster)" }
+        $u.StuSub.Text = (@($Id) + $bits) -join "   $([char]0x00B7)   "
         $hist = @(Get-StudentDeviceHistory $Id)
         $u.StuDevices.BeginUpdate()
         foreach ($e in $hist) {
             $it = New-Object System.Windows.Forms.ListViewItem([string]$e.AssetId)
             $ty = if ($e.AssetId -and ${function:Get-DeviceType}) { [string](Get-DeviceType $e.AssetId) } else { '' }
             $in = if ($e.Now) { 'Has it now' } elseif ($e.In) { Format-ReportDate $e.In } else { '' }
-            foreach ($c in @($e.Serial, $ty, (Format-ReportDate $e.Out), $in, $e.OutBy)) { [void]$it.SubItems.Add([string]$c) }
+            foreach ($c in @($e.Serial, $ty, (Format-ReportDate $e.Out), $in, $e.OutBy, $e.Reason)) { [void]$it.SubItems.Add([string]$c) }
+            # The check-in's time: Set reason... keys the reason by it.
+            $it.Name = [string]$e.In
             if ($e.Now) { $it.Font = New-Object System.Drawing.Font($u.StuDevices.Font, [System.Drawing.FontStyle]::Bold) }
             $it.Tag = [string]$(if ($e.AssetId) { $e.AssetId } else { $e.Serial })
             [void]$u.StuDevices.Items.Add($it)
@@ -224,6 +262,7 @@ function Add-ManageStudentTab($Page) {
             $it = New-Object System.Windows.Forms.ListViewItem([string]$d.AssetId)
             foreach ($c in @($d.Serial, $(if ($d.LastSync) { Format-ShortTime $d.LastSync } else { '' }), $d.SignIn, $d.Station)) { [void]$it.SubItems.Add([string]$c) }
             $it.Tag = [string]$(if ($d.Tagged) { $d.AssetId } else { $d.Serial })
+            $it.Name = [string]$d.HolderId
             [void]$u.StuRecent.Items.Add($it)
         }
         $u.StuRecent.EndUpdate()
@@ -233,14 +272,14 @@ function Add-ManageStudentTab($Page) {
         # live (the student's account email goes to Google as the search).
         # Shown only; nothing is saved and the issued-to student never changes.
         $u = $script:ManUi
-        if (-not $u.StuId) { $u.StuSay.Text = 'Pick a student first.'; return $null }
+        if (-not $u.StuId) { & $u.StuNote 'Pick a student first.' 'warn'; return $null }
         $mail = Get-StudentMailGuess $u.StuId
-        if (-not $mail) { $u.StuSay.Text = 'The student''s Google account isn''t known.'; return $null }
-        if (-not (Read-GoogleSignIn)) { $u.StuSay.Text = 'Sign in to Google first (Google sign-in... at the top right).'; return $null }
-        $u.StuSay.Text = 'Asking Google...'
+        if (-not $mail) { & $u.StuNote 'The student''s Google account isn''t known.' 'warn'; return $null }
+        if (-not (Read-GoogleSignIn)) { & $u.StuNote 'Sign in to Google first (Google sign-in... at the top right).' 'warn'; return $null }
+        & $u.StuNote 'Asking Google...'
         [System.Windows.Forms.Cursor]::Current = [System.Windows.Forms.Cursors]::WaitCursor
         try { $rows = @(Get-StudentGoogleDevices $u.StuId $mail) }
-        catch { $u.StuSay.Text = "Google: $($_.Exception.Message)"; return $null }
+        catch { & $u.StuNote "Google: $($_.Exception.Message)" 'error'; return $null }
         finally { [System.Windows.Forms.Cursor]::Current = [System.Windows.Forms.Cursors]::Default }
         & $u.FillStuRecent $rows
         $n = $rows.Count
@@ -253,16 +292,34 @@ function Add-ManageStudentTab($Page) {
         # The device picked in either list, on the Device tab (looked up there).
         $u = $script:ManUi
         $v = if ($u.StuPick) { [string]$u.StuPick } else { '' }
-        if (-not $v) { $u.StuSay.Text = 'Pick a device first.'; return }
+        if (-not $v) { & $u.StuNote 'Pick a device first.' 'warn'; return }
         $u.Tabs.SelectedTab = $u.DevPage
         $u.Dev.Text = $v
         & $u.DoFind
     }
+    $u.DoStuReason = {
+        # Set reason...: why the picked device came back (add one, or fix it).
+        $u = $script:ManUi
+        if (-not $u.StuId) { & $u.StuNote 'Pick a student first.' 'warn'; return $null }
+        if ($u.StuDevices.SelectedItems.Count -ne 1) { & $u.StuNote 'Pick a device in the list above first.' 'warn'; return $null }
+        $it = $u.StuDevices.SelectedItems[0]
+        $a = [string]$it.Text; $at = [string]$it.Name
+        if (-not $a -or -not $at) { & $u.StuNote "$(if ($a) { $a } else { 'That device' }) hasn't been checked in, so there's no reason to give." 'warn'; return $null }
+        $was = [string]$it.SubItems[6].Text
+        $msg = "$a was checked in from $(Format-Student ([pscustomobject]@{ Id = $u.StuId; Name = [string]$script:Roster[$u.StuId] })) on $(Format-ReportDate $at).$(if ($was) { "`r`n`r`nNow: $was" })`r`n`r`nWhy did it come back?"
+        $why = Read-ReturnReason -AssetId $a -Message $msg
+        if (-not $why) { & $u.StuNote 'Nothing changed.'; return $null }
+        try { $why = Set-ReturnReason -AssetId $a -StudentId $u.StuId -At $at -Reason $why }
+        catch { & $u.StuNote "Not saved: $($_.Exception.Message)" 'error'; return $null }
+        $it.SubItems[6].Text = $why
+        & $u.StuNote "Reason saved for $a." 'ok'
+        return $why
+    }
     $u.DoStuHistory = {
         $u = $script:ManUi
-        if (-not $u.StuId) { $u.StuSay.Text = 'Pick a student first.'; return $null }
+        if (-not $u.StuId) { & $u.StuNote 'Pick a student first.' 'warn'; return $null }
         $out = Export-StudentHistory $u.StuId
-        $u.StuSay.Text = "Opening $([IO.Path]::GetFileName($out.Path))."
+        & $u.StuNote "Opening $([IO.Path]::GetFileName($out.Path))." 'ok'
         if (-not $UiTest) { Start-Process $out.Path }
         return $out
     }
@@ -292,6 +349,7 @@ function Add-ManageStudentTab($Page) {
     $goo.Add_Click({ $null = & $script:ManUi.DoStuGoogle })
     $open.Add_Click({ & $script:ManUi.DoStuOpen })
     $hist.Add_Click({ $null = & $script:ManUi.DoStuHistory })
+    $why.Add_Click({ $null = & $script:ManUi.DoStuReason })
     $Page.Add_Resize({ Set-StudentLayout })
     Set-StudentLayout
 }

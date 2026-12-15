@@ -664,8 +664,8 @@ $miManage.PerformClick()
 XCheck 'right-click > Manage this device: that device' ($script:ManageOn -and $h.Dev.Text -eq $a2 -and $h.Tabs.SelectedIndex -eq 0 -and $h.Station.Text -like "ASSET $a2*") "$($h.Dev.Text)"
 $h.Tabs.SelectedIndex = 1
 XCheck '  dialogs open over the main window' ($script:ManUi.Form -eq $form)
-XMouse $script:ModeButtons[0]
-XCheck '  Tag devices: out of Manage' (-not $script:ManageOn -and $script:ScanMode -eq 'Tag')
+$XClick.Invoke($h.TagNew, @([EventArgs]::Empty))
+XCheck '  Tag new devices (on the tab bar): out of Manage, tagging' (-not $script:ManageOn -and $script:ScanMode -eq 'Tag' -and $h.TagNew.Parent -eq $h.TabStrip -and $lblStatus.Text -eq 'TAG NEW DEVICES')
 
 Remove-Item -LiteralPath $cf -ErrorAction SilentlyContinue
 Write-Host "$script:XPass passed, $script:XFail failed"

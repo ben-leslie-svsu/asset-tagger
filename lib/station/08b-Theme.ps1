@@ -26,6 +26,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace AssetTagger {
@@ -36,6 +37,112 @@ public static class Skin {
     public static Color Rule = Color.FromArgb(205, 211, 218);
     public static Color Accent = Color.FromArgb(31, 95, 191);
     public static int Radius = 8;
+
+    // ---- icons: Windows' own icon font (Segoe Fluent Icons on Windows 11,
+    // Segoe MDL2 Assets on Windows 10), so there are no image files. Null
+    // when neither is there: buttons and tabs are then text only.
+    static Font iconFont; static bool iconTried;
+    public static Font IconFont {
+        get {
+            if (!iconTried) {
+                iconTried = true;
+                foreach (string n in new string[] { "Segoe Fluent Icons", "Segoe MDL2 Assets" }) {
+                    try { Font f = new Font(n, 10f); if (f.Name == n) { iconFont = f; break; } f.Dispose(); } catch { }
+                }
+            }
+            return iconFont;
+        }
+    }
+    // Button name -> glyph (set from PowerShell, $script:ThemeIcons).
+    public static Dictionary<string, string> Icons = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+    // A button's shortcut key, by button name, drawn in a small box at its
+    // right ("F2", "Ctrl+G"). Left off when the button is too narrow for it.
+    public static Dictionary<string, string> KeyHints = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+    public static Font KeyFont = new Font("Segoe UI", 7.5f);
+
+    // ---- the window frame (Windows 11): graphite title bar, white title,
+    // rounded corners. Windows 10 ignores these, and nothing else changes.
+    [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+    static int ColorRef(Color c) { return c.R | (c.G << 8) | (c.B << 16); }
+    public static void Frame(Form f) {
+        if (f.IsHandleCreated) ApplyFrame(f);
+        f.HandleCreated += delegate { ApplyFrame(f); };
+    }
+    static void ApplyFrame(Form f) {
+        try {
+            int round = 2, caption = ColorRef(Ink), text = ColorRef(Color.White), border = ColorRef(Ink);
+            DwmSetWindowAttribute(f.Handle, 33, ref round, 4);     // DWMWA_WINDOW_CORNER_PREFERENCE: round
+            DwmSetWindowAttribute(f.Handle, 35, ref caption, 4);   // DWMWA_CAPTION_COLOR
+            DwmSetWindowAttribute(f.Handle, 36, ref text, 4);      // DWMWA_TEXT_COLOR
+            DwmSetWindowAttribute(f.Handle, 34, ref border, 4);    // DWMWA_BORDER_COLOR
+        } catch { }
+    }
+
+    // ---- a notice: a label that shows its text on a soft coloured band
+    // (green, amber or red by its ForeColor; blue-grey otherwise) and hides
+    // the text again after a while.
+    public static void Notice(Label l, int seconds) {
+        l.AutoSize = false;
+        l.TextAlign = ContentAlignment.MiddleLeft;
+        l.Padding = new Padding(8, 0, 8, 0);
+        Timer t = new Timer();
+        t.Interval = Math.Max(1, seconds) * 1000;
+        t.Tick += delegate { t.Stop(); if (!l.IsDisposed) l.Text = ""; };
+        l.TextChanged += delegate { t.Stop(); l.Invalidate(); if (l.Text.Length > 0 && seconds > 0) t.Start(); };
+        l.Disposed += delegate { t.Dispose(); };
+        l.Paint += delegate(object sender, PaintEventArgs e) {
+            Graphics g = e.Graphics;
+            g.Clear(Behind(l));
+            if (l.Text.Length == 0) return;
+            Color c = l.ForeColor;
+            bool plain = c == Ink || c == SystemColors.ControlText || c.A < 255;
+            Color tone = plain ? Accent : c;
+            Size ts = TextRenderer.MeasureText(l.Text, l.Font, new Size(int.MaxValue, l.Height), TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+            int w = Math.Min(l.Width - 1, ts.Width + 18), h = Math.Min(l.Height - 1, l.Font.Height + 8);
+            RectangleF r = new RectangleF(0.5f, (l.Height - h) / 2f, w, h);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (GraphicsPath p = Round(r, 6)) using (SolidBrush br = new SolidBrush(Mix(tone, Color.White, 0.86f))) g.FillPath(br, p);
+            g.SmoothingMode = SmoothingMode.None;
+            Rectangle tr = new Rectangle(8, (int)r.Y, w - 10, h);
+            TextRenderer.DrawText(g, l.Text, l.Font, tr, plain ? Ink : Mix(c, Color.Black, 0.1f), TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+        };
+    }
+
+    // ---- flat tabs: the TabControl's own (raised, grey) tab headers are
+    // hidden and a white bar above it draws the tabs: an icon, the name, and
+    // a blue rule under the open one. The TabControl itself stays, so code
+    // that picks tabs (SelectedTab, SelectedIndex) works as before.
+    public static Dictionary<string, string> TabIcons = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+    public static TabStrip FlatTabs(TabControl tc) {
+        TabStrip s = new TabStrip(tc);
+        IntPtr h = tc.Handle;   // the page area is measured by Windows
+        int before = tc.DisplayRectangle.Top;
+        tc.Appearance = TabAppearance.FlatButtons;
+        tc.SizeMode = TabSizeMode.Fixed;
+        tc.ItemSize = new Size(0, 1);
+        int saved = before - tc.DisplayRectangle.Top;   // what hiding the headers gave back
+        Control p = tc.Parent;
+        s.SetBounds(tc.Left, tc.Top, tc.Width, s.Height);
+        s.Anchor = (tc.Anchor & ~AnchorStyles.Bottom) | AnchorStyles.Top;
+        if (tc.Dock == DockStyle.Fill) s.Dock = DockStyle.Top;
+        if (p != null) {
+            p.Controls.Add(s);
+            if (tc.Dock == DockStyle.Fill) s.SendToBack();
+            else {
+                // The bar sits where the TabControl's top was; its bottom edge
+                // stays. Its smallest size still gives the pages the room they
+                // had (the headers it no longer draws are taken off).
+                // What is left of the header strip (a few pixels) tucks under
+                // the bar, so the page meets it with no grey seam.
+                int left = Math.Max(0, tc.DisplayRectangle.Top);
+                if (tc.MinimumSize.Height > 0) tc.MinimumSize = new Size(tc.MinimumSize.Width, Math.Max(0, tc.MinimumSize.Height - saved));
+                tc.SetBounds(tc.Left, tc.Top + s.Height - left, tc.Width, Math.Max(tc.MinimumSize.Height, tc.Height - s.Height + left));
+                s.BringToFront();
+            }
+        }
+        return s;
+    }
+
 
     class State { public bool Hot; public bool Down; }
     static ConditionalWeakTable<Control, State> states = new ConditionalWeakTable<Control, State>();
@@ -108,8 +215,63 @@ public static class Skin {
         g.SmoothingMode = SmoothingMode.None;
         TextFormatFlags tf = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter |
                              TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.HidePrefix;
-        Rectangle tr = new Rectangle(6, 0, b.Width - 12, b.Height - 1);
+        // The shortcut key's box, at the right; the icon and text centre in
+        // what is left.
+        int right = b.Width;
+        string key;
+        if (b.Name != null && b.Text.Length > 0 && KeyHints.TryGetValue(b.Name, out key) && key.Length > 0) {
+            TextFormatFlags one = TextFormatFlags.SingleLine | TextFormatFlags.HidePrefix | TextFormatFlags.NoPadding;
+            int kw = TextRenderer.MeasureText(g, key, KeyFont, new Size(int.MaxValue, b.Height), one).Width + 8;
+            int need = TextRenderer.MeasureText(g, b.Text, b.Font, new Size(int.MaxValue, b.Height), one).Width + kw + 20;
+            if (need <= b.Width) {
+                int kh = Math.Max(12, Math.Min(18, b.Height - 12));
+                Rectangle kr = new Rectangle(b.Width - kw - 6, (b.Height - kh) / 2, kw, kh);
+                Color kf = (!b.Enabled || light) ? Color.FromArgb(236, 239, 243) : Mix(fill, Color.White, 0.22f);
+                Color kt = !b.Enabled ? text : light ? Slate : Color.White;
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                using (GraphicsPath p = Round(new RectangleF(kr.X, kr.Y, kr.Width, kr.Height), 4))
+                using (SolidBrush br = new SolidBrush(kf)) g.FillPath(br, p);
+                g.SmoothingMode = SmoothingMode.None;
+                TextRenderer.DrawText(g, key, KeyFont, kr, kt, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | one);
+                right = kr.X - 2;
+            }
+        }
+        Rectangle tr = new Rectangle(6, 0, right - 12, b.Height - 1);
+        // An icon before the text when the button has one and both fit.
+        string glyph; Font ic = IconFont;
+        if (ic != null && b.Name != null && Icons.TryGetValue(b.Name, out glyph) && b.Text.Length > 0) {
+            int tw = TextRenderer.MeasureText(g, b.Text, b.Font, new Size(int.MaxValue, b.Height), TextFormatFlags.SingleLine | TextFormatFlags.HidePrefix).Width;
+            int gw = TextRenderer.MeasureText(g, glyph, ic, new Size(int.MaxValue, b.Height), TextFormatFlags.SingleLine | TextFormatFlags.NoPadding).Width;
+            int total = gw + 6 + tw;
+            if (total <= right - 14) {
+                int x0 = (right - total) / 2;
+                TextRenderer.DrawText(g, glyph, ic, new Rectangle(x0, 1, gw + 2, b.Height - 1), text, TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+                TextRenderer.DrawText(g, b.Text, b.Font, new Rectangle(x0 + gw + 6, 0, right - x0 - gw - 8, b.Height - 1), text,
+                    TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.HidePrefix);
+                return;
+            }
+        }
         TextRenderer.DrawText(g, b.Text, b.Font, tr, text, tf);
+    }
+
+    // A status word drawn as a pill: a soft band of its colour, the word in
+    // a darker shade. "Recent user (2 of 4)" uses the colour of "Recent user".
+    public static bool StatusColour(string text, out Color c) {
+        if (StatusColours.TryGetValue(text, out c)) return true;
+        int i = text.IndexOf(" (");
+        return i > 0 && StatusColours.TryGetValue(text.Substring(0, i), out c);
+    }
+    public static int Pill(Graphics g, string text, Font font, Rectangle cell, Color c) {
+        Size ts = TextRenderer.MeasureText(g, text, font, new Size(int.MaxValue, cell.Height), TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+        int h = Math.Min(cell.Height - 6, font.Height + 4), w = Math.Min(cell.Width - 8, ts.Width + 12);
+        if (w <= 12 || h <= 8) return -1;
+        RectangleF r = new RectangleF(cell.X + 4.5f, cell.Y + (cell.Height - h) / 2f, w, h);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        using (GraphicsPath p = Round(r, h / 2f)) using (SolidBrush br = new SolidBrush(Mix(c, Color.White, IsLight(c) ? 0.55f : 0.86f))) g.FillPath(br, p);
+        g.SmoothingMode = SmoothingMode.None;
+        Color fg = IsLight(c) ? Ink : Mix(c, Color.Black, 0.12f);
+        TextRenderer.DrawText(g, text, font, new Rectangle((int)r.X + 6, (int)r.Y, w - 10, h), fg, TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+        return w;
     }
 
     // ---- panels with rounded corners: the corners take the colour behind
@@ -131,14 +293,80 @@ public static class Skin {
     // ---- lists: a plain header with a dark rule under it, taller rows,
     // a hairline between rows, and a coloured mark before known statuses.
     public static Dictionary<string, Color> StatusColours = new Dictionary<string, Color>(StringComparer.OrdinalIgnoreCase);
-    class ListInfo { public int StatusColumn = -1; public int IdColumn = -1; public Font IdFont; }
+    class ListInfo {
+        public int StatusColumn = -1; public int IdColumn = -1; public Font IdFont; public int Hot = -1; public bool Drawn;
+        // Link cells (Skin.Links): column -> the text a link must match (null: any).
+        public Dictionary<int, System.Text.RegularExpressions.Regex> Links = new Dictionary<int, System.Text.RegularExpressions.Regex>();
+        public int HotCol = -1, HotLinkRow = -1; public bool LinkHooked;
+    }
+    // Is this cell a link? Its column is one, and its text matches.
+    static bool IsLink(ListInfo li, int col, string text) {
+        System.Text.RegularExpressions.Regex r;
+        if (li == null || !li.Links.TryGetValue(col, out r)) return false;
+        text = (text ?? "").Trim();
+        return text.Length > 0 && (r == null || r.IsMatch(text));
+    }
+    // The link column under the point (only over the text itself), or -1.
+    public static int LinkAt(ListView lv, Point pt) {
+        ListInfo li;
+        if (!lists.TryGetValue(lv, out li) || li.Links.Count == 0) return -1;
+        ListViewHitTestInfo h = lv.HitTest(pt);
+        if (h.Item == null || h.SubItem == null) return -1;
+        int c = h.Item.SubItems.IndexOf(h.SubItem);
+        if (c < 0 || !IsLink(li, c, h.SubItem.Text)) return -1;
+        Rectangle b = c == 0 ? lv.GetItemRect(h.Item.Index, ItemBoundsPortion.Label) : h.SubItem.Bounds;
+        Font f = (c == li.IdColumn && li.IdFont != null) ? li.IdFont : (h.Item.Font ?? lv.Font);
+        int tw = TextRenderer.MeasureText(h.SubItem.Text.Trim(), f).Width;
+        return (pt.X >= b.X && pt.X <= b.X + 8 + tw) ? c : -1;
+    }
+    // Some columns' cells are links: drawn in the accent colour, underlined
+    // with a hand cursor under the mouse. What a click does is the caller's.
+    public static void Links(ListView lv, int[] cols, string[] patterns) {
+        ListInfo li;
+        if (!lists.TryGetValue(lv, out li)) { li = new ListInfo(); lists.Add(lv, li); }
+        li.Links.Clear();
+        for (int i = 0; i < cols.Length; i++) {
+            string p = (patterns != null && i < patterns.Length) ? patterns[i] : null;
+            li.Links[cols[i]] = string.IsNullOrEmpty(p) ? null : new System.Text.RegularExpressions.Regex(p, System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        }
+        if (li.LinkHooked) { lv.Invalidate(); return; }
+        li.LinkHooked = true;
+        lv.MouseMove += delegate(object sender, MouseEventArgs e) {
+            int c = LinkAt(lv, e.Location);
+            ListViewItem it = c >= 0 ? lv.HitTest(e.Location).Item : null;
+            int row = it == null ? -1 : it.Index;
+            Cursor want = c >= 0 ? Cursors.Hand : Cursors.Default;
+            if (lv.Cursor != want) lv.Cursor = want;
+            if (c == li.HotCol && row == li.HotLinkRow) return;
+            int old = li.HotLinkRow;
+            li.HotCol = c; li.HotLinkRow = row;
+            foreach (int k in new int[] { old, row }) if (k >= 0 && k < lv.Items.Count) { try { lv.Invalidate(lv.GetItemRect(k)); } catch { } }
+        };
+        lv.MouseLeave += delegate {
+            int old = li.HotLinkRow; li.HotCol = -1; li.HotLinkRow = -1; lv.Cursor = Cursors.Default;
+            if (old >= 0 && old < lv.Items.Count) { try { lv.Invalidate(lv.GetItemRect(old)); } catch { } }
+        };
+        lv.Invalidate();
+    }
+    static void HotRow(ListView lv, ListInfo li, int i) {
+        if (i == li.Hot) return;
+        int old = li.Hot; li.Hot = i;
+        foreach (int k in new int[] { old, i }) {
+            if (k >= 0 && k < lv.Items.Count) { try { lv.Invalidate(lv.GetItemRect(k)); } catch { } }
+        }
+    }
     static ConditionalWeakTable<ListView, ListInfo> lists = new ConditionalWeakTable<ListView, ListInfo>();
 
     public static void List(ListView lv, int rowHeight, int statusColumn, int idColumn, Font idFont) {
         ListInfo li;
-        if (lists.TryGetValue(lv, out li)) { li.StatusColumn = statusColumn; li.IdColumn = idColumn; li.IdFont = idFont; lv.Invalidate(); return; }
-        li = new ListInfo { StatusColumn = statusColumn, IdColumn = idColumn, IdFont = idFont };
-        lists.Add(lv, li);
+        if (lists.TryGetValue(lv, out li)) {
+            li.StatusColumn = statusColumn; li.IdColumn = idColumn; li.IdFont = idFont;
+            if (li.Drawn) { lv.Invalidate(); return; }
+        } else {
+            li = new ListInfo { StatusColumn = statusColumn, IdColumn = idColumn, IdFont = idFont };
+            lists.Add(lv, li);
+        }
+        li.Drawn = true;
         try { typeof(Control).GetProperty("DoubleBuffered", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).SetValue(lv, true, null); } catch { }
         lv.GridLines = false;
         if (lv.SmallImageList == null && rowHeight > 0) {
@@ -148,6 +376,12 @@ public static class Skin {
         }
         if (lv.CheckBoxes || lv.View != View.Details) return;   // checkboxes: Windows draws those rows
         lv.OwnerDraw = true;
+        // The row under the mouse is shaded.
+        lv.MouseMove += delegate(object sender, MouseEventArgs e) {
+            ListViewItem hit = lv.GetItemAt(e.X, e.Y);
+            HotRow(lv, li, hit == null ? -1 : hit.Index);
+        };
+        lv.MouseLeave += delegate { HotRow(lv, li, -1); };
         lv.DrawColumnHeader += delegate(object sender, DrawListViewColumnHeaderEventArgs e) {
             Graphics g = e.Graphics;
             using (SolidBrush br = new SolidBrush(Color.White)) g.FillRectangle(br, e.Bounds);
@@ -167,6 +401,7 @@ public static class Skin {
             bool sel = it.Selected;
             Color bg = sel ? Color.FromArgb(207, 223, 246) : it.BackColor;
             if (bg.A < 255) bg = Color.White;
+            if (!sel && it.Index == li.Hot && bg == Color.White) bg = Color.FromArgb(243, 246, 250);
             using (SolidBrush br = new SolidBrush(bg)) g.FillRectangle(br, e.Bounds);
             using (Pen pen = new Pen(Color.FromArgb(234, 237, 241))) g.DrawLine(pen, e.Bounds.Left, e.Bounds.Bottom - 1, e.Bounds.Right, e.Bounds.Bottom - 1);
             if (sel && e.ColumnIndex == 0) using (SolidBrush br = new SolidBrush(Accent)) g.FillRectangle(br, e.Bounds.Left, e.Bounds.Top, 3, e.Bounds.Height - 1);
@@ -175,22 +410,99 @@ public static class Skin {
             if (e.ColumnIndex == li.IdColumn && li.IdFont != null && it.Font != null && it.Font.Bold) font = new Font(li.IdFont, FontStyle.Bold);
             int x = e.Bounds.X + 6;
             Color mark;
-            if (e.ColumnIndex == li.StatusColumn && text.Length > 0 && StatusColours.TryGetValue(text, out mark)) {
-                g.SmoothingMode = SmoothingMode.AntiAlias;
-                int sz = 8, y = e.Bounds.Y + (e.Bounds.Height - sz) / 2;
-                using (GraphicsPath p = Round(new RectangleF(x, y, sz, sz), 2)) using (SolidBrush br = new SolidBrush(mark)) g.FillPath(br, p);
-                g.SmoothingMode = SmoothingMode.None;
-                x += sz + 6;
+            // A known status, in its column (or any column of a list given
+            // StatusColumn -2), is a pill.
+            if ((e.ColumnIndex == li.StatusColumn || li.StatusColumn == -2) && text.Length > 0 && StatusColour(text, out mark)) {
+                if (Pill(g, text, it.Font ?? lv.Font, new Rectangle(e.Bounds.X + 1, e.Bounds.Y, e.Bounds.Width - 2, e.Bounds.Height - 1), mark) > 0) {
+                    if (!ReferenceEquals(font, li.IdFont) && !ReferenceEquals(font, it.Font) && !ReferenceEquals(font, lv.Font)) font.Dispose();
+                    return;
+                }
             }
             Rectangle r = new Rectangle(x, e.Bounds.Y, Math.Max(0, e.Bounds.Right - x - 4), e.Bounds.Height - 1);
             Color fg = it.ForeColor;
             if (fg.A < 255 || fg == SystemColors.WindowText) fg = Ink;
-            TextRenderer.DrawText(g, text, font, r, fg, TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            Font draw = font; bool under = false;
+            if (IsLink(li, e.ColumnIndex, text)) {
+                fg = Accent;
+                if (li.HotCol == e.ColumnIndex && li.HotLinkRow == it.Index) { draw = new Font(font, font.Style | FontStyle.Underline); under = true; }
+            }
+            TextRenderer.DrawText(g, text, draw, r, fg, TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            if (under) draw.Dispose();
             if (!ReferenceEquals(font, li.IdFont) && !ReferenceEquals(font, it.Font) && !ReferenceEquals(font, lv.Font)) font.Dispose();
         };
         lv.Invalidate();
     }
 }
+// The flat tab bar (Skin.FlatTabs): one tab per TabPage, the open one dark
+// with a blue rule under it, the one under the mouse shaded.
+public class TabStrip : Control {
+    TabControl tabs; int hot = -1;
+    public TabStrip(TabControl t) {
+        tabs = t;
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        SetStyle(ControlStyles.Selectable, false);
+        Height = 40;
+        BackColor = Color.White;
+        Font = new Font("Segoe UI", 9.5f);
+        Name = "tabStrip";
+        t.SelectedIndexChanged += delegate { Invalidate(); };
+        t.ControlAdded += delegate { Invalidate(); };
+        t.ControlRemoved += delegate { Invalidate(); };
+    }
+    // Where each tab is drawn (also what a click hits).
+    public List<Rectangle> TabRects() {
+        List<Rectangle> list = new List<Rectangle>();
+        int x = 8;
+        Font ic = Skin.IconFont;
+        foreach (TabPage p in tabs.TabPages) {
+            int w = TextRenderer.MeasureText(p.Text, Font).Width + 20;
+            string g;
+            if (ic != null && Skin.TabIcons.TryGetValue(p.Text, out g)) w += 22;
+            list.Add(new Rectangle(x, 0, w, Height));
+            x += w + 6;
+        }
+        return list;
+    }
+    protected override void OnPaint(PaintEventArgs e) {
+        Graphics g = e.Graphics;
+        g.Clear(BackColor);
+        using (Pen pen = new Pen(Skin.Rule)) g.DrawLine(pen, 0, Height - 1, Width, Height - 1);
+        List<Rectangle> rs = TabRects();
+        Font ic = Skin.IconFont;
+        for (int i = 0; i < rs.Count; i++) {
+            TabPage p = tabs.TabPages[i];
+            Rectangle r = rs[i];
+            bool sel = i == tabs.SelectedIndex;
+            if (!sel && i == hot) {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                using (GraphicsPath gp = Skin.Round(new RectangleF(r.X, 5, r.Width, r.Height - 10), 6))
+                using (SolidBrush br = new SolidBrush(Color.FromArgb(240, 243, 247))) g.FillPath(br, gp);
+                g.SmoothingMode = SmoothingMode.None;
+            }
+            Color fg = sel ? Skin.Ink : Skin.Slate;
+            int x = r.X + 10;
+            string glyph;
+            if (ic != null && Skin.TabIcons.TryGetValue(p.Text, out glyph)) {
+                TextRenderer.DrawText(g, glyph, ic, new Rectangle(x, 0, 20, Height - 2), sel ? Skin.Accent : Skin.Slate,
+                    TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+                x += 22;
+            }
+            using (Font f = new Font(Font, sel ? FontStyle.Bold : FontStyle.Regular))
+                TextRenderer.DrawText(g, p.Text, f, new Rectangle(x, 0, r.Right - x, Height - 2), fg,
+                    TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+            if (sel) using (SolidBrush br = new SolidBrush(Skin.Accent)) g.FillRectangle(br, r.X + 4, Height - 3, r.Width - 8, 3);
+        }
+    }
+    int HitTab(Point pt) { List<Rectangle> rs = TabRects(); for (int i = 0; i < rs.Count; i++) if (rs[i].Contains(pt)) return i; return -1; }
+    protected override void OnMouseMove(MouseEventArgs e) { int h = HitTab(e.Location); if (h != hot) { hot = h; Cursor = h >= 0 ? Cursors.Hand : Cursors.Default; Invalidate(); } base.OnMouseMove(e); }
+    protected override void OnMouseLeave(EventArgs e) { hot = -1; Invalidate(); base.OnMouseLeave(e); }
+    protected override void OnMouseDown(MouseEventArgs e) {
+        int h = HitTab(e.Location);
+        if (e.Button == MouseButtons.Left && h >= 0 && h < tabs.TabCount) tabs.SelectedIndex = h;
+        base.OnMouseDown(e);
+    }
+}
+
 // Click a column header to sort by it; click again to reverse. Numbers sort
 // as numbers, times as times ("Sent Dec 11 9:42 AM": the words, then the
 // time), blanks always last. Keys are worked out once per item per sort.
@@ -318,6 +630,34 @@ if ($script:ThemeReady) {
     $sc['Not collected'] = $script:Theme.Red
     # Google's device states, in Manage's lists.
     $sc['ACTIVE'] = $script:Theme.Green; $sc['DISABLED'] = $script:Theme.Red; $sc['DEPROVISIONED'] = $script:Theme.Slate
+    # Manage > Student.
+    $sc['Has it now'] = $script:Theme.Green; $sc['Last user'] = $script:Theme.Cobalt; $sc['Recent user'] = $script:Theme.Slate
+    $sc['Handed out to this student'] = $script:Theme.Green; $sc['Handed out to another student'] = $script:Theme.Amber
+    $sc['Not handed out'] = $script:Theme.Rule; $sc['Not tagged here'] = $script:Theme.Rule
+
+    # Icons (Segoe Fluent Icons / Segoe MDL2 Assets code points) for buttons,
+    # by name, and for Manage's tabs, by their text. A button too narrow for
+    # its icon and text shows the text only.
+    $script:ThemeIcons = @{
+        btnFind = 0xE721; btnStudentCheckGoogle = 0xE774; btnStudentOpenDevice = 0xE8A7; btnStudentHistory = 0xE81C; btnStudentReason = 0xE70F
+        btnRefresh = 0xE72C; btnGoogle = 0xE77B; btnAudit = 0xE9D5; btnDevUpdate = 0xE70F; btnDevMaint = 0xE90F
+        btnDevTouches = 0xE81C; btnDevRecentUsers = 0xE716; btnDevDisable = 0xE72E; btnDevReenable = 0xE785
+        btnDevReboot = 0xE7E8; btnDevWipeUsers = 0xE74D; btnBatchRun = 0xE768; btnBatchClear = 0xE894
+        btnReportShow = 0xE890; btnReportExport = 0xE896; btnReportCopy = 0xE8C8; btnReportToBatch = 0xE8FD
+        btnReportOpen = 0xE8E5; btnCartNew = 0xE710; btnCartEdit = 0xE70F; btnCartDelete = 0xE74D; btnCartLabels = 0xE749
+        btnSave = 0xE74E; btnTagNew = 0xE8EC; btnRecycle = 0xE895
+    }
+    foreach ($k in $script:ThemeIcons.Keys) { [AssetTagger.Skin]::Icons[$k] = [string][char]$script:ThemeIcons[$k] }
+    # Shortcut keys shown on their buttons (the keys themselves: Invoke-StationKey
+    # in 20-Manage.ps1, and the menus).
+    $script:ThemeKeys = @{
+        rbHandOut = 'F2'; rbCheckIn = 'F3'; btnManage = 'Ctrl+M'; btnFind = 'Enter'; btnStudentCheckGoogle = 'Ctrl+G'
+        btnReprint = 'Ctrl+R'; btnVoid = 'Ctrl+Z'; btnJump = 'Ctrl+J'
+    }
+    foreach ($k in $script:ThemeKeys.Keys) { [AssetTagger.Skin]::KeyHints[$k] = [string]$script:ThemeKeys[$k] }
+    $ti = [AssetTagger.Skin]::TabIcons
+    $ti['Device'] = [string][char]0xE7F8; $ti['Student'] = [string][char]0xE77B; $ti['Carts'] = [string][char]0xE7BF
+    $ti['Batch'] = [string][char]0xE8FD; $ti['Reports'] = [string][char]0xE9D2
 }
 
 function Set-StatusColoursForMode([string]$Mode) {
@@ -369,7 +709,7 @@ function Set-StationTheme($Root) {
             # Read-only text (lookups, reports): a light page, not grey.
             $c.BackColor = [System.Drawing.Color]::FromArgb(248, 249, 251)
         } elseif ($c -is [System.Windows.Forms.ListView]) {
-            if (-not $c.OwnerDraw) { [AssetTagger.Skin]::List($c, 24, -1, -1, $null) }
+            if (-not $c.OwnerDraw) { [AssetTagger.Skin]::List($c, 28, -1, -1, $null) }
         }
     }
 }
@@ -470,5 +810,7 @@ function Register-StationForm($Form) {
     # Every window calls this once it is made: the look is applied as it
     # loads, when all its controls are in place.
     if (-not $Form) { return }
+    # The Windows 11 frame (graphite title bar, rounded corners).
+    if ($script:ThemeReady) { try { [AssetTagger.Skin]::Frame($Form) } catch { } }
     $Form.Add_Load({ try { Set-StationTheme $this } catch { } })
 }

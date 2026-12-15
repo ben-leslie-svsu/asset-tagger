@@ -75,6 +75,8 @@ function Update-ModeButtons {
     # on (20-Manage.ps1), where the Manage button is.
     foreach ($b in $script:ModeButtons) {
         $sel = ([string]$b.Tag -eq $script:ScanMode)
+        # Tagging new devices shows only while tagging (it starts from Manage).
+        if ([string]$b.Tag -eq 'Tag') { $b.Visible = $sel }
         if ($b.Checked -ne $sel) { $b.Checked = $sel }
         $on = $sel -and -not $script:ManageOn
         $b.BackColor = if ($on) { $script:ModeColours[[string]$b.Tag].Button } else { [System.Drawing.Color]::White }
@@ -335,6 +337,7 @@ function Invoke-BannerAction([int]$Index) {
         }
         'oldlabel' { Invoke-OldLabelAction $a.Serial }
         'condition' { $null = Request-DeviceCondition -Owner $form -AssetId $a.AssetId -Status $a.Status }
+        'maint' { $null = Show-MaintenanceDialog -Targets @(@{ AssetId = [string]$a.AssetId; Serial = [string]$script:AssignedById[[string]$a.AssetId] }) -Owner $form -Notes ([string]$a.Notes) }
         'undo-handout' { Invoke-HandOutUndoAction -AssetId $a.AssetId -Reason 'undone right after it was scanned' }
         'label-again' { Invoke-StudentLabelReprint $a.AssetId }
         'undo-return' { Invoke-ReturnUndoAction -AssetId $a.AssetId -Reason 'undone right after it was scanned' }
@@ -530,9 +533,20 @@ function Invoke-HandOutDevice([string]$AssetId, [string]$Prefix = '') {
             $heldAsked = $true
         }
         $why = if ($script:BulkSwap) { "returned on the record: replaced by $AssetId in a bulk hand-out (old device not collected yet)" } else { "returned: swapped for $AssetId" }
+        # Why is the old device being swapped out? Required (bulk swap doesn't
+        # ask); Cancel leaves everything as it was.
+        $reason = ''
+        if (-not $script:BulkSwap) {
+            $reason = Read-ReturnReason -AssetId ($owned -join ', ') -StudentText (Format-Student $s) -NewAssetId $AssetId -Swap
+            if ($null -eq $reason) {
+                Set-Status 'NOT HANDED OUT' "No reason was given, so nothing was swapped: $(Format-Student $s) keeps $($owned -join ', '). Still holding $(Format-Student $s) for their device." 'warn'
+                return
+            }
+        }
         try {
             foreach ($o in $owned) {
-                $null = Invoke-Return -AssetId $o -Note $why
+                $ret = Invoke-Return -AssetId $o -Note $why
+                if ($reason -and $ret.At) { try { $null = Set-ReturnReason -AssetId $o -StudentId $s.Id -At $ret.At -Reason $reason } catch { } }
                 $done += $o
                 if ($script:BulkSwap) { $null = Set-DeviceCondition -AssetId $o -Status 'NotCollected' -Note "from $($s.Name) ($($s.Id)), replaced by $AssetId" }
             }
@@ -882,10 +896,20 @@ function Confirm-CheckInStudent($Student) {
     if ([string]$h.StudentId -eq [string]$Student.Id) {
         $r = Invoke-Return -AssetId $pd.AssetId -Note ("$($txtBatch.Text)".Trim())
         Clear-PendingDevice
+        # Why did it come back? Asked once the student is verified; it can be
+        # skipped, and AskCheckInReason turns the question off.
+        $said = ''
+        if ($r.At -and $cfg.AskCheckInReason) {
+            $why = Read-ReturnReason -AssetId $pd.AssetId -StudentText (Format-Student $Student)
+            if ($why) {
+                try { $null = Set-ReturnReason -AssetId $pd.AssetId -StudentId $Student.Id -At $r.At -Reason $why; $said = " Reason: $why." }
+                catch { $said = " The reason was not saved: $($_.Exception.Message)" }
+            }
+        }
         $g = Invoke-GoogleAfterScan -CheckedIn @($pd.AssetId)
         $kind = if ($g.Warn -and $r.Kind -eq 'ok') { 'warn' } else { $r.Kind }
-        Set-Status $r.Main "$($r.Sub) Verified: $(Format-Student $Student) is the student it was checked out to.$($g.Text)" $kind
-        Show-ReturnActions $pd.AssetId -Just
+        Set-Status $r.Main "$($r.Sub) Verified: $(Format-Student $Student) is the student it was checked out to.$said$($g.Text)" $kind
+        Show-ReturnActions $pd.AssetId -Just -Reason $(if ($said -like ' Reason:*') { $why } else { '' })
         return
     }
     Set-Status 'WRONG STUDENT' "$($pd.AssetId) is not checked out to $(Format-Student $Student). Nothing was checked in. Check the card, or use Exception to check it in anyway (it will be flagged red)." 'error'

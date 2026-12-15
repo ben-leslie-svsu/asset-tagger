@@ -109,7 +109,8 @@ Write-Host "`n=== the top row fits the mode ==="
 $tagB = @($script:ModeButtons | Where-Object { $_.Tag -eq 'Tag' })[0]
 $hoB = @($script:ModeButtons | Where-Object { $_.Tag -eq 'HandOut' })[0]
 $ciB = @($script:ModeButtons | Where-Object { $_.Tag -eq 'CheckIn' })[0]
-XCheck 'Hand out first, Check in, Manage; Tag new devices at the far right' ($hoB.Left -lt $ciB.Left -and $ciB.Right -lt $btnManage.Left -and $tagB.Left -gt $txtBatch.Right -and $tagB.Right -le $form.ClientSize.Width -and $tagB.Text -eq 'Tag new devices' -and -not $tagB.Font.Bold) "$($tagB.Bounds)"
+XCheck 'Hand out first, Check in, Manage; Tagging new devices at the far right' ($hoB.Left -lt $ciB.Left -and $ciB.Right -lt $btnManage.Left -and $tagB.Left -gt $txtBatch.Right -and $tagB.Right -le $form.ClientSize.Width -and $tagB.Text -eq 'Tagging new devices' -and -not $tagB.Font.Bold) "$($tagB.Bounds)"
+XCheck '  shown only while tagging (Tag new devices starts in Manage)' ((XIsOn $tagB) -eq ($script:ScanMode -eq 'Tag'))
 XCheck '  the Tag button reads quieter (not semibold)' ($tagB.Font.Name -ne $hoB.Font.Name -or $tagB.Font.Style -ne $hoB.Font.Style) "$($tagB.Font.Name) / $($hoB.Font.Name)"
 Set-ScanMode 'Tag' -Quiet
 XCheck 'Tag: serial qualifier, batch and school; no hand-out boxes' ((XIsOn $txtQual) -and (XIsOn $txtBatch) -and (XIsOn $cboSchool) -and -not (XIsOn $chkStudentLabel) -and -not (XIsOn $chkBulkSwap) -and -not (XIsOn $chkBulkReturn))

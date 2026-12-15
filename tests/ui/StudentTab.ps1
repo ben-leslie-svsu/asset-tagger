@@ -86,7 +86,7 @@ try {
 
     # ---- one student
     & $u.DoStuShow $sid
-    XCheck 'picked: name and ID in the heading' ($u.StuHead.Text -like "*($sid)*")
+    XCheck 'picked: the name in the heading, the ID under it' ($u.StuHead.Text -eq 'Quillon Marbleworth' -and $u.StuSub.Text -like "$sid*")
     $d = @($u.StuDevices.Items)
     XCheck '  their devices, newest first: the one they have now, then the one before' ($d.Count -eq 2 -and [string]$d[0].Tag -eq $a2 -and $d[0].SubItems[4].Text -eq 'Has it now' -and $d[0].Font.Bold -and [string]$d[1].Tag -eq $a1 -and $d[1].SubItems[4].Text -and $d[1].SubItems[4].Text -ne 'Has it now') "$($d.Count)"
     XCheck '  counted: has 1 now, 1 before' ($u.StuDevLabel.Text -like '*has 1 now, 1 before') $u.StuDevLabel.Text

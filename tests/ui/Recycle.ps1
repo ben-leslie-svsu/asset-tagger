@@ -92,7 +92,7 @@ XCheck '  over 500: the oldest lines go, the new one stays' ($j.Length -le 500 -
 
 # ---- the menu
 $mh = Initialize-ManageHost
-XCheck 'Manage > Recycle Chromebooks... button' ($mh.Recycle.Text -eq 'Recycle Chromebooks...' -and $mh.Recycle.Parent -eq $pnlManage -and $mh.Recycle.Right -lt $mh.Google.Left)
+XCheck 'Manage > Recycle... button on the tab bar, left of Tag new devices' ($mh.Recycle.Text -eq 'Recycle...' -and $mh.Recycle.Parent -eq $mh.TabStrip -and $mh.Recycle.Right -lt $mh.TagNew.Left)
 XCheck '  not in the File menu any more' (@($mnuFile.DropDownItems | Where-Object { $_.Text -eq 'Recycle Chromebooks...' }).Count -eq 0)
 
 # A device handed out at the station.
@@ -102,6 +102,8 @@ XCheck 'one device handed out to work with' ($script:IssuedByAsset.ContainsKey($
 Set-ScanMode 'Tag' -Quiet
 
 # ---- the window
+# Used-lately holds are checked on their own below.
+$cfg['RecycleRecentDays'] = 0
 Write-Host "`n--- the window"
 Show-RecycleWindow -Test {
     param($u)
@@ -128,10 +130,25 @@ Show-RecycleWindow -Test {
     XCheck '  handed out at the station shows' ($its[4].SubItems[8].Text -like 'Handed out*')
     $zz.Checked = $true
     XCheck '  one not in Google can''t be ticked' (-not $zz.Checked)
+    XCheck '  handed out: orange (held back)' ($its[4].ForeColor.R -eq 176 -and $its[4].ForeColor.G -eq 92 -and $its[0].ForeColor.R -lt 100) "$($its[4].ForeColor)"
     XClick $u.All
-    XCheck 'Select all ticks those in Google' ((@($its | Where-Object { $_.Checked }).Count -eq 4) -and -not $zz.Checked -and $u.Count.Text -eq '5 devices on the list, 4 ticked.' -and $u.Disable.Enabled) $u.Count.Text
+    XCheck 'Select all ticks those in Google, not the handed-out one' ((@($its | Where-Object { $_.Checked }).Count -eq 3) -and -not $zz.Checked -and -not $its[4].Checked -and $u.Count.Text -eq '5 devices on the list, 3 ticked.' -and $u.Disable.Enabled) $u.Count.Text
+    XCheck '  and says what it held back' ($u.Result.Text -like 'Held back 1 (orange): 1 handed out.*') $u.Result.Text
     XClick $u.None
     XCheck 'Unselect all' (-not @($its | Where-Object { $_.Checked }).Count -and -not $u.Disable.Enabled)
+    # Used lately: held back too (last used, or last synced when that isn't known).
+    $cfg['RecycleRecentDays'] = 36500
+    foreach ($it in $its) { & $u.SetItem $it $it.Tag }
+    XCheck 'used lately: held, said in At the station' ((Get-RecycleRecent $its[0].Tag).What -eq 'used' -and (Get-RecycleRecent $its[0].Tag).Day -eq '2026-12-01' -and $its[0].SubItems[8].Text -eq 'Available; used lately' -and $its[0].ForeColor.R -eq 176) $its[0].SubItems[8].Text
+    XCheck '  no last-used day: last sync counts' ((Get-RecycleRecent $its[1].Tag).What -eq 'synced' -and @(Get-RecycleHolds $its[4].Tag).Count -eq 2) (@(Get-RecycleHolds $its[4].Tag) -join ', ')
+    XClick $u.All
+    XCheck '  Select all leaves them all' (-not @($its | Where-Object { $_.Checked }).Count -and $u.Result.Text -like 'Held back 4 (orange): 1 handed out, 4 used in the last 36500 days.*') $u.Result.Text
+    $its[0].Checked = $true
+    XCheck '  one can still be ticked by hand' ($its[0].Checked)
+    $its[0].Checked = $false
+    $cfg['RecycleRecentDays'] = 0
+    foreach ($it in $its) { & $u.SetItem $it $it.Tag }
+    XCheck '  0 days: off' (-not (Get-RecycleRecent $its[0].Tag) -and $its[0].SubItems[8].Text -eq 'Available')
     $zz.Selected = $true
     XClick $u.Remove
     XCheck 'Remove from list (the selected one)' ($u.List.Items.Count -eq 4 -and -not $u.List.Items.Contains($zz))
@@ -276,4 +293,5 @@ Remove-Item -LiteralPath $script:GoogleSignInPath -ErrorAction SilentlyContinue
 $script:GoogleAccess = $null
 Show-RecycleWindow -Test { param($u) XCheck 'not signed in: it says so' ($u.Result.Text -like 'Not signed in to Google*') $u.Result.Text }
 Remove-Item -LiteralPath $cf -ErrorAction SilentlyContinue
+$cfg['RecycleRecentDays'] = 30
 Write-Host "$script:XPass passed, $script:XFail failed"

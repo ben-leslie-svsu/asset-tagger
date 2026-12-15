@@ -665,6 +665,8 @@ function Add-IssueRow {
     }
     $f = @($AssetId, $Serial, $StudentId, $Name, $Action, [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture), $env:USERNAME, $Notes)
     Add-LogLines $script:IssuePath @((($f | ForEach-Object { ConvertTo-CsvField $_ }) -join ','))
+    # The row's time: a check-in's reason (return-reasons.csv) is keyed by it.
+    $script:LastIssueRowAt = [string]$f[5]
     # Where the device belongs in Google Admin now (device-places.csv). This
     # never undoes the hand-out or check-in: issues.csv has it either way.
     $script:LastPlace = $null
@@ -1209,7 +1211,97 @@ function Invoke-Return {
     if (${function:Update-FreePointer}) { Update-FreePointer }
     if (${function:Update-Counters}) { Update-Counters }
     if (${function:Update-LiveHandOuts}) { Update-LiveHandOuts }
-    return @{ Main = "CHECKED IN $a"; Sub = "$a (serial $sn) is checked in from $($h.Name) ($($h.StudentId)) and is now a spare, ready to hand out again.$(Format-PlaceText $script:LastPlace)"; Kind = 'ok' }
+    return @{ Main = "CHECKED IN $a"; Sub = "$a (serial $sn) is checked in from $($h.Name) ($($h.StudentId)) and is now a spare, ready to hand out again.$(Format-PlaceText $script:LastPlace)"; Kind = 'ok'
+              At = [string]$script:LastIssueRowAt; StudentId = [string]$h.StudentId; AssetId = $a }
+}
+
+# ---- why a device came back (return-reasons.csv)
+#
+# Add-only, like the other logs: EntryUtc (the check-in's TimestampUtc in
+# issues.csv), AssetID, StudentID, Reason, TimestampUtc (when the reason was
+# saved), Operator. The last line for a check-in wins; an empty Reason clears
+# it. Kept apart from issues.csv so a reason can be added or changed later
+# without touching the check-in itself. Stays on this PC.
+
+$script:ReturnReasonsPath = Join-Path (Split-Path -Parent $script:IssuePath) 'return-reasons.csv'
+
+function Set-ReturnReason {
+    param([string]$AssetId, [string]$StudentId, [string]$At, [string]$Reason)
+    if (-not "$AssetId".Trim() -or -not "$At".Trim()) { throw 'Which check-in? (asset ID and its time are needed)' }
+    $why = ("$Reason" -replace '[\r\n]+', ' ').Trim()
+    if ($why.Length -gt 120) { $why = $why.Substring(0, 120) }
+    if (-not (Test-Path -LiteralPath $script:ReturnReasonsPath)) {
+        Set-Content -LiteralPath $script:ReturnReasonsPath -Value 'EntryUtc,AssetID,StudentID,Reason,TimestampUtc,Operator' -Encoding UTF8
+    }
+    $now = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture)
+    Add-LogLines $script:ReturnReasonsPath @(((@("$At".Trim(), "$AssetId".Trim(), "$StudentId".Trim(), $why, $now, $env:USERNAME) | ForEach-Object { ConvertTo-CsvField $_ }) -join ','))
+    $script:ReturnReasonCache = $null
+    return $why
+}
+
+function Get-ReturnReasons {
+    # 'AssetID|EntryUtc' -> reason (the last line for each wins; empty ones dropped).
+    if ($script:ReturnReasonCache) { return $script:ReturnReasonCache }
+    $map = @{}
+    if (Test-Path -LiteralPath $script:ReturnReasonsPath) {
+        foreach ($r in @(Import-CsvFile $script:ReturnReasonsPath)) {
+            $k = "$($r.AssetID)|$($r.EntryUtc)"
+            if ("$($r.Reason)".Trim()) { $map[$k] = "$($r.Reason)".Trim() } else { $map.Remove($k) }
+        }
+    }
+    $script:ReturnReasonCache = $map
+    return $map
+}
+
+function Get-ReturnReasonText([string]$AssetId, [string]$At, [string]$Note) {
+    # Why a check-in happened, for screens and pages: the saved reason, else
+    # what the check-in's own note says (a swap, an exception's reason), else
+    # ''. A bulk return says nothing: it doesn't ask.
+    $m = Get-ReturnReasons
+    $k = "$AssetId|$At"
+    if ($m.ContainsKey($k)) { return [string]$m[$k] }
+    $n = "$Note"
+    if ($n -match '^returned: swapped for (\S+)') { return "Swapped for $($Matches[1])" }
+    if ($n -match '^returned on the record: replaced by (\S+)') { return "Swapped for $($Matches[1]) (bulk)" }
+    if ($n -match 'reason: ([^;]+)') { return $Matches[1].Trim() }
+    if ($n -like 'handed to *') { return 'Handed to another student' }
+    return ''
+}
+
+function Read-ReturnReason {
+    <#
+        Asks why a device is coming back. -Swap: it's being swapped for a new
+        one (required: Cancel means don't swap). Otherwise it can be skipped.
+        Returns the reason; '' when skipped; $null when a swap is cancelled.
+        Tests answer through $script:ReasonAnswers (a queue); with none, a
+        self-test skips the question.
+    #>
+    param([string]$AssetId, [string]$StudentText, [string]$NewAssetId = '', [switch]$Swap, [string]$Message = '', $Owner = $form)
+    if ($script:ReasonAnswers -and $script:ReasonAnswers.Count) {
+        $a = $script:ReasonAnswers.Dequeue()
+        if ($null -eq $a) { return $(if ($Swap) { $null } else { '' }) }
+        return "$a".Trim()
+    }
+    if ($UiTest) { return '' }
+    $sug = @($cfg.CheckInReasons | Where-Object { "$_".Trim() })
+    if ($Message) {
+        # Set or fix one later (Student tab). Cancel changes nothing.
+        $why = Read-Reason -Owner $Owner -Title 'Why did it come back?' -Button 'Save reason' -Message $Message `
+            -Suggestions $sug -Prompt 'Reason - pick one or type your own'
+        if ($null -eq $why) { return '' }
+        return $why
+    }
+    if ($Swap) {
+        $why = Read-Reason -Owner $Owner -Title 'Why is it being swapped?' -Button 'Swap' `
+            -Message "$AssetId is coming back from $StudentText and $NewAssetId goes out in its place.`r`n`r`nWhy is $AssetId being swapped out? It shows on the Student tab beside the device." `
+            -Suggestions $sug -Prompt 'Reason (required) - pick one or type your own'
+        return $why
+    }
+    $why = Read-Reason -Owner $Owner -Title 'Why is it coming back?' -Button 'Save reason' -CancelText 'Skip' `
+        -Message "$AssetId is checked in from $StudentText.`r`n`r`nWhy did it come back? It shows on the Student tab beside the device. Skip if there's no particular reason." `
+        -Suggestions $sug -Prompt 'Reason - pick one or type your own'
+    if ($null -eq $why) { return '' }
+    return $why
 }
 
 # ---- device condition: Spare (the default after a check-in), Broken,
@@ -1362,7 +1454,15 @@ function Request-DeviceCondition {
     return $true
 }
 
-function Show-ReturnActions([string]$AssetId, [switch]$Just) {
+function Test-MaintenanceReason([string]$Reason) {
+    # A check-in reason that sounds like a repair (MaintenanceReasonWords).
+    $r = "$Reason".Trim()
+    if (-not $r) { return $false }
+    foreach ($w in @($cfg.MaintenanceReasonWords)) { if ("$w".Trim() -and $r.IndexOf("$w".Trim(), [StringComparison]::OrdinalIgnoreCase) -ge 0) { return $true } }
+    return $false
+}
+
+function Show-ReturnActions([string]$AssetId, [switch]$Just, [string]$Reason = '') {
     # After a check-in banner: it came in as a spare; these mark it otherwise.
     # -Just: it was checked in by this scan, so Undo comes first (and it goes
     # on the session's undo list). Otherwise Void check-in... when its last
@@ -1376,8 +1476,12 @@ function Show-ReturnActions([string]$AssetId, [switch]$Just) {
         $u = Get-ReturnUndo $AssetId
         if ($u -and -not $u.Why) { $acts += @{ Text = 'Void check-in...'; Kind = 'void-return'; AssetId = $AssetId } }
     }
+    # Came back damaged or not working (the check-in reason): log the repair
+    # straight away, in place of Decommission.
+    $fix = Test-MaintenanceReason $Reason
+    if ($fix) { $acts += @{ Text = 'Log maintenance...'; Kind = 'maint'; AssetId = $AssetId; Notes = "Came back: $("$Reason".Trim())" } }
     $acts += @{ Text = 'Broken...'; Kind = 'condition'; Status = 'Broken'; AssetId = $AssetId }
-    $acts += @{ Text = 'Decommission...'; Kind = 'condition'; Status = 'Decommissioned'; AssetId = $AssetId }
+    if (-not $fix) { $acts += @{ Text = 'Decommission...'; Kind = 'condition'; Status = 'Decommissioned'; AssetId = $AssetId } }
     Set-BannerActions $acts
 }
 

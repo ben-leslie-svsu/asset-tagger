@@ -67,6 +67,15 @@ $defaults = @{
     # again this often, when the station is idle, and updated once Google has
     # them. 0: only Manage > Reports > Retry Google updates.
     GoogleRetryMinutes       = 5
+    # Check in: ask why each device came back (after the student is verified;
+    # it can be skipped). A swap in Hand out always asks. Bulk return and bulk
+    # swap never do. The reasons offered (any other can be typed):
+    RecycleRecentDays        = 30
+    MaintenanceReasonWords   = @('Damaged', 'Not working', 'Broken', 'Cracked', 'Battery', 'Charging', 'Screen', 'Keyboard')
+    AskCheckInReason         = $true
+    CheckInReasons           = @('Damaged (screen, keyboard, case)', 'Not working (won''t turn on, software)', 'Battery or charging problem',
+                                 'Replaced with a newer model', 'Leaving the school or district', 'End of the school year',
+                                 'Loaner returned', 'No longer needs a device')
 }
 
 if (-not $ConfigPath) { $ConfigPath = Join-Path $script:AppRoot 'config.json' }
@@ -260,7 +269,8 @@ function Save-Config {
         'SerialPattern', 'StripPrefixes', 'SerialMustContain', 'DryRun', 'LowStockWarning',
         'BackupFolder', 'BackupKeep', 'BackupKeepDays', 'BackupEveryMinutes',
         'StudentsCsv', 'IssuesCsv', 'StudentLabelTemplate', 'PrintStudentLabel', 'StudentHoldSeconds',
-        'SchoolsCsv', 'StageSchool', 'DistributionOus', 'UpdateGoogleOnHandOut', 'GoogleRetryMinutes'
+        'SchoolsCsv', 'StageSchool', 'DistributionOus', 'UpdateGoogleOnHandOut', 'GoogleRetryMinutes',
+        'AskCheckInReason', 'CheckInReasons', 'RecycleRecentDays', 'MaintenanceReasonWords'
     )
     $out = [ordered]@{}
     foreach ($k in $order) { if ($cfg.Contains($k)) { $out[$k] = $cfg[$k] } }

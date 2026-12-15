@@ -395,7 +395,13 @@ function Show-StudentsDialog {
             $owned = @(Get-StudentDevices $p.Student.Id)
             $q = "$(Format-Student $p.Student) already has $($owned -join ', ').`r`n`r`nCheck $($owned -join ', ') in (returned and unassigned from them) and hand out $($p.AssetId) instead?"
             if (-not (Read-SwapAnswer $q 'Student already has a device')) { return }
-            foreach ($o in $owned) { $null = Invoke-Return -AssetId $o -Note "returned: swapped for $($p.AssetId)" }
+            # Why is the old device being swapped out? Required, as in Hand out.
+            $reason = Read-ReturnReason -AssetId ($owned -join ', ') -StudentText (Format-Student $p.Student) -NewAssetId $p.AssetId -Swap -Owner $btnIssue.FindForm()
+            if ($null -eq $reason) { return }
+            foreach ($o in $owned) {
+                $ret = Invoke-Return -AssetId $o -Note "returned: swapped for $($p.AssetId)"
+                if ($reason -and $ret.At) { try { $null = Set-ReturnReason -AssetId $o -StudentId $p.Student.Id -At $ret.At -Reason $reason } catch { } }
+            }
             $prefix = "Checked in $($owned -join ', ') from $($p.Student.Name). "
             & $sync
             $p = $st.Plan

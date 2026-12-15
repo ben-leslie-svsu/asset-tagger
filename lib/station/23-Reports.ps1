@@ -200,7 +200,8 @@ function Show-GradeReportDialog {
 
 function Get-StudentDeviceHistory([string]$StudentId) {
     # Every device the student has had, newest first: AssetId, Serial, Out,
-    # OutBy, In, InBy, Note, Now (still has it). From issues.csv.
+    # OutBy, In, InBy, Note, Reason (why it came back), Now (still has it).
+    # From issues.csv, plus return-reasons.csv for the reasons.
     $list = New-Object System.Collections.ArrayList
     if (-not $script:IssuePath -or -not (Test-Path -LiteralPath $script:IssuePath)) { return @() }
     $open = @{}
@@ -210,11 +211,11 @@ function Get-StudentDeviceHistory([string]$StudentId) {
         switch ("$($r.Action)") {
             'Issued' {
                 if ($open.ContainsKey($a)) { [void]$list.Add($open[$a]) }
-                $open[$a] = [pscustomobject]@{ AssetId = $a; Serial = "$($r.Serial)"; Out = "$($r.TimestampUtc)"; OutBy = "$($r.Operator)"; In = ''; InBy = ''; Note = "$($r.Notes)"; Now = $false }
+                $open[$a] = [pscustomobject]@{ AssetId = $a; Serial = "$($r.Serial)"; Out = "$($r.TimestampUtc)"; OutBy = "$($r.Operator)"; In = ''; InBy = ''; Note = "$($r.Notes)"; InNote = ''; Reason = ''; Now = $false }
             }
             'Returned' {
-                $e = if ($open.ContainsKey($a)) { $open[$a] } else { [pscustomobject]@{ AssetId = $a; Serial = "$($r.Serial)"; Out = ''; OutBy = ''; In = ''; InBy = ''; Note = ''; Now = $false } }
-                $e.In = "$($r.TimestampUtc)"; $e.InBy = "$($r.Operator)"
+                $e = if ($open.ContainsKey($a)) { $open[$a] } else { [pscustomobject]@{ AssetId = $a; Serial = "$($r.Serial)"; Out = ''; OutBy = ''; In = ''; InBy = ''; Note = ''; InNote = ''; Reason = ''; Now = $false } }
+                $e.In = "$($r.TimestampUtc)"; $e.InBy = "$($r.Operator)"; $e.InNote = "$($r.Notes)"
                 if ("$($r.Notes)") { $e.Note = (@($e.Note, "$($r.Notes)") | Where-Object { $_ }) -join '; ' }
                 [void]$list.Add($e); $open.Remove($a)
             }
@@ -224,7 +225,10 @@ function Get-StudentDeviceHistory([string]$StudentId) {
     # What the station says they have now (an undo can leave issues.csv
     # with an open hand-out that is no longer current).
     $now = @{}; foreach ($a in @(Get-StudentDevices $StudentId)) { $now[$a] = $true }
-    foreach ($e in $list) { $e.Now = (-not $e.In) -and $now.ContainsKey($e.AssetId) }
+    foreach ($e in $list) {
+        $e.Now = (-not $e.In) -and $now.ContainsKey($e.AssetId)
+        if ($e.In) { $e.Reason = Get-ReturnReasonText $e.AssetId $e.In $e.InNote }
+    }
     return @($list | Sort-Object @{ Expression = { if ($_.Out) { $_.Out } else { $_.In } }; Descending = $true })
 }
 
@@ -248,11 +252,11 @@ function Export-StudentHistory([string]$StudentId) {
     [void]$sb.AppendLine(('<div class="sub">{0}</div>' -f (& $h ($bits -join '; '))))
     if (-not $rows.Count) { [void]$sb.AppendLine('<p class="empty">No device has been handed out to this student at this station.</p>') }
     else {
-        [void]$sb.AppendLine('<table><thead><tr><th>Asset ID</th><th>Serial</th><th>Handed out</th><th>By</th><th>Checked in</th><th>By</th><th>Note</th></tr></thead><tbody>')
+        [void]$sb.AppendLine('<table><thead><tr><th>Asset ID</th><th>Serial</th><th>Handed out</th><th>By</th><th>Checked in</th><th>By</th><th>Reason</th><th>Note</th></tr></thead><tbody>')
         foreach ($e in $rows) {
             $in = if ($e.Now) { '<strong>Has it now</strong>' } elseif ($e.In) { & $h (Format-ReportDate $e.In) } else { '' }
-            [void]$sb.AppendLine(('<tr><td class="mono">{0}</td><td class="mono">{1}</td><td>{2}</td><td>{3}</td><td>{4}</td><td>{5}</td><td>{6}</td></tr>' -f `
-                (& $h $e.AssetId), (& $h $e.Serial), (& $h (Format-ReportDate $e.Out)), (& $h $e.OutBy), $in, (& $h $e.InBy), (& $h $e.Note)))
+            [void]$sb.AppendLine(('<tr><td class="mono">{0}</td><td class="mono">{1}</td><td>{2}</td><td>{3}</td><td>{4}</td><td>{5}</td><td>{6}</td><td>{7}</td></tr>' -f `
+                (& $h $e.AssetId), (& $h $e.Serial), (& $h (Format-ReportDate $e.Out)), (& $h $e.OutBy), $in, (& $h $e.InBy), (& $h $e.Reason), (& $h $e.Note)))
         }
         [void]$sb.AppendLine('</tbody></table>')
     }

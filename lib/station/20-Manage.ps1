@@ -104,6 +104,7 @@ function Set-DeviceLayout {
     $u.Find.Left = $u.Dev.Right + 8
     $tH = 290 + [int](($H - 520) * 0.7)
     $u.Station.SetBounds(10, 92, $col, $tH - 36)
+    if ($u.DevStudent) { $u.DevStudent.Width = [Math]::Max(120, $col - 114) }
     $u.DevMaint.Top = 92 + $tH - 30; $u.DevTouches.Top = $u.DevMaint.Top; $u.DevRecent.Top = $u.DevMaint.Top
     $u.GoogleHead.Left = $xR
     $u.GoogleDev.SetBounds($xR, 92, $W - 10 - $xR, $tH)
@@ -502,8 +503,17 @@ function New-ManageWindow {
     $null = New-ManLabel $pDev 'Scan or type an asset tag or serial' 10 10 400
     $txtDev = New-ManText $pDev 'txtDevice' 10 30 600 30 -MonoSize 14
     $txtDev.Text = $Device
-    $btnFind = New-ManButton $pDev 'btnFind' 'Look up' 618 29 110 32
-    $null = New-ManLabel $pDev 'At the station' 10 72 300 -Bold
+    $btnFind = New-ManButton $pDev 'btnFind' 'Look up' 618 29 140 32
+    $null = New-ManLabel $pDev 'At the station' 10 72 110 -Bold
+    # Who has it, as a link to them on the Student tab (Refresh fills it).
+    $lnkStu = New-Object System.Windows.Forms.LinkLabel
+    $lnkStu.Name = 'lnkDevStudent'
+    $lnkStu.Location = New-Object System.Drawing.Point(122, 72); $lnkStu.Size = New-Object System.Drawing.Size(308, 18)
+    $lnkStu.AutoEllipsis = $true; $lnkStu.Visible = $false
+    $lnkStu.LinkBehavior = 'HoverUnderline'
+    if ($script:Theme) { $lnkStu.LinkColor = $script:Theme.Cobalt; $lnkStu.ActiveLinkColor = $script:Theme.Cobalt }
+    $lnkStu.Add_LinkClicked({ if ("$($this.Tag)") { Open-ManageLink 'Student' ([string]$this.Tag) } })
+    $pDev.Controls.Add($lnkStu)
     $txtSt = New-ManText $pDev 'txtStation' 10 92 420 254 -Multi -ReadOnly -MonoSize 9
     $bMaint = New-ManButton $pDev 'btnDevMaint' 'Log maintenance...' 10 352 136
     $bTouch = New-ManButton $pDev 'btnDevTouches' 'Touch history' 152 352 112
@@ -627,7 +637,7 @@ function New-ManageWindow {
 
     $script:ManUi = @{
         Form = $dlg; Who = $who; Google = $btnG; Recycle = $btnRec; AuditAll = $btnAud; Tabs = $tabs; Close = $close
-        Dev = $txtDev; Find = $btnFind; Station = $txtSt; GoogleDev = $txtGd; GoogleHead = $lblGd; DevResult = $txtDr
+        Dev = $txtDev; Find = $btnFind; Station = $txtSt; DevStudent = $lnkStu; GoogleDev = $txtGd; GoogleHead = $lblGd; DevResult = $txtDr
         DevUpdate = $bUpd; DevCartIn = $bIn; DevCartOut = $bOut; DevDisable = $bDis; DevReenable = $bRe; DevDeprovision = $bDep; DevWipeUsers = $bWipe; DevReboot = $bBoot; DevMaint = $bMaint; DevTouches = $bTouch; DevRecent = $bRecent
         Carts = $lvC; CartNew = $bNew; CartEdit = $bEdit; CartDelete = $bDel; CartLabels = $bLab; Slots = $lvS; SlotOut = $bSOut
         CartScan = $txtCs; CartSlot = $numS; CartPut = $bPut; Audit = $txtAu; AuditRun = $bAud; AuditClear = $bAuC; CartResult = $txtCr
@@ -638,6 +648,9 @@ function New-ManageWindow {
         DevPage = $pDev; BatchPage = $pBat; ReportPage = $pRep; DoLabel = $lblDo; CartPage = $pCart; StuPage = $pStu
     }
     if (${function:Add-ManageStudentTab}) { Add-ManageStudentTab $pStu }
+    # Asset IDs, serials and students in the lists open in Manage when clicked.
+    Set-ListLinks $lvS @{ 1 = 'Device'; 2 = 'Device'; 3 = 'Student' }
+    Set-ListLinks $lvR @{ 0 = 'Device'; 1 = 'Device'; 5 = 'Student' }
     # Every tab grows with the window (Set-CartsLayout and the three above).
     Enable-ListFill $lvR -Fill 8
     $pDev.Add_Resize({ Set-DeviceLayout })
@@ -672,6 +685,16 @@ function New-ManageWindow {
         $u.DevRecent.Enabled = $signed -and $one -and -not $u.JamfDev
         $u.CacheRefresh.Enabled = $signed
         $u.CacheLabel.Text = Format-CacheAge (Read-GoogleDeviceCache)
+        # Handed out: who to, as a link to them on the Student tab.
+        $a = if ($tagged) { [string]$t.AssetId } else { '' }
+        if ($a -and $script:IssuedByAsset.ContainsKey($a)) {
+            $h = $script:IssuedByAsset[$a]
+            $pre = 'Handed out to '
+            $u.DevStudent.Text = "$pre$($h.Name) ($($h.StudentId))"
+            $u.DevStudent.LinkArea = New-Object System.Windows.Forms.LinkArea($pre.Length, ($u.DevStudent.Text.Length - $pre.Length))
+            $u.DevStudent.Tag = [string]$h.StudentId
+            $u.DevStudent.Visible = $true
+        } else { $u.DevStudent.Visible = $false; $u.DevStudent.Tag = '' }
     }
 
     # ---------------- Device
@@ -1326,7 +1349,17 @@ function Initialize-ManageHost {
     $u = New-ManageWindow
     $old = $u.Form
     $pnlManage.SuspendLayout()
+    # Tag new devices: new boxes, not yet in Google. Not daily work, so it
+    # starts here rather than in the top row; Hand out or Check in leaves it.
+    $u.TagNew = New-ManButton $pnlManage 'btnTagNew' 'Tag new devices' 0 12 144 30
+    $u.TagNew.Add_Click({ Start-TagNewDevices })
     foreach ($c in @($u.Who, $u.Google, $u.Recycle, $u.AuditAll, $u.Tabs)) { $pnlManage.Controls.Add($c) }
+    $tip = New-Object System.Windows.Forms.ToolTip
+    $tip.SetToolTip($u.Recycle, 'Recycle Chromebooks: disable or deprovision a scanned pile in Google.')
+    $tip.SetToolTip($u.AuditAll, 'Audit devices: scan a pile, look each one up and flag what doesn''t add up.')
+    $tip.SetToolTip($u.TagNew, 'Tag new devices: print asset labels for new boxes. Hand out (F2) or Check in (F3) goes back.')
+    $u.Recycle.Text = 'Recycle...'; $u.Recycle.Width = 108
+    $u.AuditAll.Text = 'Audit...'; $u.AuditAll.Width = 96
     $w = $pnlManage.ClientSize.Width; $h = $pnlManage.ClientSize.Height
     $u.Google.Location = New-Object System.Drawing.Point(($w - 12 - $u.Google.Width), 12)
     $u.Google.Anchor = 'Top,Right'
@@ -1334,8 +1367,10 @@ function Initialize-ManageHost {
     $u.Recycle.Anchor = 'Top,Right'
     $u.AuditAll.Location = New-Object System.Drawing.Point(($u.Recycle.Left - 8 - $u.AuditAll.Width), 12)
     $u.AuditAll.Anchor = 'Top,Right'
+    $u.TagNew.Location = New-Object System.Drawing.Point(($u.AuditAll.Left - 8 - $u.TagNew.Width), 12)
+    $u.TagNew.Anchor = 'Top,Right'
     $u.Who.Location = New-Object System.Drawing.Point(12, 12)
-    $u.Who.Width = $u.AuditAll.Left - 24
+    $u.Who.Width = $u.TagNew.Left - 24
     $u.Who.Anchor = 'Top,Left,Right'
     $u.Tabs.Location = New-Object System.Drawing.Point(12, 54)
     $u.Tabs.Size = New-Object System.Drawing.Size(($w - 24), ($h - 54 - 12))
@@ -1349,11 +1384,200 @@ function Initialize-ManageHost {
     $u.Tabs.Add_SelectedIndexChanged({ if ($script:ManageOn) { Set-ManageFocus -Tab } })
     if (${function:Set-StationTheme}) {
         Set-StationTheme $pnlManage
-        if ($script:ThemeReady) { [AssetTagger.Skin]::List($u.ReportList, 24, 2, 0, $script:FontId) }
+        if ($script:ThemeReady) {
+            [AssetTagger.Skin]::List($u.ReportList, 28, 2, 0, $script:FontId)
+            # A flat tab bar in place of Windows' raised tabs (08b-Theme.ps1).
+            $u.TabStrip = [AssetTagger.Skin]::FlatTabs($u.Tabs)
+            # Audit..., Recycle... and Tag new devices sit at the right of the
+            # tab bar, in line with the tabs; the sign-in line gets the top row.
+            $x = $u.TabStrip.ClientSize.Width - 8
+            foreach ($b in @($u.TagNew, $u.Recycle, $u.AuditAll)) {
+                $u.TabStrip.Controls.Add($b)
+                $x -= $b.Width
+                $b.SetBounds($x, 5, $b.Width, 30)
+                $b.Anchor = 'Top,Right'
+                $x -= 8
+            }
+            $u.Who.Width = $u.Google.Left - 24
+        }
     }
     $script:ManageHost = $u
     return $u
 }
+
+# ---------------------------------------------------------------- links
+# Asset IDs, serials and students in lists are links: a click opens the device
+# on Manage's Device tab, or the student on its Student tab. In a window over
+# the main one (Audit, Recycle), a Manage window opens over it instead, and
+# closing that comes back to where you were.
+
+$script:ListLinks = @{}
+$script:LinkPatterns = @{
+    # One word that isn't "(empty)" and the like; a student's "Name (ID)", or
+    # an ID on the roster.
+    Device  = '^[^()\s]\S*$'
+    Student = '(\([^()]+\)\s*$)|^[^\s()]+$'
+}
+
+function Set-ListLinks {
+    # -Columns: column index -> 'Device' or 'Student' (or @(kind, pattern)).
+    # -Owner: the window the list is in, when it is over the main one.
+    param($List, [hashtable]$Columns, $Owner = $null)
+    $cols = @{}
+    foreach ($k in $Columns.Keys) {
+        $v = $Columns[$k]
+        $kind = if ($v -is [array]) { [string]$v[0] } else { [string]$v }
+        $pat = if ($v -is [array] -and $v.Count -gt 1) { [string]$v[1] } else { [string]$script:LinkPatterns[$kind] }
+        $cols[[int]$k] = @{ Kind = $kind; Pattern = $pat }
+    }
+    $new = -not $script:ListLinks.ContainsKey($List)
+    $script:ListLinks[$List] = @{ Columns = $cols; Owner = $Owner }
+    if ($script:ThemeReady) {
+        $keys = [int[]]@($cols.Keys)
+        [AssetTagger.Skin]::Links($List, $keys, [string[]]@($keys | ForEach-Object { $cols[$_].Pattern }))
+    }
+    if (-not $new) { return }
+    $List.Add_MouseClick({
+        param($s, $e)
+        if ($e.Button -ne [System.Windows.Forms.MouseButtons]::Left -or [System.Windows.Forms.Control]::ModifierKeys -ne [System.Windows.Forms.Keys]::None) { return }
+        $null = Invoke-ListLinkAt $s $e.Location
+    })
+    $List.Add_Disposed({ $script:ListLinks.Remove($this) })
+}
+
+function Get-ListLinkTarget($List, $Item, [int]$Column) {
+    # @{ Kind; Value } for a link cell, or $null.
+    $reg = $script:ListLinks[$List]
+    if (-not $reg -or -not $Item -or -not $reg.Columns.ContainsKey($Column) -or $Column -ge $Item.SubItems.Count) { return $null }
+    $c = $reg.Columns[$Column]
+    $text = "$($Item.SubItems[$Column].Text)".Trim()
+    if (-not $text -or ($c.Pattern -and $text -notmatch $c.Pattern)) { return $null }
+    if ($c.Kind -eq 'Student') {
+        $id = if ($text -match '\(([^()]+)\)\s*$') { $Matches[1].Trim() } elseif ($script:Roster.ContainsKey($text)) { $text } else { '' }
+        # Not in the text (Handed out to another student): the row knows.
+        if (-not $id -and "$($Item.Name)" -and $script:Roster.ContainsKey("$($Item.Name)")) { $id = "$($Item.Name)" }
+        if (-not $id) { return $null }
+        return @{ Kind = 'Student'; Value = $id }
+    }
+    return @{ Kind = 'Device'; Value = $text }
+}
+
+function Invoke-ListLinkAt($List, $Point) {
+    # A click: the link cell under it, opened. Only over the text itself, so
+    # a click beside it still just picks the row.
+    $h = $List.HitTest($Point)
+    if (-not $h.Item -or -not $h.SubItem) { return $false }
+    $col = $h.Item.SubItems.IndexOf($h.SubItem)
+    if ($col -lt 0) { return $false }
+    $b = if ($col -eq 0) { $List.GetItemRect($h.Item.Index, [System.Windows.Forms.ItemBoundsPortion]::Label) } else { $h.SubItem.Bounds }
+    $tw = [System.Windows.Forms.TextRenderer]::MeasureText("$($h.SubItem.Text)".Trim(), $List.Font).Width
+    if ($Point.X -lt $b.X -or $Point.X -gt ($b.X + 8 + $tw)) { return $false }
+    return (Invoke-ListLink $List $h.Item $col)
+}
+
+function Invoke-ListLink($List, $Item, [int]$Column) {
+    $x = Get-ListLinkTarget $List $Item $Column
+    if (-not $x) { return $false }
+    Open-ManageLink $x.Kind $x.Value -Owner $script:ListLinks[$List].Owner
+    return $true
+}
+
+function Show-ManageTarget($u, [string]$Kind, [string]$Value) {
+    # A device on the Device tab (looked up), or a student on the Student tab.
+    if ($Kind -eq 'Student' -and $u.StuPage) {
+        $u.Tabs.SelectedTab = $u.StuPage
+        $u.StuFind.Text = $Value
+        $null = & $u.DoStuSearch
+        foreach ($it in $u.StuList.Items) { if ([string]$it.Tag -eq $Value) { $it.Selected = $true; $it.EnsureVisible() } }
+        if ($u.StuId -ne $Value) { & $u.DoStuShow $Value }
+        return
+    }
+    $u.Tabs.SelectedTab = $u.DevPage
+    $u.Dev.Text = $Value
+    & $u.DoFind
+}
+
+function Open-ManageLink([string]$Kind, [string]$Value, $Owner = $null) {
+    $v = "$Value".Trim()
+    if (-not $v) { return }
+    if ($Owner) { $null = Show-ManagePopup -Kind $Kind -Value $v -Owner $Owner; return }
+    $u = $script:ManUi
+    if (-not $u -or [object]::ReferenceEquals($u, $script:ManageHost)) {
+        if (-not $script:ManageOn) { Enter-ManageMode }
+        $u = $script:ManageHost
+    }
+    Show-ManageTarget $u $Kind $v
+}
+
+function Show-ManagePopup {
+    # Manage in a window of its own, over a window that is over the main one
+    # (Audit, Recycle), on that device or student. Closing it comes back.
+    # -Test: built and filled, not shown; the caller disposes it and puts
+    # $script:ManUi back.
+    param([string]$Kind, [string]$Value, $Owner, [switch]$Test)
+    $keep = $script:ManUi
+    $u = New-ManageWindow
+    $u.Popup = $true
+    $u.Recycle.Visible = $false; $u.AuditAll.Visible = $false
+    if ($script:ThemeReady) { try { $u.TabStrip = [AssetTagger.Skin]::FlatTabs($u.Tabs) } catch { } }
+    & $u.Refresh
+    Show-ManageTarget $u $Kind $Value
+    if ($Test) { return $u }
+    try { [void]$u.Form.ShowDialog($Owner) }
+    finally { $u.Form.Dispose(); $script:ManUi = $keep }
+    return $null
+}
+
+function Start-TagNewDevices {
+    # Manage > Tag new devices: leave Manage and tag new boxes.
+    Exit-ManageMode
+    if ($script:ScanMode -ne 'Tag') { Set-ScanMode 'Tag' -Quiet }
+    Set-Status 'TAG NEW DEVICES' 'Scan the serial barcode on each new box; its asset label prints. Hand out (F2) or Check in (F3) goes back.' 'info'
+    Reset-Input
+}
+
+function Invoke-StationKey([System.Windows.Forms.Keys]$KeyData) {
+    # The main window's shortcut keys (KeyPreview, so they work wherever the
+    # cursor is). F2 Hand out and F3 Check in, from anywhere, Manage too. In
+    # Manage: Ctrl+1 to Ctrl+5 pick a tab, Ctrl+G is Check Google now on the
+    # Student tab. Otherwise: Ctrl+Z Void last, Ctrl+J Jump to next. Ctrl+M
+    # (Manage) and Ctrl+R (Reprint) are menu shortcuts. Returns $true when
+    # the key was used.
+    $K = [System.Windows.Forms.Keys]
+    $code = $KeyData -band $K::KeyCode
+    $mods = $KeyData -band $K::Modifiers
+    if ($mods -eq $K::None -and ($code -eq $K::F2 -or $code -eq $K::F3)) {
+        $m = if ($code -eq $K::F2) { 'HandOut' } else { 'CheckIn' }
+        if ($script:ManageOn) { Exit-ManageMode }
+        if ($m -ne $script:ScanMode) { Set-ScanMode $m }
+        Reset-Input
+        return $true
+    }
+    if ($mods -ne $K::Control) { return $false }
+    if ($script:ManageOn) {
+        $u = $script:ManageHost
+        if (-not $u) { return $false }
+        $n = -1
+        foreach ($i in 1..9) { if ($code -eq [System.Windows.Forms.Keys]"D$i" -or $code -eq [System.Windows.Forms.Keys]"NumPad$i") { $n = $i - 1 } }
+        if ($n -ge 0) {
+            if ($n -lt $u.Tabs.TabCount) { $u.Tabs.SelectedIndex = $n }
+            return $true
+        }
+        if ($code -eq $K::G -and $u.StuPage -and $u.Tabs.SelectedTab -eq $u.StuPage) {
+            if ($u.StuGoogle.Enabled) { $null = & $u.DoStuGoogle }
+            return $true
+        }
+        return $false
+    }
+    if ($code -eq $K::Z -and $btnVoid.Enabled) { Invoke-MenuButton $btnVoid; return $true }
+    if ($code -eq $K::J -and $btnJump.Enabled) { Invoke-MenuButton $btnJump; return $true }
+    return $false
+}
+$form.KeyPreview = $true
+$form.Add_KeyDown({
+    param($s, $e)
+    if (Invoke-StationKey $e.KeyData) { $e.Handled = $true; $e.SuppressKeyPress = $true }
+})
 
 function Set-ManageFocus {
     # The open tab's box gets the cursor, so a scan lands there. Left alone

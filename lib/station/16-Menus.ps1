@@ -424,6 +424,13 @@ function Show-KeyboardShortcuts {
         'Ctrl+L    Labels'
         'Ctrl+T    Students'
         'Ctrl+M    Manage (again: back to scanning)'
+        'F2        Hand out (from Manage too)'
+        'F3        Check in (from Manage too)'
+        'Ctrl+Z    Void last'
+        'Ctrl+J    Jump to next'
+        'Ctrl+1-5  Manage: Device, Student, Carts, Batch, Reports'
+        'Ctrl+G    Manage > Student: Check Google now'
+        'Enter     Manage > Device: Look up'
         'F1        Help guide'
         'Esc       Drop the student being held'
     ) -join "`r`n"
@@ -750,7 +757,7 @@ $miRptCheckup.ShortcutKeys = $ctrl -bor [System.Windows.Forms.Keys]::K
 # meant to be reused, so it is a deliberate trip to the menu.
 $mnuFix = New-Object System.Windows.Forms.ToolStripMenuItem 'F&ix'
 [void]$mnuFix.DropDownItems.Add((New-MenuItem 'Reprint a label...' { $btnReprint.PerformClick() } ($ctrl -bor [System.Windows.Forms.Keys]::R)))
-[void]$mnuFix.DropDownItems.Add((New-MenuItem 'Void last' { $btnVoid.PerformClick() }))
+[void]$mnuFix.DropDownItems.Add((New-MenuItem 'Void last' { $btnVoid.PerformClick() } -KeyText 'Ctrl+Z'))
 [void]$mnuFix.DropDownItems.Add((New-Object System.Windows.Forms.ToolStripSeparator))
 [void]$mnuFix.DropDownItems.Add((New-MenuItem 'Undo last hand-out' { Invoke-UndoLastHandOut; Reset-Input }))
 [void]$mnuFix.DropDownItems.Add((New-MenuItem 'Undo last check-in' { Invoke-UndoLastReturn; Reset-Input }))

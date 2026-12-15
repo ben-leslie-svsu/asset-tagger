@@ -118,8 +118,12 @@ closing the window, or a power cut, loses nothing.</p>
 <kbd>Ctrl</kbd>+<kbd>K</kbd> check-up report, <kbd>Ctrl</kbd>+<kbd>H</kbd> today's hand-outs,
 <kbd>Ctrl</kbd>+<kbd>E</kbd> export for the asset system, <kbd>Ctrl</kbd>+<kbd>R</kbd> reprint a label,
 <kbd>Ctrl</kbd>+<kbd>L</kbd> labels, <kbd>Ctrl</kbd>+<kbd>T</kbd> students, <kbd>Ctrl</kbd>+<kbd>M</kbd> Manage
-(press it again to go back to scanning), <kbd>F1</kbd> this guide, <kbd>Esc</kbd> drops the student being held.
-<strong>Help &rarr; Keyboard shortcuts</strong> shows the same list.</p>
+(press it again to go back to scanning), <kbd>F2</kbd> Hand out, <kbd>F3</kbd> Check in (both work from Manage too),
+<kbd>Ctrl</kbd>+<kbd>Z</kbd> void last, <kbd>Ctrl</kbd>+<kbd>J</kbd> jump to next, <kbd>F1</kbd> this guide,
+<kbd>Esc</kbd> drops the student being held. In Manage: <kbd>Ctrl</kbd>+<kbd>1</kbd> to <kbd>Ctrl</kbd>+<kbd>5</kbd>
+open the Device, Student, Carts, Batch and Reports tabs, <kbd>Ctrl</kbd>+<kbd>G</kbd> is Check Google now on the
+Student tab, and <kbd>Enter</kbd> looks a device up. A button with a shortcut shows its key in a small grey box at its
+right. <strong>Help &rarr; Keyboard shortcuts</strong> shows the same list.</p>
 <h4 id="settings">Station settings</h4>
 <p><strong>Setup &rarr; Station settings...</strong> holds the settings that used to need <code>config.json</code>
 edited by hand. They are saved and used straight away, with no restart:</p>
@@ -131,8 +135,10 @@ edited by hand. They are saved and used straight away, with no restart:</p>
   <li><strong>Retry devices Google could not update every ... minutes</strong>: see <a href="#updategoogle">Update Google</a>; 0 turns it off.</li>
 </ul>
 <p>From the top down: <span class="btn">Hand out</span>, <span class="btn">Check in</span> and
-<a href="#manage"><span class="btn">Manage</span></a> (Manage swaps everything below the top row for its tabs), with
-<span class="btn">Tag new devices</span> on its own at the far right. Beside them are the boxes for the mode you're in:
+<a href="#manage"><span class="btn">Manage</span></a> (Manage swaps everything below the top row for its tabs).
+<span class="btn">Tag new devices</span>, for new boxes, isn't daily work, so it starts from Manage's tab bar; while
+you're tagging, a <span class="btn">Tagging new devices</span> button shows at the far right, and
+<span class="btn">Hand out</span> or <span class="btn">Check in</span> leaves it. Beside them are the boxes for the mode you're in:
 <strong>Serial must contain</strong> in Tag new devices, and <strong>Batch / PO</strong> in all three. Then
 <strong>Find</strong>, with <a href="#workspace"><span class="btn">OUs...</span></a> beside it in Hand out and Check in,
 and the boxes for the mode: <a href="#school"><strong>Stage for school</strong></a> in Tag new devices;
@@ -155,7 +161,8 @@ as before; it just isn't listed there.</p>
 
 <h2 id="tag">2. Tagging a device</h2>
 <ol>
-  <li>Click <span class="btn">Tag new devices</span> at the top right (the station starts in Hand out), check the
+  <li>Click <span class="btn">Manage</span>, then <span class="btn">Tag new devices</span> at the right of its tab bar
+      (the station starts in Hand out), check the
       banner says <strong>Ready</strong>, and the cursor is in the big box at the top.</li>
   <li>Scan the <strong>serial number</strong> barcode on the box or device. Not the model number, and not the UPC.
       On HP boxes the <strong>QR code</strong> works too, and is the safest one to scan: the station reads the serial
@@ -393,7 +400,7 @@ that stack does the same job:</p>
 <table>
   <thead><tr><th scope="col">Button</th><th scope="col">A scan...</th></tr></thead>
   <tbody>
-    <tr><th scope="row"><span class="btn">Tag new devices</span> (far right)</th><td>tags a new box and prints its
+    <tr><th scope="row"><span class="btn">Tag new devices</span> (in Manage's tab bar)</th><td>tags a new box and prints its
         label. Only for new devices, not yet in Google.</td></tr>
     <tr><th scope="row"><span class="btn">Hand out</span></th><td>of a student card, then of a device, gives that
         device to that student. The scan box turns blue. The station always starts here.</td></tr>
@@ -421,7 +428,9 @@ that stack does the same job:</p>
       station asks whether to check their current one in (returned and unassigned from them) and hand out the new one.
       Answer <strong>No</strong> and they keep the one they have. If the new device belongs to
       <strong>another</strong> student, that question comes too, <strong>before</strong> anything is checked in, so
-      a No to either one leaves everyone as they were. Handing out a whole batch of new devices? See
+      a No to either one leaves everyone as they were. After a Yes it asks <strong>why the old device is being
+      swapped out</strong> (pick a reason or type one); the reason is required, and <span class="btn">Cancel</span>
+      swaps nothing. The reason shows on Manage &rarr; <a href="#manage">Student</a>. Handing out a whole batch of new devices? See
       <a href="#bulkswap">Bulk hand-out</a> below.</li>
   <li>A device the station doesn't know is looked up in Google. A Chromebook already in Google Workspace - a
       transfer from another school, say - can be handed out as it is: see <a href="#workspace">Chromebooks already in
@@ -581,7 +590,15 @@ catch up after a Chromebook is used.</p>
       down as you type). The station checks it against who the device is checked out to:
     <ul>
       <li><strong>It matches:</strong> green <strong>CHECKED IN</strong>, and the banner says it was verified. The device
-          is now a <strong>Spare</strong>, ready to hand out again.</li>
+          is now a <strong>Spare</strong>, ready to hand out again. Then it asks <strong>why it came back</strong>
+          (damaged, not working, leaving the school, end of year...): pick one, type your own, or press
+          <span class="btn">Skip</span>. The reason shows in Manage &rarr; Student's Reason column and on the student's
+          history page. <code>AskCheckInReason</code> set to <code>false</code> in config.json turns the question off;
+          <code>CheckInReasons</code> is the list offered. Bulk return never asks.
+          When the reason sounds like a repair (damaged, not working, broken, cracked, battery, charging, screen,
+          keyboard: <code>MaintenanceReasonWords</code> in config.json), the banner offers
+          <span class="btn">Log maintenance...</span> in place of Decommission..., with <em>Came back: &lt;reason&gt;</em>
+          already in its notes, so the repair goes straight into the device's <a href="#touches">touch history</a>.</li>
       <li><strong>It doesn't</strong> (<strong>WRONG STUDENT</strong>), or the student isn't in the roster: nothing is
           checked in. Check the card, or press <span class="btn">Exception: check in</span> on the banner to check it
           in anyway. <span class="btn">Cancel</span> (or <kbd>Esc</kbd>) leaves it checked out.</li>
@@ -685,8 +702,8 @@ assignment report.</p>
   <li>Enter a student and a device (its asset tag or serial), then press <span class="btn">Hand out</span>. For the
       student, scan their card or type their ID or the start of their name: names are suggested as you type, as in the
       scan box.</li>
-  <li>If the student already has a device, the button says <span class="btn">Swap...</span>. It asks first, then checks
-      their current device in and hands out this one.</li>
+  <li>If the student already has a device, the button says <span class="btn">Swap...</span>. It asks first, then asks
+      why the old device is being swapped out (required), then checks their current device in and hands out this one.</li>
   <li>Enter just a device to see who has it. Then <span class="btn">Check in...</span> closes the window and asks
       for the returning student, as in Check in, and <span class="btn">Student label</span> prints their label again.</li>
   <li>Enter just a student to see which devices they have.</li>
@@ -1049,13 +1066,13 @@ for a shorter page.</p>
 <h3 id="studenthistory">Student device history</h3>
 <p><strong>Reports &rarr; Student device history...</strong>: scan the student's card or type their ID (their name
 shows as you type) and press <span class="btn">Make report</span>. The page lists every device they have had at this
-station, newest first: asset ID, serial, when it was handed out and checked in and by whom, the note (such as a swap
-reason), and <strong>Has it now</strong> on the current one. The device window (double-click a row) shows the same
+station, newest first: asset ID, serial, when it was handed out and checked in and by whom, the reason it came back,
+the note, and <strong>Has it now</strong> on the current one. The device window (double-click a row) shows the same
 thing the other way round: every student a device has had.</p>
 <p>Both reports hold students' names. They are saved in <code>data\reports\</code> and stay on this PC.</p>
 <h3 id="audit">Audit devices (scan a pile)</h3>
-<p><strong>Reports &rarr; Audit devices (scan a pile)...</strong>, or <span class="btn">Audit devices...</span> at the top
-of <a href="#manage">Manage</a>, is for checking a pile of Chromebooks: a storeroom shelf, a returned box, a classroom.
+<p><strong>Reports &rarr; Audit devices (scan a pile)...</strong>, or <span class="btn">Audit...</span> on
+<a href="#manage">Manage</a>'s tab bar, is for checking a pile of Chromebooks: a storeroom shelf, a returned box, a classroom.
 Scan each one (asset tag or serial; a pasted list works too). Each is looked up at the station and in Google, and the
 list shows:</p>
 <ul>
@@ -1073,6 +1090,14 @@ list shows:</p>
 makes a printable page of the list. Every audit is saved as you go, one line per scan, in
 <code>data\audits\audit-&lt;date-time&gt;.csv</code>; <span class="btn">New audit</span> starts another file. An audit
 only reads Google and changes nothing at the station, except that each scan counts as a touch in the device's history.</p>
+<p><span class="btn">Expected...</span> says what the audit should find: the Chromebooks in a Google OU (and its
+ sub-OUs, from the saved copy of Google's list), or the devices handed out to a homeroom or a grade. Expected devices
+ not scanned yet show at the end of the list as grey <strong>MISSING</strong> rows, and the count says how many were
+ expected, scanned and missing; each scan takes one off. Missing rows show with <span class="btn">Show flagged only</span>,
+ and <span class="btn">Open as a page</span> adds a Missing section. The expected list lasts while the window is open: it
+ isn't saved in the audit. <span class="btn">Clear</span> in the Expected window drops it.</p>
+<p>Asset IDs, serials and the <strong>Assigned to</strong> student are links: click one and a Manage window opens over the
+ audit on that device or student (Device or Student tab); close it to come back to the audit.</p>
 <p><span class="btn">Open saved...</span> lists the saved audits, newest first, with how many devices each has, how many
 were flagged and who scanned them (<span class="btn">Open the folder</span> shows the files). Opening one shows it as it
 was when scanned, so you can carry on: devices you scan next go in that same audit. Opening it again isn't a touch.
@@ -1132,9 +1157,15 @@ report.</p>
 <p>The <span class="btn">Manage</span> button at the top (beside the mode buttons), or right-click a device &rarr;
 <strong>Manage this device...</strong>, switches the station to Manage: day-to-day Chromebook work, kept apart from
 tagging and printing labels. It works like a fourth mode. The Manage button turns teal, and five tabs take the place of
-the banner, scan box and list. To go back, click a mode button (<span class="btn">Tag new devices</span>,
-<span class="btn">Hand out</span>, <span class="btn">Check in</span>) or <span class="btn">Manage</span> again. The tabs
-keep what they showed, so a list or report is still there next time.</p>
+the banner, scan box and list. To go back, click <span class="btn">Hand out</span> or <span class="btn">Check in</span>
+(or press <kbd>F2</kbd> or <kbd>F3</kbd>), or <span class="btn">Manage</span> again. The tabs keep what they showed,
+so a list or report is still there next time. <kbd>Ctrl</kbd>+<kbd>1</kbd> to <kbd>Ctrl</kbd>+<kbd>5</kbd> open the
+tabs. At the right of the tab bar are <span class="btn">Audit...</span>, <span class="btn">Recycle...</span> and
+<span class="btn">Tag new devices</span>; the Google sign-in line and button keep the row above.</p>
+<p>The tabs are along the top (Device, Student, Carts, Batch, Reports); the open one is dark with a blue line under it.
+In the lists, statuses show as coloured labels (green: has it, active; amber: someone else has it; red: disabled or
+not collected; grey: not handed out, not tagged). A short message beside a tab's buttons (green when something
+worked, amber when something is needed first, red when it failed) clears itself after a few seconds.</p>
 <p>A scan goes into the open tab's box: the device box on Device, the scan box on Carts, the list on Batch. If you
 handed out or checked in a device since Manage was last open, Manage opens on that device (the last one). Otherwise it
 shows what it showed last; the first time, the device selected in the list is looked up. Anything that changes Google needs the
@@ -1199,8 +1230,9 @@ how many devices they have now (<strong>Has</strong>). Press <kbd>Enter</kbd> an
 straight away; otherwise click a student.</p>
 <ul>
   <li><strong>Devices handed out here</strong>: every device the student has had at this station, newest first, with
-      when it was handed out and checked in and who did it. The ones they have now are in bold and say
-      <em>Has it now</em>.</li>
+      when it was handed out and checked in and who did it, and the <strong>Reason</strong> it came back: the one
+      given at check-in or in a swap, or what the check-in itself says (<em>Swapped for 33950</em>, an exception's
+      reason). A bulk return leaves it blank. The ones they have now are in bold and say <em>Has it now</em>.</li>
   <li><strong>Recently signed in to</strong>: Chromebooks whose last user, in the saved copy of Google's list, is the
       student's account (the roster's email, or their ID at <code>StudentEmailDomain</code>), latest first, with what the
       station says of each: handed out to them, to another student, not handed out, or not tagged here. It is as fresh
@@ -1212,9 +1244,16 @@ straight away; otherwise click a student.</p>
       (third newest of the five accounts Google lists). The student's account email is sent to Google as the search;
       nothing is changed in Google and nothing is saved. Google can take a day or so to show a sign-in.</li>
 </ul>
+<p>Asset IDs and serials in both lists are links (blue, underlined under the pointer): click one to open it on the
+ Device tab. In the recently-signed-in list, <em>Handed out to another student</em> links to that student. On the Device
+ tab, <em>Handed out to</em> under the station's record links back to the student. Links work the same in the Carts
+ slots (devices and students) and the Reports lists.</p>
 <p>Pick a device in either list and press <span class="btn">Open in Device tab</span> (or double-click it) to look it
 up on the Device tab. <span class="btn">Device history page</span> makes the same page as Reports &rarr; Student
-device history. Nothing on this tab changes anything, and only Check Google now contacts Google.</p>
+device history. To add a reason that was skipped, or fix one, pick the device and press
+<span class="btn">Set reason...</span>; the newest one is shown. Reasons stay on this PC
+(<code>data\return-reasons.csv</code>, backed up). Nothing else on this tab changes anything, and only Check Google
+now contacts Google.</p>
 
 <h3 id="carts">Carts</h3>
 <p>For classrooms that keep Chromebooks in a cart rather than giving one to each student. Each cart has numbered
@@ -1283,7 +1322,7 @@ the same row. If Google can't be reached, Recycle shows what the saved copy has 
 still needs Google.</div>
 
 <h3 id="recycle">Recycling Chromebooks</h3>
-<p><span class="btn">Recycle Chromebooks...</span> at the top right of <a href="#manage">Manage</a> is for a pile of Chromebooks going to recycling. Scan each
+<p><span class="btn">Recycle...</span> on <a href="#manage">Manage</a>'s tab bar is for a pile of Chromebooks going to recycling. Scan each
 one (asset tag or serial) into the box at the top; a list pasted in works too. Each is looked up in Google as it is
 scanned, and the list shows what Google says of it:</p>
 <ul>
@@ -1295,6 +1334,12 @@ scanned, and the list shows what Google says of it:</p>
       <em>Not tagged here</em> (one the station never tagged is still found in Google by its serial, or by the asset
       ID Google has for it).</li>
 </ul>
+<p>Devices that should most likely <strong>not</strong> be recycled show in orange: handed out to a student, in a
+ cart, or used (or, when Google doesn't say when it was used, synced) in the last 30 days (<code>RecycleRecentDays</code>
+ in config.json; 0 turns that part off; <strong>At the station</strong> then says <em>used lately</em>).
+ <span class="btn">Select all</span> leaves them unticked and says how many it held back and why; tick one yourself to
+ recycle it anyway, and the question before disabling or deprovisioning says how many of the ticked ones are in a cart or
+ were used lately. Asset IDs and serials are links: click one to open it in a Manage window over this one.</p>
 <p>A device Google doesn't have shows in red as <strong>NOT FOUND</strong> and can't be ticked. Tick the ones to
 recycle (<span class="btn">Select all</span> / <span class="btn">Unselect all</span>), type why in
 <strong>Comments</strong>, then:</p>

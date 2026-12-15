@@ -124,7 +124,7 @@ function Set-TicketBoxDigits($Box) {
 function Show-MaintenanceDialog {
     # Log maintenance for one or more devices (@{ AssetId; Serial } each).
     # Returns how many were logged, or 0. -Test gets the built window, never shown.
-    param($Targets, $Owner = $null, [scriptblock]$Test = $null)
+    param($Targets, $Owner = $null, [scriptblock]$Test = $null, [string]$Notes = '')
     $ts = @(@($Targets) | Where-Object { $_ -and "$($_.AssetId)$($_.Serial)" })
     if (-not $ts.Count) { return 0 }
     $what = if ($ts.Count -eq 1) { $(if ($ts[0].AssetId) { "$($ts[0].AssetId) (serial $($ts[0].Serial))" } else { "serial $($ts[0].Serial)" }) } else { "$($ts.Count) devices" }
@@ -145,6 +145,8 @@ function Show-MaintenanceDialog {
     $null = Add-DialogControl $dlg 'Label' '' 'Notes (optional): parts, what was wrong' 14 112 532 20
     $txt = Add-DialogControl $dlg 'TextBox' 'txtMaintNotes' '' 14 134 532 80
     $txt.Multiline = $true; $txt.MaxLength = 300; $txt.ScrollBars = 'Vertical'
+    # From a check-in banner: what the student said came back wrong.
+    if ($Notes) { $txt.Text = $Notes }
     $script:MaintDlg = @{ Dialog = $dlg; Target = $ts[0]; List = $null; Ticket = $null; Say = $null }
     if ($single) {
         $null = Add-DialogControl $dlg 'Label' '' 'Earlier maintenance on this device' 14 228 532 20
@@ -466,6 +468,7 @@ function Get-AuditCells($Row) {
     $asset = if ($t.AssetId) { $t.AssetId } else { '' }
     $serial = if ($t.Serial) { $t.Serial } else { $t.Input }
     $flags = @($Row.Flags) -join '; '
+    if ($Row.Missing) { return @($asset, $serial, $Row.Assigned, 'MISSING', '', '', '', '', '', $flags) }
     if (-not $d -and $Row.StationOnly) { return @($asset, $serial, $Row.Assigned, "$($Row.Type): station only", '', '', '', '', '', $(if ($Row.Problem -like 'Jamf:*') { "$flags; $($Row.Problem)".Trim('; ') } else { $flags })) }
     if (-not $d -and $Row.NotInJamf) { return @($asset, $serial, $Row.Assigned, 'NOT IN JAMF', '', '', '', '', '', $flags) }
     if (-not $d) { return @($asset, $serial, $Row.Assigned, 'NOT FOUND', '', '', '', '', '', $(if ($Row.Problem) { "$flags; $($Row.Problem)" } else { $flags })) }
@@ -535,7 +538,7 @@ function Get-LabelCheckRow($Label, [string]$Sticker) {
     return $row
 }
 
-function Export-AuditPage($Rows, [string]$Title = 'Device audit') {
+function Export-AuditPage($Rows, [string]$Title = 'Device audit', $Missing = @(), [string]$Expected = '') {
     # A printable page of the audit list; returns @{ Path; Count; Flagged }.
     $rs = @($Rows)
     $h = { param($s) ConvertTo-HtmlText ([string]$s) }
@@ -557,10 +560,19 @@ function Export-AuditPage($Rows, [string]$Title = 'Device audit') {
         [void]$sb.AppendLine(("<tr$cls>" + (($c | ForEach-Object { '<td>{0}</td>' -f (& $h $_) }) -join '') + '</tr>'))
     }
     [void]$sb.AppendLine('</tbody></table>')
+    $ms = @($Missing)
+    if ($Expected) {
+        [void]$sb.AppendLine(('<h2>Missing: expected ({0}), not scanned - {1}</h2>' -f (& $h $Expected), $ms.Count))
+        if ($ms.Count) {
+            [void]$sb.AppendLine('<table><thead><tr><th>Asset ID</th><th>Serial</th><th>Assigned to</th></tr></thead><tbody>')
+            foreach ($m in $ms) { $c = @(Get-AuditCells $m); [void]$sb.AppendLine(('<tr class="flag"><td>{0}</td><td>{1}</td><td>{2}</td></tr>' -f (& $h $c[0]), (& $h $c[1]), (& $h $c[2]))) }
+            [void]$sb.AppendLine('</tbody></table>')
+        } else { [void]$sb.AppendLine('<p>Every expected device was scanned.</p>') }
+    }
     [void]$sb.AppendLine('<p class="note">Google and Jamf are only read: nothing at the station was changed by this audit.</p></body></html>')
     $path = Join-Path (Get-ReportsFolder) ('audit-{0}.html' -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
     Set-Content -LiteralPath $path -Value $sb.ToString() -Encoding UTF8
-    return @{ Path = $path; Count = $rs.Count; Flagged = $flagged }
+    return @{ Path = $path; Count = $rs.Count; Flagged = $flagged; Missing = $ms.Count }
 }
 
 function Get-SavedAudits {
@@ -639,6 +651,138 @@ function Show-SavedAuditPicker {
     } finally { $dlg.Dispose() }
 }
 
+# ---------------------------------------------------------------- expected devices
+#
+# An audit can say what it expects to find: the Chromebooks in a Google OU
+# (sub-OUs included, from the saved copy of Google's list), or the devices
+# handed out to a homeroom or a grade. Expected devices not scanned yet show
+# in the list as grey 'Missing' rows. Kept in memory only: nothing is saved.
+
+function Get-AuditExpectedChoices([string]$Kind) {
+    # What can be picked for OU, Homeroom or Grade, sorted.
+    $set = @{}
+    switch ($Kind) {
+        'OU' {
+            $ix = Get-WorkspaceIndex
+            if ($ix) {
+                foreach ($d in @($ix.Devices)) {
+                    if ("$($d.Status)" -eq 'DEPROVISIONED') { continue }
+                    $p = @("$($d.OU)".Trim('/') -split '/' | Where-Object { $_ })
+                    for ($i = 1; $i -le $p.Count; $i++) { $set['/' + (@($p[0..($i - 1)]) -join '/')] = 1 }
+                }
+            }
+            return @($set.Keys | Sort-Object)
+        }
+        'Homeroom' {
+            foreach ($id in @($script:Roster.Keys)) { $i = Get-StudentInfo $id; if ($i -and "$($i.Homeroom)".Trim()) { $set["$($i.Homeroom)".Trim()] = 1 } }
+            return @($set.Keys | Sort-Object)
+        }
+        'Grade' {
+            foreach ($id in @($script:Roster.Keys)) { $i = Get-StudentInfo $id; if ($i -and "$($i.Grade)".Trim()) { $set[(Format-GradeText $i.Grade)] = 1 } }
+            return @($set.Keys | Sort-Object { Get-GradeSortKey $_ }, { $_ })
+        }
+    }
+    return @()
+}
+
+function Get-AuditExpected([string]$Kind, [string]$Value) {
+    # @{ Kind; Value; Label; Items }: each item @{ AssetId; Serial; Tagged;
+    # StudentId; Assigned }. OU: Chromebooks there in Google (not deprovisioned).
+    # Homeroom / Grade: the devices handed out to those students.
+    $v = "$Value".Trim()
+    $items = New-Object System.Collections.ArrayList
+    if ($Kind -eq 'OU') {
+        $ix = Get-WorkspaceIndex
+        foreach ($d in @($(if ($ix) { $ix.Devices }))) {
+            if ("$($d.Status)" -eq 'DEPROVISIONED' -or -not (Test-OuUnder "$($d.OU)" $v)) { continue }
+            $sn = "$($d.Serial)".Trim()
+            $a = if ($sn) { [string]$script:AssignedBySerial[$sn] } else { '' }
+            $tagged = [bool]$a
+            if (-not $a) { $a = "$($d.AssetId)".Trim() }
+            $sid = ''; $who = if ($tagged) { Get-RecycleStationText @{ Tagged = $true; AssetId = $a } } else { 'Not tagged here' }
+            if ($tagged -and $script:IssuedByAsset.ContainsKey($a)) { $iss = $script:IssuedByAsset[$a]; $sid = [string]$iss.StudentId; $who = "$($iss.Name) ($sid)" }
+            [void]$items.Add(@{ AssetId = $a; Serial = $sn; Tagged = $tagged; StudentId = $sid; Assigned = $who })
+        }
+        $label = "OU $v"
+    } else {
+        $want = if ($Kind -eq 'Grade') { Format-GradeText $v } else { $v }
+        foreach ($sid in @($script:Roster.Keys | Sort-Object)) {
+            $i = Get-StudentInfo $sid
+            if (-not $i) { continue }
+            $has = if ($Kind -eq 'Grade') { (Format-GradeText $i.Grade) -eq $want } else { "$($i.Homeroom)".Trim() -eq $want }
+            if (-not $has) { continue }
+            foreach ($a in @(Get-StudentDevices $sid)) {
+                [void]$items.Add(@{ AssetId = [string]$a; Serial = [string]$script:AssignedById[$a]; Tagged = $true; StudentId = [string]$sid; Assigned = "$($script:IssuedByAsset[$a].Name) ($sid)" })
+            }
+        }
+        $label = if ($Kind -eq 'Grade') { "grade $want" } else { "homeroom $want" }
+    }
+    return @{ Kind = $Kind; Value = $v; Label = $label; Items = @($items) }
+}
+
+function Get-AuditMissing($Expected, $Rows) {
+    # The expected devices no scanned row is (by asset ID or serial).
+    if (-not $Expected) { return @() }
+    $seen = @{}
+    foreach ($r in @($Rows)) {
+        $t = $r.Target
+        foreach ($k in @("$($t.AssetId)", "$($t.Serial)", "$($t.Input)")) { if ($k.Trim()) { $seen[$k.Trim().ToUpperInvariant()] = 1 } }
+    }
+    return @(@($Expected.Items) | Where-Object { -not (($_.AssetId -and $seen.ContainsKey($_.AssetId.ToUpperInvariant())) -or ($_.Serial -and $seen.ContainsKey($_.Serial.ToUpperInvariant()))) })
+}
+
+function New-AuditMissingRow($Item) {
+    # A grey row for an expected device not scanned (not saved in the audit).
+    $in = if ($Item.AssetId) { $Item.AssetId } else { $Item.Serial }
+    return @{ Target = @{ Input = $in; AssetId = $Item.AssetId; Serial = $Item.Serial; Tagged = [bool]$Item.Tagged; Note = '' }; Device = $null; Missing = $true
+              Notes = ''; LastUser = ''; LastUsed = ''; Problem = ''; Station = ''; StudentId = $Item.StudentId; Assigned = $Item.Assigned
+              Flags = @('Missing: not scanned'); StationOnly = $false; Type = ''; NotInJamf = $false; LabelCheck = ''; LabelFlag = '' }
+}
+
+function Set-AuditExpectChoices($State, [string]$Kind) {
+    # The Expected devices dialog's list, for OU, Homeroom or Grade.
+    $State.Kind = $Kind
+    $State.Cbo.Items.Clear()
+    foreach ($x in @(Get-AuditExpectedChoices $Kind)) { [void]$State.Cbo.Items.Add($x) }
+    $State.Lbl.Text = if ($State.Cbo.Items.Count) { "$($State.Cbo.Items.Count) to pick from." } elseif ($Kind -eq 'OU') { 'No saved copy of Google''s list: Manage > Google, Refresh from Google first.' } else { 'The roster has no ' + $Kind.ToLowerInvariant() + 's.' }
+}
+
+function Read-AuditExpected {
+    # Expected devices...: @{ Kind; Value }, @{ Clear = $true }, or $null
+    # (Cancel). The tests replace this.
+    param($Owner = $null, $Current = $null)
+    $dlg = New-SmallDialog 'Expected devices' 480 250
+    $null = Add-DialogControl $dlg 'Label' '' 'Say what this audit should find. Expected devices not scanned show as grey Missing rows. Not saved: it lasts while the window is open.' 14 12 452 36
+    $rbOu = Add-DialogControl $dlg 'RadioButton' 'rbExpectOu' 'Chromebooks in a Google OU (and its sub-OUs)' 14 54 452 22
+    $rbHr = Add-DialogControl $dlg 'RadioButton' 'rbExpectHomeroom' 'Devices handed out to a homeroom' 14 78 452 22
+    $rbGr = Add-DialogControl $dlg 'RadioButton' 'rbExpectGrade' 'Devices handed out to a grade' 14 102 452 22
+    $cbo = Add-DialogControl $dlg 'ComboBox' 'cboExpect' '' 14 136 452 24
+    $cbo.AutoCompleteMode = 'SuggestAppend'; $cbo.AutoCompleteSource = 'ListItems'
+    $lbl = Add-DialogControl $dlg 'Label' 'lblExpectCount' '' 14 166 452 20
+    $ok = Add-DialogControl $dlg 'Button' 'btnExpectOk' 'Use these' 160 200 100 32
+    $ok.DialogResult = [System.Windows.Forms.DialogResult]::OK
+    $clr = Add-DialogControl $dlg 'Button' 'btnExpectClear' 'Clear' 268 200 90 32
+    $clr.DialogResult = [System.Windows.Forms.DialogResult]::Retry
+    $cancel = Add-DialogControl $dlg 'Button' 'btnCancel' 'Cancel' 366 200 100 32
+    $cancel.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
+    $dlg.AcceptButton = $ok; $dlg.CancelButton = $cancel
+    $state = @{ Kind = 'OU'; Cbo = $cbo; Lbl = $lbl }
+    $dlg.Tag = $state
+    $rbOu.Add_CheckedChanged({ if ($this.Checked) { Set-AuditExpectChoices $this.FindForm().Tag 'OU' } })
+    $rbHr.Add_CheckedChanged({ if ($this.Checked) { Set-AuditExpectChoices $this.FindForm().Tag 'Homeroom' } })
+    $rbGr.Add_CheckedChanged({ if ($this.Checked) { Set-AuditExpectChoices $this.FindForm().Tag 'Grade' } })
+    $k0 = if ($Current) { $Current.Kind } else { 'OU' }
+    switch ($k0) { 'Homeroom' { $rbHr.Checked = $true } 'Grade' { $rbGr.Checked = $true } default { $rbOu.Checked = $true } }
+    if ($Current) { $cbo.Text = $Current.Value }
+    try {
+        $o = if ($Owner) { $Owner } else { $form }
+        $r = $dlg.ShowDialog($o)
+        if ($r -eq [System.Windows.Forms.DialogResult]::Retry) { return @{ Clear = $true } }
+        if ($r -ne [System.Windows.Forms.DialogResult]::OK -or -not $cbo.Text.Trim()) { return $null }
+        return @{ Kind = $state.Kind; Value = $cbo.Text.Trim() }
+    } finally { $dlg.Dispose() }
+}
+
 function Show-AuditWindow {
     # -Test (self-test): gets the built window, never shown, with its parts
     # ($script:AuditUi); the window is disposed after.
@@ -669,6 +813,8 @@ function Show-AuditWindow {
     $lv = New-ManList $dlg 'lvAudit' 16 108 1148 420 @('Asset', 64, 'Serial', 100, 'Assigned to', 170, 'Status', 150, 'OS', 90, 'Last used', 78, 'Last user', 170, 'Last sync', 110, 'OU', 110, 'Flags', 300)
     $lv.Anchor = 'Top,Bottom,Left,Right'
     $lv.MultiSelect = $true
+    # Asset IDs, serials and the student open in a Manage window over this one.
+    Set-ListLinks $lv @{ 0 = 'Device'; 1 = 'Device'; 2 = @('Student', '\([^()]+\)\s*$') } -Owner $dlg
     $btnFlag = New-ManButton $dlg 'btnAuditFlagged' 'Show flagged only' 16 536 136
     $btnMaint = New-ManButton $dlg 'btnAuditMaint' 'Log maintenance...' 158 536 136
     $btnTouch = New-ManButton $dlg 'btnAuditTouches' 'Touch history' 300 536 110
@@ -677,7 +823,9 @@ function Show-AuditWindow {
     $btnFolder = New-ManButton $dlg 'btnAuditOpen' 'Open saved...' 628 536 110
     $btnNew = New-ManButton $dlg 'btnAuditNew' 'New audit' 744 536 96
     $btnAgain = New-ManButton $dlg 'btnAuditAgain' 'Look up again' 846 536 110
-    foreach ($b in @($btnFlag, $btnMaint, $btnTouch, $btnRemove, $btnPage, $btnFolder, $btnNew, $btnAgain)) { $b.Anchor = 'Bottom,Left' }
+    $btnExpect = New-ManButton $dlg 'btnAuditExpected' 'Expected...' 962 536 100
+    (New-Object System.Windows.Forms.ToolTip).SetToolTip($btnExpect, 'Say what this audit should find (a Google OU, a homeroom or a grade): expected devices not scanned show as grey Missing rows.')
+    foreach ($b in @($btnFlag, $btnMaint, $btnTouch, $btnRemove, $btnPage, $btnFolder, $btnNew, $btnAgain, $btnExpect)) { $b.Anchor = 'Bottom,Left' }
     $txtRes = New-ManText $dlg 'txtAuditResult' 16 574 1036 54 -Multi -ReadOnly -MonoSize 9
     $txtRes.Anchor = 'Bottom,Left,Right'
     $close = New-ManButton $dlg 'btnAuditClose' 'Close' 1068 596 96 32
@@ -687,7 +835,7 @@ function Show-AuditWindow {
 
     $script:AuditUi = @{ Dialog = $dlg; Scan = $txtScan; Lookup = $btnLook; Count = $lblN; List = $lv; Flagged = $btnFlag; Maint = $btnMaint; Labels = $chkLabels; WaitLabel = $null
         Touches = $btnTouch; Remove = $btnRemove; Page = $btnPage; Folder = $btnFolder; Open = $btnFolder; New = $btnNew; Again = $btnAgain; Result = $txtRes; Close = $close
-        Rows = (New-Object System.Collections.ArrayList); OnlyFlagged = $false; File = '' }
+        Rows = (New-Object System.Collections.ArrayList); OnlyFlagged = $false; File = ''; Expect = $btnExpect; Expected = $null; MissingRows = @() }
     $script:AuditUi.Say = { param([string]$Text) $script:AuditUi.Result.Text = $Text; try { $script:AuditUi.Result.Refresh() } catch { } }
     $script:AuditUi.NewFile = { $script:AuditUi.File = Join-Path $script:AuditsDir ('audit-{0}.csv' -f (Get-Date -Format 'yyyyMMdd-HHmmss')) }
     & $script:AuditUi.NewFile
@@ -706,10 +854,27 @@ function Show-AuditWindow {
             if (@($r.Flags).Count) { $it.BackColor = [System.Drawing.Color]::FromArgb(255, 243, 205) }
             [void]$u.List.Items.Add($it)
         }
+        # Expected, not scanned: grey, after the scans (flagged, so shown with
+        # flagged only too).
+        $u.MissingRows = @(foreach ($m in @(Get-AuditMissing $u.Expected $u.Rows)) { New-AuditMissingRow $m })
+        foreach ($r in $u.MissingRows) {
+            $c = @(Get-AuditCells $r)
+            $it = New-Object System.Windows.Forms.ListViewItem([string]$c[0])
+            for ($i = 1; $i -lt $c.Count; $i++) { [void]$it.SubItems.Add([string]$c[$i]) }
+            $it.Tag = $r
+            $it.ForeColor = [System.Drawing.Color]::FromArgb(110, 110, 110)
+            $it.BackColor = [System.Drawing.Color]::FromArgb(240, 240, 240)
+            [void]$u.List.Items.Add($it)
+        }
         $u.List.EndUpdate()
         $n = $u.Rows.Count
         $fl = @($u.Rows | Where-Object { @($_.Flags).Count }).Count
         $u.Count.Text = if (-not $n) { 'No devices yet.' } else { "$n scanned, $fl flagged$(if ($u.OnlyFlagged) { ' (showing flagged only)' }). Saved in $([IO.Path]::GetFileName($u.File))." }
+        if ($u.Expected) {
+            $ex = @($u.Expected.Items).Count; $mi = $u.MissingRows.Count
+            # Short, to fit beside Check labels; what is expected is in the result line.
+            $u.Count.Text = "Expected $ex`: $($ex - $mi) scanned, $mi missing; $fl flagged."
+        }
         $u.Flagged.Text = if ($u.OnlyFlagged) { 'Show all' } else { 'Show flagged only' }
     }
     $script:AuditUi.DoAdd = {
@@ -809,8 +974,8 @@ function Show-AuditWindow {
     $btnPage.Add_Click({
         $u = $script:AuditUi
         if (-not $u.Rows.Count) { & $u.Say 'Scan some devices first.'; return }
-        $r = Export-AuditPage $u.Rows
-        & $u.Say "Saved $([IO.Path]::GetFileName($r.Path)): $($r.Count) devices, $($r.Flagged) flagged."
+        $r = Export-AuditPage $u.Rows -Missing $u.MissingRows -Expected $(if ($u.Expected) { [string]$u.Expected.Label } else { '' })
+        & $u.Say "Saved $([IO.Path]::GetFileName($r.Path)): $($r.Count) devices, $($r.Flagged) flagged$(if ($u.Expected) { ", $($r.Missing) missing" })."
         Start-Process $r.Path
     })
     $script:AuditUi.DoLoad = {
@@ -849,6 +1014,18 @@ function Show-AuditWindow {
         if ($p) { & $script:AuditUi.DoLoad $p }
     })
     $btnAgain.Add_Click({ & $script:AuditUi.DoAgain })
+    $script:AuditUi.DoExpected = {
+        $u = $script:AuditUi
+        $c = Read-AuditExpected -Owner $u.Dialog -Current $u.Expected
+        if (-not $c) { return }
+        if ($c['Clear']) { $u.Expected = $null; & $u.Fill; & $u.Say 'No expected devices now.'; return }
+        $u.Expected = Get-AuditExpected $c.Kind $c.Value
+        & $u.Fill
+        $ex = @($u.Expected.Items).Count
+        & $u.Say $(if ($ex) { "Expecting $ex device$(if ($ex -ne 1) { 's' }) ($($u.Expected.Label)): $($u.MissingRows.Count) not scanned yet (grey). Each scan takes one off." } else { "Nothing expected for $($u.Expected.Label): check the name." })
+        $u.Scan.Focus() | Out-Null
+    }
+    $btnExpect.Add_Click({ & $script:AuditUi.DoExpected })
     $btnNew.Add_Click({
         $u = $script:AuditUi
         $u.Rows.Clear(); & $u.NewFile; $u.OnlyFlagged = $false; & $u.SetWait $null; & $u.Fill

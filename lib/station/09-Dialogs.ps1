@@ -101,7 +101,7 @@ function Read-Reason {
         happened. Returns the reason, or $null when cancelled.
     #>
     param($Owner, [string]$Title, [string]$Message, [string]$Button = 'OK', [string[]]$Suggestions = @(),
-          [string]$Prompt = 'Reason (required) - pick one or type your own', [int]$MinLength = 3,
+          [string]$Prompt = 'Reason (required) - pick one or type your own', [int]$MinLength = 3, [string]$CancelText = 'Cancel',
           [scriptblock]$Test = $null)
     # A scan must never become the reason: there is no default button, and text
     # that arrives at scanner speed is cleared instead of saved (Enter or OK).
@@ -139,7 +139,7 @@ function Read-Reason {
     $ok.Enabled = $false
     $dlg.Controls.Add($ok)
     $cancel = New-Object System.Windows.Forms.Button
-    $cancel.Location = New-Object System.Drawing.Point(372, 184); $cancel.Size = New-Object System.Drawing.Size(92, 32); $cancel.Text = 'Cancel'
+    $cancel.Location = New-Object System.Drawing.Point(372, 184); $cancel.Size = New-Object System.Drawing.Size(92, 32); $cancel.Text = $CancelText
     $cancel.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
     $dlg.Controls.Add($cancel)
     $dlg.CancelButton = $cancel

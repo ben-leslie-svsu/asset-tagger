@@ -1221,8 +1221,20 @@ The mode is not saved: the station always starts in **Hand out**
 checking devices in and tagging is a deliberate choice. Switching mode drops a
 held student.
 
-**Tag new devices** is the quieter button at the far right of the top row
-(`$script:ModeButtons` still lists Tag first). Its list is new devices only
+**Tag new devices** starts from Manage's tab bar (`btnTagNew`,
+`Start-TagNewDevices`); the top row's Tag radio (`rbTag`, text "Tagging new
+devices", far right; `$script:ModeButtons` still lists it first) shows only
+while tagging (`Update-ModeButtons`).
+
+**Shortcut keys** (`Invoke-StationKey`, 20-Manage.ps1; the main window has
+`KeyPreview`): F2 Hand out and F3 Check in, from Manage too; in Manage
+Ctrl+1..9 pick a tab and Ctrl+G runs Check Google now on the Student tab;
+outside Manage Ctrl+Z is Void last and Ctrl+J Jump to next (in Manage Ctrl+Z
+is left to the text box). Ctrl+M and Ctrl+R are menu shortcuts. A button
+shows its key in a small grey box at its right (`Skin.KeyHints` by button
+name, `$script:ThemeKeys`; drawn only when the text and key both fit).
+Manage's Audit..., Recycle... and Tag new devices sit in the flat tab bar
+(children of `$u.TabStrip`, right-aligned), with tooltips for the full names. Its list is new devices only
 (`Get-ListIds`): the pool in its order, without the outside IDs (older-list
 devices) and without tagged devices whose serial is in the saved Google list
 (`Get-EnrolledSerials`, re-read only when `google-devices.csv` changes).
@@ -1260,7 +1272,27 @@ before `held`. In the scan box and the Students window that becomes a swap:
 `Invoke-HandOutDevice` (and the Students window's **Swap...** button) asks
 (`Read-SwapAnswer`, title "Student already has a device"), checks their
 device(s) in with the note `returned: swapped for <new>`, then re-plans - so a
-new device that another student holds still asks its own question. The
+new device that another student holds still asks its own question.
+
+**Why it came back** (`04-Devices.ps1`). After the swap's Yes, both swaps
+ask `Read-ReturnReason -Swap` (required; `$null` = Cancel, nothing changes).
+`Confirm-CheckInStudent` asks after the check-in when `AskCheckInReason`
+(default true); its Cancel button says **Skip** (`Read-Reason -CancelText`).
+Bulk swap and bulk return never ask; an exception keeps its own reason in the
+note. `CheckInReasons` is the list offered. `Invoke-Return` returns `At` (the
+Returned row's `TimestampUtc`, from `$script:LastIssueRowAt`), and
+`Set-ReturnReason` adds a line to `return-reasons.csv` keyed by asset ID and
+that time; the last line wins (`Get-ReturnReasons`). `Get-ReturnReasonText`
+gives the saved reason, else one read from the note (swapped for X, a bulk
+swap, an exception's `reason:`, handed to another student), else blank.
+`Get-StudentDeviceHistory` fills `Reason` with it, for the Student tab and
+the history page. A reason matching `MaintenanceReasonWords` (`Test-MaintenanceReason`,
+case-insensitive substring; defaults Damaged, Not working, Broken, Cracked,
+Battery, Charging, Screen, Keyboard) makes `Show-ReturnActions -Reason`
+offer **Log maintenance...** (banner kind `maint`) in place of
+Decommission...; `Invoke-BannerAction` opens `Show-MaintenanceDialog -Notes
+'Came back: <reason>'`. Tests answer through `$script:ReasonAnswers`; a self-test
+with none skips the question. The
 Students window's student box suggests names like the scan box
 (`Get-StudentSuggestions`) and resolves typed names with `Resolve-StudentText`.
 
@@ -1796,7 +1828,9 @@ Manage (a RadioButton raises Click when it merely gets focus). Five tabs:
   a page, at most 5 pages), keeps those whose `recentUsers` hold the account
   and notes its place (Sign-in column: Last user / Recent user (n of m));
   the student's email is the search, nothing is written or saved;
-  Open in Device tab; Device history page (`Export-StudentHistory`).
+  Open in Device tab; Device history page (`Export-StudentHistory`); a
+  Reason column (why each device came back) and Set reason... (`DoStuReason`)
+  to add or fix one (the row's `Name` holds the check-in time).
 - **Carts**: the carts and their slots; New / Edit / Delete (the OU is a
   drop-down of the school's OUs, `New-OuCombo` / `Set-OuComboItems`, and can
   still be typed); scan devices in
@@ -1807,6 +1841,21 @@ Manage (a RadioButton raises Click when it merely gets focus). Five tabs:
   cart, Take out of carts. One result line per device: DONE, FAILED or SKIPPED.
 - **Reports**: a copy of the Chromebook list, and reports from it; Export CSV
   and Send to Batch list.
+
+**Links.** `Set-ListLinks $List @{ col = 'Device' | 'Student' | @(kind, regex) } [-Owner $dlg]`
+registers a list in `$script:ListLinks`, calls `[AssetTagger.Skin]::Links` (hand
+cursor over the text, link cells drawn in the accent colour, underlined when
+hot) and hooks a left click: `Invoke-ListLinkAt` (only over the text) ->
+`Get-ListLinkTarget` (`@{ Kind; Value }`: a device's cell text, or a student's
+ID from `Name (ID)`, a bare roster ID, or the row's `Name`) -> `Open-ManageLink`.
+Without `-Owner` it shows the target in Manage (`Show-ManageTarget`, entering
+Manage if needed); with one (Audit, Recycle) `Show-ManagePopup` opens a Manage
+window of its own over it (`-Test` returns it unshown). Linked: Student tab
+devices and recent (column 4 links *Handed out to another student* through
+`HolderId` in the row's `Name`), Carts slots, Reports, Audit (asset, serial,
+Assigned to) and Recycle (asset, serial). The Device tab's `lnkDevStudent`
+(`DevStudent`) links *Handed out to Name (ID)* to the Student tab. The main
+list has none: a click there picks rows.
 
 Every question goes through `Confirm-ManageAction`, `Read-DeprovisionChoice`,
 `Read-DisableChoice` and `Read-ManageCart`, which the `Manage` test suite
@@ -1833,6 +1882,29 @@ for the tests): Device puts the two records side by side at half the width
 each, with 70% of the extra height going to them and the rest to the result
 box; Batch widens its list by 30% of the extra width and gives the results the
 rest; Reports fills the page with the list.
+
+### The look (`08b-Theme.ps1`)
+
+- `Register-StationForm` also calls `Skin.Frame`: on Windows 11 the title bar
+  is graphite with white text and the corners are rounded
+  (`DwmSetWindowAttribute` 33-36). Windows 10 ignores it.
+- `Skin.FlatTabs($tabs)` (Manage, in `Initialize-ManageHost`): the
+  TabControl's own headers are hidden (`FlatButtons`, `ItemSize` 0x1) and a
+  `TabStrip` above it draws the tabs (icon from `Skin.TabIcons` by tab text,
+  bold name, a blue rule under the open one). The TabControl stays, so
+  `SelectedTab` / `SelectedIndex` work as before; its minimum height is cut by
+  what the headers took, so the pages keep their smallest size.
+- Icons come from the Segoe Fluent Icons font (Windows 11) or Segoe MDL2
+  Assets (Windows 10); with neither, buttons and tabs are text only.
+  `$script:ThemeIcons` maps button names to code points; a button too narrow
+  for icon and text shows the text.
+- Lists (`Skin.List`): a known status (`Skin.StatusColours`, or the part
+  before " (", so "Recent user (2 of 4)" counts as "Recent user") is drawn as
+  a pill in the status column (`-2`: in any column); the row under the mouse
+  is shaded. Rows are 28 px.
+- `Skin.Notice($label, $seconds)`: the label's text on a soft band coloured by
+  its `ForeColor` (green, amber, red; blue-grey otherwise), cleared after the
+  seconds given. Manage > Student's message uses it (`StuNote`).
 
 ### Resizing (`08b-Theme.ps1`)
 
@@ -1865,6 +1937,7 @@ or student ID, cart OU). Failures go on the retry list; `Get-GoogleRetryKind`
 gives a device in a cart `Cart`, so the retry sends the cart place too.
 
 | `data\maintenance.csv` | `AssetID,Serial,Type,TimestampUtc,Operator,Notes`. Add-only. Maintenance entries, and `Type` `Audited` for each audit scan (notes: the audit file). Backed up. |
+| `data\return-reasons.csv` | `EntryUtc,AssetID,StudentID,Reason,TimestampUtc,Operator`. Add-only. Why a device came back, keyed by the check-in's `TimestampUtc` in issues.csv and the asset ID; the last line wins, an empty Reason clears it. Backed up. |
 | `data\maintenance-tickets.csv` | `EntryUtc,AssetID,Serial,Type,Ticket,TimestampUtc,Operator`. Add-only. Helpdesk ticket numbers (digits, `ConvertTo-TicketNumber`) for maintenance entries, keyed by the entry's `TimestampUtc`, asset ID, serial and type (`Get-MaintenanceTicketKey`). Logging with a ticket and Save ticket (`Set-MaintenanceTicket`) each add a line; the last line for an entry wins, an empty `Ticket` clears it (`Get-MaintenanceTickets`). `Get-TouchRows` puts it in each maintenance touch's `Ticket` (and `Entry`). Pages show it with `Format-TicketHtml`: a link to `HelpdeskTicketUrl` (config.json, http(s), with `{ticket}`; when it isn't there, `$script:DefaultTicketUrl`, the district helpdesk's ticket page; `""` for no link). Backed up. |
 | `data\audits\audit-*.csv` | One per audit: `ScannedUtc,Operator,AssetID,Serial,StudentID,AtStation,GoogleStatus,Model,OsVersion,LastUsed,LastUser,LastSync,OU,Flags`. Not backed up. |
 | `data\cart-log.csv` | `TimestampUtc,AssetID,Serial,CartID,Slot,Action,Operator,Notes`. Add-only; `Action` is `In` or `Out`, and the last row per device says where it is. |
@@ -2173,7 +2246,7 @@ opens columns 6 and 7, `Last sign-in (Google)` and `Last sync (Google)`
 
 ## Recycle Chromebooks (`22-Recycle.ps1`)
 
-The **Recycle Chromebooks...** button at the top right of Manage (`btnRecycle`; `Show-RecycleWindow`, `-Test` for the suite).
+The **Recycle...** button on Manage's tab bar (`btnRecycle`; `Show-RecycleWindow`, `-Test` for the suite).
 
 - **Look-up**: each scanned or pasted value goes through `Resolve-ManageTarget`
   and `Get-RecycleRow`: `Get-LiveGoogleDevice` (search by serial; for a value
@@ -2209,6 +2282,12 @@ The **Recycle Chromebooks...** button at the top right of Manage (`btnRecycle`; 
   `notes`; a `Notes` row in `google-changes.csv`. Then
   `Set-DecommissionedAfterDeprovision -Note` (skips handed-out devices). A
   comment is required. Never issues a command, so nothing is wiped.
+- **Holds**: `Get-RecycleHolds` (handed out, in cart X, and `Get-RecycleRecent`:
+  last used, or last synced when Google gives no last-used day, within
+  `RecycleRecentDays`, default 30, 0 = off). Held rows are orange; the At the
+  station cell adds *used lately*. Select all (`DoAll`) leaves them unticked
+  and says how many and why; they can be ticked by hand, and `DoRecycle`'s
+  question counts the ticked ones in a cart or used lately.
 - **Questions**: Disable uses `Confirm-ManageAction`; Deprovision uses
   `Read-TypedConfirm` (type DEPROVISION). The reason defaults to "Replaced by
   the same model". The `Recycle` suite replaces both and Google.
@@ -2389,7 +2468,7 @@ would:
 | `06-AssetImport.ps1` | Reading asset-ID lists (CSV, TSV, XLS, XLSX) |
 | `07-Printing.ps1` | b-PAC (Brother), DYMO and Avery printing; the barcode fit check |
 | `08-WindowBase.ps1` | WinForms set-up, app icon, crash banner, the station lock function |
-| `08b-Theme.ps1` | The look of every window: palette, Bahnschrift for the banner, IDs and counters, rounded buttons and panels, the list drawing with status marks. Falls back to the plain look if it can't compile |
+| `08b-Theme.ps1` | The look of every window: palette, Bahnschrift for the banner, IDs and counters, rounded buttons (with icons from `$script:ThemeIcons`) and panels, the list drawing (status pills, the row under the mouse shaded), the Windows 11 frame (`Skin.Frame`), Manage's flat tab bar (`Skin.FlatTabs`, `TabStrip`) and notices (`Skin.Notice`). Falls back to the plain look if it can't compile |
 | `09-Dialogs.ps1` | Typed serials, record check windows, check-up report |
 | `10-MainWindow.ps1` | The main window and the device list |
 | `11-LabelSetup.ps1` | Asset-ID import and generate windows, templates, printers, label manager |
@@ -2403,9 +2482,9 @@ would:
 | `19-Fleet.ps1` | Google in bulk: disable, re-enable, deprovision, wipe users, reboot, move, Update Google for a list; the copy of the Chromebook list and its reports |
 | `20-Manage.ps1` | Manage (Device, Carts, Batch, Reports), shown in the main window as a fourth mode, and the Manage button (opens on `$script:LastHandledId`, set by `Invoke-Issue` / `Invoke-Return`, when it changed since Manage was last open) |
 | `21-Workspace.ps1` | Chromebooks from Google Workspace in Hand out and Check in (OUs..., safeguards), Update Google on each hand-out and check-in, the retry list, Needs reconciling |
-| `24-Audit.ps1` | Reports > Audit devices (scan a pile)... and Manage > Audit devices... (`Show-AuditWindow`, `Get-AuditRow` on top of Recycle's `Get-RecycleRow`, `Get-AuditFlags`, `Add-AuditFileRow` to `data\audits\audit-*.csv`, `Export-AuditPage`; Open saved... with `Get-SavedAudits`, `Show-SavedAuditPicker` and `Read-AuditFile`, which load an audit as it was and keep adding to its file; Look up again refreshes the rows without writing or counting touches; Check labels takes the asset tag then the maker's sticker serial per device - `Resolve-LabelScan`, `Get-LabelCheckRow` - and flags a sticker serial that isn't the tag's paired serial as a wrong label, saved in the audit's `LabelCheck` column); Log maintenance... (`Show-MaintenanceDialog`, `Add-MaintenanceRow` to `maintenance.csv`, types from `MaintenanceTypes` or the defaults); touch history merged from every log (`Get-TouchRows`, `Get-TouchSummary`, `Export-DeviceTouchHistory`) and Reports > Maintenance and touches... (`Export-TouchReport`) |
+| `24-Audit.ps1` | Reports > Audit devices (scan a pile)... and Manage > Audit... (`Show-AuditWindow`, `Get-AuditRow` on top of Recycle's `Get-RecycleRow`, `Get-AuditFlags`, `Add-AuditFileRow` to `data\audits\audit-*.csv`, `Export-AuditPage` (with a Missing section); Expected... (`Read-AuditExpected`, `Get-AuditExpectedChoices`, `Get-AuditExpected` for a Google OU with its sub-OUs from the saved copy, a homeroom or a grade; `Get-AuditMissing` and `New-AuditMissingRow` add grey MISSING rows, in memory only); Open saved... with `Get-SavedAudits`, `Show-SavedAuditPicker` and `Read-AuditFile`, which load an audit as it was and keep adding to its file; Look up again refreshes the rows without writing or counting touches; Check labels takes the asset tag then the maker's sticker serial per device - `Resolve-LabelScan`, `Get-LabelCheckRow` - and flags a sticker serial that isn't the tag's paired serial as a wrong label, saved in the audit's `LabelCheck` column); Log maintenance... (`Show-MaintenanceDialog`, `Add-MaintenanceRow` to `maintenance.csv`, types from `MaintenanceTypes` or the defaults); touch history merged from every log (`Get-TouchRows`, `Get-TouchSummary`, `Export-DeviceTouchHistory`) and Reports > Maintenance and touches... (`Export-TouchReport`) |
 | `23-Reports.ps1` | Reports > Grade report... (`Get-GradeReport`, `Export-GradeReport`, `Show-GradeReportDialog`: per grade, students with and without a device, two devices, and from the saved Google copy the last account signed in and last sync, flagged when it isn't the student) and Reports > Student device history... (`Get-StudentDeviceHistory` from issues.csv, `Export-StudentHistory`). Pages in `data\reports\`; read-only |
-| `22-Recycle.ps1` | Manage > Recycle Chromebooks...: look up a scanned pile in Google (last user, last used, last sync), disable or deprovision the ticked ones with a note in Google, mark them Decommissioned; each list saved to `data\recycle\recycle-*.csv` (`Add-RecycleFileRow`) |
+| `22-Recycle.ps1` | Manage > Recycle...: look up a scanned pile in Google (last user, last used, last sync), disable or deprovision the ticked ones with a note in Google, mark them Decommissioned; each list saved to `data\recycle\recycle-*.csv` (`Add-RecycleFileRow`) |
 
 Rules for editing:
 

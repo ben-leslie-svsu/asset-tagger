@@ -66,6 +66,41 @@ function Get-RecycleStationText($Target) {
     return (@($p) -join ', ')
 }
 
+function Get-RecycleRecent($Row) {
+    # The day it was last used (or, not known, last synced) when that is within
+    # RecycleRecentDays: @{ What = 'used' | 'synced'; Day = 'yyyy-MM-dd' }, or $null.
+    $days = [int]$cfg.RecycleRecentDays
+    $d = $Row.Device
+    if ($days -le 0 -or -not $d) { return $null }
+    $since = (Get-Date).Date.AddDays(-$days)
+    $inv = [System.Globalization.CultureInfo]::InvariantCulture
+    $day = [DateTime]::MinValue
+    if ("$($Row.LastUsed)") {
+        if ([DateTime]::TryParseExact("$($Row.LastUsed)", 'yyyy-MM-dd', $inv, 'None', [ref]$day) -and $day -ge $since) { return @{ What = 'used'; Day = $day.ToString('yyyy-MM-dd') } }
+        return $null
+    }
+    if ("$($d.LastSync)" -and [DateTime]::TryParse("$($d.LastSync)", $inv, [System.Globalization.DateTimeStyles]::AssumeUniversal, [ref]$day) -and $day.ToLocalTime() -ge $since) {
+        return @{ What = 'synced'; Day = $day.ToLocalTime().ToString('yyyy-MM-dd') }
+    }
+    return $null
+}
+
+function Get-RecycleHolds($Row) {
+    # Why a looked-up device should be held back from recycling: handed out to
+    # a student, in a cart, or used lately. Select all leaves these unticked;
+    # they can still be ticked one by one. @() when nothing holds it.
+    $h = New-Object System.Collections.ArrayList
+    $t = $Row.Target
+    if ($t.Tagged -and $t.AssetId) {
+        if ($script:IssuedByAsset.ContainsKey($t.AssetId)) { [void]$h.Add('handed out') }
+        $cart = Get-DeviceCart $t.AssetId
+        if ($cart) { [void]$h.Add("in cart $($cart.Cart.Id)") }
+    }
+    $r = Get-RecycleRecent $Row
+    if ($r) { [void]$h.Add("$($r.What) $($r.Day)") }
+    return @($h)
+}
+
 function Get-RecycleRow([string]$Value) {
     # One scanned device, looked up: @{ Target; Device; Notes; LastUser;
     # LastUsed; Problem; Station }. Never throws: what went wrong is Problem.
@@ -113,7 +148,10 @@ function Get-RecycleCells($Row) {
     if (-not $d) { return @($asset, $serial, 'NOT FOUND', $Row.Problem, '', '', '', '', $Row.Station) }
     $sync = if ("$($d.LastSync)") { Format-LocalTime "$($d.LastSync)" } else { '' }
     $user = if ($Row.LastUser) { $Row.LastUser } elseif ($Row.Problem) { $Row.Problem } else { '(none)' }
-    return @($asset, $serial, [string]$d.Status, [string]$d.Model, $user, $Row.LastUsed, $sync, (Format-OuName ([string]$d.OU)), $Row.Station)
+    $st = [string]$Row.Station
+    $r = Get-RecycleRecent $Row
+    if ($r) { $st += "; $($r.What) lately" }
+    return @($asset, $serial, [string]$d.Status, [string]$d.Model, $user, $Row.LastUsed, $sync, (Format-OuName ([string]$d.OU)), $st)
 }
 
 # ---------------------------------------------------------------- changing
@@ -281,6 +319,8 @@ function Show-RecycleWindow {
     # Resizable: the list takes the extra room, Last user the extra width.
     Set-DialogSizable $dlg $lv
     Enable-ListFill $lv -Fill 4
+    # Asset IDs and serials open in a Manage window over this one.
+    Set-ListLinks $lv @{ 0 = 'Device'; 1 = 'Device' } -Owner $dlg
 
     $script:RecycleUi = @{ Dialog = $dlg; Scan = $txtScan; Lookup = $btnLook; Count = $lblN; List = $lv; All = $btnAll; None = $btnNone
         Remove = $btnRemove; Clear = $btnClear; Again = $btnAgain; Comment = $txtCom; Reason = $cbo; Decom = $chk
@@ -319,7 +359,10 @@ function Show-RecycleWindow {
         while ($Item.SubItems.Count -lt $cells.Count) { [void]$Item.SubItems.Add('') }
         for ($i = 1; $i -lt $cells.Count; $i++) { $Item.SubItems[$i].Text = [string]$cells[$i] }
         $Item.Tag = $Row
-        $Item.ForeColor = if (-not $Row.Device) { [System.Drawing.Color]::FromArgb(178, 34, 34) } else { [System.Drawing.SystemColors]::WindowText }
+        # Red: not in Google. Orange: held back (handed out, in a cart, used lately).
+        $Item.ForeColor = if (-not $Row.Device) { [System.Drawing.Color]::FromArgb(178, 34, 34) }
+            elseif (@(Get-RecycleHolds $Row).Count) { [System.Drawing.Color]::FromArgb(176, 92, 0) }
+            else { [System.Drawing.SystemColors]::WindowText }
     }
     $script:RecycleUi.Find = {
         # The list row for this device already, or $null.
@@ -393,6 +436,10 @@ function Show-RecycleWindow {
         $what = if ($n -eq 1) { 'this Chromebook' } else { "these $n Chromebooks" }
         $held = @($ticked | Where-Object { $_.Tag.Target.Tagged -and $script:IssuedByAsset.ContainsKey($_.Tag.Target.AssetId) }).Count
         $heldText = if ($held) { "`r`n`r`n$held of them $(if ($held -eq 1) { 'is' } else { 'are' }) handed out to a student at the station: $(if ($held -eq 1) { 'it is' } else { 'they are' }) changed in Google but not marked Decommissioned here - check $(if ($held -eq 1) { 'it' } else { 'them' }) in first." } else { '' }
+        $inCart = @($ticked | Where-Object { @(Get-RecycleHolds $_.Tag) -like 'in cart *' }).Count
+        $recent = @($ticked | Where-Object { Get-RecycleRecent $_.Tag }).Count
+        if ($inCart) { $heldText += "`r`n`r`n$inCart of them $(if ($inCart -eq 1) { 'is' } else { 'are' }) in a cart." }
+        if ($recent) { $heldText += "`r`n`r`n$recent of them $(if ($recent -eq 1) { 'was' } else { 'were' }) used in the last $([int]$cfg.RecycleRecentDays) days." }
         $reason = [string]$u.Reason.SelectedItem
         if ($Action -eq 'Disable') {
             if (-not (Confirm-ManageAction 'Disable in Google' "Disable $what in Google?`r`n`r`nEach shows a 'disabled' screen until it is re-enabled. Not wiped. Note added: $c$heldText")) { return }
@@ -424,7 +471,25 @@ function Show-RecycleWindow {
         if ($_.KeyCode -eq [System.Windows.Forms.Keys]::Enter) { $_.SuppressKeyPress = $true; & $script:RecycleUi.DoAdd }
     })
     $btnLook.Add_Click({ & $script:RecycleUi.DoAdd })
-    $btnAll.Add_Click({ foreach ($it in $script:RecycleUi.List.Items) { if ($it.Tag.Device) { $it.Checked = $true } }; & $script:RecycleUi.UpdateCount })
+    $script:RecycleUi.DoAll = {
+        # Ticks every device Google has, except those held back (orange).
+        $u = $script:RecycleUi
+        $why = @{}; $n = 0
+        foreach ($it in $u.List.Items) {
+            if (-not $it.Tag.Device) { continue }
+            $h = @(Get-RecycleHolds $it.Tag)
+            if ($h.Count) {
+                $it.Checked = $false; $n++
+                foreach ($x in $h) { $k = if ($x -like 'in cart *') { 'in a cart' } elseif ($x -like 'used *' -or $x -like 'synced *') { "used in the last $([int]$cfg.RecycleRecentDays) days" } else { $x }; $why[$k] = 1 + [int]$why[$k] }
+            } else { $it.Checked = $true }
+        }
+        & $u.UpdateCount
+        if ($n) {
+            $parts = @(foreach ($k in @('handed out', 'in a cart', "used in the last $([int]$cfg.RecycleRecentDays) days")) { if ($why[$k]) { "$($why[$k]) $k" } })
+            & $u.Say "Held back $n (orange): $($parts -join ', '). Tick them one by one to recycle them anyway."
+        }
+    }
+    $btnAll.Add_Click({ & $script:RecycleUi.DoAll })
     $btnNone.Add_Click({ foreach ($it in $script:RecycleUi.List.Items) { $it.Checked = $false }; & $script:RecycleUi.UpdateCount })
     $btnRemove.Add_Click({
         $u = $script:RecycleUi

@@ -97,6 +97,55 @@ Show-AuditWindow -Test {
     foreach ($it in $u.List.Items) { $it.Selected = ($it.Tag.Target.Input -eq 'ZZNOTHERE1') }
     XClick $u.Remove
     XCheck 'Remove' ($u.Rows.Count -eq 4)
+
+    # Expected devices: a Google OU (from a made-up saved copy), a homeroom, a grade.
+    $wasCopy = $script:GoogleDevicesPath
+    $script:GoogleDevicesPath = Join-Path $dir 'google-devices-audit-test.csv'
+    $gl = New-Object System.Collections.ArrayList
+    [void]$gl.Add(($script:GoogleCacheColumns -join ','))
+    foreach ($g in @(@{ Serial = $sn[$a1]; OU = '/Test/Students/Grade 3'; Status = 'ACTIVE' }, @{ Serial = 'ZZMISS1'; AssetId = 'G-9001'; OU = '/Test/Students/Grade 3/Sub'; Status = 'ACTIVE' },
+                     @{ Serial = 'ZZOTHER1'; OU = '/Test/Staff'; Status = 'ACTIVE' }, @{ Serial = 'ZZGONE1'; OU = '/Test/Old'; Status = 'DEPROVISIONED' })) {
+        [void]$gl.Add((($script:GoogleCacheColumns | ForEach-Object { ConvertTo-CsvField ([string]$g[$_]) }) -join ','))
+    }
+    Set-Content -LiteralPath $script:GoogleDevicesPath -Value @($gl) -Encoding UTF8
+    $script:WorkspaceIndex = $null
+    $hadInfo = [bool]$script:RosterInfo
+    if (-not $script:RosterInfo) { $script:RosterInfo = @{} }
+    $oldInfo = $script:RosterInfo[$st[0]]
+    $script:RosterInfo[$st[0]] = @{ Grade = '03'; Homeroom = 'ZZ-Test-HR'; Email = ''; Ou = '' }
+    $ous = @(Get-AuditExpectedChoices 'OU')
+    XCheck 'expected: OUs to pick, parents too, not deprovisioned-only ones' (($ous -contains '/Test') -and ($ous -contains '/Test/Students') -and ($ous -contains '/Test/Students/Grade 3/Sub') -and -not ($ous -contains '/Test/Old')) ($ous -join ', ')
+    XCheck '  homerooms and grades from the roster' ((@(Get-AuditExpectedChoices 'Homeroom') -contains 'ZZ-Test-HR') -and (@(Get-AuditExpectedChoices 'Grade') -contains '3'))
+    function Read-AuditExpected { param($Owner = $null, $Current = $null) $script:ExpectAsked = $true; return $script:ExpectAnswer }
+    $script:ExpectAnswer = @{ Kind = 'OU'; Value = '/Test/Students' }
+    XClick $u.Expect
+    $its = @($u.List.Items); $m = $its[-1]
+    XCheck 'an OU: sub-OUs in, the missing one a grey row at the end' (@($u.Expected.Items).Count -eq 2 -and $its.Count -eq 5 -and $m.SubItems[1].Text -eq 'ZZMISS1' -and $m.SubItems[3].Text -eq 'MISSING' -and $m.SubItems[9].Text -eq 'Missing: not scanned' -and $m.SubItems[2].Text -eq 'Not tagged here' -and $m.ForeColor.R -eq 110) (@($m.SubItems | ForEach-Object { $_.Text }) -join ' | ')
+    XCheck '  the count: expected, scanned, missing' ($u.Count.Text -eq 'Expected 2: 1 scanned, 1 missing; 3 flagged.') $u.Count.Text
+    XCheck '  said in the result line' ($u.Result.Text -like 'Expecting 2 devices (OU /Test/Students): 1 not scanned yet*') $u.Result.Text
+    XClick $u.Flagged
+    XCheck '  shown with flagged only' (@($u.List.Items | Where-Object { $_.Tag.Missing }).Count -eq 1)
+    XClick $u.Flagged
+    XCheck '  a scan of it (asset ID or serial) takes it off' (-not @(Get-AuditMissing $u.Expected @(@{ Target = @{ Input = 'g-9001'; AssetId = ''; Serial = '' } }) | Where-Object { $_.Serial -eq 'ZZMISS1' }).Count -and @(Get-AuditMissing $u.Expected @()).Count -eq 2)
+    $pg = Export-AuditPage $u.Rows -Missing $u.MissingRows -Expected $u.Expected.Label
+    $html = Get-Content -LiteralPath $pg.Path -Raw
+    XCheck '  the page has a Missing section' ($pg.Missing -eq 1 -and $html -match 'Missing: expected \(OU /Test/Students\), not scanned - 1' -and $html -match 'ZZMISS1') "$($pg.Missing)"
+    Remove-Item -LiteralPath $pg.Path
+    $script:ExpectAnswer = @{ Kind = 'Homeroom'; Value = 'ZZ-Test-HR' }
+    XClick $u.Expect
+    XCheck 'a homeroom: the devices handed out to it' (@($u.Expected.Items).Count -eq 1 -and $u.Expected.Items[0].AssetId -eq $a4 -and $u.Count.Text -eq 'Expected 1: 1 scanned, 0 missing; 3 flagged.') $u.Count.Text
+    $script:ExpectAnswer = @{ Kind = 'Grade'; Value = '03' }
+    XClick $u.Expect
+    XCheck 'a grade (03 is 3)' ($u.Expected.Label -eq 'grade 3' -and @($u.Expected.Items | Where-Object { $_.AssetId -eq $a4 }).Count -eq 1) $u.Expected.Label
+    $script:ExpectAnswer = $null
+    XClick $u.Expect
+    XCheck '  Cancel: unchanged' ($u.Expected.Label -eq 'grade 3')
+    $script:ExpectAnswer = @{ Clear = $true }
+    XClick $u.Expect
+    XCheck '  Clear: no expected, no missing rows' (-not $u.Expected -and $u.List.Items.Count -eq 4 -and $u.Count.Text -like '4 scanned*') $u.Count.Text
+    if ($hadInfo) { if ($oldInfo) { $script:RosterInfo[$st[0]] = $oldInfo } else { $script:RosterInfo.Remove($st[0]) } } else { $script:RosterInfo = $null }
+    Remove-Item -LiteralPath $script:GoogleDevicesPath -ErrorAction SilentlyContinue
+    $script:GoogleDevicesPath = $wasCopy; $script:WorkspaceIndex = $null
     $f0 = $u.File
     Start-Sleep -Milliseconds 1100
     XClick $u.New
@@ -179,7 +228,7 @@ $cm = @($cmPool.Items | ForEach-Object { $_.Text })
 XCheck 'right-click a device: Log maintenance..., Touch history' ($cm -contains 'Log maintenance...' -and $cm -contains 'Touch history')
 XCheck 'maintenance.csv is backed up' (@(Get-BackupFiles) -contains $script:MaintenancePath)
 $mh = Initialize-ManageHost
-XCheck 'Manage: Audit devices... button, left of Recycle' ($mh.AuditAll.Text -eq 'Audit devices...' -and $mh.AuditAll.Parent -eq $pnlManage -and $mh.AuditAll.Right -lt $mh.Recycle.Left)
+XCheck 'Manage: Audit... button on the tab bar, left of Recycle' ($mh.AuditAll.Text -eq 'Audit...' -and $mh.AuditAll.Parent -eq $mh.TabStrip -and $mh.AuditAll.Right -lt $mh.Recycle.Left)
 $u = New-ManageWindow -Device $a1
 XCheck 'Manage > Device: Log maintenance... and Touch history buttons' ($u.DevMaint.Text -eq 'Log maintenance...' -and $u.DevTouches.Text -eq 'Touch history')
 $tx = Get-ManageStationText (Resolve-ManageTarget $a1)

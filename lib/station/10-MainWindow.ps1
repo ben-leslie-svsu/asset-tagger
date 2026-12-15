@@ -52,11 +52,14 @@ $script:PromptFontBold = New-Object System.Drawing.Font('Segoe UI', 10, [System.
 
 # What the next scan does: tag new boxes, hand devices out, or check them in.
 # See "scan modes" further down.
-# Hand out and Check in lead; Tag new devices (new boxes, not yet in Google)
-# is a quieter button at the far right. The array keeps Tag first.
+# Hand out (F2) and Check in (F3) lead. Tag new devices (new boxes, not yet
+# in Google) starts from Manage's tab bar; while tagging, a "Tagging new
+# devices" button shows at the far right (Update-ModeButtons). The array
+# keeps Tag first.
 $script:ModeButtons = @()
-foreach ($m in @(@('Tag new devices', 'Tag', 752, 128), @('Hand out', 'HandOut', 20, 86), @('Check in', 'CheckIn', 112, 86))) {
+foreach ($m in @(@('Tagging new devices', 'Tag', 752, 128), @('Hand out', 'HandOut', 20, 102), @('Check in', 'CheckIn', 128, 98))) {
     $b = New-Object System.Windows.Forms.RadioButton
+    $b.Name = "rb$($m[1])"
     $b.Appearance = 'Button'
     $b.TextAlign = 'MiddleCenter'
     $b.Text = $m[0]
@@ -91,8 +94,8 @@ foreach ($m in @(@('Tag new devices', 'Tag', 752, 128), @('Hand out', 'HandOut',
 $btnManage = New-Object System.Windows.Forms.Button
 $btnManage.Name = 'btnManage'
 $btnManage.Text = 'Manage'
-$btnManage.Location = New-Object System.Drawing.Point(204, 10)
-$btnManage.Size = New-Object System.Drawing.Size(84, 30)
+$btnManage.Location = New-Object System.Drawing.Point(232, 10)
+$btnManage.Size = New-Object System.Drawing.Size(116, 30)
 $btnManage.Font = $script:FontSemibold
 $btnManage.FlatStyle = 'Flat'
 $btnManage.BackColor = [System.Drawing.Color]::White
@@ -514,17 +517,19 @@ $btnStudents = New-MenuButton 'Students...'
 # Reassign is in the Fix menu: an asset ID should hardly ever move to another
 # device, so it is kept out of reach of a stray click. They end left of the
 # label preview in the bottom-right corner.
-$btnReprint  = New-ActionButton 'Reprint a label...'      20  136 704
-$btnVoid     = New-ActionButton 'Void last'               164 100 704
-$btnJump     = New-ActionButton 'Jump to next'            272 104 704
+# Each shows its shortcut key (Ctrl+R, Ctrl+Z, Ctrl+J; 08b-Theme.ps1).
+$btnReprint  = New-ActionButton 'Reprint a label...'      20  156 704
+$btnVoid     = New-ActionButton 'Void last'               184 118 704
+$btnJump     = New-ActionButton 'Jump to next'            310 136 704
+$btnReprint.Name = 'btnReprint'; $btnVoid.Name = 'btnVoid'; $btnJump.Name = 'btnJump'
 $btnReassign = New-MenuButton 'Reassign...'
 
 # Print status, in the free space right of the buttons: what Windows says about
 # the label printer and how many jobs are in its queue. Read from the Windows
 # print spooler only, never through b-PAC, so it is safe while a label prints.
 $lblPrintState = New-Object System.Windows.Forms.Label
-$lblPrintState.Location = New-Object System.Drawing.Point(392, 704)
-$lblPrintState.Size = New-Object System.Drawing.Size(284, 36)
+$lblPrintState.Location = New-Object System.Drawing.Point(454, 704)
+$lblPrintState.Size = New-Object System.Drawing.Size(222, 36)
 $lblPrintState.Anchor = 'Bottom,Left,Right'
 $lblPrintState.Font = New-Object System.Drawing.Font('Segoe UI', 9)
 $lblPrintState.TextAlign = 'MiddleLeft'
