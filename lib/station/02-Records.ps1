@@ -269,7 +269,21 @@ function Read-CsvRecords([string]$Path) {
 
 function Get-RecordProblems {
     # Returns @( @{ Key; File; Row; Text } ). Row 0 is a problem with how
-    # things stand now rather than with one line.
+    # things stand now rather than with one line. The compiled check
+    # (AssetTagger.Native.Records, 02b-Native.ps1) when it is loaded - the same
+    # problems, worded the same, in the same order - else Get-RecordProblemsPs.
+    if ($script:NativeReady -and ('AssetTagger.Native.Records' -as [type])) {
+        $at = if ($script:AssignPath -and (Test-Path -LiteralPath $script:AssignPath)) { Read-TextFileAuto $script:AssignPath } else { $null }
+        $it = if ($script:IssuePath -and (Test-Path -LiteralPath $script:IssuePath)) { Read-TextFileAuto $script:IssuePath } else { $null }
+        $pool = [string[]]@($script:Pool | ForEach-Object { "$_" })
+        $r = [AssetTagger.Native.Records]::Problems($at, [System.IO.Path]::GetFileName($script:AssignPath), $it, [System.IO.Path]::GetFileName($script:IssuePath), $pool)
+        return @($r)
+    }
+    return @(Get-RecordProblemsPs)
+}
+
+function Get-RecordProblemsPs {
+    # Get-RecordProblems in PowerShell: when the compiled helpers aren't loaded.
     $probs = New-Object System.Collections.ArrayList
     $add = { param($file, $row, $text) [void]$probs.Add(@{ Key = "$file|$row|$text"; File = $file; Row = [int]$row; Text = $text }) }
     $styles = [System.Globalization.DateTimeStyles]::AssumeUniversal -bor [System.Globalization.DateTimeStyles]::AdjustToUniversal

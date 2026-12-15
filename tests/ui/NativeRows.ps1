@@ -1,0 +1,76 @@
+# Dot-sourced at the end of Scan-And-Print.ps1 -UiTest (ASSET_TAGGER_UITEST_EXTRA).
+# The compiled row filler (AssetTagger.Native.Rows, 02b-Native.ps1): every
+# mode's list built with it and without it must match cell for cell, colour
+# for colour, font for font. A few unusual rows are made in memory only.
+$script:XPass = 0; $script:XFail = 0
+function XCheck([string]$n, [bool]$ok, [string]$d = '') {
+    if ($ok) { $script:XPass++; Write-Host "  PASS  $n" -ForegroundColor Green } else { $script:XFail++; Write-Host "  FAIL  $n  $($d -replace '\r?\n', ' / ')" -ForegroundColor Red }
+}
+Write-Host "`n=== Compiled list rows ==="
+
+function XRowSnap {
+    @(foreach ($it in $lvPool.Items) {
+        $t = @(for ($i = 0; $i -lt $it.SubItems.Count; $i++) { $it.SubItems[$i].Text }) -join '|'
+        "$t|$($it.BackColor.ToArgb())|$($it.ForeColor.ToArgb())|$($it.Font.Bold)|$($it.Font.Size)"
+    }) -join "`n"
+}
+function XRowMap {
+    $m = @{}
+    foreach ($it in $lvPool.Items) { $m[$it.SubItems[1].Text] = $it }
+    return $m
+}
+
+XCheck 'the row filler is compiled' ([bool]('AssetTagger.Native.Rows' -as [type]))
+$keepMode = $script:ScanMode
+$tagged = @($script:AssignedById.Keys | Where-Object { -not $script:IssuedByAsset.ContainsKey($_) -and -not ($script:CartByAsset -and $script:CartByAsset.ContainsKey($_)) -and -not $script:ConditionByAsset.ContainsKey($_) } | Sort-Object | Select-Object -First 4)
+$keepFlag = $script:FlaggedAssets.Clone(); $keepRet = $script:ReturnedAssets.Clone()
+$keepGp = ${function:Get-GooglePending}; $keepGs = ${function:Get-GoogleSentIndex}
+$script:XPend = @{}; $script:XSent = @{}
+function script:Get-GooglePending { $script:XPend }
+function script:Get-GoogleSentIndex { $script:XSent }
+try {
+    if ($tagged.Count -ge 4) {
+        $script:FlaggedAssets[$tagged[0]] = 'EXCEPTION: returned by someone else (test)'
+        $script:ReturnedAssets[$tagged[1]] = $true
+        $script:XPend[$tagged[2]] = @{ AssetId = $tagged[2]; At = '2026-12-01T10:00:00Z' }
+        $script:XSent[$tagged[3]] = @{ At = '2025-06-01T10:00:00Z'; Kind = 'Sent' }
+    }
+    foreach ($m in 'Tag', 'HandOut', 'CheckIn') {
+        Set-ScanMode $m -Quiet
+        $script:NoNativeRows = $false; Build-PoolView
+        $nat = XRowSnap; $cnt = $script:NativeRowCount
+        $script:NoNativeRows = $true; Build-PoolView
+        $ps = XRowSnap
+        $script:NoNativeRows = $false; Build-PoolView
+        $a1 = @($nat -split "`n"); $a2 = @($ps -split "`n")
+        $diff = @(for ($i = 0; $i -lt [Math]::Max($a1.Count, $a2.Count); $i++) { if ($a1[$i] -ne $a2[$i]) { "compiled: $($a1[$i]) | PowerShell: $($a2[$i])" } }) | Select-Object -First 2
+        XCheck "list rows, $($m): the compiled filler fills them as PowerShell does" ($nat -eq $ps -and $lvPool.Items.Count -gt 0) "rows $($lvPool.Items.Count) $($diff -join ' // ')"
+        XCheck "  it fills the ordinary ones" ($cnt -gt 0) "$cnt of $($lvPool.Items.Count)"
+        if ($tagged.Count -ge 4) {
+            $rows = XRowMap
+            $f = $rows[$tagged[0]]
+            if ($null -ne $f) { XCheck "  a flagged row: bold, the note shown" ($f.Font.Bold -and $f.SubItems[5].Text -like 'EXCEPTION:*') "$($f.SubItems[5].Text)" }
+            if ($m -ne 'Tag') {
+                $w = $rows[$tagged[2]]; $x = $rows[$tagged[3]]
+                if ($null -ne $w) { XCheck "  waiting for Google: says since when" ($w.SubItems[4].Text -like 'Waiting since *') "$($w.SubItems[4].Text)" }
+                if ($null -ne $x) { XCheck "  sent to Google: says when" ($x.SubItems[4].Text -like 'Sent 2025-06-01 *') "$($x.SubItems[4].Text)" }
+            } else {
+                $sp = $rows[$tagged[1]]
+                if ($null -ne $sp) { XCheck "  a spare says Spare" ($sp.SubItems[3].Text -eq 'Spare') "$($sp.SubItems[3].Text)" }
+            }
+        }
+    }
+}
+finally {
+    $script:NoNativeRows = $false
+    $script:FlaggedAssets = $keepFlag; $script:ReturnedAssets = $keepRet
+    Set-Item function:script:Get-GooglePending $keepGp; Set-Item function:script:Get-GoogleSentIndex $keepGs
+    Set-ScanMode $keepMode -Quiet; Build-PoolView
+}
+
+# Format-ShortTime and the compiled one agree.
+foreach ($t in @('2026-12-11T14:42:05Z', '2025-01-02T03:04:05Z', '', 'nonsense', '12/11/2026 14:42:05')) {
+    XCheck "short time '$t': the same" ((Format-ShortTime $t) -eq [AssetTagger.Native.Rows]::ShortTime($t)) "$(Format-ShortTime $t) vs $([AssetTagger.Native.Rows]::ShortTime($t))"
+}
+
+Write-Host "$script:XPass passed, $script:XFail failed"

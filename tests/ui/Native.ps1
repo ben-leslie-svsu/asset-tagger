@@ -184,6 +184,63 @@ XCheck 'each call sent once (no retries)' (@($seen | Where-Object { $_ -match '^
 $w = Invoke-WebCall -Method Get -Uri "http://127.0.0.1:1/none" -TimeoutSec 5
 XCheck 'no server: an error, code 0, no throw' (-not $w.Ok -and $w.Code -eq 0 -and $w.Message) "$($w.Message)"
 
+# ---- the record check: the compiled one finds what the PowerShell one finds
+function XProbs { param([switch]$Ps) if ($Ps) { @(Get-RecordProblemsPs) } else { @(Get-RecordProblems) } }
+function XProbText($p) { ($p | ForEach-Object { "$($_.File)|$($_.Row)|$($_.Text)|$($_.Key)" }) -join "`n" }
+XCheck 'record check: the compiled one is used' ([bool]('AssetTagger.Native.Records' -as [type]))
+$both = XProbText (XProbs); $ps = XProbText (XProbs -Ps)
+XCheck 'record check, these records: same problems, same order' ($both -eq $ps) "native $(@(XProbs).Count) vs ps $(@(XProbs -Ps).Count)"
+$keepA = $script:AssignPath; $keepI = $script:IssuePath; $keepP = $script:Pool
+try {
+    $script:AssignPath = Join-Path $script:NtDir 'assignments.csv'; $script:IssuePath = Join-Path $script:NtDir 'issues.csv'
+    $script:Pool = @('1001', '1002', '1003', '1004', 'x1')
+    [IO.File]::WriteAllText($script:AssignPath, (@(
+        'AssetID,Serial,Status,TimestampUtc,Operator,Notes',
+        '"1001","AAA11111","Assigned","2026-12-01T10:00:00Z","op",""',
+        '"1002","BBB22222","Void","2026-12-01T10:01:00Z","op",""',
+        '"1003","CCC33333","Assigned","2026-12-01T10:02:00Z","op",""',
+        '"1003","DDD44444","Assigned","2026-12-01T10:03:00Z","op",""',
+        '',
+        '"1004","AAA11111","Assigned","yesterday","op",""',
+        '"1005","EEE55555","Assigned","2026-12-01T10:05:00Z","op","","extra"',
+        '"1006","FFF66666","assigned","2026-12-01T10:06:00Z","op","Imported from old.csv"',
+        '"1007","GGG7777","Lost","2026-12-01T10:07:00Z","op",""',
+        '"1008","H"H","Assigned","2026-12-01T10:08:00Z","op",""',
+        '"x1","ccc33333","ASSIGNED","2026-12-01T10:09:00Z","op",""',
+        '"X1","CCC33333","Assigned","2026-12-01T10:10:00Z","op",""',
+        '"1003","zzz","Void","2026-12-01T10:11:00Z","op",""',
+        '"","III99999","Assigned","2026-12-01T10:12:00Z","op",""',
+        '"2001","S1","Assigned","2026-12-01T10:13:00Z","op",""',
+        '"2002","S2","Assigned","2026-12-01T10:13:00Z","op",""',
+        '"2003","S3","Assigned","2026-12-01T10:13:00Z","op",""',
+        '"2004","S4","Assigned","2026-12-01T10:13:00Z","op",""',
+        '"2005","S5","Assigned","2026-12-01T10:13:00Z","op",""',
+        '"2006","S6","Assigned","2026-12-01T10:13:00Z","op",""'
+    ) -join "`r`n") + "`r`n", (New-Object Text.UTF8Encoding($true)))
+    [IO.File]::WriteAllText($script:IssuePath, (@(
+        'AssetID,Serial,StudentID,StudentName,Action,TimestampUtc,Operator,Notes',
+        '"1001","AAA11111","S100","Ann Lee","Issued","2026-12-01T11:00:00Z","op",""',
+        '"1001","AAA11111","S200","Bo Kim","Issued","2026-12-01T11:01:00Z","op",""',
+        '"1002","BBB22222","S300","Cy Day","Returned","2026-12-01T11:02:00Z","op",""',
+        '"1003","DDD44444","s200","Bo Kim","issued","2026-12-01T11:03:00Z","op",""',
+        '"1002","BBB22222","S400","Di Fox","Issued","2026-12-01T11:04:00Z","op",""',
+        '"2001","S1","S500","Ed Gray","Lent","not a time","op",""',
+        '"2002","S2","S600","Flo Hu","Issued","bad","op"'
+    ) -join "`r`n"), (New-Object Text.UTF8Encoding($false)))
+    $n = XProbs; $p = XProbs -Ps
+    XCheck 'record check, made-up bad logs: same problems, same order' ((XProbText $n) -eq (XProbText $p)) "native $($n.Count) vs ps $($p.Count)`n$(XProbText $n)`n---`n$(XProbText $p)"
+    XCheck '  and there are plenty of them' ($n.Count -ge 15) "$($n.Count)"
+    XCheck '  each one a Key, File, Row (a number) and Text' (@($n | Where-Object { $_.Key -and $_.File -and $_.Row -is [int] -and $_.Text }).Count -eq $n.Count)
+    Remove-Item -LiteralPath $script:IssuePath
+    $script:Pool = @()
+    XCheck 'record check, no issues file and no asset list: same' ((XProbText (XProbs)) -eq (XProbText (XProbs -Ps)))
+    [IO.File]::WriteAllText($script:AssignPath, 'Asset,Serial', (New-Object Text.UTF8Encoding($false)))
+    XCheck 'record check, a header missing columns: same' ((XProbText (XProbs)) -eq (XProbText (XProbs -Ps)) -and @(XProbs).Count -eq 3)
+}
+finally { $script:AssignPath = $keepA; $script:IssuePath = $keepI; $script:Pool = $keepP }
+$sw = [Diagnostics.Stopwatch]::StartNew(); $null = XProbs; $tn = $sw.ElapsedMilliseconds
+$sw.Restart(); $null = XProbs -Ps; $tp = $sw.ElapsedMilliseconds
+Write-Host "  (record check: compiled $tn ms, PowerShell $tp ms)"
 $tl.Stop()
 try { [void]$srvAr.AsyncWaitHandle.WaitOne(5000); $srv.Dispose() } catch { }
 Remove-Item -LiteralPath $script:NtDir -Recurse -Force -ErrorAction SilentlyContinue

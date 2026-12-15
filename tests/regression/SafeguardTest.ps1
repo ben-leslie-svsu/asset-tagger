@@ -19,7 +19,7 @@ function Get-FunctionText {
     throw "function $Name not closed"
 }
 foreach ($fn in @('Get-TextBytesEncoding', 'Import-CsvFile', 'Find-CsvRows', 'Read-FileBytesShared', 'Read-TextFileAuto', 'Get-TextFileEncodingName', 'Write-TextFileAtomic', 'Read-TabularFile',
-                  'ConvertTo-CsvField', 'Add-LogLines', 'Get-RowText', 'Get-CleanSerial', 'Format-LocalTime', 'Read-CsvRecords', 'Get-RecordProblems',
+                  'ConvertTo-CsvField', 'Add-LogLines', 'Get-RowText', 'Get-CleanSerial', 'Format-LocalTime', 'Read-CsvRecords', 'Get-RecordProblems', 'Get-RecordProblemsPs',
                   'Get-ReviewedPath', 'Get-ReviewedKeys', 'Add-ReviewedKeys', 'Get-RosterImportPlan', 'Lock-Station', 'Get-BoxKey', 'Test-TypedEntry',
                   'Confirm-TypedSerial', 'Read-Reason', 'Export-CheckupReport')) {
     . ([scriptblock]::Create((Get-FunctionText $src $fn)))

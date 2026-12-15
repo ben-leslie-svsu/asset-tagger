@@ -847,6 +847,33 @@ function Get-RowItems([string]$Id) {
     foreach ($x in $out) { $x }
 }
 
+# The compiled row filler (AssetTagger.Native.Rows, 02b-Native.ps1) fills the
+# ordinary rows of a fresh list; Update-RowContent does the rest. The tests
+# set $script:NoNativeRows to compare the two.
+$script:NoNativeRows = $false
+$script:NativeRowCount = 0
+function New-RowFillContext {
+    if (-not $script:NativeReady -or $script:NoNativeRows -or -not ('AssetTagger.Native.Rows' -as [type])) { return $null }
+    # Any surprise (a table of another kind): no filler, every row in PowerShell.
+    try { return (New-RowFillContextCore) } catch { return $null }
+}
+function New-RowFillContextCore {
+    $c = New-Object AssetTagger.Native.RowContext
+    $c.AssignedById = $script:AssignedById; $c.WorkspaceRows = $script:WorkspaceRows; $c.TypeBySerial = $script:TypeBySerial
+    $c.ConditionByAsset = $script:ConditionByAsset; $c.FollowUpByAsset = $script:FollowUpByAsset; $c.FollowUpBySerial = $script:FollowUpBySerial
+    $c.HasFollowUps = [bool]($script:FollowUpEntries -and $script:FollowUpEntries.Count)
+    $c.IssuedByAsset = $script:IssuedByAsset; $c.OldByAsset = $script:OldByAsset; $c.ReturnedAssets = $script:ReturnedAssets
+    $c.CartByAsset = $script:CartByAsset; $c.ImportedIds = $script:ImportedIds; $c.AssignedAt = $script:AssignedAt; $c.FlaggedAssets = $script:FlaggedAssets
+    $c.Google = ($script:ScanMode -in 'HandOut', 'CheckIn')
+    $x = $script:GoogleRowCtx
+    if ($x) { $c.HasGoogleCtx = $true; $c.Pending = $x.Pending; $c.Sent = $x.Sent; if ($x.Ix) { $c.BySerial = $x.Ix.BySerial } }
+    $c.DefaultType = "$($cfg.DefaultDeviceType)".Trim(); $c.ScanMode = "$($script:ScanMode)"
+    $c.NextFreeId = $script:NextFreeId; $c.NextId = $script:NextId
+    $c.Done = $clrRowDone; $c.Next = $clrRowNext; $c.Flag = $clrRowFlag; $c.White = [System.Drawing.Color]::White; $c.Ink = [System.Drawing.SystemColors]::WindowText
+    $c.Font = $fontRow; $c.FontBold = $fontRowBold
+    return $c
+}
+
 $script:PoolBuilds = 0
 function Build-PoolView {
     # -Reuse: rows built before for the same list are shown again as they are.
@@ -898,7 +925,14 @@ function Build-PoolView {
         if ($new.Count -and $script:ScanMode -in 'HandOut', 'CheckIn' -and ${function:Get-GoogleSentIndex}) {
             $script:GoogleRowCtx = @{ Pending = (Get-GooglePending); Sent = (Get-GoogleSentIndex); Ix = (Get-WorkspaceIndex) }
         }
-        foreach ($id in $new) { Update-RowContent $id }
+        # A new row has no other copy to keep in step: the compiled filler
+        # does the ordinary ones, Update-RowContent the others.
+        $fill = if ($new.Count) { New-RowFillContext } else { $null }
+        foreach ($id in $new) {
+            if ($fill -and [AssetTagger.Native.Rows]::TryFill($cache[$id], $id, $fill)) { [void]$script:HayCache.Remove($id); continue }
+            Update-RowContent $id
+        }
+        $script:NativeRowCount = if ($fill) { $fill.Filled } else { 0 }
         # Rows shown again: the blue pointer rows may have moved meanwhile.
         if ($hit) { foreach ($id in @($script:NextFreeId, $script:NextId)) { if ($id -and $script:ItemById.ContainsKey($id)) { Set-RowStyle $script:ItemById[$id] $id } } }
         if ($script:PoolSort -and ('AssetTagger.ListSorter' -as [type])) {

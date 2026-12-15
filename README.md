@@ -2222,8 +2222,26 @@ before, just slower (`$script:NativeReady` is false).
   `Get-DeviceCondition`, `Test-SpareDevice` and the like per row: a
   PowerShell function call costs more than the look-up. Same rules; change
   them in both places.
+- `[AssetTagger.Native.Rows]::TryFill(item, id, context)`: Build-PoolView
+  fills a fresh list's ordinary rows with it (`New-RowFillContext` hands it the
+  tables, colours and fonts). It returns false, leaving the row to
+  `Update-RowContent`, for anything unusual: a Google-only row, out of service,
+  an import follow-up, in a cart, waiting for its serial, or Google's side not
+  looked up. A third rule set to keep in step with `Update-RowItem` and
+  `Set-RowStyle`; `$script:NoNativeRows = $true` turns it off. `ShortTime` is
+  `Format-ShortTime`.
+- `[AssetTagger.Native.Records]::Problems(...)`: the start-up record check
+  (`Get-RecordProblems`; `Get-RecordProblemsPs` is the PowerShell one, used
+  when the helpers aren't loaded). Same problems, same wording, row numbers and
+  order, case ignored as PowerShell ignores it; it parses with the same
+  `TextFieldParser`. About 85 ms instead of 1.3 s on a year of logs.
+  `Add-Type` references Microsoft.VisualBasic, System.Drawing and
+  System.Windows.Forms for these (`$script:NativeRefs`).
 
-The `Native` suite checks the CSV reader and `Import-CsvFile` against
+The `NativeRows` suite builds every mode's list with and without the row
+filler and compares every cell, colour and font. The `Native` suite also
+compares the two record checks on the test records and on made-up broken
+logs. It checks the CSV reader and `Import-CsvFile` against
 `Import-Csv` (including the quote and spacing rules), `Find-CsvRows` with and
 without the helpers, the index, and web calls against a throwaway server on
 127.0.0.1. `StudentTest` lifts `Import-CsvFile` and `Find-CsvRows` with the

@@ -34,6 +34,7 @@ using System.Management.Automation;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
+using Microsoft.VisualBasic.FileIO;
 
 namespace AssetTagger.Native {
     public static class Csv {
@@ -194,6 +195,274 @@ namespace AssetTagger.Native {
         }
     }
 
+    // What Build-PoolView knows while it fills the list's rows: the station's
+    // tables (the same objects PowerShell uses, never changed here), the mode,
+    // the pointer rows and the row looks. Any of the tables may be null.
+    public class RowContext {
+        public IDictionary AssignedById, WorkspaceRows, TypeBySerial, ConditionByAsset, FollowUpByAsset, FollowUpBySerial;
+        public IDictionary IssuedByAsset, OldByAsset, ReturnedAssets, CartByAsset, ImportedIds, AssignedAt, FlaggedAssets;
+        public IDictionary Pending, Sent, BySerial;
+        public bool HasFollowUps, Google, HasGoogleCtx;
+        public string DefaultType = "", ScanMode = "", NextFreeId, NextId;
+        public System.Drawing.Color Done, Next, Flag, White, Ink;
+        public System.Drawing.Font Font, FontBold;
+        public int Filled;
+    }
+
+    // One row of the main list, filled as Update-RowItem fills it (same
+    // texts, colours and fonts), for an ordinary row. A row with anything
+    // unusual - a Google-only row, out of service, an import follow-up, in a
+    // cart, waiting for its serial - is left untouched for Update-RowItem
+    // (returns false), as is any row while Google's side isn't looked up.
+    public static class Rows {
+        static readonly StringComparer CI = StringComparer.CurrentCultureIgnoreCase;
+        static bool Has(IDictionary d, string k) { return d != null && k != null && d.Contains(k); }
+        static object Get(IDictionary d, string k) { return Has(d, k) ? d[k] : null; }
+        static string Str(object o) {
+            if (o == null) return "";
+            PSObject p = o as PSObject; if (p != null) o = p.BaseObject;
+            IFormattable f = o as IFormattable;
+            return f != null ? f.ToString(null, System.Globalization.CultureInfo.InvariantCulture) : o.ToString();
+        }
+        static object Prop(object o, string name) {
+            if (o == null) return null;
+            IDictionary d = o as IDictionary; if (d != null) return d.Contains(name) ? d[name] : null;
+            PSObject p = o as PSObject ?? PSObject.AsPSObject(o);
+            PSPropertyInfo pi = p.Properties[name];
+            return pi == null ? null : pi.Value;
+        }
+
+        // Format-ShortTime: 'Dec 11 9:42 AM' on this PC's clock; '' if unreadable.
+        public static string ShortTime(string utc) {
+            DateTime d;
+            if (!DateTime.TryParse(utc ?? "", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal, out d)) return "";
+            DateTime l = d.ToLocalTime();
+            string fmt = l.Year == DateTime.Now.Year ? "MMM d h:mm tt" : "yyyy-MM-dd h:mm tt";
+            return l.ToString(fmt, System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        public static bool TryFill(System.Windows.Forms.ListViewItem item, string id, RowContext c) {
+            if (item == null || id == null || item.SubItems.Count < 9) return false;
+            bool assigned = Has(c.AssignedById, id);
+            if (!assigned && Has(c.WorkspaceRows, id)) return false;
+            string serial = assigned ? Str(c.AssignedById[id]) : "";
+            if (assigned && Has(c.ConditionByAsset, id)) {
+                object cond = c.ConditionByAsset[id];
+                string cs = Str(Prop(cond, "Serial"));
+                if (!(cs.Length > 0 && serial.Length > 0 && !string.Equals(cs, serial, StringComparison.CurrentCultureIgnoreCase))) return false;
+            }
+            if (c.HasFollowUps && (Has(c.FollowUpByAsset, id) || (assigned && Has(c.FollowUpBySerial, serial)))) return false;
+            if (Has(c.CartByAsset, id)) return false;
+            if (!assigned && Has(c.OldByAsset, id)) return false;
+            if (c.Google && assigned && !c.HasGoogleCtx) return false;
+
+            bool issued = assigned && Has(c.IssuedByAsset, id);
+            string type = "";
+            if (assigned && c.TypeBySerial != null) {
+                string k = serial.Trim().ToUpperInvariant();
+                if (k.Length > 0 && c.TypeBySerial.Contains(k)) type = Str(c.TypeBySerial[k]);
+                else type = c.DefaultType.Length > 0 ? c.DefaultType : "Chromebook";
+            }
+            string status;
+            if (c.Google) status = issued ? "Assigned" : (assigned ? "Available" : "Not tagged");
+            else if (assigned && Has(c.ReturnedAssets, id) && !Has(c.IssuedByAsset, id)) status = "Spare";
+            else if (assigned) status = Has(c.ImportedIds, id) ? "Old list" : "Tagged";
+            else status = "Available";
+
+            string upd = "", lastUser = "", lastSync = "";
+            if (c.Google) {
+                if (assigned) {
+                    if (Has(c.Pending, id)) upd = "Waiting since " + ShortTime(Str(Prop(c.Pending[id], "At")));
+                    else if (Has(c.Sent, id)) upd = Str(Prop(c.Sent[id], "Kind")) + " " + ShortTime(Str(Prop(c.Sent[id], "At")));
+                    string k = serial.Trim().ToUpperInvariant();
+                    object d = (k.Length > 0 && Has(c.BySerial, k)) ? c.BySerial[k] : null;
+                    if (d != null) {
+                        lastUser = Str(Prop(d, "LastUser"));
+                        string ls = Str(Prop(d, "LastSync"));
+                        lastSync = ls.Length > 0 ? ShortTime(ls) : "";
+                    }
+                }
+            } else if (assigned && Has(c.AssignedAt, id)) upd = Str(c.AssignedAt[id]);
+
+            object iss = Get(c.IssuedByAsset, id);
+            bool flagged = Has(c.FlaggedAssets, id);
+            string who = iss != null ? Str(Prop(iss, "Name")) + " (" + Str(Prop(iss, "StudentId")) + ")"
+                       : flagged ? Str(c.FlaggedAssets[id]) : "";
+
+            item.SubItems[2].Text = serial;
+            item.SubItems[8].Text = type;
+            item.SubItems[3].Text = status;
+            item.SubItems[4].Text = upd;
+            item.SubItems[6].Text = lastUser; item.SubItems[7].Text = lastSync;
+            item.SubItems[5].Text = who;
+
+            // Set-RowStyle -Known, with no condition and no follow-up.
+            item.ForeColor = c.Ink;
+            if (flagged) { item.BackColor = c.Flag; item.Font = c.FontBold; }
+            else if (string.Equals(c.ScanMode, "HandOut", StringComparison.CurrentCultureIgnoreCase)) {
+                if (string.Equals(id, c.NextFreeId, StringComparison.CurrentCultureIgnoreCase)) { item.BackColor = c.Next; item.Font = c.FontBold; }
+                else if (assigned) { item.BackColor = c.Done; item.Font = c.Font; }
+                else { item.BackColor = c.White; item.Font = c.Font; }
+            }
+            else if (assigned) { item.BackColor = c.Done; item.Font = c.Font; }
+            else if (string.Equals(id, c.NextId, StringComparison.CurrentCultureIgnoreCase)) { item.BackColor = c.Next; item.Font = c.FontBold; }
+            else { item.BackColor = c.White; item.Font = c.Font; }
+            c.Filled++;
+            return true;
+        }
+    }
+
+    // The record check at start-up (Get-RecordProblems): replays
+    // assignments.csv and issues.csv and lists what doesn't add up, exactly as
+    // the PowerShell version does - same wording, row numbers and order.
+    // Comparisons ignore case, as PowerShell's do.
+    public static class Records {
+        static readonly StringComparer CI = StringComparer.CurrentCultureIgnoreCase;
+        static bool Eq(string a, string b) { return string.Equals(a, b, StringComparison.CurrentCultureIgnoreCase); }
+        class Rec { public long Row; public string[] Fields; }
+        class Group { public string Name; public List<string> Members = new List<string>(); }
+
+        // Each line with its line number, by TextFieldParser's rules (blank
+        // lines skipped); Fields null for a line that cannot be read.
+        static List<Rec> Read(string text) {
+            List<Rec> list = new List<Rec>();
+            if (text == null) return list;
+            using (TextFieldParser p = new TextFieldParser(new StringReader(text))) {
+                p.TextFieldType = FieldType.Delimited; p.SetDelimiters(","); p.HasFieldsEnclosedInQuotes = true; p.TrimWhiteSpace = false;
+                while (!p.EndOfData) {
+                    long row = p.LineNumber;
+                    string[] f;
+                    try { f = p.ReadFields(); } catch (Exception) { f = null; }
+                    list.Add(new Rec { Row = row, Fields = f });
+                }
+            }
+            return list;
+        }
+
+        static Hashtable Index(string[] head) {
+            Hashtable ix = new Hashtable(CI);
+            for (int i = 0; i < head.Length; i++) ix[(head[i] ?? "").Trim()] = i;
+            return ix;
+        }
+
+        static string Col(string[] v, Hashtable ix, string name) {
+            if (!ix.ContainsKey(name)) return "";
+            int i = (int)ix[name];
+            return i < v.Length ? (v[i] ?? "").Trim() : "";
+        }
+
+        static bool IsTime(string t) {
+            DateTime d;
+            return DateTime.TryParse(t, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal, out d);
+        }
+
+        static void Add(List<Hashtable> probs, string file, long row, string text) {
+            Hashtable h = new Hashtable(StringComparer.OrdinalIgnoreCase);
+            h["Key"] = file + "|" + row + "|" + text; h["File"] = file; h["Row"] = (int)row; h["Text"] = text;
+            probs.Add(h);
+        }
+
+        // Group-Object: groups in the order their first member comes, case ignored.
+        static List<Group> GroupBy(Hashtable table, Func<object, string> value) {
+            List<Group> groups = new List<Group>();
+            Dictionary<string, Group> by = new Dictionary<string, Group>(CI);
+            foreach (object k in table.Keys) {
+                string v = value(k) ?? "";
+                Group g;
+                if (!by.TryGetValue(v, out g)) { g = new Group { Name = v }; by[v] = g; groups.Add(g); }
+                g.Members.Add((string)k);
+            }
+            return groups;
+        }
+
+        static List<string> Sorted(IEnumerable<string> items) { List<string> l = new List<string>(items); l.Sort(CI); return l; }
+        static IEnumerable<string> Keys(Hashtable t) { foreach (object k in t.Keys) yield return (string)k; }
+
+        public static List<Hashtable> Problems(string assignText, string assignFile, string issueText, string issueFile, string[] pool) {
+            List<Hashtable> probs = new List<Hashtable>();
+            string f = assignFile;
+            List<Rec> recs = Read(assignText);
+            Hashtable byId = new Hashtable(CI);
+            Hashtable oldIds = new Hashtable(CI);
+            if (recs.Count > 0) {
+                string[] head = recs[0].Fields ?? new string[] { null };
+                Hashtable ix = Index(head);
+                foreach (string c in new string[] { "AssetID", "Serial", "Status", "TimestampUtc" }) if (!ix.ContainsKey(c)) Add(probs, f, 1, "The header has no '" + c + "' column.");
+                for (int k = 1; k < recs.Count; k++) {
+                    long n = recs[k].Row; string[] v = recs[k].Fields;
+                    if (v == null) { Add(probs, f, n, "This line cannot be read (a stray quote mark?)."); continue; }
+                    if (v.Length != head.Length) Add(probs, f, n, "Has " + v.Length + " columns instead of " + head.Length + " - was the file edited by hand?");
+                    string a = Col(v, ix, "AssetID"), s = Col(v, ix, "Serial"), st = Col(v, ix, "Status"), t = Col(v, ix, "TimestampUtc");
+                    if ((Eq(st, "Assigned") || Eq(st, "Void") || Eq(st, "Reprint")) && !IsTime(t)) Add(probs, f, n, "The time '" + t + "' is not a date.");
+                    string nt = Col(v, ix, "Notes");
+                    if (Eq(st, "Assigned") && (nt.StartsWith("imported from", StringComparison.OrdinalIgnoreCase) || nt.StartsWith("old list:", StringComparison.OrdinalIgnoreCase))) oldIds[a] = true;
+                    if (Eq(st, "Assigned")) {
+                        if (a == "" || s == "") { Add(probs, f, n, "An Assigned row with no asset ID or no serial."); continue; }
+                        if (byId.ContainsKey(a)) {
+                            if (Eq((string)byId[a], s)) Add(probs, f, n, a + " is assigned to " + s + " twice in a row.");
+                            else Add(probs, f, n, a + " is assigned to " + s + " while it was still on " + byId[a] + " - there is no Void between them.");
+                        }
+                        byId[a] = s;
+                    } else if (Eq(st, "Void")) {
+                        if (!byId.ContainsKey(a)) Add(probs, f, n, "A Void for " + a + ", but " + a + " was not tagged at that point - its Assigned row is missing.");
+                        else if (s != "" && !Eq((string)byId[a], s)) Add(probs, f, n, "A Void for " + a + " names serial " + s + ", but " + a + " was on " + byId[a] + ".");
+                        byId.Remove(a);
+                    } else if (!Eq(st, "Reprint")) {
+                        Add(probs, f, n, "Unknown status '" + st + "' (expected Assigned, Void or Reprint).");
+                    }
+                }
+                foreach (Group g in GroupBy(byId, delegate(object k) { return (string)byId[k]; })) {
+                    if (g.Members.Count > 1) Add(probs, f, 0, "Serial " + g.Name + " is on more than one asset ID: " + string.Join(", ", Sorted(g.Members)) + ".");
+                }
+                if (pool != null && pool.Length > 0) {
+                    Hashtable inPool = new Hashtable(CI);
+                    foreach (string x in pool) inPool[x ?? ""] = true;
+                    List<string> outside = new List<string>();
+                    foreach (string k in Keys(byId)) if (!inPool.ContainsKey(k) && !oldIds.ContainsKey(k)) outside.Add(k);
+                    outside = Sorted(outside);
+                    if (outside.Count > 0) {
+                        string eg = string.Join(", ", outside.GetRange(0, Math.Min(5, outside.Count))) + (outside.Count > 5 ? ", ..." : "");
+                        Add(probs, f, 0, outside.Count + " tagged asset ID(s) are not in your asset ID list: " + eg + ". Fine if they came from an older list.");
+                    }
+                }
+            }
+
+            f = issueFile;
+            recs = Read(issueText);
+            Hashtable outTo = new Hashtable(CI);
+            if (recs.Count > 0) {
+                string[] head = recs[0].Fields ?? new string[] { null };
+                Hashtable ix = Index(head);
+                for (int k = 1; k < recs.Count; k++) {
+                    long n = recs[k].Row; string[] v = recs[k].Fields;
+                    if (v == null) { Add(probs, f, n, "This line cannot be read (a stray quote mark?)."); continue; }
+                    if (v.Length != head.Length) Add(probs, f, n, "Has " + v.Length + " columns instead of " + head.Length + " - was the file edited by hand?");
+                    string a = Col(v, ix, "AssetID"), sid = Col(v, ix, "StudentID"), nm = Col(v, ix, "StudentName");
+                    string act = Col(v, ix, "Action"), t = Col(v, ix, "TimestampUtc");
+                    if ((Eq(act, "Issued") || Eq(act, "Returned")) && !IsTime(t)) Add(probs, f, n, "The time '" + t + "' is not a date.");
+                    if (Eq(act, "Issued")) {
+                        if (outTo.ContainsKey(a)) { string[] o = (string[])outTo[a]; Add(probs, f, n, a + " is handed out to " + nm + " (" + sid + ") while it was still out to " + o[1] + " (" + o[0] + ") - no check-in between."); }
+                        outTo[a] = new string[] { sid, nm };
+                    } else if (Eq(act, "Returned")) {
+                        if (!outTo.ContainsKey(a)) Add(probs, f, n, a + " is checked in, but it was not handed out.");
+                        outTo.Remove(a);
+                    } else {
+                        Add(probs, f, n, "Unknown action '" + act + "' (expected Issued or Returned).");
+                    }
+                }
+                foreach (Group g in GroupBy(outTo, delegate(object k) { return ((string[])outTo[k])[0]; })) {
+                    if (g.Members.Count < 2) continue;
+                    string[] first = (string[])outTo[g.Members[0]];
+                    Add(probs, f, 0, first[1] + " (" + g.Name + ") has " + g.Members.Count + " devices: " + string.Join(", ", Sorted(g.Members)) + ".");
+                }
+                foreach (string a in Sorted(Keys(outTo))) {
+                    if (!byId.ContainsKey(a)) { string[] o = (string[])outTo[a]; Add(probs, f, 0, a + " is out to " + o[1] + " (" + o[0] + ") but is not tagged."); }
+                }
+            }
+            return probs;
+        }
+    }
+
     public static class Pump {
         [StructLayout(LayoutKind.Sequential)]
         struct MSG { public IntPtr hwnd; public uint message; public IntPtr wParam; public IntPtr lParam; public uint time; public int x; public int y; }
@@ -217,6 +486,9 @@ namespace AssetTagger.Native {
 }
 '@
 
+# Microsoft.VisualBasic: the record check's CSV parser. Drawing and Forms: the list rows.
+$script:NativeRefs = @('Microsoft.VisualBasic', 'System.Drawing', 'System.Windows.Forms')
+
 function Initialize-Native {
     # Loads the compiled helpers (compiling them the first time). Sets
     # $script:NativeReady; never throws.
@@ -236,14 +508,14 @@ function Initialize-Native {
                 if (-not (Test-Path -LiteralPath $dir)) { $null = New-Item -ItemType Directory -Path $dir -ErrorAction Stop }
                 # Older builds are left for a station still running them; the newest is used.
                 $tmp = "$dll.$PID.tmp"
-                Add-Type -TypeDefinition $script:NativeSource -OutputAssembly $tmp -OutputType Library -ErrorAction Stop
+                Add-Type -TypeDefinition $script:NativeSource -ReferencedAssemblies $script:NativeRefs -OutputAssembly $tmp -OutputType Library -ErrorAction Stop
                 if (-not [IO.File]::Exists($dll)) { try { [IO.File]::Move($tmp, $dll) } catch { } }
                 $use = if ([IO.File]::Exists($dll)) { $dll } else { $tmp }
                 Add-Type -Path $use -ErrorAction Stop
                 $loaded = $true
             } catch { $loaded = $false }
         }
-        if (-not $loaded) { Add-Type -TypeDefinition $script:NativeSource -ErrorAction Stop }
+        if (-not $loaded) { Add-Type -TypeDefinition $script:NativeSource -ReferencedAssemblies $script:NativeRefs -ErrorAction Stop }
         $script:NativeReady = [bool]('AssetTagger.Native.Csv' -as [type])
     } catch { $script:NativeReady = $false }
 }
