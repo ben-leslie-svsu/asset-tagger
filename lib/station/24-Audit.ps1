@@ -13,6 +13,11 @@
 $script:MaintenancePath = Join-Path (Split-Path -Parent $script:AssignPath) 'maintenance.csv'
 $script:AuditsDir = Join-Path (Split-Path -Parent $script:AssignPath) 'audits'
 $script:MaintenanceHeader = 'AssetID,Serial,Type,TimestampUtc,Operator,Notes'
+# Helpdesk ticket numbers for maintenance entries. A line per change, never
+# rewritten: the last line for an entry (EntryUtc, AssetID, Serial, Type) wins;
+# an empty Ticket clears it. maintenance.csv itself keeps its columns.
+$script:MaintenanceTicketsPath = Join-Path (Split-Path -Parent $script:AssignPath) 'maintenance-tickets.csv'
+$script:MaintenanceTicketsHeader = 'EntryUtc,AssetID,Serial,Type,Ticket,TimestampUtc,Operator'
 # What a maintenance entry can be. MaintenanceTypes in config.json replaces it.
 $script:DefaultMaintenanceTypes = @('Cleaned', 'Inspected / tested', 'Screen replaced', 'Keyboard replaced', 'Battery replaced',
     'Charging port repaired', 'Hinge or case repaired', 'Powerwashed / re-enrolled', 'Sent for repair', 'Back from repair', 'Other')
@@ -26,15 +31,94 @@ function Get-MaintenanceTypes {
     return $script:DefaultMaintenanceTypes
 }
 
+function ConvertTo-TicketNumber([string]$Text) {
+    # A helpdesk ticket number: digits only (spaces and a leading # are
+    # dropped); '' for none. Anything else throws.
+    $t = ("$Text".Trim() -replace '^#', '') -replace '\s', ''
+    if (-not $t) { return '' }
+    if ($t -notmatch '^\d{1,12}$') { throw "A ticket number is digits only (up to 12): '$("$Text".Trim())'." }
+    return $t
+}
+
 function Add-MaintenanceRow {
-    # One maintenance (or audit) entry. -Type 'Audited' is what an audit scan writes.
-    param([string]$AssetId, [string]$Serial, [string]$Type, [string]$Notes = '')
+    # One maintenance (or audit) entry. -Type 'Audited' is what an audit scan
+    # writes. -Ticket: its helpdesk ticket number (maintenance-tickets.csv).
+    # Returns the entry: @{ When; AssetId; Serial; Type }.
+    param([string]$AssetId, [string]$Serial, [string]$Type, [string]$Notes = '', [string]$Ticket = '')
     if (-not "$AssetId$Serial".Trim()) { throw 'No device to log.' }
     if (-not "$Type".Trim()) { throw 'Pick what was done.' }
+    $tk = ConvertTo-TicketNumber $Ticket
     if (-not (Test-Path -LiteralPath $script:MaintenancePath)) { Set-Content -LiteralPath $script:MaintenancePath -Value $script:MaintenanceHeader -Encoding UTF8 }
     $n = ("$Notes".Trim() -replace '\s*\r?\n\s*', ' ')
-    $f = @($AssetId, $Serial, "$Type".Trim(), [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture), $env:USERNAME, $n)
+    $when = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture)
+    $f = @($AssetId, $Serial, "$Type".Trim(), $when, $env:USERNAME, $n)
     Add-LogLines $script:MaintenancePath @((($f | ForEach-Object { ConvertTo-CsvField $_ }) -join ','))
+    $e = @{ When = $when; AssetId = "$AssetId"; Serial = "$Serial"; Type = "$Type".Trim() }
+    if ($tk) { $null = Set-MaintenanceTicket -Entry $e -Ticket $tk }
+    return $e
+}
+
+function Get-MaintenanceTicketKey([string]$When, [string]$AssetId, [string]$Serial, [string]$Type) {
+    return "$When|$AssetId|$("$Serial".Trim().ToUpperInvariant())|$Type"
+}
+
+function Set-MaintenanceTicket {
+    # Sets (or, with '', clears) the ticket of one maintenance entry
+    # (@{ When; AssetId; Serial; Type }): a new line, nothing overwritten.
+    # Returns the ticket number as saved.
+    param($Entry, [string]$Ticket = '')
+    if (-not $Entry -or -not "$($Entry.When)") { throw 'No maintenance entry picked.' }
+    $tk = ConvertTo-TicketNumber $Ticket
+    $p = $script:MaintenanceTicketsPath
+    if (-not (Test-Path -LiteralPath $p)) { Set-Content -LiteralPath $p -Value $script:MaintenanceTicketsHeader -Encoding UTF8 }
+    $f = @("$($Entry.When)", "$($Entry.AssetId)", "$($Entry.Serial)", "$($Entry.Type)", $tk,
+           [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture), $env:USERNAME)
+    Add-LogLines $p @((($f | ForEach-Object { ConvertTo-CsvField $_ }) -join ','))
+    return $tk
+}
+
+function Get-MaintenanceTickets {
+    # Entry key (Get-MaintenanceTicketKey) -> its ticket now ('' once cleared).
+    # -AssetId / -Serial: only that device's lines are read.
+    param([string]$AssetId = '', [string]$Serial = '')
+    $map = @{}
+    $p = $script:MaintenanceTicketsPath
+    if (-not $p -or -not (Test-Path -LiteralPath $p)) { return $map }
+    $sk = "$Serial".Trim().ToUpperInvariant()
+    $rows = if ($AssetId -or $sk) { @(Find-CsvRows $p $AssetId $sk) } else { @(Import-CsvFile $p) }
+    foreach ($r in $rows) { $map[(Get-MaintenanceTicketKey "$($r.EntryUtc)" "$($r.AssetID)" "$($r.Serial)" "$($r.Type)")] = "$($r.Ticket)" }
+    return $map
+}
+
+# The district helpdesk's ticket page, used when config.json has no
+# HelpdeskTicketUrl ("" there turns the links off).
+$script:DefaultTicketUrl = 'https://os.suzorit.com/apps/customer-support/tickets/{ticket}'
+
+function Get-TicketUrl([string]$Ticket) {
+    # HelpdeskTicketUrl (config.json, else $script:DefaultTicketUrl), with
+    # {ticket} in it, filled in; '' when it is empty (or isn't an http(s)
+    # address).
+    $u = if ($cfg -and $cfg.Contains('HelpdeskTicketUrl')) { "$($cfg.HelpdeskTicketUrl)".Trim() } else { $script:DefaultTicketUrl }
+    if (-not "$Ticket".Trim() -or -not $u -or $u -notmatch '^https?://' -or $u -notlike '*{ticket}*') { return '' }
+    return $u.Replace('{ticket}', [Uri]::EscapeDataString("$Ticket".Trim()))
+}
+
+function Format-TicketHtml([string]$Ticket) {
+    # '#1234' for a page: a link to the ticket when HelpdeskTicketUrl is set.
+    if (-not "$Ticket".Trim()) { return '' }
+    $text = ConvertTo-HtmlText "#$("$Ticket".Trim())"
+    $url = Get-TicketUrl $Ticket
+    if ($url) { return ('<a href="{0}">{1}</a>' -f ((ConvertTo-HtmlText $url) -replace '"', '&quot;'), $text) }
+    return $text
+}
+
+function Set-TicketBoxDigits($Box) {
+    # A ticket box takes digits only: anything else typed or pasted is dropped.
+    $Box.MaxLength = 12
+    $Box.Add_TextChanged({
+        $c = $this.Text -replace '\D', ''
+        if ($c -ne $this.Text) { $this.Text = $c; $this.SelectionStart = $c.Length }
+    })
 }
 
 function Show-MaintenanceDialog {
@@ -44,30 +128,85 @@ function Show-MaintenanceDialog {
     $ts = @(@($Targets) | Where-Object { $_ -and "$($_.AssetId)$($_.Serial)" })
     if (-not $ts.Count) { return 0 }
     $what = if ($ts.Count -eq 1) { $(if ($ts[0].AssetId) { "$($ts[0].AssetId) (serial $($ts[0].Serial))" } else { "serial $($ts[0].Serial)" }) } else { "$($ts.Count) devices" }
-    $dlg = New-SmallDialog 'Log maintenance' 460 300
-    $null = Add-DialogControl $dlg 'Label' '' "What was done to $what. It goes in the device's touch history and the Maintenance and touches report." 14 12 432 36
-    $null = Add-DialogControl $dlg 'Label' '' 'What was done' 14 56 432 20
-    $cbo = Add-DialogControl $dlg 'ComboBox' 'cboMaintType' '' 14 78 432 24
+    # One device: its earlier maintenance is listed under the new entry, and
+    # the ticket of the one picked can be set or changed there.
+    $single = ($ts.Count -eq 1)
+    $H = if ($single) { 486 } else { 290 }
+    $dlg = New-SmallDialog 'Log maintenance' 560 $H
+    $null = Add-DialogControl $dlg 'Label' '' "What was done to $what. It goes in the device's touch history and the Maintenance and touches report." 14 12 532 36
+    $null = Add-DialogControl $dlg 'Label' '' 'What was done' 14 56 340 20
+    $cbo = Add-DialogControl $dlg 'ComboBox' 'cboMaintType' '' 14 78 340 24
     $cbo.DropDownStyle = 'DropDownList'
     foreach ($t in @(Get-MaintenanceTypes)) { [void]$cbo.Items.Add($t) }
     $cbo.SelectedIndex = 0
-    $null = Add-DialogControl $dlg 'Label' '' 'Notes (optional): parts, ticket number, what was wrong' 14 112 432 20
-    $txt = Add-DialogControl $dlg 'TextBox' 'txtMaintNotes' '' 14 134 432 100
+    $null = Add-DialogControl $dlg 'Label' '' 'Helpdesk ticket # (optional)' 368 56 178 20
+    $tk = Add-DialogControl $dlg 'TextBox' 'txtMaintTicket' '' 368 78 178 24
+    Set-TicketBoxDigits $tk
+    $null = Add-DialogControl $dlg 'Label' '' 'Notes (optional): parts, what was wrong' 14 112 532 20
+    $txt = Add-DialogControl $dlg 'TextBox' 'txtMaintNotes' '' 14 134 532 80
     $txt.Multiline = $true; $txt.MaxLength = 300; $txt.ScrollBars = 'Vertical'
-    $ok = Add-DialogControl $dlg 'Button' 'btnMaintSave' 'Log it' 238 254 100 32
+    $script:MaintDlg = @{ Dialog = $dlg; Target = $ts[0]; List = $null; Ticket = $null; Say = $null }
+    if ($single) {
+        $null = Add-DialogControl $dlg 'Label' '' 'Earlier maintenance on this device' 14 228 532 20
+        $lv = New-ManList $dlg 'lvMaintPast' 14 250 532 130 @('When', 124, 'What', 170, 'Ticket', 80, 'By', 130)
+        $lv.MultiSelect = $false
+        $null = Add-DialogControl $dlg 'Label' '' 'Ticket # for the one picked' 14 394 170 20
+        $pt = Add-DialogControl $dlg 'TextBox' 'txtPastTicket' '' 186 390 120 24
+        Set-TicketBoxDigits $pt
+        $bSet = Add-DialogControl $dlg 'Button' 'btnSetTicket' 'Save ticket' 314 388 100 28
+        $say = Add-DialogControl $dlg 'Label' 'lblTicketSaved' '' 420 394 126 20
+        $script:MaintDlg.List = $lv; $script:MaintDlg.Ticket = $pt; $script:MaintDlg.Say = $say; $script:MaintDlg.Set = $bSet
+        $script:MaintDlg.Fill = {
+            param([string]$Pick = '')
+            $m = $script:MaintDlg; $t = $m.Target
+            $m.List.BeginUpdate(); $m.List.Items.Clear()
+            foreach ($r in @(Get-TouchRows -AssetId ([string]$t.AssetId) -Serial ([string]$t.Serial) | Where-Object { $_.Kind -eq 'Maintenance' })) {
+                $it = New-Object System.Windows.Forms.ListViewItem((Format-ReportDate $r.When))
+                foreach ($c in @($r.What, $(if ($r.Ticket) { "#$($r.Ticket)" } else { '' }), $r.By)) { [void]$it.SubItems.Add([string]$c) }
+                $it.Tag = $r
+                [void]$m.List.Items.Add($it)
+                if ($Pick -and (Get-MaintenanceTicketKey $r.Entry.When $r.Entry.AssetId $r.Entry.Serial $r.Entry.Type) -eq $Pick) { $it.Selected = $true }
+            }
+            $m.List.EndUpdate()
+            $m.Set.Enabled = ($m.List.SelectedItems.Count -eq 1)
+        }
+        $lv.Add_SelectedIndexChanged({
+            $m = $script:MaintDlg
+            $one = ($m.List.SelectedItems.Count -eq 1)
+            $m.Set.Enabled = $one
+            $m.Ticket.Text = if ($one) { [string]$m.List.SelectedItems[0].Tag.Ticket } else { '' }
+            $m.Say.Text = ''
+        })
+        $script:MaintDlg.DoSet = {
+            $m = $script:MaintDlg
+            if ($m.List.SelectedItems.Count -ne 1) { return }
+            $r = $m.List.SelectedItems[0].Tag
+            try {
+                $saved = Set-MaintenanceTicket -Entry $r.Entry -Ticket $m.Ticket.Text
+                & $m.Fill (Get-MaintenanceTicketKey $r.Entry.When $r.Entry.AssetId $r.Entry.Serial $r.Entry.Type)
+                $m.Say.Text = if ($saved) { "Saved #$saved." } else { 'Ticket cleared.' }
+            } catch { $m.Say.Text = 'Not saved.'; [void][System.Windows.Forms.MessageBox]::Show($m.Dialog, "$($_.Exception.Message)", 'Ticket not saved', 'OK', 'Warning') }
+        }
+        $bSet.Add_Click({ & $script:MaintDlg.DoSet })
+        & $script:MaintDlg.Fill
+    }
+    $yB = $H - 46
+    $ok = Add-DialogControl $dlg 'Button' 'btnMaintSave' 'Log it' 338 $yB 100 32
     $ok.DialogResult = [System.Windows.Forms.DialogResult]::OK
-    $cancel = Add-DialogControl $dlg 'Button' 'btnCancel' 'Cancel' 346 254 100 32
+    # One device: tickets saved above stay saved whichever way it closes.
+    $cancel = Add-DialogControl $dlg 'Button' 'btnCancel' $(if ($single) { 'Close' } else { 'Cancel' }) 446 $yB 100 32
     $cancel.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
     $dlg.AcceptButton = $ok; $dlg.CancelButton = $cancel
     try {
         if ($Test) { $null = $dlg.Handle; $res = & $Test $dlg }
         else { $o = if ($Owner) { $Owner } else { $form }; $res = $dlg.ShowDialog($o) }
         if ($res -ne [System.Windows.Forms.DialogResult]::OK) { return 0 }
-        $type = [string]$cbo.SelectedItem; $notes = "$($txt.Text)"
-    } finally { $dlg.Dispose() }
+        $type = [string]$cbo.SelectedItem; $notes = "$($txt.Text)"; $ticket = "$($tk.Text)"
+    } finally { $dlg.Dispose(); $script:MaintDlg = $null }
     $n = 0
-    foreach ($t in $ts) { Add-MaintenanceRow -AssetId ([string]$t.AssetId) -Serial ([string]$t.Serial) -Type $type -Notes $notes; $n++ }
-    Set-Status 'MAINTENANCE LOGGED' "$type logged for $what." 'ok'
+    foreach ($t in $ts) { $null = Add-MaintenanceRow -AssetId ([string]$t.AssetId) -Serial ([string]$t.Serial) -Type $type -Notes $notes -Ticket $ticket; $n++ }
+    $tn = ConvertTo-TicketNumber $ticket
+    Set-Status 'MAINTENANCE LOGGED' "$type logged for $what$(if ($tn) { " (ticket #$tn)" })." 'ok'
     return $n
 }
 
@@ -85,7 +224,8 @@ function Get-TouchRows {
     $one = [bool]($AssetId -or $sk)
     $hit = { param($a, $s) (-not $one) -or ($AssetId -and "$a" -eq $AssetId) -or ($sk -and "$s".Trim().ToUpperInvariant() -eq $sk) }
     $out = New-Object System.Collections.ArrayList
-    $add = { param($When, $Kind, $What, $By, $Note, $A, $S) [void]$out.Add([pscustomobject]@{ When = "$When"; Kind = $Kind; What = $What; By = "$By"; Note = "$Note"; AssetId = "$A"; Serial = "$S" }) }
+    # Ticket: a maintenance entry's helpdesk ticket; Entry: what Set-MaintenanceTicket needs for it.
+    $add = { param($When, $Kind, $What, $By, $Note, $A, $S, $T = '', $E = $null) [void]$out.Add([pscustomobject]@{ When = "$When"; Kind = $Kind; What = $What; By = "$By"; Note = "$Note"; AssetId = "$A"; Serial = "$S"; Ticket = "$T"; Entry = $E }) }
     # One device: only its rows are read in (Find-CsvRows), so a look-up
     # doesn't slow down as the logs grow. $hit still checks each one.
     $read = { param($p) if ($p -and (Test-Path -LiteralPath $p)) { if ($one) { @(Find-CsvRows $p $AssetId $sk) } else { @(Import-CsvFile $p) } } else { @() } }
@@ -124,10 +264,17 @@ function Get-TouchRows {
         if (-not (& $hit $r.AssetID $r.Serial)) { continue }
         & $add $r.TimestampUtc 'Cart' "$($r.Action) cart $($r.CartID)$(if ("$($r.Slot)") { " slot $($r.Slot)" })" $r.Operator $r.Notes $r.AssetID $r.Serial
     }
+    $tix = if ($one) { Get-MaintenanceTickets -AssetId $AssetId -Serial $sk } else { Get-MaintenanceTickets }
     foreach ($r in (& $read $script:MaintenancePath)) {
         if (-not (& $hit $r.AssetID $r.Serial)) { continue }
         $kind = if ("$($r.Type)" -eq 'Audited') { 'Audit' } else { 'Maintenance' }
-        & $add $r.TimestampUtc $kind "$($r.Type)" $r.Operator $r.Notes $r.AssetID $r.Serial
+        $tk = ''; $e = $null
+        if ($kind -eq 'Maintenance') {
+            $e = @{ When = "$($r.TimestampUtc)"; AssetId = "$($r.AssetID)"; Serial = "$($r.Serial)"; Type = "$($r.Type)" }
+            $k = Get-MaintenanceTicketKey $e.When $e.AssetId $e.Serial $e.Type
+            if ($tix.ContainsKey($k)) { $tk = $tix[$k] }
+        }
+        & $add $r.TimestampUtc $kind "$($r.Type)" $r.Operator $r.Notes $r.AssetID $r.Serial $tk $e
     }
     return @($out | Sort-Object When -Descending)
 }
@@ -155,9 +302,9 @@ function Export-DeviceTouchHistory {
     [void]$sb.AppendLine(('<div class="sub">{0} touches, {1} of them maintenance, by {2} people. Made {3} by {4}.</div>' -f $rows.Count, $m, $techs, (& $h (Get-Date -Format 'yyyy-MM-dd h:mm tt')), (& $h $env:USERNAME)))
     if (-not $rows.Count) { [void]$sb.AppendLine('<p class="empty">Nothing recorded for this device at this station.</p>') }
     else {
-        [void]$sb.AppendLine('<table><thead><tr><th>When</th><th>Kind</th><th>What</th><th>By</th><th>Note</th></tr></thead><tbody>')
+        [void]$sb.AppendLine('<table><thead><tr><th>When</th><th>Kind</th><th>What</th><th>Ticket</th><th>By</th><th>Note</th></tr></thead><tbody>')
         foreach ($r in $rows) {
-            [void]$sb.AppendLine(('<tr><td>{0}</td><td>{1}</td><td>{2}</td><td>{3}</td><td>{4}</td></tr>' -f (& $h (Format-ReportDate $r.When)), (& $h $r.Kind), (& $h $r.What), (& $h $r.By), (& $h $r.Note)))
+            [void]$sb.AppendLine(('<tr><td>{0}</td><td>{1}</td><td>{2}</td><td>{3}</td><td>{4}</td><td>{5}</td></tr>' -f (& $h (Format-ReportDate $r.When)), (& $h $r.Kind), (& $h $r.What), (Format-TicketHtml $r.Ticket), (& $h $r.By), (& $h $r.Note)))
         }
         [void]$sb.AppendLine('</tbody></table>')
     }
@@ -176,7 +323,7 @@ function Export-TouchReport {
     $fromU = $From.Date.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss')
     $toU = $To.Date.AddDays(1).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss')
     $rows = @(Get-TouchRows | Where-Object { $_.When.Length -ge 19 -and [string]::CompareOrdinal($_.When.Substring(0, 19), $fromU) -ge 0 -and [string]::CompareOrdinal($_.When.Substring(0, 19), $toU) -lt 0 })
-    $kinds = @('Tagging', 'Hand-out', 'Check-in', 'Status', 'Google', 'Cart', 'Maintenance', 'Audit')
+    $kinds = @('Tagging', 'Hand-out', 'Check-in', 'Status', 'Google', 'Jamf', 'Cart', 'Maintenance', 'Audit')
     $h = { param($s) ConvertTo-HtmlText ([string]$s) }
     $sb = New-Object System.Text.StringBuilder
     [void]$sb.AppendLine('<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Maintenance and touches</title><style>')
@@ -206,8 +353,8 @@ function Export-TouchReport {
             [void]$sb.AppendLine(('<tr><td>{0}</td><td class="n">{1}</td><td class="n">{2}</td></tr>' -f (& $h $t.Name), $t.Count, @($t.Group | ForEach-Object { "$($_.AssetId)|$($_.Serial)" } | Select-Object -Unique).Count))
         }
         [void]$sb.AppendLine('</tbody></table>')
-        [void]$sb.AppendLine('<table><thead><tr><th>When</th><th>Asset ID</th><th>Serial</th><th>What</th><th>By</th><th>Note</th></tr></thead><tbody>')
-        foreach ($r in $m) { [void]$sb.AppendLine(('<tr><td>{0}</td><td class="mono">{1}</td><td class="mono">{2}</td><td>{3}</td><td>{4}</td><td>{5}</td></tr>' -f (& $h (Format-ReportDate $r.When)), (& $h $r.AssetId), (& $h $r.Serial), (& $h $r.What), (& $h $r.By), (& $h $r.Note))) }
+        [void]$sb.AppendLine('<table><thead><tr><th>When</th><th>Asset ID</th><th>Serial</th><th>What</th><th>Ticket</th><th>By</th><th>Note</th></tr></thead><tbody>')
+        foreach ($r in $m) { [void]$sb.AppendLine(('<tr><td>{0}</td><td class="mono">{1}</td><td class="mono">{2}</td><td>{3}</td><td>{4}</td><td>{5}</td><td>{6}</td></tr>' -f (& $h (Format-ReportDate $r.When)), (& $h $r.AssetId), (& $h $r.Serial), (& $h $r.What), (Format-TicketHtml $r.Ticket), (& $h $r.By), (& $h $r.Note))) }
         [void]$sb.AppendLine('</tbody></table>')
     }
 
@@ -337,7 +484,7 @@ function Add-AuditFileRow([string]$Path, $Row) {
     $f = @([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture), $env:USERNAME, $t.AssetId, $(if ($t.Serial) { $t.Serial } else { $t.Input }), $Row.StudentId, $at,
            $(if ($d) { $d.Status } elseif ($Row.NotInJamf) { 'NOT IN JAMF' } elseif ($Row.StationOnly) { "$($Row.Type): station only" } else { 'NOT FOUND' }), $(if ($d) { $d.Model } else { '' }), $(if ($d) { $d.OsVersion } else { '' }), $Row.LastUsed, $Row.LastUser, $(if ($d) { $d.LastSync } else { '' }), $(if ($d) { $d.OU } else { '' }), (@($Row.Flags) -join '; '), "$($Row.LabelCheck)")
     Add-LogLines $Path @((($f | ForEach-Object { ConvertTo-CsvField "$_" }) -join ','))
-    try { Add-MaintenanceRow -AssetId ([string]$t.AssetId) -Serial $(if ($t.Serial) { [string]$t.Serial } else { [string]$t.Input }) -Type 'Audited' -Notes ([IO.Path]::GetFileNameWithoutExtension($Path)) } catch { }
+    try { $null = Add-MaintenanceRow -AssetId ([string]$t.AssetId) -Serial $(if ($t.Serial) { [string]$t.Serial } else { [string]$t.Input }) -Type 'Audited' -Notes ([IO.Path]::GetFileNameWithoutExtension($Path)) } catch { }
 }
 
 # ---------------------------------------------------------------- Check labels

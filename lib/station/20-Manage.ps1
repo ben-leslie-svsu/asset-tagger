@@ -454,7 +454,7 @@ function Get-ManageStationText($Target) {
         # Everything done to it here (24-Audit.ps1).
         $ts = Get-TouchSummary $a ([string]$Target.Serial)
         if ($ts.Last) { [void]$l.Add("Touches:    $($ts.Count), last $(Format-ReportDate $ts.Last.When) by $($ts.Last.By) ($($ts.Last.What))") }
-        if ($ts.LastMaintenance) { [void]$l.Add("Maintenance: $($ts.Maintenance), last $($ts.LastMaintenance.What) $(Format-ReportDate $ts.LastMaintenance.When)") }
+        if ($ts.LastMaintenance) { [void]$l.Add("Maintenance: $($ts.Maintenance), last $($ts.LastMaintenance.What) $(Format-ReportDate $ts.LastMaintenance.When)$(if ($ts.LastMaintenance.Ticket) { ", ticket #$($ts.LastMaintenance.Ticket)" })") }
     }
     return ($l -join "`r`n")
 }
@@ -487,10 +487,12 @@ function New-ManageWindow {
     $tabs.Location = New-Object System.Drawing.Point(12, 54); $tabs.Size = New-Object System.Drawing.Size(876, 550)
     $dlg.Controls.Add($tabs)
     $pDev = New-Object System.Windows.Forms.TabPage 'Device'; $pDev.BackColor = [System.Drawing.Color]::White
+    # Find a student by name and see their devices (30-StudentLookup.ps1).
+    $pStu = New-Object System.Windows.Forms.TabPage 'Student'; $pStu.BackColor = [System.Drawing.Color]::White
     $pCart = New-Object System.Windows.Forms.TabPage 'Carts'; $pCart.BackColor = [System.Drawing.Color]::White
     $pBat = New-Object System.Windows.Forms.TabPage 'Batch'; $pBat.BackColor = [System.Drawing.Color]::White
     $pRep = New-Object System.Windows.Forms.TabPage 'Reports'; $pRep.BackColor = [System.Drawing.Color]::White
-    foreach ($p in @($pDev, $pCart, $pBat, $pRep)) { $tabs.TabPages.Add($p) }
+    foreach ($p in @($pDev, $pStu, $pCart, $pBat, $pRep)) { $tabs.TabPages.Add($p) }
 
     $close = New-ManButton $dlg 'btnClose' 'Close' 792 612 96 32
     $close.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
@@ -633,8 +635,9 @@ function New-ManageWindow {
         CacheLabel = $lblCache; CacheRefresh = $bRef; Report = $cboR; NumLabel = $lblNum; Number = $numR; Show = $bShow; Retry = $bRetry; ReportList = $lvR; ReportCount = $lblRc; Export = $bExp; ToBatch = $bTo
         ReportFind = $txtRf; ReportPlace = $cboRp; ReportStatus = $cboRs; ReportModel = $cboRm; ReportClear = $bRclr; ReportCopy = $bCopy; ReportOpen = $bOpen
         Target = $null; Live = $null; ReportRows = @(); ReportKind = ''; LastExport = ''; ReportItems = @(); ReportSort = $null; ReportFilling = $false
-        DevPage = $pDev; BatchPage = $pBat; ReportPage = $pRep; DoLabel = $lblDo
+        DevPage = $pDev; BatchPage = $pBat; ReportPage = $pRep; DoLabel = $lblDo; CartPage = $pCart; StuPage = $pStu
     }
+    if (${function:Add-ManageStudentTab}) { Add-ManageStudentTab $pStu }
     # Every tab grows with the window (Set-CartsLayout and the three above).
     Enable-ListFill $lvR -Fill 8
     $pDev.Add_Resize({ Set-DeviceLayout })
@@ -830,7 +833,9 @@ function New-ManageWindow {
         $u = $script:ManUi; $t = $u.Target
         if (-not $t -or -not "$($t.AssetId)$($t.Serial)") { $u.DevResult.Text = 'Look up a device first.'; return }
         $n = Show-MaintenanceDialog -Targets @(@{ AssetId = [string]$t.AssetId; Serial = [string]$t.Serial }) -Owner $u.Form
-        if ($n) { $u.DevResult.Text = 'Maintenance logged.'; $u.Station.Text = Get-ManageStationText $t }
+        if ($n) { $u.DevResult.Text = 'Maintenance logged.' }
+        # A ticket may have been set on an earlier entry even when nothing was logged.
+        $u.Station.Text = Get-ManageStationText $t
     })
     $bTouch.Add_Click({
         $u = $script:ManUi; $t = $u.Target
@@ -1216,7 +1221,7 @@ function New-ManageWindow {
         $lines = @((& $u.ShownReportRows) | ForEach-Object { if ($_.AssetId) { $_.AssetId } else { $_.Serial } } | Where-Object { $_ })
         if (-not $lines.Count) { return }
         $u.List.Text = ($lines -join "`r`n")
-        $u.Tabs.SelectedIndex = 2
+        $u.Tabs.SelectedTab = $u.BatchPage
         $u.BatchResult.Text = "$($lines.Count) devices from the report. Pick an action, then Run on the list."
     }
     $cboR.Add_SelectedIndexChanged({ & $script:ManUi.ShowNumber })
@@ -1357,7 +1362,8 @@ function Set-ManageFocus {
     $u = $script:ManageHost
     if (-not $u -or -not $script:ManageOn) { return }
     if (-not $Tab -and $pnlManage.ContainsFocus) { return }
-    $t = switch ($u.Tabs.SelectedIndex) { 0 { $u.Dev } 1 { $u.CartScan } 2 { $u.List } default { $u.Tabs } }
+    $p = $u.Tabs.SelectedTab
+    $t = if ($p -eq $u.DevPage) { $u.Dev } elseif ($u.StuPage -and $p -eq $u.StuPage) { $u.StuFind } elseif ($p -eq $u.CartPage) { $u.CartScan } elseif ($p -eq $u.BatchPage) { $u.List } else { $u.Tabs }
     $t.Focus() | Out-Null
     if ($t -is [System.Windows.Forms.TextBox] -and -not $t.Multiline) { $t.SelectAll() }
 }

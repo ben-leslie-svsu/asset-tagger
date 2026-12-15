@@ -350,7 +350,7 @@ foreach ($pg in @($u.Tabs.TabPages)) {
 XCheck 'window: nothing overlaps, everything inside its tab' (-not $overl.Count) ($overl -join ' ; ')
 $tight = @($u.Form.Controls + @($u.Tabs.TabPages | ForEach-Object { @($_.Controls) }) | Where-Object { $_ -is [System.Windows.Forms.Button] } | Where-Object { ([System.Windows.Forms.TextRenderer]::MeasureText($_.Text, $_.Font).Width + 10) -gt $_.Width } | ForEach-Object { $_.Text })
 XCheck 'window: button captions fit' (-not $tight.Count) ($tight -join ', ')
-XCheck 'window: tabs' ((@($u.Tabs.TabPages | ForEach-Object { $_.Text }) -join ',') -eq 'Device,Carts,Batch,Reports')
+XCheck 'window: tabs' ((@($u.Tabs.TabPages | ForEach-Object { $_.Text }) -join ',') -eq 'Device,Student,Carts,Batch,Reports')
 & $u.DoFind
 XCheck 'device: station and Google side by side' ($u.Station.Text -like "ASSET $a1*" -and $u.Station.Text -like '*Cart:       Room 114 Cart A #1 (cart A114, Fisher Elementary)*' -and $u.GoogleDev.Text -like 'IN GOOGLE ADMIN*') $u.Station.Text
 XCheck 'device: buttons for an active device' ($u.DevUpdate.Enabled -and $u.DevDisable.Enabled -and -not $u.DevReenable.Enabled -and $u.DevDeprovision.Enabled -and $u.DevCartOut.Enabled -and $u.DevCartIn.Enabled -and $u.DevWipeUsers.Enabled -and $u.DevReboot.Enabled)
@@ -527,7 +527,7 @@ XCheck 'reports: shown' ($u.ReportList.Items.Count -eq 1 -and $u.ReportList.Item
 & $u.DoExport
 XCheck 'reports: exported' ($u.LastExport -and (Test-Path $u.LastExport)) $u.ReportCount.Text
 & $u.DoToBatch
-XCheck 'reports: sent to the batch list' ($u.List.Text -eq $a4 -and $u.Tabs.SelectedIndex -eq 2)
+XCheck 'reports: sent to the batch list' ($u.List.Text -eq $a4 -and $u.Tabs.SelectedTab -eq $u.BatchPage)
 
 # Filters, sorting, and what's shown is what's exported, copied and sent.
 $fr = @(

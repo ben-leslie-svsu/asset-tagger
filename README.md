@@ -1779,12 +1779,19 @@ covers everything under the top row while `$script:ManageOn` is set
 (`Enter-ManageMode` / `Exit-ManageMode`). The tagging boxes in the top row are
 hidden meanwhile. `Reset-Input` puts the cursor in the open tab's box rather
 than the hidden scan box, and only a real mouse click on a mode button leaves
-Manage (a RadioButton raises Click when it merely gets focus). Four tabs:
+Manage (a RadioButton raises Click when it merely gets focus). Five tabs:
 
 - **Device**: the station's record beside Google's for one device, with
   Update Google... (Update Jamf... for an iPad or Mac Jamf has), Put in cart... / Take out of cart, Disable, Re-enable,
   Deprovision..., Wipe users and Reboot. A serial the station never tagged can
   still be disabled, re-enabled, deprovisioned, wiped or rebooted.
+- **Student** (`30-StudentLookup.ps1`): find a roster student by name words
+  (any order, `Get-StudentNameKey`, cached per roster in
+  `Get-StudentSearchIndex`) or ID start (`Find-RosterStudents`, an exact ID
+  first, then by last name, at most 200); their devices from issues.csv
+  (`Get-StudentDeviceHistory`), and Chromebooks whose `LastUser` in the saved
+  Google copy is their account (`Get-StudentRecentDevices`, read-only);
+  Open in Device tab; Device history page (`Export-StudentHistory`).
 - **Carts**: the carts and their slots; New / Edit / Delete (the OU is a
   drop-down of the school's OUs, `New-OuCombo` / `Set-OuComboItems`, and can
   still be typed); scan devices in
@@ -1853,6 +1860,7 @@ or student ID, cart OU). Failures go on the retry list; `Get-GoogleRetryKind`
 gives a device in a cart `Cart`, so the retry sends the cart place too.
 
 | `data\maintenance.csv` | `AssetID,Serial,Type,TimestampUtc,Operator,Notes`. Add-only. Maintenance entries, and `Type` `Audited` for each audit scan (notes: the audit file). Backed up. |
+| `data\maintenance-tickets.csv` | `EntryUtc,AssetID,Serial,Type,Ticket,TimestampUtc,Operator`. Add-only. Helpdesk ticket numbers (digits, `ConvertTo-TicketNumber`) for maintenance entries, keyed by the entry's `TimestampUtc`, asset ID, serial and type (`Get-MaintenanceTicketKey`). Logging with a ticket and Save ticket (`Set-MaintenanceTicket`) each add a line; the last line for an entry wins, an empty `Ticket` clears it (`Get-MaintenanceTickets`). `Get-TouchRows` puts it in each maintenance touch's `Ticket` (and `Entry`). Pages show it with `Format-TicketHtml`: a link to `HelpdeskTicketUrl` (config.json, http(s), with `{ticket}`; when it isn't there, `$script:DefaultTicketUrl`, the district helpdesk's ticket page; `""` for no link). Backed up. |
 | `data\audits\audit-*.csv` | One per audit: `ScannedUtc,Operator,AssetID,Serial,StudentID,AtStation,GoogleStatus,Model,OsVersion,LastUsed,LastUser,LastSync,OU,Flags`. Not backed up. |
 | `data\cart-log.csv` | `TimestampUtc,AssetID,Serial,CartID,Slot,Action,Operator,Notes`. Add-only; `Action` is `In` or `Out`, and the last row per device says where it is. |
 

@@ -1094,16 +1094,29 @@ flag, and the printable page counts the labels checked and how many were wrong. 
 per device.</p>
 <h3 id="touches">Maintenance and touches</h3>
 <p><strong>Log maintenance...</strong> records work done on a device: pick what was done (cleaned, inspected, screen,
-keyboard or battery replaced, charging port, hinge or case, powerwashed, sent for or back from repair, other) and add a
-note such as the ticket number. It's on Manage &rarr; Device, on the audit window (for several devices at once) and on
-the right-click menu of the main list. Entries go in <code>data\maintenance.csv</code>, which is backed up.
-<code>MaintenanceTypes</code> in config.json replaces the list of types.</p>
+keyboard or battery replaced, charging port, hinge or case, powerwashed, sent for or back from repair, other), type the
+<strong>Helpdesk ticket #</strong> if there is one (digits only), and add a note such as the parts used. It's on
+Manage &rarr; Device, on the audit window (for several devices at once, which all get the same ticket) and on the
+right-click menu of the main list. Entries go in <code>data\maintenance.csv</code>, tickets in
+<code>data\maintenance-tickets.csv</code>; both are backed up. <code>MaintenanceTypes</code> in config.json replaces the
+list of types.</p>
+<p>For one device, the window also lists its <strong>earlier maintenance</strong> with each entry's ticket. To add a
+ticket you forgot, or fix one, pick the entry, type the number under the list and press
+<span class="btn">Save ticket</span> (an empty box clears it). It's saved straight away, even if you then press
+<span class="btn">Close</span> without logging anything new. Every change is kept, with who made it and when; the newest
+one counts.</p>
+<p>On the pages, a ticket number opens the ticket in the district helpdesk
+(<code>https://os.suzorit.com/apps/customer-support/tickets/</code> and the number). To use another address, set
+<code>HelpdeskTicketUrl</code> in config.json to it with <code>{ticket}</code> where the number goes, for example
+<code>"HelpdeskTicketUrl": "https://helpdesk.example.org/ticket/{ticket}"</code>; set it to <code>""</code> and tickets
+show as plain numbers (<em>#48213</em>). Only the number is used: nothing is sent to the helpdesk.</p>
 <p><strong>Touch history</strong> (same places) is everything done to one device at this station and by whom, newest
-first: tagged, labels reprinted, voids, hand-outs and check-ins (student ID only), status changes, Google changes, cart
-moves, maintenance and audit scans. Manage &rarr; Device also shows the number of touches and the last maintenance.</p>
+first: tagged, labels reprinted, voids, hand-outs and check-ins (student ID only), status changes, Google and Jamf changes,
+cart moves, maintenance (with its ticket) and audit scans. Manage &rarr; Device also shows the number of touches and the
+last maintenance, with its ticket.</p>
 <p><strong>Reports &rarr; Maintenance and touches...</strong> covers a date range (the last 30 days to start): how many
-touches each person made, by kind, and on how many devices; the maintenance done, by type, with every entry; and the 25
-most-touched devices.</p>
+touches each person made, by kind (Jamf changes included), and on how many devices; the maintenance done, by type, with
+every entry and its ticket; and the 25 most-touched devices.</p>
 <h3 id="records">Checking the records</h3>
 <p>Every time the station starts, it reads through its two logs (<code>assignments.csv</code> and
 <code>issues.csv</code>) and checks that they add up: no asset ID on two serials or one serial on two asset IDs, no
@@ -1118,7 +1131,7 @@ report.</p>
 <h2 id="manage">10. Managing Chromebooks (Manage)</h2>
 <p>The <span class="btn">Manage</span> button at the top (beside the mode buttons), or right-click a device &rarr;
 <strong>Manage this device...</strong>, switches the station to Manage: day-to-day Chromebook work, kept apart from
-tagging and printing labels. It works like a fourth mode. The Manage button turns teal, and four tabs take the place of
+tagging and printing labels. It works like a fourth mode. The Manage button turns teal, and five tabs take the place of
 the banner, scan box and list. To go back, click a mode button (<span class="btn">Tag new devices</span>,
 <span class="btn">Hand out</span>, <span class="btn">Check in</span>) or <span class="btn">Manage</span> again. The tabs
 keep what they showed, so a list or report is still there next time.</p>
@@ -1178,6 +1191,25 @@ what Google says of it: waiting for the Chromebook to come online, sent, done, o
 time; send it again). There's no command to make a Chromebook update its OS now: updates follow the OU's update
 settings in the Admin console, and Reboot applies one that has downloaded.</p>
 <p>A serial the station never tagged can still be looked up, disabled, re-enabled, deprovisioned, wiped or rebooted.</p>
+
+<h3 id="manage-student">Student: find a student's devices</h3>
+<p>Type part of a student's name (any order, any case: <em>doe ja</em>, <em>Doe, Jane</em>), the start of their ID, or
+scan their card. The list on the left shows the roster students who match, sorted by last name, with their grade and
+how many devices they have now (<strong>Has</strong>). Press <kbd>Enter</kbd> and a single match (or a scanned ID) opens
+straight away; otherwise click a student.</p>
+<ul>
+  <li><strong>Devices handed out here</strong>: every device the student has had at this station, newest first, with
+      when it was handed out and checked in and who did it. The ones they have now are in bold and say
+      <em>Has it now</em>.</li>
+  <li><strong>Recently signed in to</strong>: Chromebooks whose last user, in the saved copy of Google's list, is the
+      student's account (the roster's email, or their ID at <code>StudentEmailDomain</code>), latest first, with what the
+      station says of each: handed out to them, to another student, not handed out, or not tagged here. It is as fresh
+      as that copy (<a href="#manage-reports">Reports &rarr; Refresh from Google</a>). It is only shown: who a device is
+      handed out to is never changed from it.</li>
+</ul>
+<p>Pick a device in either list and press <span class="btn">Open in Device tab</span> (or double-click it) to look it
+up on the Device tab. <span class="btn">Device history page</span> makes the same page as Reports &rarr; Student
+device history. Nothing on this tab changes anything or contacts Google.</p>
 
 <h3 id="carts">Carts</h3>
 <p>For classrooms that keep Chromebooks in a cart rather than giving one to each student. Each cart has numbered

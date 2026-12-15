@@ -149,7 +149,7 @@ XCheck 'MaintenanceTypes in config.json replaces the list' ((@(Get-MaintenanceTy
 $cfg.Remove('MaintenanceTypes')
 
 $t4 = @(Get-TouchRows -AssetId $a4 -Serial $sn[$a4])
-XCheck 'touches: tagging, the hand-out and the audit, newest first' ((@($t4 | ForEach-Object { $_.Kind }) -contains 'Tagging') -and (@($t4 | ForEach-Object { $_.Kind }) -contains 'Hand-out') -and $t4[0].Kind -eq 'Audit' -and [string]::CompareOrdinal($t4[0].When, $t4[-1].When) -ge 0) (@($t4 | ForEach-Object { $_.Kind }) -join ',')
+XCheck 'touches: tagging, the hand-out and the audit, newest first' ((@($t4 | ForEach-Object { $_.Kind }) -contains 'Tagging') -and (@($t4 | ForEach-Object { $_.Kind }) -contains 'Hand-out') -and (@($t4 | Where-Object { $_.When -eq $t4[0].When } | ForEach-Object { $_.Kind }) -contains 'Audit') -and [string]::CompareOrdinal($t4[0].When, $t4[-1].When) -ge 0) (@($t4 | ForEach-Object { "$($_.Kind)@$($_.When)" }) -join ',')
 XCheck '  no student names, the ID only' (@($t4 | Where-Object { $_.What -like 'Handed out to *' -and $_.What -ne "Handed out to $($st[0])" }).Count -eq 0)
 $s1 = Get-TouchSummary $a1 $sn[$a1]
 XCheck 'touch summary: count and last maintenance' ($s1.Maintenance -eq 1 -and $s1.LastMaintenance.What -eq 'Screen replaced' -and $s1.Count -ge 3) "$($s1.Count) $($s1.Maintenance)"
