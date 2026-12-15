@@ -104,7 +104,7 @@ function Set-DeviceLayout {
     $u.Find.Left = $u.Dev.Right + 8
     $tH = 290 + [int](($H - 520) * 0.7)
     $u.Station.SetBounds(10, 92, $col, $tH - 36)
-    $u.DevMaint.Top = 92 + $tH - 30; $u.DevTouches.Top = $u.DevMaint.Top
+    $u.DevMaint.Top = 92 + $tH - 30; $u.DevTouches.Top = $u.DevMaint.Top; $u.DevRecent.Top = $u.DevMaint.Top
     $u.GoogleHead.Left = $xR
     $u.GoogleDev.SetBounds($xR, 92, $W - 10 - $xR, $tH)
     $yB = 92 + $tH + 8
@@ -505,6 +505,8 @@ function New-ManageWindow {
     $txtSt = New-ManText $pDev 'txtStation' 10 92 420 254 -Multi -ReadOnly -MonoSize 9
     $bMaint = New-ManButton $pDev 'btnDevMaint' 'Log maintenance...' 10 352 136
     $bTouch = New-ManButton $pDev 'btnDevTouches' 'Touch history' 152 352 112
+    # A Chromebook found in Google: every account recently signed in to it.
+    $bRecent = New-ManButton $pDev 'btnDevRecentUsers' 'Recent users' 270 352 110
     # 'In Jamf' for an iPad or Mac (DoFind).
     $lblGd = New-ManLabel $pDev 'In Google Admin' 438 72 300 -Bold
     $txtGd = New-ManText $pDev 'txtGoogleDevice' 438 92 418 290 -Multi -ReadOnly -MonoSize 9
@@ -624,7 +626,7 @@ function New-ManageWindow {
     $script:ManUi = @{
         Form = $dlg; Who = $who; Google = $btnG; Recycle = $btnRec; AuditAll = $btnAud; Tabs = $tabs; Close = $close
         Dev = $txtDev; Find = $btnFind; Station = $txtSt; GoogleDev = $txtGd; GoogleHead = $lblGd; DevResult = $txtDr
-        DevUpdate = $bUpd; DevCartIn = $bIn; DevCartOut = $bOut; DevDisable = $bDis; DevReenable = $bRe; DevDeprovision = $bDep; DevWipeUsers = $bWipe; DevReboot = $bBoot; DevMaint = $bMaint; DevTouches = $bTouch
+        DevUpdate = $bUpd; DevCartIn = $bIn; DevCartOut = $bOut; DevDisable = $bDis; DevReenable = $bRe; DevDeprovision = $bDep; DevWipeUsers = $bWipe; DevReboot = $bBoot; DevMaint = $bMaint; DevTouches = $bTouch; DevRecent = $bRecent
         Carts = $lvC; CartNew = $bNew; CartEdit = $bEdit; CartDelete = $bDel; CartLabels = $bLab; Slots = $lvS; SlotOut = $bSOut
         CartScan = $txtCs; CartSlot = $numS; CartPut = $bPut; Audit = $txtAu; AuditRun = $bAud; AuditClear = $bAuC; CartResult = $txtCr
         List = $txtL; ListCount = $lblN; ListClear = $bClr; Action = $cboA; Run = $bRun; ParamLabel = $lblP; Ou = $txtOu; Cart = $cboC; BatchResult = $txtBr
@@ -664,6 +666,7 @@ function New-ManageWindow {
         $u.DevDeprovision.Enabled = $signed -and $one -and ($script:GoogleStatusActions.Deprovision.From -contains $st)
         $u.DevWipeUsers.Enabled = $signed -and $one -and $st -eq 'ACTIVE'
         $u.DevReboot.Enabled = $signed -and $one -and $st -eq 'ACTIVE'
+        $u.DevRecent.Enabled = $signed -and $one -and -not $u.JamfDev
         $u.CacheRefresh.Enabled = $signed
         $u.CacheLabel.Text = Format-CacheAge (Read-GoogleDeviceCache)
     }
@@ -800,7 +803,20 @@ function New-ManageWindow {
             $u.DevResult.Text = $r.Text
         } catch { $u.DevResult.Text = "NOTHING SENT: $($_.Exception.Message)"; & $u.Refresh }
     }
+    $script:ManUi.DoDevRecent = {
+        # Read from Google each time; shown in the result box, never saved.
+        $u = $script:ManUi
+        if (-not $u.DevRecent.Enabled) { return }
+        $t = $u.Target
+        & $u.Say $u.DevResult 'Asking Google for the recent users...'
+        try {
+            $users = Get-GoogleRecentUsers ([string]$u.Live.Device.DeviceId)
+            $sid = if ($t.Tagged -and $script:IssuedByAsset.ContainsKey([string]$t.AssetId)) { [string]$script:IssuedByAsset[[string]$t.AssetId].StudentId } else { '' }
+            $u.DevResult.Text = Format-RecentUsers -Users $users -Name (Format-TargetName $t) -StudentMail (Get-StudentMailGuess $sid)
+        } catch { $u.DevResult.Text = "RECENT USERS NOT READ: $($_.Exception.Message)" }
+    }
     $btnFind.Add_Click({ & $script:ManUi.DoFind })
+    $bRecent.Add_Click({ & $script:ManUi.DoDevRecent })
     $txtDev.Add_KeyDown({ param($s, $e) if ($e.KeyCode -eq 'Return') { $e.SuppressKeyPress = $true; & $script:ManUi.DoFind } })
     $bUpd.Add_Click({ $null = & $script:ManUi.DoDevUpdate })
     $bIn.Add_Click({ & $script:ManUi.DoDevCartIn })

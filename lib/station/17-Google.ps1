@@ -395,6 +395,63 @@ function Get-GoogleLastUser($RecentUsers) {
     return ''
 }
 
+function ConvertTo-RecentUserList($RecentUsers) {
+    # Google's recentUsers, newest first, as @{ Email; Managed }: a personal
+    # (unmanaged) account has no email. Entries with neither are left out.
+    $out = New-Object System.Collections.ArrayList
+    foreach ($x in @($RecentUsers)) {
+        if (-not $x) { continue }
+        $mail = "$($x.email)".Trim()
+        $managed = "$($x.type)" -notlike '*UNMANAGED*'
+        if ($mail -or -not $managed) { [void]$out.Add([pscustomobject]@{ Email = $mail; Managed = $managed }) }
+    }
+    # Unrolled: callers write @(ConvertTo-RecentUserList ...).
+    return $out.ToArray()
+}
+
+function Get-GoogleRecentUsers([string]$DeviceId) {
+    # Manage > Device > Recent users: every account Google lists as recently
+    # signed in to this Chromebook, newest first. Read-only; shown on screen,
+    # never saved.
+    if (-not "$DeviceId".Trim()) { throw 'No Google device to ask about.' }
+    $token = Get-GoogleAccessToken
+    $fields = 'deviceId,recentUsers'
+    $d = Invoke-GoogleRequest -Method Get -Uri "$script:GoogleApiRoot/customer/my_customer/devices/chromeos/$([Uri]::EscapeDataString($DeviceId))?projection=FULL&fields=$([Uri]::EscapeDataString($fields))" -Token $token
+    return @(ConvertTo-RecentUserList $d.recentUsers)
+}
+
+function Get-StudentMailGuess([string]$StudentId) {
+    # The student's Google account: the roster's email, else ID@domain; '' if
+    # neither is known.
+    if (-not "$StudentId".Trim()) { return '' }
+    $i = Get-StudentInfo $StudentId
+    if ($i -and "$($i.Email)") { return "$($i.Email)" }
+    $dom = ''; try { $dom = Get-StudentEmailDomain } catch { }
+    if ($dom) { return "$StudentId@$dom" }
+    return ''
+}
+
+function Format-RecentUsers {
+    # The Recent users text for Manage > Device. -StudentMail: the account of
+    # the student the station has it handed out to, marked when it is listed.
+    param($Users, [string]$Name, [string]$StudentMail = '')
+    # No users comes back from Google's look-up as $null: not a row.
+    $list = @(@($Users) | Where-Object { $null -ne $_ })
+    if (-not $list.Count) { return "No recent users in Google for $Name.`r`nGoogle can take a day or so to show a sign-in." }
+    $lines = New-Object System.Collections.ArrayList
+    [void]$lines.Add("Recent users of $Name, newest first (from Google; shown only, not saved):")
+    $n = 0; $seen = $false
+    foreach ($x in $list) {
+        $n++
+        $who = if ($x.Email) { $x.Email } else { '(personal account)' }
+        $mark = ''
+        if ($StudentMail -and $x.Email -and $x.Email -eq $StudentMail) { $mark = '   <- handed out to this student'; $seen = $true }
+        [void]$lines.Add(('{0,3}. {1}{2}' -f $n, $who, $mark))
+    }
+    if ($StudentMail -and -not $seen) { [void]$lines.Add("The student it is handed out to isn't among them.") }
+    return ($lines -join "`r`n")
+}
+
 function ConvertTo-GoogleDevice($d) {
     # LastUser: only when Google was asked for recentUsers (the saved copy).
     return @{

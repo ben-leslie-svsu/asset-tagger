@@ -1921,6 +1921,18 @@ as `data\google-devices.csv` (its age is the file's time), not backed up, and
 used for reports and the list's Google columns. `Set-GoogleCacheDevice` keeps
 a row's `LastUser` when the device it writes came from a look-up without it.
 
+**Recent users** (Manage > Device, `DoDevRecent`): `Get-GoogleRecentUsers
+<deviceId>` reads one Chromebook (`projection=FULL`, `fields=deviceId,
+recentUsers`) and `ConvertTo-RecentUserList` turns `recentUsers` into
+`@{ Email; Managed }`, newest first (a personal account has no email).
+`Format-RecentUsers` writes the result box, marking the account of the
+student the station has it handed out to (`Get-StudentMailGuess`: the
+roster's email, else ID@`StudentEmailDomain`). Read each time, shown only:
+nothing is written to a file or log, and the issued-to user is never changed
+from it. On for a Chromebook found in Google while signed in, not for Jamf
+devices. The `RecentUsers` suite checks it against a fake Google and that
+the made-up accounts end up in no file.
+
 **Reports** (`Get-FleetReport`, `$script:FleetReports`): `NotSynced` (N days),
 `EndOfUpdates` (within N months), `NeedsUpdate` (what Update Google would
 change; student OUs from the synced list only, so no call per student),

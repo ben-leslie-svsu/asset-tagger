@@ -45,7 +45,7 @@ $u = $script:ManUi
 $big = [System.Drawing.Size]::new(1400, 820); $small = [System.Drawing.Size]::new(700, 400)
 
 Set-DeviceLayout -Size $big
-$devC = @($u.Dev, $u.Find, $u.Station, $u.GoogleDev, $u.DevMaint, $u.DevTouches, $u.DevUpdate, $u.DevCartIn, $u.DevCartOut, $u.DevDisable, $u.DevReenable, $u.DevDeprovision, $u.DevWipeUsers, $u.DevReboot, $u.DevResult)
+$devC = @($u.Dev, $u.Find, $u.Station, $u.GoogleDev, $u.DevMaint, $u.DevTouches, $u.DevRecent, $u.DevUpdate, $u.DevCartIn, $u.DevCartOut, $u.DevDisable, $u.DevReenable, $u.DevDeprovision, $u.DevWipeUsers, $u.DevReboot, $u.DevResult)
 $ov = Get-XOverlaps $devC
 XCheck 'Device tab, big: the two records side by side, half each, taller' ($u.Station.Width -gt 600 -and $u.GoogleDev.Left -gt $u.Station.Right -and $u.GoogleDev.Right -le 1390 -and $u.GoogleDev.Height -gt 400 -and $u.GoogleHead.Left -eq $u.GoogleDev.Left) "station $($u.Station.Bounds) google $($u.GoogleDev.Bounds)"
 XCheck '  buttons under the records, result box to the bottom, nothing overlaps' ($u.DevUpdate.Top -gt $u.GoogleDev.Bottom -and $u.DevMaint.Bottom -le $u.Station.Bottom + 40 -and $u.DevResult.Width -eq 1380 -and $u.DevResult.Bottom -eq 808 -and $ov.Count -eq 0) "result $($u.DevResult.Bounds) overlaps $($ov -join ', ')"
