@@ -21,6 +21,8 @@
 $script:JamfDevicesPath = Join-Path (Split-Path -Parent $script:AssignPath) 'jamf-devices.csv'
 $script:JamfDeviceColumns = @('Kind', 'JamfId', 'Serial', 'Name', 'AssetTag', 'Model', 'OsVersion', 'Managed', 'Supervised', 'LastSeen', 'Building', 'Room', 'PoNumber')
 $script:JamfPageSize = 200
+$script:JamfNoBuilding = '(No building)'
+$script:JamfNoRoom = '(No room)'
 
 function Get-JamfKindLabel([string]$Kind) {
     # The station type a Jamf kind is recorded as: the first of JamfComputerTypes / JamfMobileTypes.
@@ -195,8 +197,12 @@ function Select-JamfInventoryRows {
     $out = New-Object System.Collections.ArrayList
     foreach ($r in @($Rows)) {
         if ($Kind -and $r.Kind -ne $Kind) { continue }
-        if ($Building -and $r.Building -ne $Building) { continue }
-        if ($Room -and $r.Room -ne $Room) { continue }
+        # (No building) / (No room): Jamf devices with that field blank (not
+        # the station's devices Jamf doesn't have, which have no Jamf fields).
+        if ($Building -eq $script:JamfNoBuilding) { if ($r.Building -or $r.StatusKey -eq 'NotInJamf') { continue } }
+        elseif ($Building -and $r.Building -ne $Building) { continue }
+        if ($Room -eq $script:JamfNoRoom) { if ($r.Room -or $r.StatusKey -eq 'NotInJamf') { continue } }
+        elseif ($Room -and $r.Room -ne $Room) { continue }
         if ($Status -eq 'Attention') { if ($r.StatusKey -eq 'InAts') { continue } }
         elseif ($Status -and $r.StatusKey -ne $Status) { continue }
         if ($t) {
@@ -327,8 +333,9 @@ function Show-JamfDevicesWindow {
         $was = [string]$u.Room.SelectedItem
         $b = if ($u.Building.SelectedIndex -gt 0) { [string]$u.Building.SelectedItem } else { '' }
         $u.Busy = $true
-        $u.Room.Items.Clear(); [void]$u.Room.Items.Add('All rooms')
-        foreach ($r in @($u.Rows | Where-Object { $_.Room -and (-not $b -or $_.Building -eq $b) } | ForEach-Object { $_.Room } | Sort-Object -Unique)) { [void]$u.Room.Items.Add($r) }
+        $u.Room.Items.Clear(); [void]$u.Room.Items.Add('All rooms'); [void]$u.Room.Items.Add($script:JamfNoRoom)
+        $inB = if ($b -eq $script:JamfNoBuilding) { { -not $_.Building } } elseif ($b) { { $_.Building -eq $b } } else { { $true } }
+        foreach ($r in @($u.Rows | Where-Object { $_.Room } | Where-Object $inB | ForEach-Object { $_.Room } | Sort-Object -Unique)) { [void]$u.Room.Items.Add($r) }
         $i = $u.Room.Items.IndexOf($was); $u.Room.SelectedIndex = [Math]::Max(0, $i)
         $u.Busy = $false
     }
@@ -344,7 +351,7 @@ function Show-JamfDevicesWindow {
         } elseif (Test-JamfReady) { 'No copy of Jamf''s list yet: press Refresh from Jamf.' } else { 'Not signed in to Jamf: Setup > Jamf sign-in... first.' }
         $u.Busy = $true
         $wasB = [string]$u.Building.SelectedItem
-        $u.Building.Items.Clear(); [void]$u.Building.Items.Add('All buildings')
+        $u.Building.Items.Clear(); [void]$u.Building.Items.Add('All buildings'); [void]$u.Building.Items.Add($script:JamfNoBuilding)
         foreach ($b in @($u.Rows | Where-Object { $_.Building } | ForEach-Object { $_.Building } | Sort-Object -Unique)) { [void]$u.Building.Items.Add($b) }
         $u.Building.SelectedIndex = [Math]::Max(0, $u.Building.Items.IndexOf($wasB))
         # Starts on the kind being worked on (27-WorkType.ps1).

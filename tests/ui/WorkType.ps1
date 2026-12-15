@@ -11,7 +11,17 @@ function Invoke-GoogleRequest { param([string]$Method, [string]$Uri, $Body = $nu
 $cfg['UpdateGoogleOnHandOut'] = $false
 
 XCheck 'starts on Chromebook' ($script:WorkType -eq 'Chromebook' -and [string]$cboWork.SelectedItem -eq 'Chromebook')
-XCheck 'the box is in the menu bar, right-aligned, with its label' ($mnuMain.Items.Contains($cboWork) -and $mnuMain.Items.Contains($lblWork) -and $cboWork.Alignment -eq 'Right' -and $lblWork.Text -eq 'Working on:')
+$wasMode = $script:ScanMode
+Set-ScanMode 'HandOut' -Quiet
+XCheck 'the box is in the top row right of Manage, up to Batch / PO, with its label' ($form.Controls.Contains($cboWork) -and $lblWork.Text -eq 'Working on' -and $lblWork.Left -ge $btnManage.Right -and $cboWork.Right -le $lblBatch.Left -and $cboWork.Right -ge $lblBatch.Left - 12 -and $cboWork.Font.Size -ge 11 -and [Math]::Abs($cboWork.Top - $btnManage.Top) -le 4) "$($lblWork.Left)-$($cboWork.Right) | $($btnManage.Right) $($lblBatch.Left) | w $($cboWork.Width)"
+Set-ScanMode 'Tag' -Quiet
+XCheck '  Tag devices: just left of Serial must contain' ($cboWork.Right -le $lblQual.Left -and $cboWork.Right -ge $lblQual.Left - 12 -and $cboWork.Width -ge 140) "$($cboWork.Right) / $($lblQual.Left) w $($cboWork.Width)"
+$wasSize = $form.Size; $form.Size = $form.MinimumSize
+XCheck '  still clear of it, and 140 wide, at the narrowest' ($cboWork.Right -le $lblQual.Left -and $cboWork.Width -ge 140) "$($cboWork.Right) / $($lblQual.Left) w $($cboWork.Width)"
+$form.Size = $wasSize
+Set-ScanMode 'HandOut' -Quiet
+XCheck '  back in Hand out: up to Batch / PO again' ($cboWork.Right -le $lblBatch.Left -and $cboWork.Right -ge $lblBatch.Left - 12) "$($cboWork.Right) / $($lblBatch.Left)"
+if ($wasMode) { Set-ScanMode $wasMode -Quiet }
 XCheck '  it lists every type' ((@($cboWork.Items | ForEach-Object { [string]$_ }) -join ',') -eq (@(Get-DeviceTypes) -join ','))
 
 $free = @($script:Pool | Where-Object { $script:AssignedById.ContainsKey($_) -and -not $script:IssuedByAsset.ContainsKey($_) -and -not $script:ConditionByAsset.ContainsKey($_) -and -not (Get-DeviceCart $_) } | Select-Object -First 2)

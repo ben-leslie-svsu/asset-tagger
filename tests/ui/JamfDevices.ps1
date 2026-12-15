@@ -38,6 +38,7 @@ $script:FakeMob = @(
     (New-FakeMobile 'JDNEW0001' 'JD-9001' 'North School' 'Lab 1')
     (New-FakeMobile 'JDNEW0002' '' 'North School' 'Lab 1')
     (New-FakeMobile 'JDNEW0003' $d2 'Main' '114')
+    (New-FakeMobile 'JDNEW0004' '' '' '')
 )
 $script:FakeComp = @(
     (New-FakeComputer $sn[$d3] 'JD-MAC-OLD' '2' 'Lab 2')
@@ -66,7 +67,7 @@ $oldSize = $script:JamfPageSize; $script:JamfPageSize = 2
 
 # ---- refresh
 $r = Update-JamfDeviceCopy
-XCheck 'refresh: 5 mobile devices and 2 computers, paged' ($r.Mobile -eq 5 -and $r.Computers -eq 2 -and @($script:JCalls | Where-Object { $_.Uri -like '*mobile-devices/detail*' }).Count -eq 3) $r.Text
+XCheck 'refresh: 6 mobile devices and 2 computers, paged' ($r.Mobile -eq 6 -and $r.Computers -eq 2 -and @($script:JCalls | Where-Object { $_.Uri -like '*mobile-devices/detail*' }).Count -eq 3) $r.Text
 $mu = @($script:JCalls | Where-Object { $_.Uri -like '*mobile-devices/detail*' })[0].Uri
 XCheck '  asks for the sections it needs' ($mu -match 'section=GENERAL' -and $mu -match 'section=HARDWARE' -and $mu -match 'section=USER_AND_LOCATION' -and $mu -match 'page-size=2')
 $raw = Get-Content -LiteralPath $script:JamfDevicesPath -Raw
@@ -94,23 +95,28 @@ XCheck '  and room' (@(Select-JamfInventoryRows -Rows $rows -Building 'North Sch
 XCheck '  by kind' (@(Select-JamfInventoryRows -Rows $rows -Kind 'computer').Count -eq 2)
 XCheck '  by status, and needs attention' (@(Select-JamfInventoryRows -Rows $rows -Status 'NotInAts').Count -eq 2 -and @(Select-JamfInventoryRows -Rows $rows -Status 'Attention').Count -eq ($rows.Count - 1))
 XCheck '  by text' (@(Select-JamfInventoryRows -Rows $rows -Text 'jd-9001').Count -eq 1)
+$nb = @(Select-JamfInventoryRows -Rows $rows -Building $script:JamfNoBuilding)
+XCheck '  (No building): the Jamf device with none, not the one Jamf lacks' ($nb.Count -eq 1 -and $nb[0].Serial -eq 'JDNEW0004') (@($nb | ForEach-Object { $_.Serial }) -join ',')
+XCheck '  (No room) too' (@(Select-JamfInventoryRows -Rows $rows -Room $script:JamfNoRoom).Count -eq 1)
 
 # ---- the window
 $mi = @($mnuReports.DropDownItems | ForEach-Object { $_.Text })
 XCheck 'Reports > iPads and Macs in Jamf... after the Chromebook reports' ($mi[[Array]::IndexOf($mi, 'Chromebook reports (Manage)...') + 1] -eq 'iPads and Macs in Jamf...') ($mi -join ' | ')
 Show-JamfDevicesWindow -Test {
     param($u)
-    XCheck 'window: every row listed, the age shown' ($u.List.Items.Count -eq $rows.Count -and $u.Age.Text -match '^7 devices, read from Jamf') "$($u.List.Items.Count) | $($u.Age.Text)"
-    XCheck '  buildings to pick from' ((@($u.Building.Items) -join ',') -eq 'All buildings,Main,North School')
+    XCheck 'window: every row listed, the age shown' ($u.List.Items.Count -eq $rows.Count -and $u.Age.Text -match '^8 devices, read from Jamf') "$($u.List.Items.Count) | $($u.Age.Text)"
+    XCheck '  buildings to pick from, (No building) second' ((@($u.Building.Items) -join ',') -eq 'All buildings,(No building),Main,North School')
+    $u.Building.SelectedItem = '(No building)'
+    XCheck '  (No building) in the window' ($u.List.Items.Count -eq 1 -and $u.List.Items[0].SubItems[1].Text -eq 'JDNEW0004' -and (@($u.Room.Items) -join ',') -eq 'All rooms,(No room)') "$($u.List.Items.Count) | $(@($u.Room.Items) -join ',')"
     $u.Building.SelectedItem = 'North School'
-    XCheck '  picking a building: its rooms, its rows' ((@($u.Room.Items) -join ',') -eq 'All rooms,Lab 1,Lab 2' -and $u.List.Items.Count -eq 4) "$(@($u.Room.Items) -join ',') | $($u.List.Items.Count)"
+    XCheck '  picking a building: its rooms, its rows' ((@($u.Room.Items) -join ',') -eq 'All rooms,(No room),Lab 1,Lab 2' -and $u.List.Items.Count -eq 4) "$(@($u.Room.Items) -join ',') | $($u.List.Items.Count)"
     $u.Room.SelectedItem = 'Lab 1'
     XCheck '  and a room' ($u.List.Items.Count -eq 2)
     $u.Status.SelectedIndex = 2   # Not in ATS: can be added
     XCheck '  and a status' ($u.List.Items.Count -eq 1 -and $u.List.Items[0].SubItems[1].Text -eq 'JDNEW0001')
     $u.Status.SelectedIndex = 0; $u.Room.SelectedIndex = 0; $u.Building.SelectedIndex = 0
     $u.Find.Text = 'JDNEW'
-    XCheck '  Find' ($u.List.Items.Count -eq 3)
+    XCheck '  Find' ($u.List.Items.Count -eq 4)
     $u.Find.Text = ''
     $u.SortCol = 3; $u.SortDesc = $true; & $u.Show
     XCheck '  sorted by a column' ($u.List.Items[0].SubItems[3].Text -eq 'JD-OLD-1') $u.List.Items[0].SubItems[3].Text

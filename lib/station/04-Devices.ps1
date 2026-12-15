@@ -973,8 +973,30 @@ function Resolve-Device([string]$Value) {
     }
     if ($a) { $r.AssetId = $a; $r.Serial = [string]$script:AssignedById[$a]; $r.State = 'tagged'; return $r }
     $m = Get-AssetIdMatch $v
-    if ($m) { $r.AssetId = $m; $r.State = 'not-tagged' } else { $r.State = 'unknown' }
+    if ($m) { $r.AssetId = $m; $r.State = 'not-tagged'; return $r }
+    # An older asset ID with another prefix (MS-26293 for 26293): the one
+    # device here whose asset ID has the same 5 digits (19-Fleet.ps1).
+    $a = Find-TaggedAssetIdByDigits $v
+    if ($a) { $r.AssetId = $a; $r.Serial = [string]$script:AssignedById[$a]; $r.State = 'tagged'; return $r }
+    $r.State = 'unknown'
     return $r
+}
+
+function Find-TaggedAssetIdByDigits([string]$Value) {
+    # The station's asset ID with the same 5 digits as Value (both shaped like
+    # asset IDs, Get-AssetIdDigits), when exactly one has them; else ''.
+    if (-not ${function:Get-AssetIdDigits}) { return '' }
+    $dg = Get-AssetIdDigits $Value
+    if (-not $dg) { return '' }
+    $hit = ''
+    # foreach and EndsWith first: thousands of IDs.
+    foreach ($k in $script:AssignedById.Keys) {
+        $s = [string]$k
+        if (-not $s.EndsWith($dg) -or (Get-AssetIdDigits $s) -ne $dg) { continue }
+        if ($hit) { return '' }
+        $hit = $s
+    }
+    return $hit
 }
 
 function Get-IssuePlan {

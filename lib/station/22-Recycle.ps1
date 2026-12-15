@@ -53,6 +53,9 @@ function Get-RecycleRow([string]$Value) {
         $g = Get-LiveGoogleDevice $t
         if (-not $g.Device) { $row.Problem = $g.Problem; $row.StationOnly = [bool]$g.StationOnly; return $row }
         $row.Device = $g.Device
+        # Not tagged here, scanned by its serial: show the asset ID Google has,
+        # so the list says it and scanning that ID next finds this row.
+        if (-not $t.Tagged -and -not $t.AssetId -and "$($g.Device.AssetId)") { $t.AssetId = [string]$g.Device.AssetId }
         try {
             $x = Get-GoogleRecycleDetail ([string]$g.Device.DeviceId)
             $row.Notes = $x.Notes; $row.LastUser = $x.LastUser; $row.LastUsed = $x.LastUsed
@@ -268,6 +271,9 @@ function Show-RecycleWindow {
             if ($Target.Serial -and $t.Serial -and $t.Serial.ToUpperInvariant() -eq $Target.Serial.ToUpperInvariant()) { return $it }
             # Found in Google by its asset ID: that ID, or its serial, again.
             if ($t.AssetId -and $t.AssetId -eq $Target.Input) { return $it }
+            # Scanned by asset tag first, then by serial (or the other way):
+            # the same device by either.
+            if ($Target.AssetId -and $t.AssetId -and $t.AssetId -eq $Target.AssetId) { return $it }
         }
         return $null
     }

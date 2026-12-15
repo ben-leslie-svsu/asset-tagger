@@ -14,7 +14,7 @@ function Get-FunctionText([string]$Text, [string]$Name) {
         if ($d -le 0 -and $i -gt $start) { return ($lines[$start..$i] -join "`n") } }
 }
 foreach ($fn in 'Write-TextFileAtomic', 'ConvertTo-CsvField', 'Get-CleanSerial', 'Find-TaggedAssetId', 'Get-AssetIdMatch', 'Initialize-Students', 'Find-Student', 'Format-Student',
-                'Get-StudentDevices', 'Get-StudentSuggestions', 'Resolve-StudentText', 'Format-LocalTime', 'Get-DeviceHistory', 'Invoke-DeviceHandOut', 'Get-RosterSummary', 'Add-LogLines', 'Add-IssueRow', 'Resolve-Device', 'Get-IssuePlan', 'Invoke-Issue', 'Invoke-Return',
+                'Get-StudentDevices', 'Get-StudentSuggestions', 'Resolve-StudentText', 'Format-LocalTime', 'Get-DeviceHistory', 'Invoke-DeviceHandOut', 'Get-RosterSummary', 'Add-LogLines', 'Add-IssueRow', 'Resolve-Device', 'Find-TaggedAssetIdByDigits', 'Get-AssetIdDigits','Get-IssuePlan', 'Invoke-Issue', 'Invoke-Return',
                 'Find-StudentColumns', 'Get-RowText', 'Get-RosterImportPlan', 'Save-Roster', 'Get-BackupFiles', 'Get-RecordHash', 'Invoke-PrintStudentLabel', 'Resolve-AppPath',
                 'Initialize-Conditions', 'Get-DeviceCondition', 'Test-SpareDevice', 'Format-DeviceCondition',
                 'Get-StudentInfo', 'ConvertTo-GradeKey', 'Initialize-Schools', 'Find-School', 'Format-OuName', 'Get-HandOutPlace', 'Test-OuUnder', 'Get-ReturnPlace',
@@ -237,7 +237,7 @@ $l = Get-Line $t 'Unknown student'
 Check 'learns that student IDs are 6 digits'      ($l -match '^shape 6 ') $l
 Check 'an unknown student card is refused, no ID used' ($l -match "'UNKNOWN STUDENT / queue (\d+)' from \1 ") $l
 Check '  unless it contains the qualifier'        ($l -match "with qualifier '\d+' queue (\d+)$") $l
-Check 'the window still lays out'                 ((Get-Line $t 'Layout overlaps') -eq 'none' -and (Get-Line $t 'Button captions') -eq 'all fit')
+Check 'the window still lays out'                 ((Get-Line $t 'Layout overlaps') -eq 'none' -and (Get-Line $t 'Button captions') -eq 'all fit') "$(Get-Line $t 'Layout overlaps') / $(Get-Line $t 'Button captions')"
 Write-Host ("`n================  {0} passed, {1} failed  ================" -f $pass, $fail)
 if ($fail -gt 0) { exit 1 }
 

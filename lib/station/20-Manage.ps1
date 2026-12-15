@@ -900,7 +900,7 @@ function New-ManageWindow {
         # Every device must be of the type being worked on (27-WorkType.ps1).
         $wrong = if (${function:Get-WrongWorkTypeText}) { @($targets | Where-Object { $_.Tagged -and (Get-WrongWorkTypeText $_.AssetId) }) } else { @() }
         if ($wrong.Count) {
-            $u.BatchResult.Text = "NOTHING DONE: the station is working on $($script:WorkType), and the list has other types: " + (@($wrong | ForEach-Object { "$($_.AssetId) ($(Get-DeviceType $_.AssetId))" }) -join ', ') + '. Take them off the list, or pick their type in Working on (top right of the menu bar).'
+            $u.BatchResult.Text = "NOTHING DONE: the station is working on $($script:WorkType), and the list has other types: " + (@($wrong | ForEach-Object { "$($_.AssetId) ($(Get-DeviceType $_.AssetId))" }) -join ', ') + '. Take them off the list, or pick their type in Working on (top row, right of Manage).'
             return
         }
         $n = $targets.Count

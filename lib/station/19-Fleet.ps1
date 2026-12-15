@@ -463,6 +463,23 @@ $script:FleetReports = [ordered]@{
 
 function ConvertTo-SerialKey([string]$s) { return "$s".Trim().ToUpperInvariant() }
 
+# Older Chromebooks have their asset ID in Google with a prefix the techs
+# typed, not always the same (ms-26293, BE-26293, MS26293...), while the tag
+# on the device may have only the number, or another prefix. Looked up by
+# asset ID and not found as typed, the last 5 digits are matched instead.
+$script:AssetIdDigits = 5
+
+function Get-AssetIdDigits([string]$Value) {
+    # The 5 digits of something shaped like an asset ID - a short prefix with
+    # no digits in it (up to 6 characters), then exactly 5 digits - or ''.
+    # Never a serial with letters after its first digit, and never a student
+    # ID or other longer number.
+    $n = if ($script:AssetIdDigits) { $script:AssetIdDigits } else { 5 }
+    $m = [regex]::Match("$Value".Trim(), "^[^\d]{0,6}(\d{$n})$")
+    if ($m.Success) { return $m.Groups[1].Value }
+    return ''
+}
+
 function Get-FleetReport {
     <#
         Rows for one report, from the saved copy and the station's records:

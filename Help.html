@@ -202,7 +202,8 @@ hand-outs, check-ins and carts (<a href="#jamfupdate">Update Jamf</a>).</li>
 To change a device that's already tagged, select it (or several), then <strong>right-click &gt; Device type</strong>.
 Manage &gt; Device shows the type on the station side. Every device tagged before types existed is a Chromebook.</p>
 <h3 id="worktype">One type at a time: Working on</h3>
-<p>The <strong>Working on</strong> box at the right end of the menu bar picks the device type the station works on:
+<p>The <strong>Working on</strong> box in the top row, right of Manage, picks the device type the station works on
+(in Tag devices it sits just left of <em>Serial must contain</em>):
 <em>Chromebook</em>, <em>iPad</em>, <em>Mac</em> and so on. Hand out, Check in and Manage then list and act on that type
 only, so Chromebooks and iPads are never mixed there:</p>
 <ul>
@@ -1197,6 +1198,14 @@ not in Google).</p>
       the station's records only. Run Update Google afterwards.</li>
 </ul>
 
+<div class="tip" id="assetdigits"><strong>Older asset IDs with a prefix.</strong> Some older devices have their
+asset ID written with a prefix (<em>ms-26293</em>, <em>BE-26293</em>) in Google or at the station but not on the tag,
+or the other way round. When an asset ID isn't found exactly as scanned, the station matches its <strong>last 5
+digits</strong> instead, in Hand out, Check in, Manage, audits and Recycle Chromebooks. This only applies to something
+shaped like an asset ID: a prefix with no digits in it (up to 6 characters), then exactly 5 digits. A serial, a
+student ID or a longer number is never matched this way, and if two devices share those 5 digits, neither is picked.
+For Google, the match comes from the saved copy of the Chromebook list and is then checked in Google by serial.</div>
+
 <h3 id="recycle">Recycling Chromebooks</h3>
 <p><span class="btn">Recycle Chromebooks...</span> at the top right of <a href="#manage">Manage</a> is for a pile of Chromebooks going to recycling. Scan each
 one (asset tag or serial) into the box at the top; a list pasted in works too. Each is looked up in Google as it is
@@ -1509,7 +1518,8 @@ knows about it. Press <span class="btn">Refresh from Jamf</span> to read the lis
 once next time; refresh it when Jamf has changed). The look-up client is enough; to show Macs' building names, the
 update client (or the look-up client's role) needs Read Buildings.</p>
 <p><strong>Filter</strong> by kind (iPads, Macs or both), building, room (the rooms of the building picked), status, or
-any text in Find (serial, name, asset tag, model, PO). Click a column heading to sort by it; click again to reverse.
+any text in Find (serial, name, asset tag, model, PO). <em>(No building)</em> and <em>(No room)</em>, second in those
+lists, show the devices Jamf has no building or no room for. Click a column heading to sort by it; click again to reverse.
 The statuses:</p>
 <ul>
   <li><em>Not in ATS: can be added</em>: Jamf has it with an asset tag; the station doesn't have it.</li>

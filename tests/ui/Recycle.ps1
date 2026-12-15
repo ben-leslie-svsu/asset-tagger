@@ -38,6 +38,11 @@ $script:FakeDevs = [ordered]@{
 }
 # Tagged somewhere else: Google has an asset ID the station never used.
 $script:FakeDevs['d5'].annotatedAssetId = 'G-4214'
+# Older devices: a school prefix in Google that the tag doesn't have, and the other way round.
+$script:FakeDevs['d6'] = New-FakeDev 'd6' 'ZZGOOGLE6' 'ACTIVE' '' @() @()
+$script:FakeDevs['d6'].annotatedAssetId = 'ms-77293'
+$script:FakeDevs['d7'] = New-FakeDev 'd7' 'ZZGOOGLE7' 'ACTIVE' '' @() @()
+$script:FakeDevs['d7'].annotatedAssetId = '77455'
 $script:Calls = New-Object System.Collections.ArrayList
 $script:FailNotes = $false
 function Invoke-GoogleRequest {
@@ -187,6 +192,41 @@ Show-RecycleWindow -Test {
     $u.Scan.Text = 'ZZGOOGLE5'; & $u.DoAdd
     $u.Scan.Text = 'g-4214'; & $u.DoAdd
     XCheck '  its serial, or the ID again: already on the list' ($u.List.Items.Count -eq 1) "$($u.List.Items.Count)"
+    $u.List.Items.Clear()
+    $u.Scan.Text = 'zzgoogle5'; & $u.DoAdd
+    $it = @($u.List.Items)[0]
+    XCheck '  scanned by its serial first: Google''s asset ID shows' ($u.List.Items.Count -eq 1 -and $it.Text -eq 'G-4214' -and $it.SubItems[2].Text -eq 'ACTIVE') (@($it.SubItems | ForEach-Object { $_.Text }) -join ' | ')
+    $u.Scan.Text = 'G-4214'; & $u.DoAdd
+    XCheck '    then its asset ID: already on the list' ($u.List.Items.Count -eq 1 -and $u.Result.Text -like '*Already on the list: G-4214*') "$($u.List.Items.Count) | $($u.Result.Text)"
+    # A saved copy of Google's list holding only the made-up devices.
+    $wasCopy = $script:GoogleDevicesPath
+    $script:GoogleDevicesPath = Join-Path $dir 'google-devices-recycletest.csv'
+    Set-Content -LiteralPath $script:GoogleDevicesPath -Value ($script:GoogleCacheColumns -join ',') -Encoding UTF8
+    $script:WorkspaceIndex = $null
+    foreach ($id in 'd5', 'd6', 'd7') { Set-GoogleCacheDevice (ConvertTo-GoogleDevice $script:FakeDevs[$id]) }
+    $u.Scan.Text = '77293'; & $u.DoAdd
+    $p = @($u.List.Items)[1]
+    XCheck 'an older asset ID: the last 5 digits find ms-77293 in Google' ($u.List.Items.Count -eq 2 -and $p.Text -eq 'ms-77293' -and $p.SubItems[1].Text -eq 'ZZGOOGLE6') (@($p.SubItems | ForEach-Object { $_.Text }) -join ' | ')
+    $u.Scan.Text = 'MS-77293'; & $u.DoAdd
+    XCheck '  and with the prefix: already on the list' ($u.List.Items.Count -eq 2) "$($u.List.Items.Count)"
+    $u.Scan.Text = 'BEX77455'; & $u.DoAdd
+    $p = @($u.List.Items)[2]
+    XCheck '  any prefix: BEX77455 finds 77455' ($u.List.Items.Count -eq 3 -and $p.SubItems[1].Text -eq 'ZZGOOGLE7') (@($p.SubItems | ForEach-Object { $_.Text }) -join ' | ')
+    XCheck '  last 5 digits only of asset-ID-shaped values, not serials' ((Get-AssetIdDigits 'ms-26293') -eq '26293' -and (Get-AssetIdDigits 'SCH 26293') -eq '26293' -and -not (Get-AssetIdDigits '0026293') -and -not (Get-AssetIdDigits '123456') -and (Get-AssetIdDigits '26293') -eq '26293' -and -not (Get-AssetIdDigits 'MP1VE26293') -and -not (Get-AssetIdDigits '6293') -and -not (Get-AssetIdDigits 'ABCDEFG26293'))
+    # Hand out, Check in and the rest find the station's own devices the same
+    # way (Resolve-Device). Made-up IDs on 5 digits no station ID ends in.
+    $used = @{}; foreach ($k in $script:AssignedById.Keys) { $s = "$k"; if ($s.Length -ge 5) { $used[$s.Substring($s.Length - 5)] = 1 } }
+    $dg = @(91000..91999 | ForEach-Object { "$_" } | Where-Object { -not $used.ContainsKey($_) } | Select-Object -First 2)
+    $fake = @{ "TST-$($dg[0])" = 'ZZFAKE1'; "OLD$($dg[1])" = 'ZZFAKE2'; "NEW-$($dg[1])" = 'ZZFAKE3' }
+    foreach ($k in $fake.Keys) { $script:AssignedById[$k] = $fake[$k] }
+    $r1 = Resolve-Device "MS-$($dg[0])"; $r2 = Resolve-Device $dg[0]; $r3 = Resolve-Device "BE-$($dg[1])"; $r4 = Resolve-Device "4$($dg[0])"; $r5 = Resolve-Device "TST-$($dg[0])"
+    XCheck 'station devices: another prefix, or none, finds TST-#####' ($r1.State -eq 'tagged' -and $r1.AssetId -eq "TST-$($dg[0])" -and $r1.Serial -eq 'ZZFAKE1' -and $r2.AssetId -eq "TST-$($dg[0])" -and $r5.AssetId -eq "TST-$($dg[0])") "$($r1.State) $($r1.AssetId) | $($r2.AssetId)"
+    XCheck '  two with the same 5 digits: neither (unknown)' ($r3.State -eq 'unknown' -and -not $r3.AssetId) "$($r3.State) $($r3.AssetId)"
+    XCheck '  a 6-digit number (a student ID) never matches' ($r4.State -eq 'unknown') "$($r4.State) $($r4.AssetId)"
+    foreach ($k in $fake.Keys) { $script:AssignedById.Remove($k) }
+    $p.Remove(); @($u.List.Items)[1].Remove()
+    Remove-Item -LiteralPath $script:GoogleDevicesPath -ErrorAction SilentlyContinue
+    $script:GoogleDevicesPath = $wasCopy; $script:WorkspaceIndex = $null
     $u.Scan.Text = 'NOWHERE-77'; & $u.DoAdd
     XCheck '  neither a serial nor an asset ID in Google: says so' (@($u.List.Items)[1].SubItems[3].Text -eq 'Not in Google Admin (as a serial or an asset ID).') @($u.List.Items)[1].SubItems[3].Text
     $it.Checked = $true

@@ -171,14 +171,47 @@ function Set-GoogleCacheDevice($Device) {
 
 function Find-GoogleDeviceByAsset {
     # The Chromebooks in Google Admin with exactly this asset ID. Read-only.
-    param([string]$AssetId)
+    param([string]$AssetId, [switch]$NoVariants)
     $a = "$AssetId".Trim()
     if (-not $a) { return ,@() }
     $token = Get-GoogleAccessToken
     $fields = 'chromeosdevices(deviceId,serialNumber,status,model,orgUnitPath,annotatedAssetId,annotatedLocation,annotatedUser,lastSync,lastEnrollmentTime,osVersion,autoUpdateThrough),nextPageToken'
     $uri = "$script:GoogleApiRoot/customer/my_customer/devices/chromeos?projection=BASIC&maxResults=20&query=$([Uri]::EscapeDataString("asset_id:$a"))&fields=$([Uri]::EscapeDataString($fields))"
     $r = Invoke-GoogleRequest -Method Get -Uri $uri -Token $token
-    return ,@(@($r.chromeosdevices) | Where-Object { $_ -and "$($_.annotatedAssetId)".Trim() -eq $a } | ForEach-Object { ConvertTo-GoogleDevice $_ })
+    $out = @(@($r.chromeosdevices) | Where-Object { $_ -and "$($_.annotatedAssetId)".Trim() -eq $a } | ForEach-Object { ConvertTo-GoogleDevice $_ })
+    if ($out.Count -or $NoVariants) { return ,$out }
+    # Not found as typed: an older device whose asset ID has another prefix
+    # (ms-26293 for 26293). Google can't search on the end of an asset ID, so
+    # the saved copy finds those ending in the same 5 digits, and each is read
+    # from Google by its serial to be sure it still does.
+    $dg = Get-AssetIdDigits $a
+    $more = New-Object System.Collections.ArrayList
+    foreach ($c in @(Find-CopyByAssetDigits $a)) {
+        foreach ($d in @(Find-GoogleDevice ([string]$c.Serial))) { if ($d -and (Get-AssetIdDigits ([string]$d.AssetId)) -eq $dg) { [void]$more.Add($d) } }
+    }
+    return ,@($more)
+}
+
+function Find-CopyByAssetDigits([string]$Value) {
+    # From the saved copy: the Chromebooks whose asset ID ends in the same 5
+    # digits as Value, both shaped like asset IDs (Get-AssetIdDigits,
+    # 19-Fleet.ps1), other than Value itself. Deprovisioned ones too (old
+    # devices often are), but only when no other matches. Never calls Google.
+    $dg = Get-AssetIdDigits $Value
+    if (-not $dg) { return @() }
+    $ix = Get-WorkspaceIndex
+    if (-not $ix) { return @() }
+    $k = ConvertTo-SerialKey $Value
+    $live = New-Object System.Collections.ArrayList
+    $gone = New-Object System.Collections.ArrayList
+    # foreach and EndsWith first: thousands of rows.
+    foreach ($d in $ix.Devices) {
+        $a = "$($d.AssetId)".Trim()
+        if (-not $a -or -not $a.EndsWith($dg) -or $a.ToUpperInvariant() -eq $k -or (Get-AssetIdDigits $a) -ne $dg) { continue }
+        if ("$($d.Status)" -eq 'DEPROVISIONED') { [void]$gone.Add($d) } else { [void]$live.Add($d) }
+    }
+    if ($live.Count) { return $live.ToArray() }
+    return $gone.ToArray()
 }
 
 function Find-WorkspaceDevice {
@@ -198,7 +231,13 @@ function Find-WorkspaceDevice {
         if ($ix.BySerial.ContainsKey($k)) { return @{ Device = $ix.BySerial[$k]; From = 'copy'; Many = @($ix.BySerial[$k]); Error = '' } }
         if ($ix.ByAsset.ContainsKey($k)) { $l = @($ix.ByAsset[$k]); return @{ Device = $l[0]; From = 'copy'; Many = $l; Error = '' } }
     }
-    if (-not $Live -or -not (Read-GoogleSignIn)) { return $null }
+    if (-not $Live -or -not (Read-GoogleSignIn)) {
+        # Not asking Google: an older asset ID with another prefix, by its last
+        # 5 digits. (Asking Google, its serial is tried first, then this.)
+        $l = @(Find-CopyByAssetDigits $v)
+        if ($l.Count) { return @{ Device = $l[0]; From = 'copy'; Many = $l; Error = '' } }
+        return $null
+    }
     if (Test-GoogleUnreachable) { return @{ Device = $null; From = 'live'; Many = @(); Error = (Get-GoogleUnreachableText) } }
     try {
         # Assigned, not @(...): these return their list as one object.
@@ -640,7 +679,7 @@ function Invoke-WorkspaceScan {
     if (${function:Test-WorkTypeGoogle} -and -not (Test-WorkTypeGoogle)) {
         $w = Find-WorkspaceDevice $Value
         if ($w -and -not $w.Error) {
-            Set-Status 'WRONG DEVICE TYPE' "'$Value' is a Chromebook in Google Workspace; the station is working on $($script:WorkType). Nothing was done. To work on it, pick Chromebook in Working on (top right of the menu bar)." 'error'
+            Set-Status 'WRONG DEVICE TYPE' "'$Value' is a Chromebook in Google Workspace; the station is working on $($script:WorkType). Nothing was done. To work on it, pick Chromebook in Working on (top row, right of Manage)." 'error'
             return $true
         }
         return $false

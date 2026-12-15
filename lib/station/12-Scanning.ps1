@@ -99,6 +99,7 @@ function Update-TopRowBoxes {
     if ($chkBulkReturn) { $chkBulkReturn.Visible = ($m -eq 'CheckIn') }
     if ($chkUpdateGoogle) { $chkUpdateGoogle.Visible = ($m -in 'HandOut', 'CheckIn') }
     if ($btnOus) { $btnOus.Visible = ($m -in 'HandOut', 'CheckIn') }
+    if (${function:Update-WorkBoxSize}) { Update-WorkBoxSize -Tag:($m -eq 'Tag') }
 }
 
 function Set-ScanMode {

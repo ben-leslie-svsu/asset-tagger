@@ -54,7 +54,7 @@ function Get-WrongWorkTypeText([string]$AssetId) {
     if (-not $AssetId -or -not $script:AssignedById.ContainsKey($AssetId)) { return '' }
     $t = Get-DeviceType $AssetId
     if (-not $t -or $t -eq $script:WorkType) { return '' }
-    return "$AssetId is a$(if ($t -match '^[AEIOU]') { 'n' }) $t; the station is working on $($script:WorkType). Nothing was done. To work on it, pick $t in Working on (top right of the menu bar)."
+    return "$AssetId is a$(if ($t -match '^[AEIOU]') { 'n' }) $t; the station is working on $($script:WorkType). Nothing was done. To work on it, pick $t in Working on (top row, right of Manage)."
 }
 
 function Test-WrongWorkType([string]$AssetId) {
@@ -86,24 +86,54 @@ function Set-WorkType([string]$Type, [switch]$Quiet) {
     try { Reset-Input } catch { }
 }
 
-# ---------------------------------------------------------------- the box, right of the menu bar
+# ---------------------------------------------------------------- the box, in the top row
+#
+# Right of Manage, in every mode (Manage too). It runs up to Batch / PO, or in
+# Tag devices up to "Serial must contain" (Update-WorkBoxSize, from
+# Update-TopRowBoxes). Placed from where those ended up after the menu bar
+# moved the top row down. The window is widened below so it fits beside the
+# serial box down to the window's narrowest.
 
-$cboWork = New-Object System.Windows.Forms.ToolStripComboBox
+$script:WorkBoxMinTag = 140
+
+function Update-WorkBoxSize([switch]$Tag) {
+    # Stretch the box to the next thing on its right in this mode; anchored
+    # left and right, it then keeps that gap as the window is resized.
+    $edge = if ($Tag) { $lblQual.Left } else { $lblBatch.Left }
+    $cboWork.Width = [Math]::Max(100, $edge - 8 - $cboWork.Left)
+}
+
+$lblWork = New-Object System.Windows.Forms.Label
+$lblWork.Name = 'lblWork'
+$lblWork.Text = 'Working on'
+$lblWork.Font = New-Object System.Drawing.Font('Segoe UI', 10)
+$lblWork.TextAlign = 'MiddleRight'
+$lblWork.Location = New-Object System.Drawing.Point(($btnManage.Right + 8), ($btnManage.Top + 3))
+$lblWork.Size = New-Object System.Drawing.Size(80, 24)
+$lblWork.Anchor = 'Top,Left'
+$form.Controls.Add($lblWork)
+
+$cboWork = New-Object System.Windows.Forms.ComboBox
 $cboWork.Name = 'cboWork'
 $cboWork.DropDownStyle = 'DropDownList'
-$cboWork.Alignment = 'Right'
-$cboWork.AutoSize = $false
+$cboWork.Font = New-Object System.Drawing.Font('Segoe UI', 11, [System.Drawing.FontStyle]::Bold)
+$cboWork.Location = New-Object System.Drawing.Point(($lblWork.Right + 4), ($btnManage.Top + 1))
 $cboWork.Width = 120
-$cboWork.ToolTipText = 'The device type Hand out, Check in and Manage work on. Other types are hidden there, and scanning one does nothing. Audits take every type.'
+$cboWork.TabStop = $false
+$cboWork.Anchor = 'Top,Left,Right'
 foreach ($t in @(Get-DeviceTypes)) { [void]$cboWork.Items.Add($t) }
 $cboWork.SelectedItem = $script:WorkType
-$lblWork = New-Object System.Windows.Forms.ToolStripLabel 'Working on:'
-$lblWork.Name = 'lblWork'
-$lblWork.Alignment = 'Right'
-# Right-aligned items line up from the right edge: the box first, then its label.
-[void]$mnuMain.Items.Add($cboWork)
-[void]$mnuMain.Items.Add($lblWork)
-$cboWork.Add_SelectedIndexChanged({ if ($null -ne $cboWork.SelectedItem) { Set-WorkType ([string]$cboWork.SelectedItem) } })
+$form.Controls.Add($cboWork)
+(New-Object System.Windows.Forms.ToolTip).SetToolTip($cboWork, 'The device type Hand out, Check in and Manage work on. Other types are hidden there, and scanning one does nothing. Audits take every type.')
+$cboWork.Add_SelectionChangeCommitted({ if ($null -ne $cboWork.SelectedItem) { Set-WorkType ([string]$cboWork.SelectedItem) } })
+
+# Widen the window (built 900 wide; the right-hand boxes move with its right
+# edge) so that in Tag devices the box is still WorkBoxMinTag wide left of
+# "Serial must contain", and make that the narrowest it goes.
+$wNeed = $form.ClientSize.Width + [Math]::Max(0, ($cboWork.Left + $script:WorkBoxMinTag + 8) - $lblQual.Left)
+$form.ClientSize = New-Object System.Drawing.Size($wNeed, $form.ClientSize.Height)
+$form.MinimumSize = New-Object System.Drawing.Size($form.Width, $form.MinimumSize.Height)
+Update-WorkBoxSize -Tag:($script:ScanMode -eq 'Tag' -and -not $script:ManageOn)
 
 # Tag devices starts on the type being worked on.
 if ($script:WorkType -ne $script:TagType) { $script:TagType = $script:WorkType; $cboType.SelectedItem = $script:WorkType }

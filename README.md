@@ -1153,6 +1153,15 @@ work needs no clicks per scan and the station never has to guess:
 | | | a student card with no device held | **SCAN THE DEVICE FIRST** |
 | | | a device nobody has | **NOT CHECKED OUT**, nothing changed |
 
+**Older asset IDs (last 5 digits).** `Get-AssetIdDigits` (19-Fleet.ps1)
+gives the 5 digits of a value shaped `^[^\d]{0,6}\d{5}$` (a digit-free prefix,
+then exactly 5 digits), else ''. After exact matches miss:
+`Resolve-Device` uses `Find-TaggedAssetIdByDigits` (the one station ID with
+those digits; two or more: none); `Find-WorkspaceDevice` (no live) and
+`Find-GoogleDeviceByAsset` use `Find-CopyByAssetDigits` (the saved copy's
+devices, deprovisioned only if nothing else), the latter re-reading each from
+Google by serial. Serials, student IDs and longer numbers never match.
+
 Devices can be scanned or typed by asset tag or serial in every mode. The held
 device is let go after `StudentHoldSeconds` (**CHECK-IN EXPIRED**) or on
 **Esc**.
@@ -1458,7 +1467,11 @@ see Backups for why.
 
 ### Working on (`27-WorkType.ps1`)
 
-A `ToolStripComboBox` at the right of the menu bar (`$cboWork`) picks the
+A combo box in the top row right of Manage (`$lblWork` / `$cboWork`, anchored
+left and right): `Update-WorkBoxSize` (from `Update-TopRowBoxes`) stretches
+it to Batch / PO, or in Tag devices to the serial qualifier; the window is
+widened at start (and `MinimumSize` set) so it stays `WorkBoxMinTag` (140)
+wide there. It picks the
 type the station works on (`$script:WorkType`, saved as `WorkingType` in
 config.json; default: the default device type). `Get-ListIds` keeps only
 that type outside Tag devices (`Select-WorkTypeIds`; asset IDs on no device
@@ -1699,7 +1712,9 @@ Managed,Supervised,LastSeen,Building,Room,PoNumber`): from
 userAndLocation only building and room are kept. Not backed up (it can be
 read again). `Get-JamfInventoryRows` matches it to the station by serial
 (statuses NotInAts, NoTag, TagUsed, WrongType, TagDiffers, InAts, NotInJamf);
-`Select-JamfInventoryRows` filters by kind, building, room, status and text.
+`Select-JamfInventoryRows` filters by kind, building, room, status and text;
+`$script:JamfNoBuilding` / `$script:JamfNoRoom` ("(No building)", "(No room)")
+match blank fields (rows not in Jamf excluded).
 Add checked to ATS builds a `Get-OldListPlan` from the Jamf asset tags and
 serials and runs `Invoke-OldListImport` (source "Jamf Pro", so Undo last
 import works), then `Set-DeviceType`. Set type from Jamf fixes WrongType rows.
@@ -2052,7 +2067,8 @@ The **Recycle Chromebooks...** button at the top right of Manage (`btnRecycle`; 
   and `Get-RecycleRow`: `Get-LiveGoogleDevice` (search by serial; for a value
   the station didn't tag, then by Google's asset ID with
   `Find-GoogleDeviceByAsset`, after which the target carries the device's
-  serial and asset ID - Batch gets the same), then
+  serial and asset ID - Batch gets the same; an older asset ID is matched
+  on its last 5 digits), then
   `Get-GoogleRecycleDetail` (by device ID, `projection=FULL`, fields `notes,
   recentUsers, activeTimeRanges`): last user = first `recentUsers` email
   ("(personal account)" for an unmanaged one), last used = latest

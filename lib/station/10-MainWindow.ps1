@@ -29,7 +29,8 @@ if ($script:AppIcon) { $form.Icon = $script:AppIcon }
 $form.ClientSize = New-Object System.Drawing.Size(900, 756)
 # Wide enough that the boxes right of Find stay clear of OUs... (they keep
 # to the right edge).
-$form.MinimumSize = New-Object System.Drawing.Size(820, 540)
+# 900: the Working on box sits between Manage and Batch / PO (27-WorkType.ps1).
+$form.MinimumSize = New-Object System.Drawing.Size(900, 540)
 $form.StartPosition = 'CenterScreen'
 # White header and footer; the banner, scan box and list sit on a grey band
 # painted between them (see the Paint handler after the list).
