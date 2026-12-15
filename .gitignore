@@ -14,6 +14,9 @@ enroll-stick/private/
 # Label previews the station draws on demand.
 .preview-cache/
 
+# The compiled helpers (lib\station\02b-Native.ps1), built on first start.
+lib/.native/
+
 # Odds and ends.
 *.lock
 *.tmp

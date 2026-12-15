@@ -69,6 +69,12 @@ function Get-WorkspaceIndex {
     $key = "$([IO.File]::GetLastWriteTimeUtc($p).Ticks)|$script:GoogleCacheVersion"
     if ($script:WorkspaceIndex -and $script:WorkspaceIndex.Key -eq $key) { return $script:WorkspaceIndex }
     $c = Read-GoogleDeviceCache
+    if ($script:NativeReady) {
+        # Compiled (02b-Native.ps1): the same two indexes.
+        $two = [AssetTagger.Native.Index]::BuildGoogle([hashtable[]]@($c.Devices))
+        $script:WorkspaceIndex = @{ Key = $key; Devices = @($c.Devices); BySerial = $two[0]; ByAsset = $two[1]; At = $c.At }
+        return $script:WorkspaceIndex
+    }
     $bySerial = @{}; $byAsset = @{}
     foreach ($d in @($c.Devices)) {
         # Inline, not ConvertTo-SerialKey: thousands of rows.
@@ -715,7 +721,8 @@ function Invoke-WorkspaceScan {
         return $true
     }
     $g = $w.Device
-    $c = Get-WorkspaceCheck -Device $g -Many $w.Many -For $For
+    # Bulk return is checked as a check-in is.
+    $c = Get-WorkspaceCheck -Device $g -Many $w.Many -For $(if ($For -eq 'BulkReturn') { 'CheckIn' } else { $For })
     if ($c.Title) {
         if ($c.Log) { Add-GoogleException -Device $g -Issue $c.Log }
         Set-Status $c.Title $c.Text 'error'
@@ -723,6 +730,18 @@ function Invoke-WorkspaceScan {
     }
     $a = "$($g.AssetId)".Trim()
     $where = "in Google Workspace ($("$($g.OU)".Trim()))"
+    if ($For -eq 'BulkReturn') {
+        # A device from before the station, coming in: added, and a spare.
+        try {
+            $a = Add-WorkspaceDevice $g 'bulk return'
+            $null = Set-DeviceCondition -AssetId $a -Status 'Spare' -Note 'added from Google Workspace in bulk return' -Added
+        } catch { Set-Status 'NOT ADDED' "$($_.Exception.Message) Nothing was done." 'error'; return $true }
+        if ($null -eq $script:BulkReturnCount) { $script:BulkReturnCount = 0 }
+        $script:BulkReturnCount++
+        Select-DeviceRow $a
+        Set-Status 'ADDED AS A SPARE' "$a (serial $($g.Serial)) was $where, not at this station: it is added now, as a spare. Google is left as it is. Checked in this session: $($script:BulkReturnCount)." 'ok'
+        return $true
+    }
     if ($For -eq 'CheckIn') {
         if ($script:PendingDevice) { return $false }
         try { $a = Add-WorkspaceDevice $g 'checked in' }

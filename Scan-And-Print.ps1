@@ -58,6 +58,8 @@ function Get-StationPart([string]$Name) { return (Join-Path (Join-Path $script:A
 
 . (Get-StationPart '02-Records.ps1')
 
+. (Get-StationPart '02b-Native.ps1')
+
 . (Get-StationPart '03-OldList.ps1')
 
 . (Get-StationPart '04-Devices.ps1')

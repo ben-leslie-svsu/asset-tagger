@@ -1,0 +1,155 @@
+# Dot-sourced at the end of Scan-And-Print.ps1 -UiTest (ASSET_TAGGER_UITEST_EXTRA).
+# The compiled helpers (02b-Native.ps1): the CSV reader gives what Import-Csv
+# gives, the Google index matches the PowerShell one, and web calls made on
+# the background runspace come back as inline ones do. The web calls go to a
+# throwaway server on 127.0.0.1 started here; nothing leaves this PC.
+$script:XPass = 0; $script:XFail = 0
+function XCheck([string]$n, [bool]$ok, [string]$d = '') {
+    if ($ok) { $script:XPass++; Write-Host "  PASS  $n" -ForegroundColor Green } else { $script:XFail++; Write-Host "  FAIL  $n  $($d -replace '\r?\n', ' / ')" -ForegroundColor Red }
+}
+Write-Host "`n=== Compiled helpers ==="
+
+XCheck 'helpers compiled and loaded' ([bool]$script:NativeReady)
+$nd = Join-Path $script:AppRoot 'lib\.native'
+XCheck 'compiled copy kept in lib\.native' (@(Get-ChildItem -LiteralPath $nd -Filter 'AtsNative-*.dll' -ErrorAction SilentlyContinue).Count -ge 1)
+
+# ---- CSV: same rows and values as Import-Csv
+$script:NtDir = Join-Path $env:TEMP ("ats-native-" + [guid]::NewGuid().ToString('N'))
+$null = New-Item -ItemType Directory -Path $script:NtDir
+function XCsvSame([string]$name, [string]$text, [string[]]$cols) {
+    $p = Join-Path $script:NtDir "$name.csv"
+    [IO.File]::WriteAllText($p, $text, (New-Object Text.UTF8Encoding($false)))
+    $want = @(Import-Csv -LiteralPath $p)
+    $got = @([AssetTagger.Native.Csv]::ReadTable($p, [string[]]$cols))
+    $ok = ($want.Count -eq $got.Count); $why = "rows $($got.Count) vs $($want.Count)"
+    if ($ok) {
+        for ($i = 0; $i -lt $want.Count; $i++) {
+            foreach ($c in $cols) {
+                $w = "$($want[$i].$c)"; $g = "$($got[$i][$c])"
+                if ($w -ne $g) { $ok = $false; $why = "row $i $c [$g] vs [$w]"; break }
+            }
+            if (-not $ok) { break }
+        }
+    }
+    XCheck "CSV same as Import-Csv: $name" $ok $why
+}
+$bom = [string][char]0xFEFF
+XCsvSame 'plain' "Serial,AssetID,Status`r`nS1,10001,ACTIVE`r`nS2,10002,DISABLED`r`n" @('Serial', 'AssetID', 'Status')
+XCsvSame 'bom and LF' "$($bom)Serial,AssetID`nS1,10001`nS2,10002`n" @('Serial', 'AssetID')
+XCsvSame 'quotes, commas, doubled quotes' "Serial,Notes`r`n""S 1"",""a, b""`r`nS2,""say """"hi""""""`r`n" @('Serial', 'Notes')
+XCsvSame 'line break inside quotes' "Serial,Notes`r`nS1,""one`r`ntwo""`r`nS2,x`r`n" @('Serial', 'Notes')
+XCsvSame 'blank lines and short rows' "Serial,AssetID,Status`r`nS1,10001,ACTIVE`r`n`r`nS2`r`nS3,,`r`n" @('Serial', 'AssetID', 'Status')
+XCsvSame 'header only' "Serial,AssetID`r`n" @('Serial', 'AssetID')
+XCsvSame 'no newline at end' "Serial,AssetID`r`nS1,10001" @('Serial', 'AssetID')
+XCsvSame 'spaces at the ends' "Serial,AssetID`r`n S1 , 10001 `r`n" @('Serial', 'AssetID')
+XCsvSame 'tabs and spaces before quotes' "Serial,AssetID,Notes`r`n`tS1,  ""10001"",`t x`r`n" @('Serial', 'AssetID', 'Notes')
+$p = Join-Path $script:NtDir 'missing.csv'
+[IO.File]::WriteAllText($p, "Serial`r`nS1`r`n")
+$r = @([AssetTagger.Native.Csv]::ReadTable($p, [string[]]@('Serial', 'AssetID')))
+XCheck 'a column the file lacks reads as empty' ($r.Count -eq 1 -and $r[0].Serial -eq 'S1' -and "$($r[0].AssetID)" -eq '') "$($r.Count)"
+XCheck 'column names ignore case' ($r[0]['serial'] -eq 'S1')
+$r = @(Read-CsvTable $p @('Serial'))
+XCheck 'Read-CsvTable reads the file' ($r.Count -eq 1 -and $r[0].Serial -eq 'S1')
+
+# ---- the Google index: same keys as the PowerShell build
+$devs = @(
+    @{ Serial = 'ab1'; AssetId = '20001'; Status = 'ACTIVE' },
+    @{ Serial = ' AB2 '; AssetId = 'ms-20002'; Status = 'DISABLED' },
+    @{ Serial = 'ab3'; AssetId = '20003'; Status = 'DEPROVISIONED' },
+    @{ Serial = ''; AssetId = ''; Status = 'ACTIVE' }
+)
+$ix = [AssetTagger.Native.Index]::BuildGoogle([hashtable[]]$devs)
+$bs = $ix[0]; $ba = $ix[1]
+XCheck 'index by serial, upper case and trimmed' ($bs.ContainsKey('AB1') -and $bs.ContainsKey('AB2') -and $bs.ContainsKey('AB3') -and $bs.Count -eq 3) "$($bs.Keys -join ',')"
+XCheck 'index by asset ID leaves out deprovisioned' ($ba.ContainsKey('20001') -and $ba.ContainsKey('MS-20002') -and -not $ba.ContainsKey('20003')) "$($ba.Keys -join ',')"
+XCheck 'index entries are the device rows' ([object]::ReferenceEquals($bs['AB1'], $devs[0]))
+
+# ---- web calls on the background runspace, against a server on 127.0.0.1
+$tl = New-Object System.Net.Sockets.TcpListener ([Net.IPAddress]::Loopback), 0
+$tl.Start()
+$port = ([Net.IPEndPoint]$tl.LocalEndpoint).Port
+$srv = [PowerShell]::Create()
+[void]$srv.AddScript({
+    param($tl)
+    $seen = New-Object System.Collections.ArrayList
+    while ($true) {
+        try { $c = $tl.AcceptTcpClient() } catch { break }
+        try {
+            $st = $c.GetStream(); $st.ReadTimeout = 5000
+            $buf = New-Object byte[] 65536; $got = 0; $head = ''
+            do {
+                $n = $st.Read($buf, $got, $buf.Length - $got); $got += $n
+                $head = [Text.Encoding]::ASCII.GetString($buf, 0, $got)
+            } while ($n -gt 0 -and $head.IndexOf("`r`n`r`n") -lt 0)
+            $hEnd = $head.IndexOf("`r`n`r`n") + 4
+            $len = 0; if ($head -match '(?im)^Content-Length:\s*(\d+)') { $len = [int]$Matches[1] }
+            while ($got - $hEnd -lt $len) { $n = $st.Read($buf, $got, $buf.Length - $got); if ($n -le 0) { break }; $got += $n }
+            $line = ($head -split "`r`n")[0]
+            $body = [Text.Encoding]::UTF8.GetString($buf, $hEnd, [Math]::Max(0, $got - $hEnd))
+            $auth = if ($head -match '(?im)^Authorization:\s*(.+)$') { $Matches[1].Trim() } else { '' }
+            [void]$seen.Add("$line|$auth|$body")
+            $path = ($line -split ' ')[1]
+            $code = 200; $json = '{"name":"ok","list":[1,2,3]}'
+            switch -Wildcard ($path) {
+                '/array' { $json = '[{"x":1},{"x":2}]' }
+                '/one' { $json = '[{"x":1}]' }
+                '/echo' { $json = '{"got":' + $(if ($body) { $body } else { 'null' }) + '}' }
+                '/bad' { $code = 400; $json = '{"error":{"code":400,"message":"Invalid thing"}}' }
+                '/gone' { $code = 404; $json = '{"error":"not found"}' }
+                '/seen' { $json = (ConvertTo-Json -InputObject @($seen) -Compress) }
+            }
+            $why = @{ 200 = 'OK'; 400 = 'Bad Request'; 404 = 'Not Found' }[$code]
+            $b = [Text.Encoding]::UTF8.GetBytes($json)
+            $h = [Text.Encoding]::ASCII.GetBytes("HTTP/1.1 $code $why`r`nContent-Type: application/json; charset=utf-8`r`nContent-Length: $($b.Length)`r`nConnection: close`r`n`r`n")
+            $st.Write($h, 0, $h.Length); $st.Write($b, 0, $b.Length); $st.Flush()
+        } catch { } finally { $c.Close() }
+    }
+}).AddArgument($tl)
+$srvAr = $srv.BeginInvoke()
+$base = "http://127.0.0.1:$port"
+
+$script:WebInline = $false
+$w = Invoke-WebCall -Method Get -Uri "$base/obj" -Headers @{ Authorization = 'Bearer T1' } -TimeoutSec 10
+XCheck 'background call: answer' ($w.Ok -and $w.Result.name -eq 'ok' -and @($w.Result.list).Count -eq 3) "$($w.Message)"
+XCheck 'background call used the background runspace' ($null -ne $script:WebRunspace)
+$w = Invoke-WebCall -Method Get -Uri "$base/array" -TimeoutSec 10
+XCheck 'background call: a JSON list stays a list' ($w.Ok -and $w.Result -is [array] -and $w.Result.Count -eq 2) "$($w.Result.GetType().Name)"
+$w = Invoke-WebCall -Method Post -Uri "$base/echo" -Body '{"a":5}' -ContentType 'application/json' -TimeoutSec 10
+XCheck 'background call: a JSON body is sent' ($w.Ok -and $w.Result.got.a -eq 5) "$($w.Message)"
+$w = Invoke-WebCall -Method Post -Uri "$base/bad" -Body '{}' -ContentType 'application/json' -TimeoutSec 10
+XCheck 'background call: an error gives its code and text' (-not $w.Ok -and $w.Code -eq 400 -and "$($w.Details)" -match 'Invalid thing') "$($w.Code) $($w.Details)"
+$w = Invoke-WebCall -Method Get -Uri "$base/gone" -TimeoutSec 10
+XCheck 'background call: 404' (-not $w.Ok -and $w.Code -eq 404) "$($w.Code)"
+
+$script:WebInline = $true
+$w = Invoke-WebCall -Method Get -Uri "$base/array" -TimeoutSec 10
+XCheck 'inline call: the same list' ($w.Ok -and $w.Result -is [array] -and $w.Result.Count -eq 2)
+$w = Invoke-WebCall -Method Get -Uri "$base/bad" -TimeoutSec 10
+XCheck 'inline call: the same error' (-not $w.Ok -and $w.Code -eq 400 -and "$($w.Details)" -match 'Invalid thing') "$($w.Code)"
+$script:WebInline = $false
+
+# Through the Google and Jamf request functions.
+$script:GoogleAccess = @{ Token = 'AT-test'; Expires = [DateTime]::UtcNow.AddHours(1) }
+$r = Invoke-GoogleRequest -Method Get -Uri "$base/one" -Token 'AT-test'
+XCheck 'Google request: a one-item list stays a list' (@($r).Count -eq 1 -and $r -is [array]) "$($r.GetType().Name)"
+$err = ''; try { $null = Invoke-GoogleRequest -Method Post -Uri "$base/bad" -Body @{ a = 1 } -Token 'AT-test' -Json } catch { $err = "$($_.Exception.Message)" }
+XCheck 'Google request: an error throws with the reason' ($err -match 'Invalid thing') $err
+
+# Jamf: a 404 on a Get is "not there", not an error.
+$jr = $null; $jerr = ''
+try { $jr = Invoke-JamfRequest -Method Get -Uri "$base/gone" -Token 'JT-test' } catch { $jerr = "$($_.Exception.Message)" }
+XCheck 'Jamf request: 404 on a Get is nothing' ($null -eq $jr -and -not $jerr) $jerr
+
+$w = Invoke-WebCall -Method Get -Uri "$base/seen" -TimeoutSec 10
+$seen = @($w.Result)
+XCheck 'server saw the calls, with the sign-in header' (@($seen | Where-Object { $_ -match '^GET /obj .*\|Bearer T1\|' }).Count -eq 1) "$($seen.Count)"
+XCheck 'each call sent once (no retries)' (@($seen | Where-Object { $_ -match '^POST /bad ' }).Count -eq 2) "$(@($seen | Where-Object { $_ -match '^POST /bad ' }).Count)"
+
+$w = Invoke-WebCall -Method Get -Uri "http://127.0.0.1:1/none" -TimeoutSec 5
+XCheck 'no server: an error, code 0, no throw' (-not $w.Ok -and $w.Code -eq 0 -and $w.Message) "$($w.Message)"
+
+$tl.Stop()
+try { [void]$srvAr.AsyncWaitHandle.WaitOne(5000); $srv.Dispose() } catch { }
+Remove-Item -LiteralPath $script:NtDir -Recurse -Force -ErrorAction SilentlyContinue
+
+Write-Host "$script:XPass passed, $script:XFail failed"

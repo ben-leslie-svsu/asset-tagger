@@ -431,6 +431,11 @@ function Update-GoogleDeviceCache {
 function Read-GoogleDeviceCache {
     # The saved copy: @{ Devices; At (local time) }, or $null when there is none.
     if (-not $script:GoogleDevicesPath -or -not (Test-Path -LiteralPath $script:GoogleDevicesPath)) { return $null }
+    # Compiled (02b-Native.ps1): Import-Csv took over a second for 7,000 rows.
+    if ($script:NativeReady) {
+        $rows = [AssetTagger.Native.Csv]::ReadTable($script:GoogleDevicesPath, [string[]]$script:GoogleCacheColumns)
+        return @{ Devices = $rows; At = (Get-Item -LiteralPath $script:GoogleDevicesPath).LastWriteTime }
+    }
     # Written out, not a loop over the columns: thousands of rows. Keep in step
     # with $script:GoogleCacheColumns.
     $list = foreach ($r in @(Import-Csv -LiteralPath $script:GoogleDevicesPath)) {

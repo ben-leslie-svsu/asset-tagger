@@ -359,7 +359,8 @@ function New-JamfUpdateDialog {
     #>
     param([string]$AssetId, $Device)
     # Assigned, not @(...): it returns its list as one object.
-    $plan = Get-JamfUpdatePlan -AssetId $AssetId -Device $Device -Buildings (Get-JamfBuildings)
+    $bnames = Get-JamfBuildings
+    $plan = Get-JamfUpdatePlan -AssetId $AssetId -Device $Device -Buildings $bnames
     $rows = @($plan)
     foreach ($r in $rows) {
         # Change: may be ticked. The username is never read from Jamf, so it can always be sent.
@@ -376,7 +377,7 @@ function New-JamfUpdateDialog {
     $dlg.BackColor = [System.Drawing.Color]::White
     $head = Add-DialogControl $dlg 'Label' '' "Asset $AssetId - serial $($Device.Serial)$(if ($Device.Model) { " - $($Device.Model)" })`r`nTick what to change. Nothing is sent until you press Send to Jamf." 16 12 788 40
     $head.Font = New-Object System.Drawing.Font('Segoe UI', 9, [System.Drawing.FontStyle]::Bold)
-    $lv = Add-DialogControl $dlg 'ListView' 'lvJamfFields' '' 16 58 788 150
+    $lv = Add-DialogControl $dlg 'ListView' 'lvJamfFields' '' 16 58 788 120
     $lv.View = 'Details'; $lv.CheckBoxes = $true; $lv.FullRowSelect = $true; $lv.GridLines = $true
     $lv.HeaderStyle = 'Nonclickable'; $lv.MultiSelect = $false
     [void]$lv.Columns.Add('Field', 90); [void]$lv.Columns.Add('In Jamf now', 330); [void]$lv.Columns.Add('Station will set', 344)
@@ -389,6 +390,17 @@ function New-JamfUpdateDialog {
         if (-not $r.Change) { $it.ForeColor = [System.Drawing.Color]::Gray }
         [void]$lv.Items.Add($it)
     }
+    # Building and room by hand: for a device the station can't place (not in
+    # a cart, never handed out or staged), or to correct what it would send.
+    $null = Add-DialogControl $dlg 'Label' '' 'Building' 16 189 60 20
+    $cboB = Add-DialogControl $dlg 'ComboBox' 'cboJamfBuilding' '' 78 186 270 24
+    $cboB.DropDownStyle = 'DropDownList'
+    [void]$cboB.Items.Add('(as above)'); [void]$cboB.Items.Add('(clear it)')
+    foreach ($b in @($bnames)) { if ($b) { [void]$cboB.Items.Add([string]$b) } }
+    $cboB.SelectedIndex = 0
+    if ($null -eq $bnames) { $cboB.Enabled = $false; $cboB.Items[0] = '(needs Read Buildings in Jamf)'; $cboB.SelectedIndex = 0 }
+    $null = Add-DialogControl $dlg 'Label' '' 'Room' 370 189 44 20
+    $txtR = Add-DialogControl $dlg 'TextBox' 'txtJamfRoom' '' 416 186 200 24
     $info = Add-DialogControl $dlg 'TextBox' 'txtJamfInfo' '' 16 218 788 162
     $info.Multiline = $true; $info.ReadOnly = $true; $info.ScrollBars = 'Vertical'
     $info.BackColor = [System.Drawing.Color]::FromArgb(246, 247, 249)
@@ -399,7 +411,46 @@ function New-JamfUpdateDialog {
     $close = Add-DialogControl $dlg 'Button' '' 'Cancel' 708 394 96 32
     $close.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
     $dlg.CancelButton = $close
-    $script:JamfUpd = @{ Dialog = $dlg; List = $lv; Info = $info; Send = $send; Close = $close; Rows = $rows; AssetId = $AssetId; Device = $Device; Result = $null }
+    $script:JamfUpd = @{ Dialog = $dlg; List = $lv; Info = $info; Send = $send; Close = $close; Rows = $rows; AssetId = $AssetId; Device = $Device; Result = $null
+                         Building = $cboB; Room = $txtR; Orig = @{} }
+    $script:JamfUpd.SetByHand = {
+        # Building or Room typed or picked here: its row says so and is
+        # ticked; put back as it was ('(as above)', or an empty room box).
+        param([string]$Field, [string]$Label, [bool]$On, [string]$Value)
+        $u = $script:JamfUpd
+        $it = @($u.List.Items | Where-Object { $_.Tag.Field -eq $Field })[0]
+        if (-not $u.Orig.ContainsKey($Field)) {
+            $u.Orig[$Field] = if ($it) { @{ New = $it.Tag.New; Send = $it.Tag.Send; Change = $it.Tag.Change; Note = $it.Tag.Note } } else { $null }
+        }
+        if (-not $it) {
+            if (-not $On) { return }
+            $r = New-JamfPlanRow $Field $Label "$($u.Device.$Field)" '' $false ''
+            $r.Change = $false
+            $u.Rows = @($u.Rows) + @($r)
+            $now = if ($r.Now) { $r.Now } else { '(none)' }
+            $it = New-Object System.Windows.Forms.ListViewItem -ArgumentList (, [string[]]@($Label, $now, ''))
+            $it.Tag = $r
+            [void]$u.List.Items.Add($it)
+        }
+        $r = $it.Tag; $o = $u.Orig[$Field]
+        if ($On) {
+            $r.New = $Value.Trim(); $r.Change = $true; $r.Note = 'Set here.'
+            $it.ForeColor = [System.Drawing.SystemColors]::WindowText
+            $it.SubItems[2].Text = if ($r.New) { $r.New } else { '(clear it)' }
+            $it.Checked = ($r.New -cne $r.Now)
+        } elseif ($o) {
+            $r.New = $o.New; $r.Change = $o.Change; $r.Note = $o.Note
+            $it.SubItems[2].Text = if ($r.New) { $r.New } else { '(clear it)' }
+            $it.ForeColor = if ($r.Change) { [System.Drawing.SystemColors]::WindowText } else { [System.Drawing.Color]::Gray }
+            $it.Checked = [bool]$o.Send
+        } else {
+            # Added here and now not wanted: taken off the list.
+            $it.Checked = $false
+            $u.List.Items.Remove($it)
+            $u.Rows = @($u.Rows | Where-Object { -not [object]::ReferenceEquals($_, $r) })
+        }
+        & $u.Sync
+    }
     $script:JamfUpd.Sync = {
         $u = $script:JamfUpd
         foreach ($it in $u.List.Items) { $it.Tag.Send = [bool]($it.Checked -and $it.Tag.Change) }
@@ -409,7 +460,7 @@ function New-JamfUpdateDialog {
         $u = $script:JamfUpd
         & $u.Sync
         if (-not $u.Send.Enabled) { return }
-        $u.Send.Enabled = $false; $u.List.Enabled = $false
+        $u.Send.Enabled = $false; $u.List.Enabled = $false; $u.Building.Enabled = $false; $u.Room.Enabled = $false
         $u.Info.Text = 'Sending to Jamf...'
         [System.Windows.Forms.Application]::DoEvents()
         $r = Send-JamfFields -Serial $u.Device.Serial -Kind $u.Device.Kind -Rows $u.Rows -AssetId $u.AssetId -JamfId ([string]$u.Device.Id)
@@ -422,6 +473,16 @@ function New-JamfUpdateDialog {
     $lv.Add_ItemCheck({ param($s, $e) if (-not $s.Items[$e.Index].Tag.Change) { $e.NewValue = $e.CurrentValue } })
     $lv.Add_ItemChecked({ & $script:JamfUpd.Sync })
     $send.Add_Click({ & $script:JamfUpd.DoSend })
+    $cboB.Add_SelectedIndexChanged({
+        $c = $script:JamfUpd.Building
+        if (-not $c.Enabled) { return }
+        $v = if ($c.SelectedIndex -le 1) { '' } else { [string]$c.SelectedItem }
+        & $script:JamfUpd.SetByHand 'Building' 'Building' ($c.SelectedIndex -ge 1) $v
+    })
+    $txtR.Add_TextChanged({
+        $t = "$($script:JamfUpd.Room.Text)".Trim()
+        & $script:JamfUpd.SetByHand 'Room' 'Room' ([bool]$t) $t
+    })
     & $script:JamfUpd.Sync
     return $script:JamfUpd
 }

@@ -162,16 +162,36 @@ $mu = New-ManageWindow -Device $script:Je_d3
 $null = $mu.Form.Handle
 & $mu.DoFind
 XCheck 'Manage, a Mac in Jamf: Update Jamf... on' ($mu.DevUpdate.Text -eq 'Update Jamf...' -and $mu.DevUpdate.Enabled -and $mu.GoogleDev.Text -like 'IN JAMF*') "$($mu.DevUpdate.Text) $($mu.DevUpdate.Enabled) | $($mu.GoogleDev.Text)"
+XCheck '  the heading says In Jamf' ($mu.GoogleHead.Text -eq 'In Jamf') $mu.GoogleHead.Text
 $w = & $mu.DoDevUpdate -NoShow
 $ur = @($w.Rows | Where-Object { $_.Field -eq 'Username' })[0]
 XCheck '  the window: username not read, cleared' ($w -and $w.List.Items.Count -ge 2 -and @($w.List.Items | Where-Object { $_.Tag.Field -eq 'Username' -and $_.SubItems[1].Text -eq '(not read)' -and $_.Checked }).Count -eq 1 -and $ur.Send)
+# Building and room by hand.
+$n0 = $w.List.Items.Count; $script:JeMacNow = $w.Device
+XCheck '  building list from Jamf, starts as above' ($w.Building.Enabled -and $w.Building.Items.Contains('North School') -and $w.Building.SelectedIndex -eq 0) "$($w.Building.Items.Count)"
+$script:JeB = if ("$($script:JeMacNow.Building)" -eq 'Main') { 'Recycled' } else { 'Main' }
+$w.Building.SelectedItem = $script:JeB
+$br = @($w.List.Items | Where-Object { $_.Tag.Field -eq 'Building' })[0]
+XCheck '  picked building: a ticked row' ($br -and $br.Checked -and $br.SubItems[2].Text -eq $script:JeB -and $br.Tag.Send -and $w.Send.Enabled) "$($br.SubItems[2].Text) chk=$($br.Checked) send=$($br.Tag.Send) now=$($br.Tag.Now)"
+$w.Room.Text = 'Lab 7'
+$rr = @($w.List.Items | Where-Object { $_.Tag.Field -eq 'Room' })[0]
+XCheck '  typed room: a ticked row' ($rr -and $rr.Checked -and $rr.SubItems[2].Text -eq 'Lab 7' -and $rr.Tag.Send) "$($w.List.Items.Count) $(if ($rr) { "$($rr.SubItems[2].Text) chk=$($rr.Checked) now=$($rr.Tag.Now)" })"
+$w.Room.Text = ''
+XCheck '  room box emptied: row gone again' (-not @($w.List.Items | Where-Object { $_.Tag.Field -eq 'Room' }).Count -and -not @($w.Rows | Where-Object { $_.Field -eq 'Room' }).Count)
+$w.Building.SelectedIndex = 0
+XCheck '  building back to as above: as it was' ($w.List.Items.Count -eq $n0 -or -not @($w.List.Items | Where-Object { $_.Tag.Field -eq 'Building' -and $_.Checked -and $_.Tag.New -eq $script:JeB }).Count) "$($w.List.Items.Count)"
+$w.Building.SelectedItem = $script:JeB; $w.Room.Text = ' Lab 7 '
 & $w.DoSend
 $xu = @(XPutFor $script:JeSn[$script:Je_d3])[0]
 XCheck '  Send to Jamf: sent, said so' ($w.Result.Ok -and $w.Result.Text -like 'SENT TO JAMF:*Username*' -and $xu.Body.computer.location.username -eq '' -and -not $xu.Body.computer.general) $w.Result.Text
+XCheck '  building and room sent' ($xu.Body.computer.location.building -eq $script:JeB -and $xu.Body.computer.location.room -eq 'Lab 7' -and -not $w.Building.Enabled -and -not $w.Room.Enabled) "$($xu.Body.computer.location.building)|$($xu.Body.computer.location.room)"
 $w.Dialog.Dispose()
 Set-WorkType 'iPad' -Quiet
 $mu.Dev.Text = $script:Je_d2; & $mu.DoFind
 XCheck '  an iPad Jamf doesn''t have: Update Google... off' ($mu.DevUpdate.Text -eq 'Update Google...' -and -not $mu.DevUpdate.Enabled -and $mu.GoogleDev.Text -like 'NOT IN JAMF*') "$($mu.DevUpdate.Text) | $($mu.GoogleDev.Text)"
+XCheck '  the heading still says In Jamf' ($mu.GoogleHead.Text -eq 'In Jamf') $mu.GoogleHead.Text
+$mu.Dev.Text = ''; & $mu.DoFind
+XCheck '  cleared: back to In Google Admin' ($mu.GoogleHead.Text -eq 'In Google Admin') $mu.GoogleHead.Text
 
 # ---- Manage > Batch: Update Jamf
 $script:JPut.Clear()

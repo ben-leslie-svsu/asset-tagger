@@ -578,10 +578,16 @@ function Set-Status([string]$Main, [string]$Sub, [string]$Kind) {
     if ($Kind -eq 'info')  { [System.Media.SystemSounds]::Asterisk.Play() }
 }
 
-function Set-RowStyle($Item, [string]$Id) {
-    if (${function:Test-WorkspaceRow} -and (Test-WorkspaceRow $Id)) { Update-WorkspaceRow $Item $Id; return }
+function Set-RowStyle($Item, [string]$Id, [switch]$Known, $Cond = $null, $Fu = $null) {
+    # -Known: Update-RowItem has already ruled out a Google-only row and passes
+    # the condition and follow-up it looked up, so they are not looked up twice.
+    if (-not $Known) {
+        if (${function:Test-WorkspaceRow} -and (Test-WorkspaceRow $Id)) { Update-WorkspaceRow $Item $Id; return }
+        $Cond = if ($script:AssignedById.ContainsKey($Id)) { Get-DeviceCondition $Id } else { $null }
+        $Fu = if ($script:FollowUpEntries -and $script:FollowUpEntries.Count) { Get-DeviceFollowUp $Id } else { $null }
+    }
+    $cond = $Cond
     $Item.ForeColor = [System.Drawing.SystemColors]::WindowText
-    $cond = if ($script:AssignedById.ContainsKey($Id)) { Get-DeviceCondition $Id } else { $null }
     if ($cond) {
         # Out of service: amber for broken (may come back), grey for decommissioned,
         # teal for not collected yet (bulk swap; Bulk return collects it).
@@ -597,7 +603,7 @@ function Set-RowStyle($Item, [string]$Id) {
         $Item.Font = $fontRowBold
         return
     }
-    if ($script:FollowUpEntries -and $script:FollowUpEntries.Count -and (Get-DeviceFollowUp $Id)) {
+    if ($Fu) {
         # Only partly imported: lavender until it is sorted out (check-up report).
         $Item.BackColor = $clrRowImport
         $Item.Font = $fontRowBold
@@ -630,12 +636,21 @@ function Update-RowContent([string]$Id) {
 }
 
 function Update-RowItem([System.Windows.Forms.ListViewItem]$item, [string]$Id) {
-    # A Chromebook from Google the station doesn't have (21-Workspace.ps1).
-    if (${function:Test-WorkspaceRow} -and (Test-WorkspaceRow $Id)) { Update-WorkspaceRow $item $Id; return }
+    # Runs for every row of the list, so the simple look-ups are done here
+    # directly rather than through Get-DeviceType, Get-DeviceCondition and the
+    # like (a PowerShell function call costs more than the look-up). Same rules.
     $assigned = $script:AssignedById.ContainsKey($Id)
-    $item.SubItems[2].Text = if ($assigned) { $script:AssignedById[$Id] } else { '' }
-    if ($item.SubItems.Count -gt 8) { $item.SubItems[8].Text = if ($assigned -and ${function:Get-DeviceType}) { Get-DeviceType $Id } else { '' } }
-    $cond = if ($assigned) { Get-DeviceCondition $Id } else { $null }
+    # A Chromebook from Google the station doesn't have (21-Workspace.ps1).
+    if (-not $assigned -and $script:WorkspaceRows -and $script:WorkspaceRows.ContainsKey($Id)) { Update-WorkspaceRow $item $Id; return }
+    $serial = if ($assigned) { [string]$script:AssignedById[$Id] } else { '' }
+    $item.SubItems[2].Text = $serial
+    if ($item.SubItems.Count -gt 8) { $item.SubItems[8].Text = if ($assigned -and $script:TypeBySerial) { Get-RowTypeText $serial } else { '' } }
+    $cond = $null
+    if ($assigned -and $script:ConditionByAsset -and $script:ConditionByAsset.ContainsKey($Id)) {
+        # Get-DeviceCondition: tied to the serial too.
+        $cond = $script:ConditionByAsset[$Id]
+        if ($cond.Serial -and $serial -and $cond.Serial -ne $serial) { $cond = $null }
+    }
     $fu = if ($script:FollowUpEntries -and $script:FollowUpEntries.Count) { Get-DeviceFollowUp $Id } else { $null }
     $issued = [bool]($assigned -and $script:IssuedByAsset -and $script:IssuedByAsset.ContainsKey($Id))
     $item.SubItems[3].Text = if ($cond) { Get-ConditionLabel $cond.Status }
@@ -649,16 +664,36 @@ function Update-RowItem([System.Windows.Forms.ListViewItem]$item, [string]$Id) {
                                  elseif ($script:OldByAsset -and $script:OldByAsset.ContainsKey($Id)) { 'Needs serial' }
                                  else { 'Not tagged' }
                              }
-                             elseif ($assigned -and (Test-SpareDevice $Id)) { 'Spare' }
+                             # Test-SpareDevice: back from a student, in service, not handed out, not in a cart.
+                             elseif ($assigned -and $script:ReturnedAssets -and $script:ReturnedAssets.ContainsKey($Id) -and
+                                     -not $script:IssuedByAsset.ContainsKey($Id) -and -not $cond -and
+                                     -not ($script:CartByAsset -and $script:CartByAsset.ContainsKey($Id))) { 'Spare' }
                              elseif ($assigned -and $script:CartByAsset -and $script:CartByAsset.ContainsKey($Id) -and -not ($script:IssuedByAsset -and $script:IssuedByAsset.ContainsKey($Id))) { 'In cart' }
                              elseif ($assigned) { if ($script:ImportedIds -and $script:ImportedIds.ContainsKey($Id)) { 'Old list' } else { 'Tagged' } }
                              elseif ($script:OldByAsset -and $script:OldByAsset.ContainsKey($Id)) { 'Needs serial' }
                              else { 'Available' }
     $google = ($script:ScanMode -in 'HandOut', 'CheckIn')
-    $item.SubItems[4].Text = if ($google) { if ($assigned -and ${function:Get-GoogleUpdatedText}) { Get-GoogleUpdatedText $Id } else { '' } }
+    # While a list is built, Build-PoolView keeps the Google look-ups in
+    # $script:GoogleRowCtx; read them directly (Get-GoogleUpdatedText,
+    # Get-GoogleCopyBySerial) then, else through the functions.
+    $ctx = if ($google -and $assigned) { $script:GoogleRowCtx } else { $null }
+    $item.SubItems[4].Text = if ($google) {
+                                 if (-not $assigned) { '' }
+                                 elseif ($ctx) {
+                                     if ($ctx.Pending.ContainsKey($Id)) { "Waiting since $(Format-ShortTime $ctx.Pending[$Id].At)" }
+                                     elseif ($ctx.Sent.ContainsKey($Id)) { "$($ctx.Sent[$Id].Kind) $(Format-ShortTime $ctx.Sent[$Id].At)" }
+                                     else { '' }
+                                 }
+                                 elseif (${function:Get-GoogleUpdatedText}) { Get-GoogleUpdatedText $Id } else { '' }
+                             }
                              elseif ($assigned -and $script:AssignedAt.ContainsKey($Id)) { $script:AssignedAt[$Id] } else { '' }
     if ($item.SubItems.Count -gt 7) {
-        $g = if ($google -and $assigned -and ${function:Get-GoogleCopyBySerial}) { @(Get-GoogleCopyCells (Get-GoogleCopyBySerial ([string]$script:AssignedById[$Id]))) } else { @('', '') }
+        $g = if ($ctx) {
+                 $k = $serial.Trim().ToUpperInvariant()
+                 $d = if ($k -and $ctx.Ix -and $ctx.Ix.BySerial.ContainsKey($k)) { $ctx.Ix.BySerial[$k] } else { $null }
+                 if ($d) { @([string]$d.LastUser, $(if ("$($d.LastSync)") { Format-ShortTime "$($d.LastSync)" } else { '' })) } else { @('', '') }
+             }
+             elseif ($google -and $assigned -and ${function:Get-GoogleCopyBySerial}) { @(Get-GoogleCopyCells (Get-GoogleCopyBySerial $serial)) } else { @('', '') }
         $item.SubItems[6].Text = $g[0]; $item.SubItems[7].Text = $g[1]
     }
     if ($item.SubItems.Count -gt 5) {
@@ -668,7 +703,7 @@ function Update-RowItem([System.Windows.Forms.ListViewItem]$item, [string]$Id) {
                                  elseif ($cond) { Format-DeviceCondition $cond }
                                  elseif ($cartText) { $cartText }
                                  elseif ($script:FlaggedAssets -and $script:FlaggedAssets.ContainsKey($Id)) { "$($script:FlaggedAssets[$Id])" }
-                                 elseif ($fu -or (Get-OldAssetWaiting $Id)) {
+                                 elseif ($fu -or (-not $assigned -and $script:OldByAsset -and $script:OldByAsset.ContainsKey($Id))) {
                                      # Waiting for its serial: who the old list has it with, first.
                                      $who = Get-OldStudentText $Id
                                      $why = if ($fu) { "Import: $($fu.Problem)" } else { '' }
@@ -676,7 +711,17 @@ function Update-RowItem([System.Windows.Forms.ListViewItem]$item, [string]$Id) {
                                  }
                                  else { '' }
     }
-    Set-RowStyle $item $Id
+    Set-RowStyle $item $Id -Known -Cond $cond -Fu $fu
+}
+
+function Get-RowTypeText([string]$Serial) {
+    # Get-SerialType for a row: the type the station has for the serial, else
+    # the default type.
+    $k = $Serial.Trim().ToUpperInvariant()
+    if ($k -and $script:TypeBySerial.ContainsKey($k)) { return [string]$script:TypeBySerial[$k] }
+    $d = "$($cfg.DefaultDeviceType)".Trim()
+    if ($d) { return $d }
+    return 'Chromebook'
 }
 
 function Update-NextPointer {
@@ -698,11 +743,13 @@ function Test-RowMatch([string]$Id) {
 }
 
 function Get-RowHay([string]$Id) {
-    if (${function:Test-WorkspaceRow} -and (Test-WorkspaceRow $Id)) { return [string](Get-WorkspaceRowText $Id) }
-    $serial = if ($script:AssignedById.ContainsKey($Id)) { $script:AssignedById[$Id] } else { '' }
+    # Runs for every row on the first Find: look-ups done directly, as in Update-RowItem.
+    $assigned = $script:AssignedById.ContainsKey($Id)
+    if (-not $assigned -and $script:WorkspaceRows -and $script:WorkspaceRows.ContainsKey($Id)) { return [string](Get-WorkspaceRowText $Id) }
+    $serial = if ($assigned) { $script:AssignedById[$Id] } else { '' }
     $iss = if ($script:IssuedByAsset -and $script:IssuedByAsset.ContainsKey($Id)) { $script:IssuedByAsset[$Id] } else { $null }
     $hay = if ($iss) { "$Id $serial $($iss.StudentId) $($iss.Name)" } else { "$Id $serial" }
-    if ($serial -and ${function:Get-SerialType}) { $hay += " $(Get-SerialType $serial)" }
+    if ($serial -and $script:TypeBySerial) { $hay += " $(Get-RowTypeText $serial)" }
     if ($script:FlaggedAssets -and $script:FlaggedAssets.ContainsKey($Id)) { $hay += " $($script:FlaggedAssets[$Id])" }
     if ($script:CartByAsset -and $script:CartByAsset.ContainsKey($Id) -and ${function:Format-DeviceCart}) { $hay += " In cart $(Format-DeviceCart $Id)" }
     if (-not $serial -and $script:OldByAsset -and $script:OldByAsset.ContainsKey($Id)) {
@@ -710,8 +757,14 @@ function Get-RowHay([string]$Id) {
         $o = $script:OldByAsset[$Id]; $hay += " $($o.StudentName) $($o.StudentText) $(Get-OldStudentText $Id)"
     }
     if ($serial) {
-        $cond = Get-DeviceCondition $Id
-        if ($cond) { $hay += " $(Format-DeviceCondition $cond)" } elseif (Test-SpareDevice $Id) { $hay += ' Spare' }
+        $cond = $null
+        if ($script:ConditionByAsset -and $script:ConditionByAsset.ContainsKey($Id)) {
+            $cond = $script:ConditionByAsset[$Id]
+            if ($cond.Serial -and $cond.Serial -ne [string]$serial) { $cond = $null }
+        }
+        if ($cond) { $hay += " $(Format-DeviceCondition $cond)" }
+        elseif ($script:ReturnedAssets -and $script:ReturnedAssets.ContainsKey($Id) -and -not $script:IssuedByAsset.ContainsKey($Id) -and
+                -not ($script:CartByAsset -and $script:CartByAsset.ContainsKey($Id))) { $hay += ' Spare' }
     }
     return $hay
 }
@@ -725,7 +778,7 @@ function Get-EnrolledSerials {
     $t = "$($t.Ticks)|$script:GoogleCacheVersion"
     if ($script:EnrolledCache -and $script:EnrolledCache.At -eq $t) { return $script:EnrolledCache.Set }
     $set = @{}
-    foreach ($r in @(Import-Csv -LiteralPath $p)) { $s = "$($r.Serial)".Trim(); if ($s) { $set[$s] = $true } }
+    foreach ($r in @(Read-CsvTable $p @('Serial'))) { $s = "$($r.Serial)".Trim(); if ($s) { $set[$s] = $true } }
     $script:EnrolledCache = @{ At = $t; Set = $set }
     return $set
 }

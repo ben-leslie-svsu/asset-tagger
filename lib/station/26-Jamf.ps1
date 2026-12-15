@@ -123,22 +123,23 @@ function Invoke-JamfRequest {
     if (${function:Enable-Tls12}) { Enable-Tls12 }
     $h = @{ Accept = 'application/json' }
     if ($Token) { $h['Authorization'] = "Bearer $Token" }
-    try {
-        if ($Xml) { return Invoke-RestMethod -Method $Method -Uri $Uri -Headers $h -Body ([Text.Encoding]::UTF8.GetBytes([string]$Body)) -ContentType 'application/xml; charset=utf-8' -TimeoutSec 30 -UseBasicParsing }
-        if ($null -ne $Body) { return Invoke-RestMethod -Method $Method -Uri $Uri -Headers $h -Body $Body -ContentType 'application/x-www-form-urlencoded' -TimeoutSec 30 -UseBasicParsing }
-        return Invoke-RestMethod -Method $Method -Uri $Uri -Headers $h -TimeoutSec 30 -UseBasicParsing
-    } catch {
-        $code = 0
-        try { $code = [int]$_.Exception.Response.StatusCode } catch { }
-        if ($code -eq 404 -and $Method -eq 'Get') { return $null }
-        $said = ("$($_.ErrorDetails.Message)" -replace '<[^>]+>', ' ' -replace '\s+', ' ').Trim()
+    # Off the window's thread (Invoke-WebCall, 02b-Native.ps1): it keeps painting.
+    $w = if ($Xml) { Invoke-WebCall -Method $Method -Uri $Uri -Headers $h -Body ([Text.Encoding]::UTF8.GetBytes([string]$Body)) -ContentType 'application/xml; charset=utf-8' }
+         elseif ($null -ne $Body) { Invoke-WebCall -Method $Method -Uri $Uri -Headers $h -Body $Body -ContentType 'application/x-www-form-urlencoded' }
+         else { Invoke-WebCall -Method $Method -Uri $Uri -Headers $h }
+    # A JSON list comes back as one list, as Invoke-RestMethod gave it.
+    if ($w.Ok) { if ($w.Result -is [array]) { return ,$w.Result }; return $w.Result }
+    & {
+        $code = [int]$w.Code
+        if ($code -eq 404 -and $Method -eq 'Get') { return }
+        $said = ("$($w.Details)" -replace '<[^>]+>', ' ' -replace '\s+', ' ').Trim()
         if ($said.Length -gt 200) { $said = $said.Substring(0, 200) }
         $msg = switch ($code) {
             401 { 'Jamf did not accept the client ID or secret (or the API client is turned off).' }
             403 { if ($Method -eq 'Get') { 'This API client may not read that: its API role needs Read Mobile Devices and Read Computers.' } else { 'This API client may not change devices: its API role needs Update Mobile Devices and Update Computers.' } }
             409 { "Jamf refused the change$(if ($said) { ": $said" } else { '.' })" }
-            0   { "Could not reach Jamf: $($_.Exception.Message)" }
-            default { "Jamf said ($code)$(if ($said) { ": $said" } else { ": $($_.Exception.Message)" })" }
+            0   { "Could not reach Jamf: $($w.Message)" }
+            default { "Jamf said ($code)$(if ($said) { ": $said" } else { ": $($w.Message)" })" }
         }
         $err = New-Object System.Exception($msg)
         $err.Data['Status'] = $code

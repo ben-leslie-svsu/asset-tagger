@@ -269,6 +269,23 @@ XCheck '  hidden for the others' (-not (XIsOn $u.Retry))
 $script:FakeDevs['g2'].annotatedAssetId = $s2
 Set-GoogleCacheDevice (ConvertTo-GoogleDevice $script:FakeDevs['g2'])
 
+# ---- Bulk return: Chromebooks from before the station come in as spares
+Write-Host "`n--- bulk return from Workspace"
+$script:FakeDevs['w7'] = New-FakeDev 'w7' 'WSDEV0007' 'WS-1007' 'ACTIVE' $fisherTop 'G-USER-7'
+Set-ScanMode 'CheckIn' -Quiet
+$miBulkReturn.Checked = $true
+$script:BulkReturnCount = 0
+Invoke-Scan 'WSDEV0007'
+XCheck 'bulk return: added as a spare, Google left alone' ($lblStatus.Text -eq 'ADDED AS A SPARE' -and $script:AssignedById['WS-1007'] -eq 'WSDEV0007' -and (Test-SpareDevice 'WS-1007') -and -not $script:IssuedByAsset.ContainsKey('WS-1007') -and $script:FakeDevs['w7'].annotatedUser -eq 'G-USER-7' -and $script:BulkReturnCount -eq 1) (XBan)
+XCheck '  its row says Spare' ($script:ItemById.ContainsKey('WS-1007') -and $script:ItemById['WS-1007'].SubItems[3].Text -in 'Available', 'Spare') "$(if ($script:ItemById.ContainsKey('WS-1007')) { $script:ItemById['WS-1007'].SubItems[3].Text })"
+Invoke-Scan 'WSDEV0007'
+XCheck '  scanned again: already a spare' ($lblStatus.Text -eq 'ALREADY IN' -and $lblStatusSub.Text -like '*already a spare*') (XBan)
+Initialize-Data
+XCheck '  still a spare after a restart' (Test-SpareDevice 'WS-1007')
+Invoke-Scan 'NOSUCHDEV99'
+XCheck '  unknown to Google too: not a tagged device' ($lblStatus.Text -eq 'NOT A TAGGED DEVICE') (XBan)
+$miBulkReturn.Checked = $false
+
 # ---- Update Google
 Write-Host "`n--- Update Google"
 Set-ScanMode 'CheckIn' -Quiet

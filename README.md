@@ -1754,6 +1754,10 @@ username, building, room and PO number: no MDM command, no delete.
   `$u.JamfDev`; `Refresh` relabels the button. `New-JamfUpdateDialog` (built,
   `$script:JamfUpd` with `Sync` / `DoSend`) shows `Get-JamfUpdatePlan` with a
   `Change` flag per row: a differing asset tag may be ticked to replace it.
+  The Building combo (Jamf's buildings, `(as above)`, `(clear it)`) and Room
+  box under the list go through `SetByHand`, which adds or changes the row
+  (note "Set here.") and puts it back as it was (`Orig`) when undone. The
+  right-hand heading (`$u.GoogleHead`) reads In Jamf for an iPad or Mac.
 - **Manage > Batch, Update Jamf (iPads and Macs)**: `Invoke-JamfBulkStationUpdate`
   (`Find-JamfDevice -Write`, the plan, `Send-JamfFields`; `New-BatchResult` /
   `Format-BatchResults`).
@@ -2023,6 +2027,10 @@ not only on devices tagged or imported here.
   query `asset_id:`), whatever the OU. A hand-out then adds it
   (`Add-WorkspaceDevice`: an `Assigned` row noted `from Google Workspace (<OU>)`)
   and carries on in `Invoke-HandOutDevice`. Check in adds it as available.
+  Bulk return (`Invoke-BulkReturnScan`, `-For BulkReturn`, checked as a
+  check-in) adds it and makes it a spare: `Set-DeviceCondition -Status Spare
+  -Added` (a `Spare` row in the condition log, which `Initialize-Conditions`
+  reads back into `$script:ReturnedAssets`, so any spare survives a restart).
 - **Safeguards** (`Get-WorkspaceCheck`; `Get-StationDeviceCheck` for station
   devices, re-checked live when signed in): only `ACTIVE`; Google's asset ID
   must equal the station's, appear on one Chromebook only, and - for a device
@@ -2144,6 +2152,36 @@ The **Recycle Chromebooks...** button at the top right of Manage (`btnRecycle`; 
   `Read-TypedConfirm` (type DEPROVISION). The reason defaults to "Replaced by
   the same model". The `Recycle` suite replaces both and Google.
 
+## Speed: compiled helpers and web calls (`02b-Native.ps1`)
+
+A few hot spots run as C# compiled with `Add-Type` (C# 5: no string
+interpolation, no `?.`). The compiled copy is kept in
+`lib\.native\AtsNative-<hash>.dll` (git-ignored; the hash is of the source, so
+an edit compiles a new one). If it can't be compiled the station works as
+before, just slower (`$script:NativeReady` is false).
+
+- `[AssetTagger.Native.Csv]::ReadTable(path, columns)`: rows as
+  case-insensitive hashtables, every value a string, the same as `Import-Csv`
+  (BOM, quotes, doubled quotes, line breaks in quotes, blank lines, short rows,
+  spaces before a field dropped). `Read-CsvTable` uses it when ready. Used for
+  the Google copy and the enrolled list.
+- `[AssetTagger.Native.Index]::BuildGoogle(rows)`: the Google copy's BySerial
+  and ByAsset indexes (upper case; ByAsset leaves out deprovisioned).
+- `Invoke-WebCall`: every Google and Jamf request (`Invoke-GoogleRequest`,
+  `Invoke-JamfRequest`) runs on a background runspace while
+  `[AssetTagger.Native.Pump]::Wait` lets the windows repaint. Only paint
+  messages are handled during the wait, so clicks and scans stay queued and run
+  afterwards, in order; nothing re-enters. A request that went out is never
+  sent again inline. `$script:WebInline = $true` runs them inline.
+- The list rows (`Update-RowItem`, `Get-RowHay`, `Set-RowStyle -Known`) read
+  the station's tables directly instead of calling `Get-DeviceType`,
+  `Get-DeviceCondition`, `Test-SpareDevice` and the like per row: a
+  PowerShell function call costs more than the look-up. Same rules; change
+  them in both places.
+
+The `Native` suite checks the CSV reader against `Import-Csv`, the index, and
+web calls against a throwaway server on 127.0.0.1.
+
 ## Folder layout
 
 ```
@@ -2238,6 +2276,7 @@ would:
 |---|---|
 | `01-Config.ps1` | Settings, file locations, the `-UiTest` sandbox, design-file folders, label profiles |
 | `02-Records.ps1` | Reading and writing the logs and the pool; the record check |
+| `02b-Native.ps1` | Compiled helpers (C#): the fast CSV reader, the Google index, web calls off the window's thread |
 | `03-OldList.ps1` | Importing existing devices, partly-imported follow-ups, Undo last import |
 | `04-Devices.ps1` | Replacement labels, reassigning, students (hand out, check in), device condition, schools and device places |
 | `05-Backup.ps1` | Local and off-machine backups |

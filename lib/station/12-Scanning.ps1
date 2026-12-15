@@ -744,7 +744,7 @@ function Invoke-HandOutScan([string]$Value) {
 
 function Get-BulkReturnText {
     $n = if ($script:BulkReturnCount) { " Checked in this session: $($script:BulkReturnCount)." } else { '' }
-    return "Scan each device coming back - no student scan. A Not collected device becomes a spare; one still checked out is checked in (the log notes the student was not scanned). Untick Bulk return when the pile is done.$n"
+    return "Scan each device coming back - no student scan. A Not collected device becomes a spare; one still checked out is checked in (the log notes the student was not scanned); a Chromebook in Google Workspace the station doesn't have is added as a spare. Untick Bulk return when the pile is done.$n"
 }
 
 function Invoke-BulkReturnScan([string]$Value) {
@@ -757,7 +757,9 @@ function Invoke-BulkReturnScan([string]$Value) {
             Set-Status 'SCAN THE DEVICE' "Bulk return needs only the device. $(Format-Student $stu) was not used. Nothing changed." 'warn'
             return
         }
-        Set-Status 'NOT A TAGGED DEVICE' "'$Value' is not an asset tag or serial of a device this station has tagged. Nothing was checked in." 'error'
+        # A Chromebook in Google Workspace from before the station: added as a spare.
+        if (Invoke-WorkspaceScan $Value 'BulkReturn') { return }
+        Set-Status 'NOT A TAGGED DEVICE' "'$Value' is not an asset tag or serial of a device this station has, and not a Chromebook in Google either. Nothing was checked in." 'error'
         return
     }
     if (${function:Test-WrongWorkType} -and (Test-WrongWorkType $d.AssetId)) { return }

@@ -1,4 +1,4 @@
-﻿# Part of the Asset Tagging Station - dot-sourced by Scan-And-Print.ps1, in order.
+# Part of the Asset Tagging Station - dot-sourced by Scan-And-Print.ps1, in order.
 # Google Admin: sign-in, a look-up of a Chromebook by serial, and Update
 # Google for one Chromebook at a time. Not run on its own.
 
@@ -184,20 +184,16 @@ function Invoke-GoogleRequest {
     Enable-Tls12
     $h = @{}
     if ($Token) { $h['Authorization'] = "Bearer $Token" }
-    try {
-        if ($Json) {
-            $bytes = [Text.Encoding]::UTF8.GetBytes(($Body | ConvertTo-Json -Compress -Depth 5))
-            return Invoke-RestMethod -Method $Method -Uri $Uri -Headers $h -Body $bytes -ContentType 'application/json; charset=utf-8' -TimeoutSec 30 -UseBasicParsing
-        }
-        if ($null -ne $Body) {
-            return Invoke-RestMethod -Method $Method -Uri $Uri -Headers $h -Body $Body -ContentType 'application/x-www-form-urlencoded' -TimeoutSec 30 -UseBasicParsing
-        }
-        return Invoke-RestMethod -Method $Method -Uri $Uri -Headers $h -TimeoutSec 30 -UseBasicParsing
-    } catch {
-        $code = 0
-        try { $code = [int]$_.Exception.Response.StatusCode } catch { }
+    # Off the window's thread (Invoke-WebCall, 02b-Native.ps1): it keeps painting.
+    $w = if ($Json) { Invoke-WebCall -Method $Method -Uri $Uri -Headers $h -Body ([Text.Encoding]::UTF8.GetBytes(($Body | ConvertTo-Json -Compress -Depth 5))) -ContentType 'application/json; charset=utf-8' }
+         elseif ($null -ne $Body) { Invoke-WebCall -Method $Method -Uri $Uri -Headers $h -Body $Body -ContentType 'application/x-www-form-urlencoded' }
+         else { Invoke-WebCall -Method $Method -Uri $Uri -Headers $h }
+    # A JSON list comes back as one list, as Invoke-RestMethod gave it.
+    if ($w.Ok) { if ($w.Result -is [array]) { return ,$w.Result }; return $w.Result }
+    & {
+        $code = [int]$w.Code
         $msg = ''
-        $raw = "$($_.ErrorDetails.Message)"
+        $raw = "$($w.Details)"
         if ($raw) {
             try {
                 $e = $raw | ConvertFrom-Json
@@ -205,7 +201,7 @@ function Invoke-GoogleRequest {
                 elseif ($e.error.message) { $msg = [string]$e.error.message }
             } catch { $msg = '' }
         }
-        if (-not $msg) { $msg = $_.Exception.Message }
+        if (-not $msg) { $msg = $w.Message }
         $err = New-Object System.Exception("Google said ($code): $msg")
         $err.Data['Status'] = $code
         $err.Data['GoogleMessage'] = $msg

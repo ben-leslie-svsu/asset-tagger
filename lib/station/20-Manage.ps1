@@ -441,7 +441,8 @@ function New-ManageWindow {
     $txtSt = New-ManText $pDev 'txtStation' 10 92 420 254 -Multi -ReadOnly -MonoSize 9
     $bMaint = New-ManButton $pDev 'btnDevMaint' 'Log maintenance...' 10 352 136
     $bTouch = New-ManButton $pDev 'btnDevTouches' 'Touch history' 152 352 112
-    $null = New-ManLabel $pDev 'In Google Admin' 438 72 300 -Bold
+    # 'In Jamf' for an iPad or Mac (DoFind).
+    $lblGd = New-ManLabel $pDev 'In Google Admin' 438 72 300 -Bold
     $txtGd = New-ManText $pDev 'txtGoogleDevice' 438 92 418 290 -Multi -ReadOnly -MonoSize 9
     $bUpd = New-ManButton $pDev 'btnDevUpdate' 'Update Google...' 10 390 128
     $bIn = New-ManButton $pDev 'btnDevCartIn' 'Put in cart...' 144 390 112
@@ -558,7 +559,7 @@ function New-ManageWindow {
 
     $script:ManUi = @{
         Form = $dlg; Who = $who; Google = $btnG; Recycle = $btnRec; AuditAll = $btnAud; Tabs = $tabs; Close = $close
-        Dev = $txtDev; Find = $btnFind; Station = $txtSt; GoogleDev = $txtGd; DevResult = $txtDr
+        Dev = $txtDev; Find = $btnFind; Station = $txtSt; GoogleDev = $txtGd; GoogleHead = $lblGd; DevResult = $txtDr
         DevUpdate = $bUpd; DevCartIn = $bIn; DevCartOut = $bOut; DevDisable = $bDis; DevReenable = $bRe; DevDeprovision = $bDep; DevWipeUsers = $bWipe; DevReboot = $bBoot; DevMaint = $bMaint; DevTouches = $bTouch
         Carts = $lvC; CartNew = $bNew; CartEdit = $bEdit; CartDelete = $bDel; CartLabels = $bLab; Slots = $lvS; SlotOut = $bSOut
         CartScan = $txtCs; CartSlot = $numS; CartPut = $bPut; Audit = $txtAu; AuditRun = $bAud; AuditClear = $bAuC; CartResult = $txtCr
@@ -600,6 +601,7 @@ function New-ManageWindow {
     $script:ManUi.DoFind = {
         $u = $script:ManUi
         $u.Target = $null; $u.Live = $null; $u.JamfDev = $null; $u.DevResult.Text = ''
+        $u.GoogleHead.Text = 'In Google Admin'
         $v = $u.Dev.Text.Trim()
         if (-not $v) { $u.Station.Text = ''; $u.GoogleDev.Text = ''; & $u.Refresh; return }
         $t = Resolve-ManageTarget $v
@@ -612,6 +614,7 @@ function New-ManageWindow {
         elseif ($t.Tagged -and ${function:Test-DeviceUsesGoogle} -and -not (Test-DeviceUsesGoogle $t.AssetId)) {
             # An iPad or Mac: Jamf's side instead, when signed in to Jamf (26-Jamf.ps1).
             $ty = Get-DeviceType $t.AssetId
+            if (${function:Test-JamfType} -and (Test-JamfType $ty)) { $u.GoogleHead.Text = 'In Jamf' }
             if (${function:Test-JamfType} -and (Test-JamfType $ty) -and (Test-JamfReady)) {
                 & $u.Say $u.GoogleDev 'Looking it up in Jamf...'
                 try {

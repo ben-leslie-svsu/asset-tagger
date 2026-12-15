@@ -1232,7 +1232,11 @@ function Initialize-Conditions {
         if (-not $a) { continue }
         if ("$($r.Status)" -in $script:ConditionStatuses) {
             $script:ConditionByAsset[$a] = @{ Status = "$($r.Status)"; Serial = "$($r.Serial)"; Note = "$($r.Notes)"; At = "$($r.TimestampUtc)"; By = "$($r.Operator)" }
-        } else { $script:ConditionByAsset.Remove($a) | Out-Null }
+        } else {
+            $script:ConditionByAsset.Remove($a) | Out-Null
+            # Put back as a spare: still a spare after a restart (Set-DeviceCondition).
+            if ("$($r.Status)" -eq 'Spare' -and $null -ne $script:ReturnedAssets) { $script:ReturnedAssets[$a] = $true }
+        }
     }
 }
 
@@ -1275,7 +1279,9 @@ function Format-DeviceCondition($Condition) {
 function Set-DeviceCondition {
     # Takes a device out of service (Broken, Decommissioned) or puts it back
     # (Spare). Only for a device nobody has. Returns @{ Main; Sub; Kind }.
-    param([string]$AssetId, [string]$Status, [string]$Note = '')
+    # -Added: a device just added to the station (Bulk return from Google
+    # Workspace) is made a spare though it was never out of service.
+    param([string]$AssetId, [string]$Status, [string]$Note = '', [switch]$Added)
     $a = "$AssetId".Trim()
     if ($Status -notin @('Broken', 'Decommissioned', 'NotCollected', 'Spare')) { throw "Unknown device status '$Status'." }
     if (-not $script:AssignedById.ContainsKey($a)) { throw "$a is not on a tagged device." }
@@ -1284,7 +1290,7 @@ function Set-DeviceCondition {
         throw "$a is with $($h.Name) ($($h.StudentId)). Check it in first."
     }
     $cur = Get-DeviceCondition $a
-    if ($Status -eq 'Spare' -and -not $cur) { throw "$a is already in service." }
+    if ($Status -eq 'Spare' -and -not $cur -and -not $Added) { throw "$a is already in service." }
     if ($cur -and $cur.Status -eq $Status) { throw "$a is already marked $((Get-ConditionLabel $Status).ToLowerInvariant())." }
     $wasOut = ($cur -and $cur.Status -eq 'NotCollected')
     $sn = [string]$script:AssignedById[$a]

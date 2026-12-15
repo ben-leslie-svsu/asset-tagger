@@ -763,7 +763,7 @@ that) and fills in as you scan. Your scanning still goes to the main window.</p>
 column.</p>
 <h3 id="bulkreturn">Bulk return (a pile of old devices)</h3>
 <p>For checking in a stack of devices without scanning each student - usually the old devices after a
-<a href="#bulkswap">bulk hand-out</a>:</p>
+<a href="#bulkswap">bulk hand-out</a>, or a pile of spare Chromebooks from before the station:</p>
 <ol>
   <li>In <span class="btn">Check in</span>, tick the <strong>Bulk return</strong> box at the top right of the main
       window, or use <strong>Setup &rarr; Bulk return: check devices in without the student</strong> from any mode. The box turns amber while it's on. The station switches to
@@ -776,6 +776,12 @@ column.</p>
           student wasn't scanned;</li>
       <li>a device handed out <strong>today</strong>: refused with <strong>HANDED OUT TODAY</strong> - it's probably a
           new one in the wrong pile. To check it in, turn bulk return off and scan it with the student;</li>
+      <li>a Chromebook in Google Workspace that the station doesn't have yet (one deployed before the station):
+          <strong>ADDED AS A SPARE</strong>. It is added to the station and is a <strong>Spare</strong>, ready to hand
+          out. Google is left as it is. The same checks as a hand-out apply: it must be active in Google and have an
+          asset ID there that no other device has; otherwise it is refused and goes on the reconciliation report.
+          A Chromebook with no asset ID in Google needs one first (tag it, or fill in the asset ID in the Admin
+          console);</li>
       <li>a spare, broken or decommissioned device, or one never handed out: nothing changes.</li>
     </ul></li>
   <li>If one is damaged, press <span class="btn">Broken...</span> or <span class="btn">Decommission...</span> on the
@@ -1115,13 +1121,18 @@ Chromebook from Google first, asks before it does anything, and is written to <c
 <h3 id="manage-device">Device: one Chromebook</h3>
 <p>Scan or type an asset tag or serial and press <kbd>Enter</kbd>. The left side is the station's record (status,
 who has it, its cart and slot, its last hand-out or check-in); the right side is Google's (status, OU, asset ID,
-location, user, ChromeOS version, the date its automatic updates end, last sync). The buttons:</p>
+location, user, ChromeOS version, the date its automatic updates end, last sync). For an iPad or Mac the right side
+is headed <strong>In Jamf</strong> and shows Jamf's record instead. The buttons:</p>
 <ul>
   <li><span class="btn">Update Google...</span>: the same window as in <a href="#google-update">Update Google</a>. For an
       iPad or Mac that Jamf has, the button is <span class="btn">Update Jamf...</span> instead (it needs the Jamf update
       client): each field as Jamf has it beside what the station would set, ticked when it would be sent (see
       <a href="#jamfupdate">Update Jamf</a>). A different asset tag in Jamf can be ticked to replace it with the station's;
-      check the label first. Nothing is sent until <span class="btn">Send to Jamf</span>.</li>
+      check the label first. To set the building or room yourself (for a device that isn't in a cart and hasn't
+      been handed out, or to correct what the station would send), pick a <strong>Building</strong> under the list
+      (the buildings Jamf has, or <em>(clear it)</em>) or type a <strong>Room</strong>: each becomes a ticked row.
+      Put the building back to <em>(as above)</em> or empty the room box to undo it. Nothing is sent until
+      <span class="btn">Send to Jamf</span>.</li>
   <li><span class="btn">Put in cart...</span> and <span class="btn">Take out of cart</span>: see <a href="#carts">Carts</a>.</li>
   <li><span class="btn">Disable</span>: for a lost or stolen Chromebook. It shows a "disabled" screen and can't be used
       until you press <span class="btn">Re-enable</span>. Nothing on it is wiped. The <strong>Notes</strong> box is for
