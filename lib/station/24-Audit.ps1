@@ -86,7 +86,9 @@ function Get-TouchRows {
     $hit = { param($a, $s) (-not $one) -or ($AssetId -and "$a" -eq $AssetId) -or ($sk -and "$s".Trim().ToUpperInvariant() -eq $sk) }
     $out = New-Object System.Collections.ArrayList
     $add = { param($When, $Kind, $What, $By, $Note, $A, $S) [void]$out.Add([pscustomobject]@{ When = "$When"; Kind = $Kind; What = $What; By = "$By"; Note = "$Note"; AssetId = "$A"; Serial = "$S" }) }
-    $read = { param($p) if ($p -and (Test-Path -LiteralPath $p)) { @(Import-Csv -LiteralPath $p) } else { @() } }
+    # One device: only its rows are read in (Find-CsvRows), so a look-up
+    # doesn't slow down as the logs grow. $hit still checks each one.
+    $read = { param($p) if ($p -and (Test-Path -LiteralPath $p)) { if ($one) { @(Find-CsvRows $p $AssetId $sk) } else { @(Import-CsvFile $p) } } else { @() } }
     foreach ($r in (& $read $script:AssignPath)) {
         if (-not (& $hit $r.AssetID $r.Serial)) { continue }
         $w = switch ("$($r.Status)") { 'Assigned' { 'Tagged' } 'Reprint' { 'Label reprinted' } 'Void' { 'Tag voided' } default { "$($r.Status)" } }
@@ -419,7 +421,7 @@ function Get-SavedAudits {
     if (-not (Test-Path -LiteralPath $script:AuditsDir)) { return @() }
     $files = @(Get-ChildItem -LiteralPath $script:AuditsDir -Filter 'audit-*.csv' -File | Sort-Object Name -Descending)
     foreach ($f in $files) {
-        $rows = @(Import-Csv -LiteralPath $f.FullName)
+        $rows = @(Import-CsvFile $f.FullName)
         $when = [datetime]::MinValue
         $ok = [datetime]::TryParseExact(($f.BaseName -replace '^audit-', ''), 'yyyyMMdd-HHmmss', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::None, [ref]$when)
         [pscustomobject]@{ Path = $f.FullName; Name = $f.Name; When = $(if ($ok) { $when } else { $f.LastWriteTime }); Devices = $rows.Count
@@ -432,7 +434,7 @@ function Read-AuditFile([string]$Path) {
     # A saved audit as the window's rows, as they were when scanned (no
     # look-up). A device scanned twice in it shows once, as last scanned.
     $by = [ordered]@{}
-    foreach ($r in @(Import-Csv -LiteralPath $Path)) {
+    foreach ($r in @(Import-CsvFile $Path)) {
         $a = "$($r.AssetID)".Trim(); $s = "$($r.Serial)".Trim()
         $key = if ($a) { "A|$a" } else { "S|$($s.ToUpperInvariant())" }
         $t = @{ Input = $(if ($a) { $a } else { $s }); AssetId = $a; Serial = $s; Tagged = [bool]$a; Note = '' }

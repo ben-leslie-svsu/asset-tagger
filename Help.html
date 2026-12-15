@@ -500,10 +500,14 @@ is.</p>
   <li><strong>Only active Chromebooks.</strong> A disabled or deprovisioned one is refused (<strong>NOT ACTIVE IN
       GOOGLE</strong>): re-enable it in Manage first.</li>
   <li><strong>The asset IDs must agree.</strong> When Google has a different asset ID from the station's, or the same
-      asset ID on two Chromebooks, nothing is done (<strong>ASSET ID MISMATCH</strong>). A Chromebook the station
-      doesn't know must have an asset ID in Google (<strong>NO ASSET ID IN GOOGLE</strong>). Each of these goes on
-      the <a href="#manage-reports">Needs reconciling</a> report. A refusal from the copy is checked again in Google
-      itself, so one you've just fixed goes through.</li>
+      asset ID on two Chromebooks, nothing is done (<strong>ASSET ID MISMATCH</strong>, <strong>ASSET ID ON 2
+      DEVICES</strong>). A Chromebook the station doesn't know must have an asset ID in Google (<strong>NO ASSET ID
+      IN GOOGLE</strong>). Each of these goes on the <a href="#manage-reports">Needs reconciling</a> report. When
+      you're signed in, the station reads the scanned Chromebook again from Google before deciding, and every other
+      Chromebook with its asset ID too, and puts what Google says into the saved copy. So a fix made in the Admin
+      console counts at once, with no <span class="btn">Refresh from Google</span>. For example, when two Chromebooks
+      had the same asset ID and you changed one of them, the other now scans in. If Google can't be reached, the
+      saved copy decides.</li>
   <li><strong>Outside the school's OU (and any others ticked), you're asked.</strong> <em>... is in &lt;OU&gt; in
       Google, not in &lt;the OUs listed&gt;. Hand it out anyway?</em> Yes hands it out (and, with Update Google, moves it to the student's
       OU); No changes nothing and keeps the student waiting.</li>

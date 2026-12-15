@@ -430,7 +430,7 @@ function Initialize-Students {
     if ($script:StudentsPath -and (Test-Path -LiteralPath $script:StudentsPath)) {
         $first = "$(Get-Content -LiteralPath $script:StudentsPath -TotalCount 1)"
         $script:RosterFromGoogle = ($first -split ',' | ForEach-Object { $_.Trim('"', ' ', [char]0xFEFF) }) -contains 'OU'
-        foreach ($r in @(Import-Csv -LiteralPath $script:StudentsPath)) {
+        foreach ($r in @(Import-CsvFile $script:StudentsPath)) {
             $id = "$($r.StudentID)".Trim()
             if ($id -ne '' -and -not $script:Roster.ContainsKey($id)) {
                 $script:Roster[$id] = "$($r.Name)".Trim()
@@ -451,7 +451,7 @@ function Initialize-Students {
     $script:FlaggedAssets = @{}
     $script:ReturnedAssets = @{}
     if ($script:IssuePath -and (Test-Path -LiteralPath $script:IssuePath)) {
-        foreach ($r in @(Import-Csv -LiteralPath $script:IssuePath)) {
+        foreach ($r in @(Import-CsvFile $script:IssuePath)) {
             $a = "$($r.AssetID)"
             switch ("$($r.Action)") {
                 'Issued'   { $script:IssuedByAsset[$a] = @{ StudentId = "$($r.StudentID)"; Name = "$($r.StudentName)"; At = "$($r.TimestampUtc)" }; $script:FlaggedAssets.Remove($a) | Out-Null; $script:ReturnedAssets.Remove($a) | Out-Null }
@@ -538,7 +538,7 @@ function Get-DeviceHistory([string]$AssetId) {
     $list = New-Object System.Collections.ArrayList
     if (-not $script:IssuePath -or -not (Test-Path -LiteralPath $script:IssuePath)) { return @() }
     $open = $null
-    foreach ($r in @(Import-Csv -LiteralPath $script:IssuePath)) {
+    foreach ($r in @(Import-CsvFile $script:IssuePath)) {
         if ("$($r.AssetID)" -ne "$AssetId") { continue }
         switch ("$($r.Action)") {
             'Issued' {
@@ -723,7 +723,7 @@ function Initialize-Schools {
     $script:SchoolProblems = @()
     if (-not $script:SchoolsPath -or -not (Test-Path -LiteralPath $script:SchoolsPath)) { return }
     $row = 1
-    foreach ($r in @(Import-Csv -LiteralPath $script:SchoolsPath)) {
+    foreach ($r in @(Import-CsvFile $script:SchoolsPath)) {
         $row++
         $s = "$($r.School)".Trim(); $ou = "$($r.OU)".Trim()
         if (-not $s) { continue }
@@ -842,7 +842,7 @@ function Initialize-Places {
     # The last row of device-places.csv for each device.
     $script:PlaceByAsset = @{}
     if (-not $script:PlacesPath -or -not (Test-Path -LiteralPath $script:PlacesPath)) { return }
-    foreach ($r in @(Import-Csv -LiteralPath $script:PlacesPath)) {
+    foreach ($r in @(Import-CsvFile $script:PlacesPath)) {
         $script:PlaceByAsset["$($r.AssetID)"] = @{ StudentId = "$($r.StudentID)"; Action = "$($r.Action)"; School = "$($r.School)"; Location = "$($r.Location)"; OU = "$($r.OU)"; At = "$($r.TimestampUtc)" }
     }
 }
@@ -887,7 +887,7 @@ function Set-StageSchool([string]$Name) {
 function Initialize-Staging {
     $script:StagedByAsset = @{}
     if (-not $script:StagingPath -or -not (Test-Path -LiteralPath $script:StagingPath)) { return }
-    foreach ($r in @(Import-Csv -LiteralPath $script:StagingPath)) {
+    foreach ($r in @(Import-CsvFile $script:StagingPath)) {
         $a = "$($r.AssetID)".Trim()
         if (-not $a) { continue }
         if ("$($r.School)".Trim()) { $script:StagedByAsset[$a] = @{ School = "$($r.School)".Trim(); At = "$($r.TimestampUtc)" } }
@@ -1227,7 +1227,7 @@ $script:ConditionStatuses = @('Broken', 'Decommissioned', 'NotCollected')
 function Initialize-Conditions {
     $script:ConditionByAsset = @{}
     if (-not $script:ConditionPath -or -not (Test-Path -LiteralPath $script:ConditionPath)) { return }
-    foreach ($r in @(Import-Csv -LiteralPath $script:ConditionPath)) {
+    foreach ($r in @(Import-CsvFile $script:ConditionPath)) {
         $a = "$($r.AssetID)".Trim()
         if (-not $a) { continue }
         if ("$($r.Status)" -in $script:ConditionStatuses) {
@@ -1399,11 +1399,11 @@ function Get-ReturnUndo([string]$AssetId) {
     $sn = [string]$script:AssignedById[$a]
     $lastIss = $null
     if ($script:IssuePath -and (Test-Path -LiteralPath $script:IssuePath)) {
-        foreach ($r in @(Import-Csv -LiteralPath $script:IssuePath)) { if ("$($r.AssetID)" -eq $a) { $lastIss = $r } }
+        foreach ($r in @(Import-CsvFile $script:IssuePath)) { if ("$($r.AssetID)" -eq $a) { $lastIss = $r } }
     }
     $lastCond = $null; $prevCond = $null
     if ($script:ConditionPath -and (Test-Path -LiteralPath $script:ConditionPath)) {
-        foreach ($r in @(Import-Csv -LiteralPath $script:ConditionPath)) {
+        foreach ($r in @(Import-CsvFile $script:ConditionPath)) {
             if ("$($r.AssetID)" -eq $a -and "$($r.Serial)" -eq $sn) { $prevCond = $lastCond; $lastCond = $r }
         }
     }
@@ -1523,7 +1523,7 @@ function Get-HandOutUndo([string]$AssetId) {
     $h = $script:IssuedByAsset[$a]
     $u = @{ AssetId = $a; Serial = [string]$script:AssignedById[$a]; StudentId = [string]$h.StudentId; Name = [string]$h.Name
             At = [string]$h.At; Swapped = @(); From = $null; Why = '' }
-    $rows = @(if ($script:IssuePath -and (Test-Path -LiteralPath $script:IssuePath)) { Import-Csv -LiteralPath $script:IssuePath })
+    $rows = @(if ($script:IssuePath -and (Test-Path -LiteralPath $script:IssuePath)) { Import-CsvFile $script:IssuePath })
     # The Issued row that gave it to them, and the row before it for this device.
     $iA = -1; $prevA = $null
     for ($i = 0; $i -lt $rows.Count; $i++) {
@@ -1601,7 +1601,7 @@ function Get-TodayHandOuts {
     $styles = [System.Globalization.DateTimeStyles]::AssumeUniversal -bor [System.Globalization.DateTimeStyles]::AdjustToUniversal
     $inv = [System.Globalization.CultureInfo]::InvariantCulture
     $open = @{}; $replaced = @{}; $n = 0
-    foreach ($r in @(Import-Csv -LiteralPath $script:IssuePath)) {
+    foreach ($r in @(Import-CsvFile $script:IssuePath)) {
         $a = "$($r.AssetID)"; $sid = "$($r.StudentID)"; $note = "$($r.Notes)"
         $t = [DateTime]::MinValue
         $ok = [DateTime]::TryParse("$($r.TimestampUtc)", $inv, $styles, [ref]$t)

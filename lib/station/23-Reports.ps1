@@ -204,7 +204,7 @@ function Get-StudentDeviceHistory([string]$StudentId) {
     $list = New-Object System.Collections.ArrayList
     if (-not $script:IssuePath -or -not (Test-Path -LiteralPath $script:IssuePath)) { return @() }
     $open = @{}
-    foreach ($r in @(Import-Csv -LiteralPath $script:IssuePath)) {
+    foreach ($r in @(Import-CsvFile $script:IssuePath)) {
         if ("$($r.StudentID)".Trim() -ne $StudentId) { continue }
         $a = "$($r.AssetID)"
         switch ("$($r.Action)") {

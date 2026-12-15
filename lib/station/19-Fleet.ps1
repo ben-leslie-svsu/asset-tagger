@@ -247,7 +247,7 @@ function Get-GoogleLastCommand($Device) {
     # there is none or Google can't be asked. Never throws.
     try {
         if (-not "$($Device.DeviceId)" -or -not (Test-Path -LiteralPath $script:GoogleChangesPath)) { return '' }
-        $last = @(Import-Csv -LiteralPath $script:GoogleChangesPath | Where-Object { $_.Field -eq 'Command' -and $_.DeviceID -eq "$($Device.DeviceId)" -and $_.Result -like 'sent (command *)' }) | Select-Object -Last 1
+        $last = @(Import-CsvFile $script:GoogleChangesPath | Where-Object { $_.Field -eq 'Command' -and $_.DeviceID -eq "$($Device.DeviceId)" -and $_.Result -like 'sent (command *)' }) | Select-Object -Last 1
         if (-not $last) { return '' }
         $id = ([regex]::Match("$($last.Result)", '\(command (\d+)\)')).Groups[1].Value
         if (-not $id) { return '' }
@@ -438,7 +438,7 @@ function Read-GoogleDeviceCache {
     }
     # Written out, not a loop over the columns: thousands of rows. Keep in step
     # with $script:GoogleCacheColumns.
-    $list = foreach ($r in @(Import-Csv -LiteralPath $script:GoogleDevicesPath)) {
+    $list = foreach ($r in @(Import-CsvFile $script:GoogleDevicesPath)) {
         @{ DeviceId = "$($r.DeviceId)"; Serial = "$($r.Serial)"; AssetId = "$($r.AssetId)"; Location = "$($r.Location)"; User = "$($r.User)"
            OU = "$($r.OU)"; Status = "$($r.Status)"; Model = "$($r.Model)"; OsVersion = "$($r.OsVersion)"; AutoUpdateThrough = "$($r.AutoUpdateThrough)"
            LastSync = "$($r.LastSync)"; Enrolled = "$($r.Enrolled)"; LastUser = "$($r.LastUser)"

@@ -134,7 +134,7 @@ function Set-GoogleCacheDevice($Device) {
         }
     } else {
         # An older copy with other columns: rewritten in full, the slow way.
-        foreach ($r in @(Import-Csv -LiteralPath $p)) {
+        foreach ($r in @(Import-CsvFile $p)) {
             if (($did -and "$($r.DeviceId)" -eq $did) -or (ConvertTo-SerialKey $r.Serial) -eq $sk) {
                 if (-not "$($dv['LastUser'])") { $dv['LastUser'] = "$($r.LastUser)" }
                 continue
@@ -649,6 +649,49 @@ function Get-WorkspaceCheck {
     return $r
 }
 
+function Update-GoogleCopyForCheck($Device) {
+    <#
+        Before a scan is allowed or refused on the saved copy's word: when
+        signed in and Google is reachable, the scanned Chromebook is read again
+        from Google, and so is every other Chromebook with its asset ID (in
+        Google now, and in the copy), and each goes into the copy. An asset ID
+        changed in the Admin console since the copy was read - one of two
+        Chromebooks that had the same one, say - then counts at once, without
+        a full Refresh from Google. Returns @{ Device (as Google has it now,
+        else as given); Many (the Chromebooks Google has with its asset ID, or
+        $null when not asked); Live (whether Google answered) }.
+    #>
+    $out = @{ Device = $Device; Many = $null; Live = $false }
+    if (-not $Device -or -not (Read-GoogleSignIn) -or (Test-GoogleUnreachable)) { return $out }
+    try {
+        # Assigned, not @(...): these return their list as one object.
+        $hits = Find-GoogleDevice ([string]$Device.Serial)
+        $hits = @($hits)
+        if ($hits.Count -eq 1) { Set-GoogleCacheDevice $hits[0]; $out.Device = $hits[0] }
+        $ga = "$($out.Device.AssetId)".Trim()
+        if ($ga) {
+            $same = Find-GoogleDeviceByAsset $ga -NoVariants
+            $same = @($same)
+            foreach ($h in $same) { Set-GoogleCacheDevice $h }
+            $seen = @{}; foreach ($h in $same) { $seen[(ConvertTo-SerialKey $h.Serial)] = $true }
+            # The copy's others with this asset ID that Google no longer lists
+            # under it: read again by serial (a few at most).
+            $ix = Get-WorkspaceIndex
+            $k = ConvertTo-SerialKey $ga
+            $copySame = if ($ix -and $ix.ByAsset.ContainsKey($k)) { @($ix.ByAsset[$k]) } else { @() }
+            $stale = @($copySame | Where-Object { $_ -and -not $seen.ContainsKey((ConvertTo-SerialKey $_.Serial)) } | Select-Object -First 10)
+            foreach ($o in $stale) {
+                $r = Find-GoogleDevice ([string]$o.Serial)
+                $r = @($r)
+                if ($r.Count -eq 1) { Set-GoogleCacheDevice $r[0] }
+            }
+            $out.Many = $same
+        }
+        $out.Live = $true
+    } catch { Register-GoogleFailure $_.Exception }
+    return $out
+}
+
 function Get-StationDeviceCheck {
     # The same checks for a device the station has: Google's record from the
     # copy. A refusal from the copy is checked again in Google itself when
@@ -661,16 +704,13 @@ function Get-StationDeviceCheck {
     if (-not $ix -or -not $ix.BySerial.ContainsKey($k)) { return @{ Title = ''; Text = ''; Log = ''; Question = '' } }
     $dev = $ix.BySerial[$k]
     $c = Get-WorkspaceCheck -AssetId $AssetId -Device $dev -For $For
-    if ($c.Title -and (Read-GoogleSignIn) -and -not (Test-GoogleUnreachable)) {
-        try {
-            $hits = Find-GoogleDevice $sn
-            $hits = @($hits)
-            if ($hits.Count -eq 1) {
-                Set-GoogleCacheDevice $hits[0]
-                $dev = $hits[0]
-                $c = Get-WorkspaceCheck -AssetId $AssetId -Device $dev -For $For
-            }
-        } catch { Register-GoogleFailure $_.Exception }
+    if ($c.Title) {
+        # Read again from Google: the device and any other with its asset ID.
+        $u = Update-GoogleCopyForCheck $dev
+        if ($u.Live) {
+            $dev = $u.Device
+            $c = Get-WorkspaceCheck -AssetId $AssetId -Device $dev -Many @($u.Many) -For $For
+        }
     }
     if ($c.Log) { Add-GoogleException -Device $dev -StationAsset $AssetId -Issue $c.Log }
     return $c
@@ -719,6 +759,13 @@ function Invoke-WorkspaceScan {
     if ($w.Error) {
         Set-Status 'NOT FOUND' "'$Value' is not a device of this station's, and Google could not be asked: $($w.Error) Nothing was done." 'error'
         return $true
+    }
+    if ($w.From -eq 'copy') {
+        # The copy may be older than a change in the Admin console: read it
+        # (and any other with its asset ID) again before adding it. Not
+        # signed in, or Google not reachable: the copy, as before.
+        $u = Update-GoogleCopyForCheck $w.Device
+        if ($u.Live) { $w.Device = $u.Device; if ($null -ne $u.Many) { $w.Many = @($u.Many) } else { $w.Many = @($u.Device) } }
     }
     $g = $w.Device
     # Bulk return is checked as a check-in is.
@@ -780,7 +827,7 @@ function Get-GooglePending {
     $key = [IO.File]::GetLastWriteTimeUtc($p).Ticks
     if ($script:GooglePendingCache -and $script:GooglePendingCache.Key -eq $key) { return $script:GooglePendingCache.Items }
     $out = @{}
-    foreach ($r in @(Import-Csv -LiteralPath $p)) {
+    foreach ($r in @(Import-CsvFile $p)) {
         $a = "$($r.AssetID)"
         if ("$($r.Result)" -eq 'pending') { $out[$a] = @{ AssetId = $a; Serial = "$($r.Serial)"; Action = "$($r.Action)"; At = "$($r.TimestampUtc)"; Error = "$($r.Error)" } }
         else { $out.Remove($a) }
@@ -817,7 +864,7 @@ function Get-GoogleSentIndex {
     $key = [IO.File]::GetLastWriteTimeUtc($p).Ticks
     if ($script:GoogleSentIndex -and $script:GoogleSentIndex.Key -eq $key) { return $script:GoogleSentIndex.ByAsset }
     $by = @{}
-    foreach ($r in @(Import-Csv -LiteralPath $p)) {
+    foreach ($r in @(Import-CsvFile $p)) {
         $a = "$($r.AssetID)"
         if (-not $a) { continue }
         $res = "$($r.Result)"
@@ -1184,7 +1231,7 @@ function Get-ReconcileRows {
     # Refused at a scan, and not in the copy (the copy speaks for those in it).
     if ($script:GoogleExceptionsPath -and (Test-Path -LiteralPath $script:GoogleExceptionsPath)) {
         $last = @{}
-        foreach ($e in @(Import-Csv -LiteralPath $script:GoogleExceptionsPath)) { $last[(ConvertTo-SerialKey $e.Serial)] = $e }
+        foreach ($e in @(Import-CsvFile $script:GoogleExceptionsPath)) { $last[(ConvertTo-SerialKey $e.Serial)] = $e }
         foreach ($k in @($last.Keys | Sort-Object)) {
             if ($inCopy.ContainsKey($k)) { continue }
             $e = $last[$k]

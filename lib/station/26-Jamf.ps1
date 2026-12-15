@@ -354,7 +354,7 @@ function Get-TagBatchText([string]$AssetId) {
     # The Batch / PO box's text when the device was tagged ('' if none, or an import note).
     if (-not $AssetId -or -not (Test-Path -LiteralPath $script:AssignPath)) { return '' }
     $n = ''
-    foreach ($r in @(Import-Csv -LiteralPath $script:AssignPath | Where-Object { $_.AssetID -eq $AssetId -and $_.Status -eq 'Assigned' })) { $n = "$($r.Notes)".Trim() }
+    foreach ($r in @(Find-CsvRows $script:AssignPath $AssetId)) { if ("$($r.AssetID)" -eq $AssetId -and $r.Status -eq 'Assigned') { $n = "$($r.Notes)".Trim() } }
     if ($n -like 'imported*' -or $n -match '\[import') { return '' }
     return $n
 }

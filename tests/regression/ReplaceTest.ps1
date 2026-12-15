@@ -1,4 +1,4 @@
-﻿#requires -Version 5.1
+#requires -Version 5.1
 <#
     Replace a label: the rules (Get-ReplacementPlan), the action
     (Invoke-LabelReplacement), the log replay, and the dialog itself - all the
@@ -32,7 +32,7 @@ function Get-FunctionText {
     throw "function $Name not closed"
 }
 
-foreach ($fn in @('ConvertTo-CsvField', 'Get-CleanSerial', 'Add-AssignmentRow', 'Initialize-Data',
+foreach ($fn in @('ConvertTo-CsvField', 'Import-CsvFile', 'Find-CsvRows', 'Get-CleanSerial', 'Add-AssignmentRow', 'Initialize-Data',
                   'Get-AssignmentHistory', 'Find-TaggedAssetId', 'Get-AssetIdMatch', 'Get-ReplacementPlan', 'Invoke-LabelReplacement',
                   'Show-ReplaceLabelDialog')) {
     . ([scriptblock]::Create((Get-FunctionText $src $fn)))

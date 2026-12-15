@@ -132,7 +132,7 @@ function Update-JamfDeviceCopy {
 function Read-JamfDeviceCopy {
     # @{ Devices; At (local time) }, or $null when there is no copy yet.
     if (-not (Test-Path -LiteralPath $script:JamfDevicesPath)) { return $null }
-    return @{ Devices = @(Import-Csv -LiteralPath $script:JamfDevicesPath); At = (Get-Item -LiteralPath $script:JamfDevicesPath).LastWriteTime }
+    return @{ Devices = @(Import-CsvFile $script:JamfDevicesPath); At = (Get-Item -LiteralPath $script:JamfDevicesPath).LastWriteTime }
 }
 
 $script:JamfStatusText = [ordered]@{

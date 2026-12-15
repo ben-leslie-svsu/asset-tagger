@@ -26,7 +26,7 @@ function Initialize-OldList {
     $script:OldBySerial = @{}
     $script:OldByAsset  = @{}
     if (-not $script:OldListPath -or -not (Test-Path -LiteralPath $script:OldListPath)) { return }
-    foreach ($r in @(Import-Csv -LiteralPath $script:OldListPath)) {
+    foreach ($r in @(Import-CsvFile $script:OldListPath)) {
         $e = @{ AssetId = "$($r.AssetID)".Trim(); Serial = "$($r.Serial)".Trim(); StudentId = "$($r.StudentID)".Trim()
                 StudentName = "$($r.StudentName)".Trim(); StudentText = "$($r.StudentText)".Trim(); Source = "$($r.Source)"; Row = "$($r.Row)" }
         if ($e.Source -like 'undone:*') {
@@ -423,10 +423,10 @@ function Initialize-ImportFollowUps {
     if (-not $script:ImportFollowUpPath -or -not (Test-Path -LiteralPath $script:ImportFollowUpPath)) { return }
     $undone = @{}
     if ($script:ImportLogPath -and (Test-Path -LiteralPath $script:ImportLogPath)) {
-        foreach ($r in @(Import-Csv -LiteralPath $script:ImportLogPath)) { if ("$($r.Action)" -eq 'Undone') { $undone["$($r.ImportId)"] = $true } }
+        foreach ($r in @(Import-CsvFile $script:ImportLogPath)) { if ("$($r.Action)" -eq 'Undone') { $undone["$($r.ImportId)"] = $true } }
     }
     $seen = @{}
-    foreach ($r in @(Import-Csv -LiteralPath $script:ImportFollowUpPath)) {
+    foreach ($r in @(Import-CsvFile $script:ImportFollowUpPath)) {
         if ($undone.ContainsKey("$($r.ImportId)")) { continue }
         $a0 = "$($r.AssetID)".Trim(); $s0 = "$($r.Serial)".Trim()
         $key = "$a0|$s0"
@@ -498,7 +498,7 @@ function Get-DeviceFollowUp([string]$Id) {
 function Get-LastImport {
     # The newest import that has not been undone, or $null.
     if (-not $script:ImportLogPath -or -not (Test-Path -LiteralPath $script:ImportLogPath)) { return $null }
-    $rows = @(Import-Csv -LiteralPath $script:ImportLogPath)
+    $rows = @(Import-CsvFile $script:ImportLogPath)
     $undone = @{}
     foreach ($r in $rows) { if ("$($r.Action)" -eq 'Undone') { $undone["$($r.ImportId)"] = $true } }
     for ($i = $rows.Count - 1; $i -ge 0; $i--) {
@@ -513,9 +513,9 @@ function Get-UndoImportPlan($Import) {
     $id = "$($Import.ImportId)"; $mark = "[import $id]"; $at = "$($Import.TimestampUtc)"
     $plan = @{ Import = $Import; Void = New-Object System.Collections.ArrayList; Return = New-Object System.Collections.ArrayList
                Waiting = New-Object System.Collections.ArrayList; Kept = New-Object System.Collections.ArrayList }
-    $assign = @(Import-Csv -LiteralPath $script:AssignPath)
-    $issues = if (Test-Path -LiteralPath $script:IssuePath) { @(Import-Csv -LiteralPath $script:IssuePath) } else { @() }
-    $conds  = if ($script:ConditionPath -and (Test-Path -LiteralPath $script:ConditionPath)) { @(Import-Csv -LiteralPath $script:ConditionPath) } else { @() }
+    $assign = @(Import-CsvFile $script:AssignPath)
+    $issues = if (Test-Path -LiteralPath $script:IssuePath) { @(Import-CsvFile $script:IssuePath) } else { @() }
+    $conds  = if ($script:ConditionPath -and (Test-Path -LiteralPath $script:ConditionPath)) { @(Import-CsvFile $script:ConditionPath) } else { @() }
     for ($i = 0; $i -lt $assign.Count; $i++) {
         $r = $assign[$i]
         if ("$($r.Status)" -ne 'Assigned' -or -not "$($r.Notes)".EndsWith($mark)) { continue }
@@ -541,7 +541,7 @@ function Get-UndoImportPlan($Import) {
         }
     }
     if ($script:OldListPath -and (Test-Path -LiteralPath $script:OldListPath)) {
-        foreach ($r in @(Import-Csv -LiteralPath $script:OldListPath)) {
+        foreach ($r in @(Import-CsvFile $script:OldListPath)) {
             if ("$($r.Source)" -ne "$($Import.Source)" -or "$($r.ImportedUtc)" -ne $at) { continue }
             $a = "$($r.AssetID)".Trim(); $s = "$($r.Serial)".Trim()
             $waiting = if ($s -and -not $a) { [bool](Get-OldSerialWaiting $s) } elseif ($a -and -not $s) { [bool](Get-OldAssetWaiting $a) } else { $false }

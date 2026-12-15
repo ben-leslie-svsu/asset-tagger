@@ -2033,7 +2033,11 @@ not only on devices tagged or imported here.
   reads back into `$script:ReturnedAssets`, so any spare survives a restart).
 - **Safeguards** (`Get-WorkspaceCheck`; `Get-StationDeviceCheck` for station
   devices, re-checked live when signed in): only `ACTIVE`; Google's asset ID
-  must equal the station's, appear on one Chromebook only, and - for a device
+  must equal the station's, appear on one Chromebook only (signed in, both
+  scan paths first call `Update-GoogleCopyForCheck`: the device by serial and
+  `asset_id:` from Google, and the copy's others with that asset ID re-read by
+  serial, all put into the copy, so an Admin console fix counts at once;
+  offline, the copy decides), and - for a device
   the station doesn't know - exist and not be one of the station's IDs;
   outside the listed OUs needs a Yes (`Read-SwapAnswer`). Refusals are logged
   in `data\google-exceptions.csv`.
@@ -2160,11 +2164,22 @@ interpolation, no `?.`). The compiled copy is kept in
 an edit compiles a new one). If it can't be compiled the station works as
 before, just slower (`$script:NativeReady` is false).
 
-- `[AssetTagger.Native.Csv]::ReadTable(path, columns)`: rows as
-  case-insensitive hashtables, every value a string, the same as `Import-Csv`
-  (BOM, quotes, doubled quotes, line breaks in quotes, blank lines, short rows,
-  spaces before a field dropped). `Read-CsvTable` uses it when ready. Used for
-  the Google copy and the enrolled list.
+- `[AssetTagger.Native.Csv]` parses by `Import-Csv`'s rules: UTF-8 unless a
+  BOM says otherwise; spaces and tabs before a field dropped; a quote opens a
+  quoted field only at its start (inside an unquoted field it is an ordinary
+  character); after the closing quote, spaces before the comma are dropped and
+  other text kept; blank lines skipped; a blank header named H1, H2...
+  - `ReadTable(path, columns)`: rows as case-insensitive hashtables, every
+    value a string (`Read-CsvTable`). For the Google copy and the enrolled list.
+  - `Objects(path)`: `Import-CsvFile`, a drop-in for `Import-Csv -LiteralPath`
+    with the same PSCustomObjects (`$null` for a short row's missing columns,
+    extra fields dropped). Every log read in `lib\station` uses it, except the
+    asset-list import (06-AssetImport.ps1, which takes other delimiters and
+    encodings).
+  - `Match(path, assetId, serial)`: `Find-CsvRows`, only one device's rows
+    (AssetID case ignored; Serial trimmed, case ignored), so per-device look-ups
+    don't slow down as the logs grow: the touch history behind Manage > Device
+    and Touch history (`Get-TouchRows`), and `Get-TagBatchText`.
 - `[AssetTagger.Native.Index]::BuildGoogle(rows)`: the Google copy's BySerial
   and ByAsset indexes (upper case; ByAsset leaves out deprovisioned).
 - `Invoke-WebCall`: every Google and Jamf request (`Invoke-GoogleRequest`,
@@ -2179,8 +2194,11 @@ before, just slower (`$script:NativeReady` is false).
   PowerShell function call costs more than the look-up. Same rules; change
   them in both places.
 
-The `Native` suite checks the CSV reader against `Import-Csv`, the index, and
-web calls against a throwaway server on 127.0.0.1.
+The `Native` suite checks the CSV reader and `Import-CsvFile` against
+`Import-Csv` (including the quote and spacing rules), `Find-CsvRows` with and
+without the helpers, the index, and web calls against a throwaway server on
+127.0.0.1. `StudentTest` lifts `Import-CsvFile` and `Find-CsvRows` with the
+functions it tests (they fall back to `Import-Csv` there).
 
 ## Folder layout
 

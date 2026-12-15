@@ -286,6 +286,19 @@ Invoke-Scan 'NOSUCHDEV99'
 XCheck '  unknown to Google too: not a tagged device' ($lblStatus.Text -eq 'NOT A TAGGED DEVICE') (XBan)
 $miBulkReturn.Checked = $false
 
+# ---- Two Chromebooks with one asset ID; one fixed in the Admin console after the copy was read
+Write-Host "`n--- duplicate asset ID fixed in Google"
+$script:FakeDevs['w8'] = New-FakeDev 'w8' 'WSDEV0008' 'WS-1008' 'ACTIVE' $fisherTop
+$script:FakeDevs['w9'] = New-FakeDev 'w9' 'WSDEV0009' 'WS-1008' 'ACTIVE' $fisherTop
+Set-GoogleCacheDevice (ConvertTo-GoogleDevice $script:FakeDevs['w8']); Set-GoogleCacheDevice (ConvertTo-GoogleDevice $script:FakeDevs['w9'])
+Invoke-Scan 'WSDEV0008'
+XCheck 'two with one asset ID: refused (Google says so too)' ($lblStatus.Text -eq 'ASSET ID ON 2 DEVICES' -and -not $script:AssignedBySerial.ContainsKey('WSDEV0008')) (XBan)
+$script:FakeDevs['w9'].annotatedAssetId = 'WS-1009'
+XCheck '  the copy still has the old asset ID' ((Find-WorkspaceDevice 'WSDEV0009').Device.AssetId -eq 'WS-1008')
+Invoke-Scan 'WSDEV0008'
+XCheck 'one fixed in the Admin console: the other is added, no Refresh needed' ($lblStatus.Text -eq 'ADDED FROM GOOGLE' -and $script:AssignedById['WS-1008'] -eq 'WSDEV0008') (XBan)
+XCheck '  the copy now has the fixed one' ((Find-WorkspaceDevice 'WSDEV0009').Device.AssetId -eq 'WS-1009' -and -not @((Get-WorkspaceIndex).ByAsset['WS-1008'] | Where-Object { $_.Serial -eq 'WSDEV0009' }).Count)
+
 # ---- Update Google
 Write-Host "`n--- Update Google"
 Set-ScanMode 'CheckIn' -Quiet

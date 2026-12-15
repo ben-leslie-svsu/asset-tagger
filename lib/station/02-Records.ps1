@@ -45,7 +45,7 @@ function Initialize-Data {
     # import one from the window.
     $script:Pool = @()
     if (Test-Path -LiteralPath $script:AssetCsvPath) {
-        $imported = @(Import-Csv -LiteralPath $script:AssetCsvPath)
+        $imported = @(Import-CsvFile $script:AssetCsvPath)
         if ($imported.Count -gt 0) {
             $cols = @($imported[0].PSObject.Properties.Name)
             if ($cols -notcontains $col) {
@@ -71,7 +71,7 @@ function Initialize-Data {
     $script:AssignedAt.Clear()
     $script:ReprintBySerial.Clear()
     $script:ImportedIds = @{}
-    foreach ($r in @(Import-Csv -LiteralPath $script:AssignPath)) {
+    foreach ($r in @(Import-CsvFile $script:AssignPath)) {
         switch ("$($r.Status)") {
             'Assigned' {
                 # An Assigned with no Void before it (a hand-edited log): the

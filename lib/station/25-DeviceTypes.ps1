@@ -53,7 +53,7 @@ function Resolve-DeviceTypeName([string]$Text) {
 function Initialize-DeviceTypes {
     $script:TypeBySerial = @{}
     if (-not $script:DeviceTypesPath -or -not (Test-Path -LiteralPath $script:DeviceTypesPath)) { return }
-    foreach ($r in @(Import-Csv -LiteralPath $script:DeviceTypesPath)) {
+    foreach ($r in @(Import-CsvFile $script:DeviceTypesPath)) {
         $s = "$($r.Serial)".Trim().ToUpperInvariant()
         $t = "$($r.Type)".Trim()
         if ($s -and $t) { $script:TypeBySerial[$s] = $t }

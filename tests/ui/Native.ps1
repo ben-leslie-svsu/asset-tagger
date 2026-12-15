@@ -51,6 +51,42 @@ XCheck 'column names ignore case' ($r[0]['serial'] -eq 'S1')
 $r = @(Read-CsvTable $p @('Serial'))
 XCheck 'Read-CsvTable reads the file' ($r.Count -eq 1 -and $r[0].Serial -eq 'S1')
 
+# ---- Import-CsvFile: the very objects Import-Csv makes
+function XObj($o) { ($o.PSObject.Properties | ForEach-Object { "$($_.Name)=" + $(if ($null -eq $_.Value) { '<null>' } else { "[$($_.Value)]" }) }) -join ' ' }
+function XObjSame([string]$name, [string]$text) {
+    $p = Join-Path $script:NtDir "o-$name.csv"
+    [IO.File]::WriteAllText($p, $text, (New-Object Text.UTF8Encoding($false)))
+    $want = @(Import-Csv -LiteralPath $p -WarningAction SilentlyContinue | ForEach-Object { XObj $_ })
+    $got = @(Import-CsvFile $p | ForEach-Object { XObj $_ })
+    XCheck "objects same as Import-Csv: $name" (($want -join '|') -ceq ($got -join '|')) "[$($got -join '|')] vs [$($want -join '|')]"
+}
+XObjSame 'plain' "AssetID,Serial,Status`r`n10001,S1,Assigned`r`n10002,S2,Void`r`n"
+XObjSame 'short and long rows' "A,B,C`r`n1`r`n1,2,3,4,5`r`n,,`r`n"
+XObjSame 'blank header' "A,,C`r`n1,2,3`r`n"
+XObjSame 'quotes and spaces' "A,B`r`n ""x, y"" ,  z `r`n""say hi"",`r`n"
+XObjSame 'empty file' ""
+XObjSame 'text after a closing quote' "A,B,C,D,E,F`r`n""ab""cd,""ab"" cd,""ab""  ,a""b""c,""ab"" ""cd"",""a,b"" z `r`n"
+XObjSame 'quote at the very end' "A,B`r`n""ab""  `r`nx,""y`r`n"
+$p = Join-Path $script:NtDir 'o-plain.csv'
+$o = @(Import-CsvFile $p)
+XCheck 'objects: PSCustomObject, sortable and groupable' ($o[0] -is [pscustomobject] -and @($o | Sort-Object Serial -Descending)[0].Serial -eq 'S2' -and @($o | Group-Object Status).Count -eq 2)
+XCheck 'objects: a missing file reads as Import-Csv does (an error)' ($(try { $ErrorActionPreference = 'Stop'; $null = @(Import-CsvFile (Join-Path $script:NtDir 'none.csv')); $false } catch { $true } finally { $ErrorActionPreference = 'Continue' }))
+
+# ---- Find-CsvRows: one device's rows
+$p = Join-Path $script:NtDir 'log.csv'
+[IO.File]::WriteAllText($p, "AssetID,Serial,Status`r`n10001,ab1,Assigned`r`n10002, AB1 ,Void`r`nms-10003,cd3,Assigned`r`n10001,zz9,Reprint`r`n,,`r`n", (New-Object Text.UTF8Encoding($false)))
+function XRows($r) { (@($r) | ForEach-Object { "$($_.AssetID)/$($_.Serial)/$($_.Status)" }) -join '|' }
+XCheck 'Find-CsvRows: by asset ID' ((XRows (Find-CsvRows $p '10001')) -eq '10001/ab1/Assigned|10001/zz9/Reprint') (XRows (Find-CsvRows $p '10001'))
+XCheck '  by serial, trimmed, case ignored' ((XRows (Find-CsvRows $p '' 'Ab1 ')) -eq '10001/ab1/Assigned|10002/AB1 /Void') (XRows (Find-CsvRows $p '' 'Ab1 '))
+XCheck '  either one' ((XRows (Find-CsvRows $p 'MS-10003' 'zz9')) -eq 'ms-10003/cd3/Assigned|10001/zz9/Reprint') (XRows (Find-CsvRows $p 'MS-10003' 'zz9'))
+XCheck '  blank asks match nothing; missing file nothing' (-not @(Find-CsvRows $p '' '').Count -and -not @(Find-CsvRows (Join-Path $script:NtDir 'none.csv') '10001').Count)
+$script:NativeReady = $false
+$slow = XRows (Find-CsvRows $p 'MS-10003' 'ab1')
+$slowObj = @(Import-CsvFile $p | ForEach-Object { XObj $_ }) -join '|'
+$script:NativeReady = $true
+XCheck '  without the helpers: the same rows' ($slow -eq (XRows (Find-CsvRows $p 'MS-10003' 'ab1'))) $slow
+XCheck 'Import-CsvFile without the helpers: the same objects' ($slowObj -ceq (@(Import-CsvFile $p | ForEach-Object { XObj $_ }) -join '|'))
+
 # ---- the Google index: same keys as the PowerShell build
 $devs = @(
     @{ Serial = 'ab1'; AssetId = '20001'; Status = 'ACTIVE' },

@@ -19,6 +19,9 @@ $reserve  = [string]$script:Queue[$script:Queue.Count - 2]
 $q0 = $script:Queue.Count
 # Devices already imported before this suite (the data copy may have some).
 $imp0 = $script:ImportedIds.Count
+# Devices outside the label pool to start with: the old list's, and any added
+# from Google Workspace in the station's own data.
+$out0 = $script:AssignedById.Count - @($script:Pool | Where-Object { $script:AssignedById.ContainsKey($_) }).Count
 $csv = Join-Path $sb 'old devices.csv'
 Set-Content -LiteralPath $csv -Encoding UTF8 -Value @(
     'Student Number,Name,CB Asset,Serial Number,,',
@@ -83,7 +86,7 @@ XCheck '  the shared one to nobody'                (-not $script:IssuedByAsset.C
 XCheck '  pool IDs untouched'                      ($script:Queue.Contains($fromPool) -and $script:Queue.Contains($reserve) -and $script:Queue.Count -eq $q0) "$q0 -> $($script:Queue.Count)"
 XCheck '  old-list.csv written'                    ((@(Import-Csv -LiteralPath $script:OldListPath)).Count -eq 3)
 XCheck '  rows in the list'                        ($script:ItemById['OLD-1001'].SubItems[3].Text -eq 'Assigned' -and $script:ItemById['OLD-1004'].SubItems[3].Text -eq 'Check import' -and $script:ItemById[$reserve].SubItems[3].Text -eq 'Not tagged') "$script:ScanMode | $(@('OLD-1001', 'OLD-1004', $reserve | ForEach-Object { if ($script:ItemById.ContainsKey($_)) { $script:ItemById[$_].SubItems[3].Text } else { '(no row)' } }) -join ' | ')"
-XCheck '  the counter says so'                     ($lblCount.Text -match "Old list: $($imp0 + 5) \(\+3 waiting\)") $lblCount.Text
+XCheck '  the counter says so'                     ($lblCount.Text -match "Old list: $($out0 + 5) \(\+3 waiting\)") $lblCount.Text
 XCheck '  banner'                                  ($lblStatus.Text -eq 'EXISTING DEVICES IMPORTED') $lblStatus.Text
 XCheck '  shown in Hand out (not new devices)'     ($script:ScanMode -eq 'HandOut')
 Save-UiTestShot 'oldlist-imported'

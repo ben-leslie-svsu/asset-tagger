@@ -29,7 +29,7 @@ function Initialize-Carts {
     $script:Carts = [ordered]@{}
     $script:CartByAsset = @{}
     if ($script:CartsPath -and (Test-Path -LiteralPath $script:CartsPath)) {
-        foreach ($r in @(Import-Csv -LiteralPath $script:CartsPath)) {
+        foreach ($r in @(Import-CsvFile $script:CartsPath)) {
             $id = "$($r.CartID)".Trim()
             if (-not $id -or $script:Carts.Contains($id)) { continue }
             $n = 0; [void][int]::TryParse("$($r.Slots)".Trim(), [ref]$n)
@@ -37,7 +37,7 @@ function Initialize-Carts {
         }
     }
     if ($script:CartLogPath -and (Test-Path -LiteralPath $script:CartLogPath)) {
-        foreach ($r in @(Import-Csv -LiteralPath $script:CartLogPath)) {
+        foreach ($r in @(Import-CsvFile $script:CartLogPath)) {
             $a = "$($r.AssetID)".Trim()
             if (-not $a) { continue }
             if ("$($r.Action)" -eq 'In') { $script:CartByAsset[$a] = @{ CartId = "$($r.CartID)"; Slot = [int]"0$($r.Slot)"; At = "$($r.TimestampUtc)" } }

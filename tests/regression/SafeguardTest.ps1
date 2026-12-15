@@ -1,4 +1,4 @@
-﻿# Tests for the safeguards: record checks, typed serials, reasons, roster
+# Tests for the safeguards: record checks, typed serials, reasons, roster
 # import checks, the one-station lock and the check-up report. Works on a
 # temporary folder; never touches the station's own files and never prints.
 param([string]$App = $(if ($env:ASSET_TAGGER_TEST_APP) { $env:ASSET_TAGGER_TEST_APP } else { Split-Path -Parent (Split-Path -Parent $PSScriptRoot) }))
@@ -18,7 +18,7 @@ function Get-FunctionText {
     }
     throw "function $Name not closed"
 }
-foreach ($fn in @('Get-TextBytesEncoding', 'Read-FileBytesShared', 'Read-TextFileAuto', 'Get-TextFileEncodingName', 'Write-TextFileAtomic', 'Read-TabularFile',
+foreach ($fn in @('Get-TextBytesEncoding', 'Import-CsvFile', 'Find-CsvRows', 'Read-FileBytesShared', 'Read-TextFileAuto', 'Get-TextFileEncodingName', 'Write-TextFileAtomic', 'Read-TabularFile',
                   'ConvertTo-CsvField', 'Add-LogLines', 'Get-RowText', 'Get-CleanSerial', 'Format-LocalTime', 'Read-CsvRecords', 'Get-RecordProblems',
                   'Get-ReviewedPath', 'Get-ReviewedKeys', 'Add-ReviewedKeys', 'Get-RosterImportPlan', 'Lock-Station', 'Get-BoxKey', 'Test-TypedEntry',
                   'Confirm-TypedSerial', 'Read-Reason', 'Export-CheckupReport')) {

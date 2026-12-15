@@ -300,7 +300,7 @@ function Get-AssignmentHistory {
     $live = [ordered]@{}
     $voided = New-Object System.Collections.ArrayList
     $reprints = New-Object System.Collections.ArrayList
-    foreach ($r in @(Import-Csv -LiteralPath $script:AssignPath)) {
+    foreach ($r in @(Import-CsvFile $script:AssignPath)) {
         $id = "$($r.AssetID)"
         $rec = [PSCustomObject]@{
             AssetID      = $id
@@ -440,7 +440,7 @@ h2 { font-size: 15px; margin: 28px 0 10px; }
 
     if ($script:IssuePath -and (Test-Path -LiteralPath $script:IssuePath)) {
         # Every hand-out and return, newest first: who had a device, and when.
-        $rows = @(Import-Csv -LiteralPath $script:IssuePath)
+        $rows = @(Import-CsvFile $script:IssuePath)
         [array]::Reverse($rows)
         if ($rows.Count -gt 0) {
             [void]$sb.AppendLine('<h2>Handed out and checked in</h2>')

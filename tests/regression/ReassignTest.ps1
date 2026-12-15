@@ -1,4 +1,4 @@
-﻿#requires -Version 5.1
+#requires -Version 5.1
 <#
     Reassign / untag: the rules (Get-ReassignPlan), the actions
     (Invoke-Reassign, Invoke-Untag), the log replay after them, and the dialog.
@@ -39,7 +39,7 @@ function Get-FunctionText {
     }
     throw "function $Name not closed"
 }
-foreach ($fn in @('ConvertTo-CsvField', 'Get-CleanSerial', 'Add-LogLines', 'Format-AssignmentRow', 'Add-AssignmentRow', 'Initialize-Data', 'Get-AssignmentHistory',
+foreach ($fn in @('ConvertTo-CsvField', 'Import-CsvFile', 'Find-CsvRows', 'Get-CleanSerial', 'Add-LogLines', 'Format-AssignmentRow', 'Add-AssignmentRow', 'Initialize-Data', 'Get-AssignmentHistory',
                   'Find-TaggedAssetId', 'Get-AssetIdMatch', 'Get-ReassignPlan', 'Get-AveryQueuedItem', 'Invoke-Reassign', 'Invoke-Untag',
                   'Show-ReassignDialog', 'Get-SelectedTaggedId', 'Read-Reason')) {
     . ([scriptblock]::Create((Get-FunctionText $src $fn)))

@@ -5,6 +5,8 @@
 #   AssetTagger.Native.Csv    reads a CSV file the way Import-Csv does, about
 #                             twenty times faster: the saved copy of Google's
 #                             Chromebook list (thousands of rows) is read with it.
+#                             Import-CsvFile and Find-CsvRows (one device's
+#                             rows of a log) use it for the station's logs.
 #   AssetTagger.Native.Index  the saved copy indexed by serial and by asset ID.
 #   AssetTagger.Native.Pump   waits for something running on another thread
 #                             while the windows keep painting. Only paint
@@ -28,41 +30,58 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Management.Automation;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 
 namespace AssetTagger.Native {
     public static class Csv {
-        // Rows of fields, the header first. Quoted fields may hold commas,
-        // quotes ("") and line breaks. Blank lines are skipped; a BOM is dropped.
+        // Rows of fields, the header first, by Import-Csv's rules: spaces and
+        // tabs before a field are dropped; a quote opens a quoted field only at
+        // its start ("" inside is a quote; commas and line breaks are kept);
+        // after the closing quote, spaces before the comma are dropped and any
+        // other text is kept as it is; a quote inside an unquoted field is an
+        // ordinary character. Blank lines are skipped; a BOM is dropped.
         public static List<string[]> Parse(string text) {
             List<string[]> rows = new List<string[]>();
             List<string> row = new List<string>();
             StringBuilder sb = new StringBuilder();
-            bool inQ = false, any = false, start = true;
+            StringBuilder pend = new StringBuilder();
+            const int Start = 0, Quoted = 1, AfterQuote = 2, Plain = 3;
+            int state = Start;
+            bool any = false;
             int i = 0, n = text == null ? 0 : text.Length;
             if (n > 0 && text[0] == '\uFEFF') i = 1;
             while (i < n) {
                 char c = text[i];
-                if (inQ) {
+                if (state == Quoted) {
                     if (c == '"') {
                         if (i + 1 < n && text[i + 1] == '"') { sb.Append('"'); i += 2; continue; }
-                        inQ = false; i++; continue;
+                        state = AfterQuote; pend.Length = 0; i++; continue;
                     }
                     sb.Append(c); i++; continue;
                 }
-                // As Import-Csv: spaces and tabs before a field are dropped.
-                if (start && (c == ' ' || c == '\t')) { i++; continue; }
-                start = false;
-                if (c == '"') { inQ = true; any = true; i++; continue; }
-                if (c == ',') { row.Add(sb.ToString()); sb.Length = 0; any = true; start = true; i++; continue; }
+                if (c == ',') {
+                    row.Add(sb.ToString()); sb.Length = 0; pend.Length = 0; any = true; state = Start; i++; continue;
+                }
                 if (c == '\r' || c == '\n') {
                     if (c == '\r' && i + 1 < n && text[i + 1] == '\n') i++;
                     i++;
                     if (any || sb.Length > 0 || row.Count > 0) { row.Add(sb.ToString()); rows.Add(row.ToArray()); }
-                    row.Clear(); sb.Length = 0; any = false; start = true;
+                    row.Clear(); sb.Length = 0; pend.Length = 0; any = false; state = Start;
                     continue;
+                }
+                if (state == Start) {
+                    if (c == ' ' || c == '\t') { i++; continue; }
+                    any = true;
+                    if (c == '"') { state = Quoted; i++; continue; }
+                    state = Plain; sb.Append(c); i++; continue;
+                }
+                if (state == AfterQuote) {
+                    if (c == ' ' || c == '\t') { pend.Append(c); i++; continue; }
+                    sb.Append(pend.ToString()); pend.Length = 0;
+                    state = Plain; sb.Append(c); i++; continue;
                 }
                 sb.Append(c); any = true; i++;
             }
@@ -70,8 +89,64 @@ namespace AssetTagger.Native {
             return rows;
         }
 
+        // UTF-8 unless the file has another BOM (UTF-16), as Import-Csv reads.
+        // Shared so a file another program has open can still be read.
         public static List<string[]> ReadRows(string path) {
-            return Parse(File.ReadAllText(path, Encoding.UTF8));
+            using (FileStream fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            using (StreamReader sr = new StreamReader(fs, Encoding.UTF8, true)) {
+                return Parse(sr.ReadToEnd());
+            }
+        }
+
+        // The header as Import-Csv names it: a blank name becomes H1, H2...
+        static string[] Names(string[] head) {
+            string[] h = new string[head.Length];
+            int n = 0;
+            for (int i = 0; i < head.Length; i++) h[i] = head[i].Length == 0 ? "H" + (++n) : head[i];
+            return h;
+        }
+
+        // One row as Import-Csv makes it: a PSCustomObject, a string per
+        // column, $null for a column the row is short of, extra fields dropped.
+        static PSObject Row(string[] names, string[] f) {
+            PSObject o = new PSObject();
+            for (int c = 0; c < names.Length; c++) o.Properties.Add(new PSNoteProperty(names[c], c < f.Length ? f[c] : null));
+            return o;
+        }
+
+        static int Col(string[] names, string name) {
+            for (int i = 0; i < names.Length; i++) if (string.Equals(names[i], name, StringComparison.OrdinalIgnoreCase)) return i;
+            return -1;
+        }
+
+        // Import-Csv -LiteralPath, the same objects.
+        public static PSObject[] Objects(string path) {
+            List<string[]> rows = ReadRows(path);
+            if (rows.Count == 0) return new PSObject[0];
+            string[] names = Names(rows[0]);
+            PSObject[] o = new PSObject[rows.Count - 1];
+            for (int r = 1; r < rows.Count; r++) o[r - 1] = Row(names, rows[r]);
+            return o;
+        }
+
+        // Only the rows for one device: AssetID equal to assetId (case
+        // ignored, as PowerShell's -eq), or Serial equal to serial once both
+        // are trimmed and upper-cased. Blank values match nothing.
+        public static PSObject[] Match(string path, string assetId, string serial) {
+            List<string[]> rows = ReadRows(path);
+            List<PSObject> o = new List<PSObject>();
+            if (rows.Count == 0) return o.ToArray();
+            string[] names = Names(rows[0]);
+            int ia = Col(names, "AssetID"), isn = Col(names, "Serial");
+            string a = assetId == null ? "" : assetId;
+            string sk = serial == null ? "" : serial.Trim().ToUpperInvariant();
+            for (int r = 1; r < rows.Count; r++) {
+                string[] f = rows[r];
+                bool hit = a.Length > 0 && ia >= 0 && ia < f.Length && string.Equals(f[ia], a, StringComparison.OrdinalIgnoreCase);
+                if (!hit && sk.Length > 0 && isn >= 0 && isn < f.Length && f[isn].Trim().ToUpperInvariant() == sk) hit = true;
+                if (hit) o.Add(Row(names, f));
+            }
+            return o.ToArray();
         }
 
         // Like Import-Csv: one hashtable per row, keyed by the header (case
@@ -171,6 +246,25 @@ function Initialize-Native {
         if (-not $loaded) { Add-Type -TypeDefinition $script:NativeSource -ErrorAction Stop }
         $script:NativeReady = [bool]('AssetTagger.Native.Csv' -as [type])
     } catch { $script:NativeReady = $false }
+}
+
+function Import-CsvFile([string]$Path) {
+    # Import-Csv -LiteralPath, faster: the same objects (a string per column,
+    # $null for a short row's missing ones) when the helpers are loaded.
+    if ($script:NativeReady -and [IO.File]::Exists($Path)) { return [AssetTagger.Native.Csv]::Objects($Path) }
+    return (Import-Csv -LiteralPath $Path)
+}
+
+function Find-CsvRows([string]$Path, [string]$AssetId = '', [string]$Serial = '') {
+    # The rows of a log for one device: its AssetID, or its Serial (trimmed,
+    # case ignored). Only those rows are made into objects, so it doesn't
+    # slow down as the log grows. Nothing for a missing file.
+    if (-not $Path -or -not [IO.File]::Exists($Path)) { return }
+    if ($script:NativeReady) { return [AssetTagger.Native.Csv]::Match($Path, $AssetId, $Serial) }
+    $sk = "$Serial".Trim().ToUpperInvariant()
+    foreach ($r in @(Import-Csv -LiteralPath $Path)) {
+        if (($AssetId -and "$($r.AssetID)" -eq $AssetId) -or ($sk -and "$($r.Serial)".Trim().ToUpperInvariant() -eq $sk)) { $r }
+    }
 }
 
 function Read-CsvTable([string]$Path, [string[]]$Columns = @()) {
