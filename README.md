@@ -1345,7 +1345,10 @@ the device.
 
 **Student barcode sheets** (File menu, `Export-StudentSheets`). Writes
 `reports\student-sheets-<time>.html`: per homeroom (youngest grade first) or
-per grade or one list (`Get-StudentSheetGroups`), sorted by last name, filtered
+per grade or one list (`Get-StudentSheetGroups`), sorted within each by last
+name (the last word; `-SortBy Last`, the default) or by first name
+(`-SortBy First`, the name as written; the window's Sort names by, kept in
+`$script:SheetSortBy` until the station closes), filtered
 by grade, by homeroom (`-Homerooms`) and by everyone / without a device / with
 a device. `-Layout List`: each row has a tick box, name, grade, a Code 128
 barcode of the student ID as inline SVG sized in inches (`Get-BarcodeSvg`,

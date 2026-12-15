@@ -32,6 +32,7 @@ Show-StudentSheetsDialog -Owner $form -Test {
     XCheck 'buttons sit under their lists, nothing overlaps' (-not $hit.Count -and $u.GradesAll.Top -ge $g.Bottom -and $u.HomeroomsAll.Top -ge $h.Bottom -and $u.Create.Bottom -le $u.Dialog.ClientSize.Height) ($hit -join '; ')
     $wide = @($u.GradesAll, $u.GradesNone, $u.HomeroomsAll, $u.HomeroomsNone) | Where-Object { [System.Windows.Forms.TextRenderer]::MeasureText($_.Text, $_.Font).Width + 10 -gt $_.Width }
     XCheck 'button captions fit' (-not @($wide).Count)
+    XCheck 'Sort names by: last name unless picked otherwise' ($u.SortLast.Checked -and -not $u.SortFirst.Checked -and $u.SortFirst.Parent.Bottom -le $u.Create.Top) "$($u.SortFirst.Parent.Bounds) create $($u.Create.Bounds)"
 
     XClick $u.GradesNone
     XCheck 'Unselect all grades: none ticked, no homerooms' ((Get-Ticked $g).Count -eq 0 -and (Get-Items $h).Count -eq 0)
@@ -50,6 +51,7 @@ Show-StudentSheetsDialog -Owner $form -Test {
     # Cards for one homeroom.
     $h.SetItemChecked([array]::IndexOf((Get-Names $h), 'Smith'), $true)
     $u.Cards.Checked = $true
+    $u.SortFirst.Checked = $true
     XClick $u.Create
     $script:R = @{ Result = $u.State.Result; Error = $u.State.Error }
 }
@@ -63,6 +65,9 @@ if ($r) {
     Remove-Item -LiteralPath $r.Path
 }
 XCheck 'banner says cards' ($lblStatus.Text -eq 'BARCODE SHEETS' -and $lblStatusSub.Text -like '*as cards*PDF*') $lblStatusSub.Text
+XCheck 'the sort picked is kept for next time' ("$($script:SheetSortBy)" -eq 'First')
+Show-StudentSheetsDialog -Owner $form -Test { param($u) XCheck '  and the window opens with it' ($u.SortFirst.Checked -and -not $u.SortLast.Checked) }
+$script:SheetSortBy = $null
 
 $r = Export-StudentSheets -GroupBy 'Grade' -Homerooms @('Jones', 'Lee') -Layout 'List'
 $html = Get-Content -LiteralPath $r.Path -Raw
@@ -71,4 +76,26 @@ Remove-Item -LiteralPath $r.Path
 $msg = ''
 try { $null = Export-StudentSheets -Grades @('K') -Homerooms @('Smith') } catch { $msg = "$($_.Exception.Message)" }
 XCheck 'grade and homeroom together: only students in both (none here, says so)' ($msg -like 'No students match*homerooms*') $msg
+
+# Sort by last name or first name, within each page.
+Set-Content -LiteralPath $script:StudentsPath -Value @(
+    'StudentID,Name,Grade,Homeroom,Email',
+    'SH200001,Zed Abel,01,Smith,',
+    'SH200002,Ann Lee,01,Smith,',
+    'SH200003,Ben Ode,01,Smith,',
+    'SH200004,Cy Day,02,Jones,') -Encoding UTF8
+Initialize-Students
+$byLast = @(Get-StudentSheetGroups -GroupBy 'Homeroom')
+$byFirst = @(Get-StudentSheetGroups -GroupBy 'Homeroom' -SortBy 'First')
+$smithL = @(@($byLast | Where-Object { $_.Title -like '*Smith' })[0].Students | ForEach-Object { $_.Id }) -join ','
+$smithF = @(@($byFirst | Where-Object { $_.Title -like '*Smith' })[0].Students | ForEach-Object { $_.Id }) -join ','
+XCheck 'by last name: Abel, Lee, Ode' ($smithL -eq 'SH200001,SH200002,SH200003') $smithL
+XCheck 'by first name: Ann, Ben, Zed' ($smithF -eq 'SH200002,SH200003,SH200001') $smithF
+XCheck 'the pages themselves stay in the same order' ((@($byLast | ForEach-Object { $_.Title }) -join '|') -eq (@($byFirst | ForEach-Object { $_.Title }) -join '|'))
+$everyone = @(@(Get-StudentSheetGroups -GroupBy 'All' -SortBy 'First')[0].Students | ForEach-Object { $_.Id }) -join ','
+XCheck 'one list of everyone, by first name: still grade by grade' ($everyone -eq 'SH200002,SH200003,SH200001,SH200004') $everyone
+$r = Export-StudentSheets -GroupBy 'Homeroom' -Homerooms @('Smith') -SortBy 'First'
+$html = Get-Content -LiteralPath $r.Path -Raw
+XCheck 'the sheet itself is in that order' ($html.IndexOf('SH200002') -lt $html.IndexOf('SH200003') -and $html.IndexOf('SH200003') -lt $html.IndexOf('SH200001'))
+Remove-Item -LiteralPath $r.Path
 Write-Host "$script:XPass passed, $script:XFail failed"

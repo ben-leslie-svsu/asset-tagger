@@ -427,10 +427,12 @@ function Get-StudentSheetGroups {
         The students for barcode sheets, grouped and sorted: by homeroom (each
         homeroom on its own pages, youngest grade first) or by grade. -Grades
         and -Homerooms limit it to those (as the roster spells them; empty:
-        all); -Include is All, NoDevice or HasDevice. Returns a list of
+        all); -Include is All, NoDevice or HasDevice. -SortBy Last (the last
+        word of the name, then the whole name) or First (the name as written)
+        orders the students within each group. Returns a list of
         @{ Title; Students }.
     #>
-    param([string]$GroupBy = 'Homeroom', [string[]]$Grades = @(), [string]$Include = 'All', [string[]]$Homerooms = @())
+    param([string]$GroupBy = 'Homeroom', [string[]]$Grades = @(), [string]$Include = 'All', [string[]]$Homerooms = @(), [string]$SortBy = 'Last')
     $want = @{}; foreach ($g in @($Grades)) { $want["$g"] = $true }
     $wantH = @{}; foreach ($x in @($Homerooms)) { $wantH["$x"] = $true }
     $rows = New-Object System.Collections.ArrayList
@@ -446,7 +448,7 @@ function Get-StudentSheetGroups {
         $name = [string]$script:Roster[$id]
         $w = @("$name".Trim() -split '\s+')
         [void]$rows.Add([PSCustomObject]@{ Id = [string]$id; Name = $name; Grade = $g; Homeroom = $h; Has = ($has -join ', ')
-                                          Sort = ("{0}|{1}" -f $w[-1].ToLowerInvariant(), $name.ToLowerInvariant()); GradeKey = (Get-GradeSortKey $g) })
+                                          Sort = $(if ($SortBy -eq 'First') { "$name".Trim().ToLowerInvariant() } else { "{0}|{1}" -f $w[-1].ToLowerInvariant(), $name.ToLowerInvariant() }); GradeKey = (Get-GradeSortKey $g) })
     }
     $groups = New-Object System.Collections.ArrayList
     if ($GroupBy -eq 'Grade') {
@@ -497,10 +499,10 @@ function Export-StudentSheets {
         cards (name, grade, homeroom, barcode, ID), 3 across.
         Returns @{ Path; Students; Groups }.
     #>
-    param([string]$GroupBy = 'Homeroom', [string[]]$Grades = @(), [string]$Include = 'All', [string[]]$Homerooms = @(), [string]$Layout = 'List')
+    param([string]$GroupBy = 'Homeroom', [string[]]$Grades = @(), [string]$Include = 'All', [string[]]$Homerooms = @(), [string]$Layout = 'List', [string]$SortBy = 'Last')
     if (-not $script:Roster -or $script:Roster.Count -eq 0) { throw 'There is no roster yet. Import one in Students... first.' }
     if (-not ${function:Get-Code128Modules}) { throw 'The barcode engine (lib\Avery-Engine.ps1) is missing.' }
-    $groups = @(Get-StudentSheetGroups -GroupBy $GroupBy -Grades $Grades -Include $Include -Homerooms $Homerooms)
+    $groups = @(Get-StudentSheetGroups -GroupBy $GroupBy -Grades $Grades -Include $Include -Homerooms $Homerooms -SortBy $SortBy)
     $n = 0; foreach ($g in $groups) { $n += @($g.Students).Count }
     if ($n -eq 0) { throw 'No students match. Pick other grades or homerooms, or Everyone.' }
     function Get-H([string]$s) { return [System.Net.WebUtility]::HtmlEncode($s) }
@@ -579,7 +581,7 @@ function Show-StudentSheetsDialog {
     $dlg.Text = 'Student barcode sheets'
     $dlg.FormBorderStyle = 'FixedDialog'; $dlg.MaximizeBox = $false; $dlg.MinimizeBox = $false
     $dlg.StartPosition = 'CenterParent'; $dlg.ShowInTaskbar = $false
-    $dlg.ClientSize = New-Object System.Drawing.Size(680, 452)
+    $dlg.ClientSize = New-Object System.Drawing.Size(680, 500)
     $dlg.Font = New-Object System.Drawing.Font('Segoe UI', 9)
     $dlg.BackColor = [System.Drawing.Color]::White
     $lbl = New-Object System.Windows.Forms.Label
@@ -673,8 +675,15 @@ function Show-StudentSheetsDialog {
     $gb3 = & $mkGroup 'Layout' 294 74
     $lList = & $mkRadio 'Checklist (one row each)' 12 20 $gb3 $true
     $lCards = & $mkRadio 'Cut-apart cards (24 a page)' 12 44 $gb3 $false
-    $go = & $mkButton 'btnCreate' 'Create sheets' 444 408 120
-    $close = & $mkButton 'btnClose' 'Close' 572 408 92
+    # Within each page: by last name (the last word of the name) or by first
+    # name. Kept for the next sheets until the station closes.
+    $first = ("$($script:SheetSortBy)" -eq 'First')
+    $gb4 = & $mkGroup 'Sort names by' 374 50
+    $sLast = & $mkRadio 'Last name' 12 20 $gb4 (-not $first)
+    $sFirst = & $mkRadio 'First name' 110 20 $gb4 $first
+    $sLast.Width = 92; $sFirst.Width = 92
+    $go = & $mkButton 'btnCreate' 'Create sheets' 444 456 120
+    $close = & $mkButton 'btnClose' 'Close' 572 456 92
     $go.Height = 32; $close.Height = 32
     $close.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
     $dlg.AcceptButton = $go; $dlg.CancelButton = $close
@@ -690,7 +699,9 @@ function Show-StudentSheetsDialog {
             $by = if ($rHome.Checked) { 'Homeroom' } elseif ($rGrade.Checked) { 'Grade' } else { 'All' }
             $inc = if ($iNo.Checked) { 'NoDevice' } elseif ($iHas.Checked) { 'HasDevice' } else { 'All' }
             $lay = if ($lCards.Checked) { 'Cards' } else { 'List' }
-            $r = Export-StudentSheets -GroupBy $by -Grades $(if ($all) { @() } else { $pick }) -Homerooms $(if ($allH) { @() } else { $pickH }) -Include $inc -Layout $lay
+            $sort = if ($sFirst.Checked) { 'First' } else { 'Last' }
+            $script:SheetSortBy = $sort
+            $r = Export-StudentSheets -GroupBy $by -Grades $(if ($all) { @() } else { $pick }) -Homerooms $(if ($allH) { @() } else { $pickH }) -Include $inc -Layout $lay -SortBy $sort
             $st.Result = $r
             $kind = if ($lay -eq 'Cards') { 'cards' } else { 'sheets' }
             Set-Status 'BARCODE SHEETS' "$($r.Students) students on $($r.Groups) group(s), as $kind. Opening $([System.IO.Path]::GetFileName($r.Path)) - print it from the browser at 100% scale, or save it as a PDF." 'ok'
@@ -706,7 +717,7 @@ function Show-StudentSheetsDialog {
         if ($Test) {
             $null = $dlg.Handle
             & $Test @{ Dialog = $dlg; Grades = $clb; Homerooms = $clbH; GradesAll = $gAll; GradesNone = $gNone; HomeroomsAll = $hAll; HomeroomsNone = $hNone
-                       Cards = $lCards; List = $lList; ByGrade = $rGrade; Create = $go; State = $st }
+                       Cards = $lCards; List = $lList; ByGrade = $rGrade; Create = $go; State = $st; SortLast = $sLast; SortFirst = $sFirst }
         } else { [void]$dlg.ShowDialog($Owner) }
     } finally { $dlg.Dispose() }
 }
