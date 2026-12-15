@@ -420,6 +420,40 @@ function Get-GoogleRecentUsers([string]$DeviceId) {
     return @(ConvertTo-RecentUserList $d.recentUsers)
 }
 
+function Find-GoogleDevicesByRecentUser([string]$Mail, [int]$MaxPages = 5) {
+    <#
+        Manage > Student > Check Google now: the Chromebooks that list the
+        account among their recent users (query recent_user:<email>), read
+        live. Each: DeviceId, Serial, AssetId (Google's), Status, LastSync,
+        Position (1 = the last user), Users (how many Google lists). A device
+        whose list doesn't hold the account is dropped (the search is
+        Google's). Read-only; shown on screen, never saved.
+    #>
+    $m = "$Mail".Trim()
+    if ($m -notmatch '^[^@\s"]+@[^@\s"]+$') { throw 'The student''s Google account isn''t known.' }
+    $token = Get-GoogleAccessToken
+    $fields = 'nextPageToken,chromeosdevices(deviceId,serialNumber,annotatedAssetId,status,lastSync,recentUsers)'
+    $out = New-Object System.Collections.ArrayList
+    $page = ''; $n = 0
+    do {
+        $uri = "$script:GoogleApiRoot/customer/my_customer/devices/chromeos?projection=FULL&maxResults=300&query=$([Uri]::EscapeDataString("recent_user:$m"))&fields=$([Uri]::EscapeDataString($fields))"
+        if ($page) { $uri += "&pageToken=$([Uri]::EscapeDataString($page))" }
+        $r = Invoke-GoogleRequest -Method Get -Uri $uri -Token $token
+        foreach ($d in @($r.chromeosdevices)) {
+            if (-not $d) { continue }
+            $users = @(ConvertTo-RecentUserList $d.recentUsers)
+            $pos = 0
+            for ($i = 0; $i -lt $users.Count; $i++) { if ($users[$i].Email -and $users[$i].Email -eq $m) { $pos = $i + 1; break } }
+            if (-not $pos) { continue }
+            [void]$out.Add([pscustomobject]@{ DeviceId = [string]$d.deviceId; Serial = (Get-CleanText $d.serialNumber); AssetId = (Get-CleanText $d.annotatedAssetId)
+                Status = [string]$d.status; LastSync = [string]$d.lastSync; Position = $pos; Users = $users.Count })
+        }
+        $page = [string]$r.nextPageToken; $n++
+    } while ($page -and $n -lt $MaxPages)
+    # Unrolled: callers write @(Find-GoogleDevicesByRecentUser ...).
+    return $out.ToArray()
+}
+
 function Get-StudentMailGuess([string]$StudentId) {
     # The student's Google account: the roster's email, else ID@domain; '' if
     # neither is known.

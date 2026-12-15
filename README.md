@@ -1791,6 +1791,11 @@ Manage (a RadioButton raises Click when it merely gets focus). Five tabs:
   first, then by last name, at most 200); their devices from issues.csv
   (`Get-StudentDeviceHistory`), and Chromebooks whose `LastUser` in the saved
   Google copy is their account (`Get-StudentRecentDevices`, read-only);
+  Check Google now (`DoStuGoogle`): `Find-GoogleDevicesByRecentUser` lists
+  Chromebooks live with `query=recent_user:<email>` (`projection=FULL`, 300
+  a page, at most 5 pages), keeps those whose `recentUsers` hold the account
+  and notes its place (Sign-in column: Last user / Recent user (n of m));
+  the student's email is the search, nothing is written or saved;
   Open in Device tab; Device history page (`Export-StudentHistory`).
 - **Carts**: the carts and their slots; New / Edit / Delete (the OU is a
   drop-down of the school's OUs, `New-OuCombo` / `Set-OuComboItems`, and can

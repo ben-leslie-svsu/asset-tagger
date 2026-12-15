@@ -1,8 +1,11 @@
 # Manage > Student: find a student by name or ID and see their devices - the
 # ones they have now, the ones they had before (issues.csv), and Chromebooks
 # whose last user in the saved copy of Google's list is their account. Reads
-# only what the station already has; nothing is written and nothing is sent.
-# Google's side is shown only: the issued-to student is the station's own.
+# only what the station already has, and nothing is written. Check Google now
+# is the one exception: it asks Google (read-only) for every Chromebook that
+# lists the student's account among its recent users, so that email goes to
+# Google as the search. Google's side is shown only: the issued-to student is
+# the station's own.
 
 $script:StudentKeyCache = $null
 
@@ -69,16 +72,34 @@ function Get-StudentRecentDevices([string]$StudentId) {
     if ($mail -and $cache) {
         foreach ($d in @($cache.Devices)) {
             if (-not $d -or "$($d.LastUser)" -ne $mail) { continue }
-            $sn = "$($d.Serial)".Trim()
-            $a = if ($sn -and $script:AssignedBySerial.ContainsKey($sn)) { [string]$script:AssignedBySerial[$sn] } else { '' }
-            $st = if (-not $a) { 'Not tagged here' }
-                  elseif ($script:IssuedByAsset.ContainsKey($a)) { if ([string]$script:IssuedByAsset[$a].StudentId -eq $StudentId) { 'Handed out to this student' } else { 'Handed out to another student' } }
-                  elseif (Get-DeviceCondition $a) { Get-ConditionLabel ([string](Get-DeviceCondition $a).Status) }
-                  else { 'Not handed out' }
-            [void]$out.Add([pscustomobject]@{ AssetId = $(if ($a) { $a } else { "$($d.AssetId)" }); Serial = $sn; LastSync = "$($d.LastSync)"; Station = $st; Tagged = [bool]$a })
+            [void]$out.Add((New-StudentRecentRow $StudentId "$($d.Serial)" "$($d.AssetId)" "$($d.LastSync)" 'Last user'))
         }
     }
     return @{ Devices = @($out | Sort-Object LastSync -Descending); Mail = $mail; Cache = $cache }
+}
+
+function New-StudentRecentRow([string]$StudentId, [string]$Serial, [string]$GoogleAssetId, [string]$LastSync, [string]$SignIn) {
+    # One Chromebook in "Recently signed in to", with what the station says of it.
+    $sn = "$Serial".Trim()
+    $a = if ($sn -and $script:AssignedBySerial.ContainsKey($sn)) { [string]$script:AssignedBySerial[$sn] } else { '' }
+    $st = if (-not $a) { 'Not tagged here' }
+          elseif ($script:IssuedByAsset.ContainsKey($a)) { if ([string]$script:IssuedByAsset[$a].StudentId -eq $StudentId) { 'Handed out to this student' } else { 'Handed out to another student' } }
+          elseif (Get-DeviceCondition $a) { Get-ConditionLabel ([string](Get-DeviceCondition $a).Status) }
+          else { 'Not handed out' }
+    return [pscustomobject]@{ AssetId = $(if ($a) { $a } else { "$GoogleAssetId".Trim() }); Serial = $sn; LastSync = $LastSync; SignIn = $SignIn; Station = $st; Tagged = [bool]$a }
+}
+
+function Get-StudentGoogleDevices([string]$StudentId, [string]$Mail) {
+    # Check Google now: every Chromebook Google lists the student's account on
+    # (Find-GoogleDevicesByRecentUser), the ones they were last on first.
+    $rows = foreach ($d in @(Find-GoogleDevicesByRecentUser $Mail)) {
+        if (-not $d) { continue }
+        $how = if ($d.Position -eq 1) { 'Last user' } else { "Recent user ($($d.Position) of $($d.Users))" }
+        $r = New-StudentRecentRow $StudentId $d.Serial $d.AssetId $d.LastSync $how
+        $r | Add-Member -NotePropertyName Position -NotePropertyValue $d.Position
+        $r
+    }
+    return @($rows | Sort-Object Position, @{ Expression = 'LastSync'; Descending = $true })
 }
 
 function Set-StudentLayout {
@@ -99,8 +120,9 @@ function Set-StudentLayout {
     $u.StuDevLabel.SetBounds($x, 56, $rw, 20)
     $u.StuDevices.SetBounds($x, 78, $rw, $dh)
     $y = 78 + $dh + 10
-    $u.StuRecentLabel.SetBounds($x, $y, $rw, 20)
-    $u.StuRecent.SetBounds($x, $y + 22, $rw, $H - 50 - ($y + 22) - 8)
+    $u.StuRecentLabel.SetBounds($x, ($y + 4), ($rw - 150), 20)
+    $u.StuGoogle.SetBounds(($x + $rw - 140), $y, 140, 26)
+    $u.StuRecent.SetBounds($x, $y + 30, $rw, $H - 50 - ($y + 30) - 8)
     $u.StuOpen.Location = New-Object System.Drawing.Point($x, ($H - 46))
     $u.StuHistory.Location = New-Object System.Drawing.Point(($u.StuOpen.Right + 8), ($H - 46))
     $u.StuSay.SetBounds(($u.StuHistory.Right + 10), ($H - 40), [Math]::Max(60, $W - 10 - ($u.StuHistory.Right + 10)), 24)
@@ -121,8 +143,10 @@ function Add-ManageStudentTab($Page) {
     $dev = New-ManList $Page 'lvStudentDevices' 320 78 536 200 @('Asset', 70, 'Serial', 110, 'Type', 90, 'Handed out', 110, 'Checked in', 110, 'By', 80)
     $dev.MultiSelect = $false
     $rl = New-ManLabel $Page 'Recently signed in to' 320 288 536
-    $rec = New-ManList $Page 'lvStudentRecent' 320 310 536 160 @('Asset', 70, 'Serial', 110, 'Last sync', 130, 'At the station', 200)
+    $rec = New-ManList $Page 'lvStudentRecent' 320 310 536 160 @('Asset', 70, 'Serial', 110, 'Last sync', 110, 'Sign-in', 120, 'At the station', 170)
     $rec.MultiSelect = $false
+    $goo = New-ManButton $Page 'btnStudentCheckGoogle' 'Check Google now' 716 284 140 26
+    $goo.Enabled = $false
     $open = New-ManButton $Page 'btnStudentOpenDevice' 'Open in Device tab' 320 474 140
     $hist = New-ManButton $Page 'btnStudentHistory' 'Device history page' 468 474 150
     $say = New-ManLabel $Page '' 628 480 228
@@ -130,7 +154,7 @@ function Add-ManageStudentTab($Page) {
     $timer = New-Object System.Windows.Forms.Timer
     $timer.Interval = 250
     foreach ($k in @{ StuPage = $Page; StuFind = $find; StuCount = $cnt; StuList = $lv; StuHead = $head; StuDevLabel = $dl; StuDevices = $dev
-                      StuRecentLabel = $rl; StuRecent = $rec; StuOpen = $open; StuHistory = $hist; StuSay = $say; StuTimer = $timer; StuId = ''; StuPick = $null }.GetEnumerator()) {
+                      StuRecentLabel = $rl; StuRecent = $rec; StuGoogle = $goo; StuOpen = $open; StuHistory = $hist; StuSay = $say; StuTimer = $timer; StuId = ''; StuPick = $null }.GetEnumerator()) {
         $u[$k.Key] = $k.Value
     }
 
@@ -159,6 +183,7 @@ function Add-ManageStudentTab($Page) {
         $u = $script:ManUi
         $u.StuId = $Id; $u.StuPick = $null; $u.StuSay.Text = ''
         $u.StuDevices.Items.Clear(); $u.StuRecent.Items.Clear()
+        $u.StuGoogle.Enabled = $false
         if (-not $Id) { $u.StuHead.Text = 'Pick a student to see their devices.'; $u.StuRecentLabel.Text = 'Recently signed in to'; return }
         $name = if ($script:Roster.ContainsKey($Id)) { [string]$script:Roster[$Id] } else { '' }
         $i = Get-StudentInfo $Id
@@ -181,19 +206,48 @@ function Add-ManageStudentTab($Page) {
         $now = @($hist | Where-Object { $_.Now }).Count
         $u.StuDevLabel.Text = if (-not $hist.Count) { 'No device has been handed out to this student here.' } else { "Devices handed out here (newest first): has $now now, $($hist.Count - $now) before" }
         $r = Get-StudentRecentDevices $Id
-        $u.StuRecent.BeginUpdate()
-        foreach ($d in $r.Devices) {
-            $it = New-Object System.Windows.Forms.ListViewItem([string]$d.AssetId)
-            foreach ($c in @($d.Serial, $(if ($d.LastSync) { Format-ShortTime $d.LastSync } else { '' }), $d.Station)) { [void]$it.SubItems.Add([string]$c) }
-            $it.Tag = [string]$(if ($d.Tagged) { $d.AssetId } else { $d.Serial })
-            [void]$u.StuRecent.Items.Add($it)
-        }
-        $u.StuRecent.EndUpdate()
+        & $u.FillStuRecent $r.Devices
+        $u.StuGoogle.Enabled = [bool]$r.Mail
         $age = if ($r.Cache -and $r.Cache.At -is [datetime]) { ", saved $($r.Cache.At.ToString('yyyy-MM-dd HH:mm'))" } else { '' }
         $u.StuRecentLabel.Text = if (-not $r.Cache) { 'Recently signed in to: no saved copy of Google''s list (Manage > Reports > Refresh from Google).' }
             elseif (-not $r.Mail) { 'Recently signed in to: the student''s Google account isn''t known (no email in the roster, no StudentEmailDomain).' }
             elseif (-not $r.Devices.Count) { "Recently signed in to: no Chromebook in Google's list has them as its last user$age." }
             else { "Recently signed in to: Chromebooks whose last user is them, from Google's list$age" }
+    }
+    $u.FillStuRecent = {
+        param($Rows)
+        $u = $script:ManUi
+        $u.StuPick = $null
+        $u.StuRecent.BeginUpdate(); $u.StuRecent.Items.Clear()
+        foreach ($d in @($Rows)) {
+            if (-not $d) { continue }
+            $it = New-Object System.Windows.Forms.ListViewItem([string]$d.AssetId)
+            foreach ($c in @($d.Serial, $(if ($d.LastSync) { Format-ShortTime $d.LastSync } else { '' }), $d.SignIn, $d.Station)) { [void]$it.SubItems.Add([string]$c) }
+            $it.Tag = [string]$(if ($d.Tagged) { $d.AssetId } else { $d.Serial })
+            [void]$u.StuRecent.Items.Add($it)
+        }
+        $u.StuRecent.EndUpdate()
+    }
+    $u.DoStuGoogle = {
+        # Check Google now: every Chromebook Google lists the student on, read
+        # live (the student's account email goes to Google as the search).
+        # Shown only; nothing is saved and the issued-to student never changes.
+        $u = $script:ManUi
+        if (-not $u.StuId) { $u.StuSay.Text = 'Pick a student first.'; return $null }
+        $mail = Get-StudentMailGuess $u.StuId
+        if (-not $mail) { $u.StuSay.Text = 'The student''s Google account isn''t known.'; return $null }
+        if (-not (Read-GoogleSignIn)) { $u.StuSay.Text = 'Sign in to Google first (Google sign-in... at the top right).'; return $null }
+        $u.StuSay.Text = 'Asking Google...'
+        [System.Windows.Forms.Cursor]::Current = [System.Windows.Forms.Cursors]::WaitCursor
+        try { $rows = @(Get-StudentGoogleDevices $u.StuId $mail) }
+        catch { $u.StuSay.Text = "Google: $($_.Exception.Message)"; return $null }
+        finally { [System.Windows.Forms.Cursor]::Current = [System.Windows.Forms.Cursors]::Default }
+        & $u.FillStuRecent $rows
+        $n = $rows.Count
+        $u.StuRecentLabel.Text = if (-not $n) { "Recently signed in to: Google lists them on no Chromebook (checked $(Get-Date -Format 'h:mm tt'))." }
+            else { "Recently signed in to: $n Chromebook$(if ($n -ne 1) { 's' }) Google lists them on, checked $(Get-Date -Format 'h:mm tt'); not saved" }
+        $u.StuSay.Text = ''
+        return $rows
     }
     $u.DoStuOpen = {
         # The device picked in either list, on the Device tab (looked up there).
@@ -235,6 +289,7 @@ function Add-ManageStudentTab($Page) {
         $l.Add_SelectedIndexChanged({ param($s, $e) if ($s.SelectedItems.Count -eq 1) { $script:ManUi.StuPick = [string]$s.SelectedItems[0].Tag } })
         $l.Add_ItemActivate({ param($s, $e) if ($s.SelectedItems.Count -eq 1) { $script:ManUi.StuPick = [string]$s.SelectedItems[0].Tag; & $script:ManUi.DoStuOpen } })
     }
+    $goo.Add_Click({ $null = & $script:ManUi.DoStuGoogle })
     $open.Add_Click({ & $script:ManUi.DoStuOpen })
     $hist.Add_Click({ $null = & $script:ManUi.DoStuHistory })
     $Page.Add_Resize({ Set-StudentLayout })

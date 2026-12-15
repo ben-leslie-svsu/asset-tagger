@@ -41,7 +41,7 @@ $script:FakeCache = @{ At = (Get-Date).AddHours(-3); Devices = @(
     [pscustomobject]@{ Serial = $sn[$a4]; AssetId = $a4; LastUser = 'made-up-other@example.org'; LastSync = $now.ToString('yyyy-MM-ddTHH:mm:ss.000Z'); OU = '/Test' }) }
 $keepCache = ${function:Read-GoogleDeviceCache}
 function script:Read-GoogleDeviceCache { $script:FakeCache }
-function Get-CoreHash { (@($script:AssignPath, $script:IssuePath, $script:ConditionPath, $script:CartsPath, $script:GoogleChangesPath) | ForEach-Object { if (Test-Path -LiteralPath $_) { (Get-FileHash -LiteralPath $_).Hash } else { '-' } }) -join '+' }
+function Get-CoreHash { (@($script:AssignPath, $script:IssuePath, $script:ConditionPath, $script:CartsPath, $script:GoogleChangesPath, $script:GoogleDevicesPath) | ForEach-Object { if (Test-Path -LiteralPath $_) { (Get-FileHash -LiteralPath $_).Hash } else { '-' } }) -join '+' }
 $h0 = Get-CoreHash
 
 try {
@@ -91,7 +91,7 @@ try {
     XCheck '  their devices, newest first: the one they have now, then the one before' ($d.Count -eq 2 -and [string]$d[0].Tag -eq $a2 -and $d[0].SubItems[4].Text -eq 'Has it now' -and $d[0].Font.Bold -and [string]$d[1].Tag -eq $a1 -and $d[1].SubItems[4].Text -and $d[1].SubItems[4].Text -ne 'Has it now') "$($d.Count)"
     XCheck '  counted: has 1 now, 1 before' ($u.StuDevLabel.Text -like '*has 1 now, 1 before') $u.StuDevLabel.Text
     $g = @($u.StuRecent.Items)
-    XCheck '  recently signed in to: the two Google has them as last user of, latest first' ($g.Count -eq 2 -and [string]$g[0].Tag -eq $a3 -and $g[0].SubItems[3].Text -eq 'Not handed out' -and [string]$g[1].Tag -eq 'ZZFAKE00123' -and $g[1].SubItems[3].Text -eq 'Not tagged here') (@($g | ForEach-Object { "$($_.Tag)=$($_.SubItems[3].Text)" }) -join ', ')
+    XCheck '  recently signed in to: the two Google has them as last user of, latest first' ($g.Count -eq 2 -and [string]$g[0].Tag -eq $a3 -and $g[0].SubItems[3].Text -eq 'Last user' -and $g[0].SubItems[4].Text -eq 'Not handed out' -and [string]$g[1].Tag -eq 'ZZFAKE00123' -and $g[1].SubItems[4].Text -eq 'Not tagged here') (@($g | ForEach-Object { "$($_.Tag)=$($_.SubItems[4].Text)" }) -join ', ')
     XCheck '  says where that comes from' ($u.StuRecentLabel.Text -like "*from Google's list*")
     $script:FakeCache.Devices[0].LastUser = 'made-up-other@example.org'; $script:FakeCache.Devices[1].LastUser = 'made-up-other@example.org'
     & $u.DoStuShow $sid
@@ -117,9 +117,66 @@ try {
     XCheck 'Device history page: made for that student' ($hp -and (Test-Path -LiteralPath $hp.Path) -and $hp.Count -eq 2 -and $hp.Now -eq 1)
     if ($hp) { Remove-Item -LiteralPath $hp.Path }
 
+    # ---- Check Google now (a made-up Google: nothing reaches it)
+    & $u.DoStuShow ''
+    XCheck 'Check Google now: off with no student picked' (-not $u.StuGoogle.Enabled -and $u.StuGoogle.Text -eq 'Check Google now')
+    & $u.DoStuShow $sid
+    XCheck '  on for a student whose account is known' ($u.StuGoogle.Enabled)
+    $script:GCalls = New-Object System.Collections.ArrayList
+    $script:GFail = $false
+    function New-FakeG($id, $serial, $asset, $sync, $users) {
+        [pscustomobject]@{ deviceId = $id; serialNumber = $serial; annotatedAssetId = $asset; status = 'ACTIVE'; lastSync = $sync
+            recentUsers = @($users | ForEach-Object { if ($_ -eq '-') { [pscustomobject]@{ type = 'USER_TYPE_UNMANAGED' } } else { [pscustomobject]@{ type = 'USER_TYPE_MANAGED'; email = $_ } } }) }
+    }
+    $t1 = $now.AddHours(-1).ToString('yyyy-MM-ddTHH:mm:ss.000Z'); $t2 = $now.AddHours(-30).ToString('yyyy-MM-ddTHH:mm:ss.000Z')
+    $script:GPages = @(
+        [pscustomobject]@{ nextPageToken = 'P2'; chromeosdevices = @(
+            (New-FakeG 'g1' $sn[$a3] $a3 $t1 @('made-up-other@example.org', '-', $mail)),
+            (New-FakeG 'g2' $sn[$a2] $a2 $t2 @($mail, 'made-up-other@example.org')),
+            (New-FakeG 'g4' $sn[$a4] $a4 $t1 @('made-up-other@example.org'))) },
+        [pscustomobject]@{ chromeosdevices = @((New-FakeG 'g3' 'ZZFAKE00456' 'G-2' $t1 @($mail))) })
+    function Invoke-GoogleRequest {
+        param([string]$Method, [string]$Uri, $Body = $null, [string]$Token = '', [switch]$Json)
+        [void]$script:GCalls.Add(@{ Method = $Method; Uri = $Uri })
+        if ($Uri -like '*/token') { return [pscustomobject]@{ access_token = 'AT'; expires_in = 3599 } }
+        if ($Method -ne 'Get') { throw "Check Google now only reads: $Method $Uri" }
+        if ($script:GFail) { throw 'Google said no (test).' }
+        if ($Uri -like '*/devices/chromeos?*') { if ($Uri -like '*pageToken=P2*') { return $script:GPages[1] } else { return $script:GPages[0] } }
+        throw "unexpected call $Method $Uri"
+    }
+    $null = & $u.DoStuGoogle
+    XCheck '  not signed in to Google: says so, asks nothing' ($u.StuSay.Text -like 'Sign in to Google first*' -and $script:GCalls.Count -eq 0) $u.StuSay.Text
+    $dir = Split-Path -Parent $script:AssignPath
+    $cf = Join-Path $dir 'client_secret_test.json'
+    Set-Content -LiteralPath $cf -Value '{"installed":{"client_id":"123-test.apps.googleusercontent.com","client_secret":"test-secret","auth_uri":"https://accounts.google.com/o/oauth2/auth","token_uri":"https://oauth2.googleapis.com/token","redirect_uris":["http://localhost"]}}' -Encoding UTF8
+    Save-GoogleSignIn -RefreshToken 'RT-test' -Email 'tech@example.org' -Scope 'openid https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/admin.directory.device.chromeos'
+    $script:GoogleAccess = @{ Token = 'AT'; Expires = [DateTime]::UtcNow.AddHours(1) }
+    $h1 = Get-CoreHash
+    $rows = & $u.DoStuGoogle
+    $g = @($u.StuRecent.Items)
+    $q = @($script:GCalls | Where-Object { $_.Uri -like '*/devices/chromeos?*' })
+    XCheck '  signed in: asks Google by the student''s account, every page, reading only' ($q.Count -eq 2 -and @($script:GCalls | Where-Object { $_.Method -ne 'Get' }).Count -eq 0 -and $q[0].Uri -like ('*query=' + [Uri]::EscapeDataString("recent_user:$mail") + '*') -and $q[1].Uri -like '*pageToken=P2*') "$($q.Count)"
+    XCheck '  every Chromebook that lists them; one that doesn''t is left out' ($g.Count -eq 3 -and -not @($g | Where-Object { [string]$_.Tag -eq $a4 }).Count) "$($g.Count)"
+    XCheck '  the ones they were last on first, latest sync first, then the others' ([string]$g[0].Tag -eq 'ZZFAKE00456' -and $g[0].SubItems[3].Text -eq 'Last user' -and [string]$g[1].Tag -eq $a2 -and $g[1].SubItems[3].Text -eq 'Last user' -and [string]$g[2].Tag -eq $a3 -and $g[2].SubItems[3].Text -eq 'Recent user (3 of 3)') (@($g | ForEach-Object { "$($_.Tag)=$($_.SubItems[3].Text)" }) -join ', ')
+    XCheck '  with what the station says of each' ($g[0].SubItems[4].Text -eq 'Not tagged here' -and $g[1].SubItems[4].Text -eq 'Handed out to this student' -and $g[2].SubItems[4].Text -eq 'Not handed out')
+    XCheck '  says it was checked now and not saved' ($u.StuRecentLabel.Text -like 'Recently signed in to: 3 Chromebooks Google lists them on, checked *; not saved' -and $u.StuSay.Text -eq '') $u.StuRecentLabel.Text
+    XCheck '  nothing saved: no record or saved Google list changed' ((Get-CoreHash) -eq $h1)
+    $null = $u.StuRecent.Handle
+    $u.StuRecent.Items[2].Selected = $true
+    XCheck '  a row can be opened on the Device tab' ($u.StuPick -eq $a3)
+    $before = $u.StuRecent.Items.Count
+    $script:GFail = $true
+    $null = & $u.DoStuGoogle
+    XCheck '  Google fails: says what it said, the list stays' ($u.StuSay.Text -eq 'Google: Google said no (test).' -and $u.StuRecent.Items.Count -eq $before) $u.StuSay.Text
+    $script:GFail = $false
+    $script:GPages = @([pscustomobject]@{ chromeosdevices = @() }, $null)
+    $null = & $u.DoStuGoogle
+    XCheck '  Google lists them on none: says so' ($u.StuRecent.Items.Count -eq 0 -and $u.StuRecentLabel.Text -like '*Google lists them on no Chromebook*') $u.StuRecentLabel.Text
+    Remove-Item -LiteralPath $cf -ErrorAction SilentlyContinue
+
     # ---- size
     Set-StudentLayout -Size (New-Object System.Drawing.Size(1400, 820))
-    XCheck 'a bigger window: the lists grow, nothing overlaps' ($u.StuList.Height -gt 600 -and $u.StuDevices.Width -gt 900 -and $u.StuDevices.Bottom -lt $u.StuRecentLabel.Top -and $u.StuRecent.Bottom -lt $u.StuOpen.Top -and $u.StuHistory.Left -gt $u.StuOpen.Right) "$($u.StuList.Bounds) $($u.StuDevices.Bounds) $($u.StuRecent.Bounds)"
+    XCheck 'a bigger window: the lists grow, nothing overlaps' ($u.StuList.Height -gt 600 -and $u.StuDevices.Width -gt 900 -and $u.StuDevices.Bottom -lt $u.StuGoogle.Top -and $u.StuGoogle.Right -le ($u.StuRecent.Right) -and $u.StuRecentLabel.Right -lt $u.StuGoogle.Left -and $u.StuGoogle.Bottom -lt $u.StuRecent.Top -and $u.StuRecent.Bottom -lt $u.StuOpen.Top -and $u.StuHistory.Left -gt $u.StuOpen.Right) "$($u.StuList.Bounds) $($u.StuDevices.Bounds) $($u.StuRecent.Bounds)"
     Set-StudentLayout -Size (New-Object System.Drawing.Size(866, 520))
     XCheck '  the smallest: still in the page' ($u.StuRecent.Bottom -lt $u.StuOpen.Top -and $u.StuSay.Right -le 856 -and $u.StuList.Bottom -le 510) "$($u.StuRecent.Bounds) $($u.StuSay.Bounds)"
     $u.Form.Dispose()
