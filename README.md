@@ -2237,6 +2237,11 @@ before, just slower (`$script:NativeReady` is false).
   devices tagged, spares, out of service, not collected) with the rules of
   `Get-DeviceCondition` and `Test-SpareDevice`; keep them in step. About 18 ms
   instead of 300-600 ms on every scan. `$script:NoNativeRows` turns it off too.
+- `[AssetTagger.Native.Listing]::Filter(ids, context)`: which station rows the
+  picked OUs list (`Get-ListIds`; `New-ListedContext` hands it the tables).
+  The rules of `Test-StationRowListed`, `Test-StagingCurrent`, `Find-School`
+  and `Test-OuUnder`, each OU tested once; keep them in step.
+  `Test-StationRowListed` stays for single rows and as the fallback.
 - `[AssetTagger.Native.Records]::Problems(...)`: the start-up record check
   (`Get-RecordProblems`; `Get-RecordProblemsPs` is the PowerShell one, used
   when the helpers aren't loaded). Same problems, same wording, row numbers and
@@ -2248,7 +2253,9 @@ before, just slower (`$script:NativeReady` is false).
 The `NativeRows` suite builds every mode's list with and without the row
 filler and compares every cell, colour and font, and the counters line with
 and without the compiled tally (with made-up spares and devices out of
-service). The `Native` suite also
+service), and which rows the picked OUs list, row by row and for the whole
+list, with made-up schools, staged and placed devices and a made-up Google
+list. The `Native` suite also
 compares the two record checks on the test records and on made-up broken
 logs. It checks the CSV reader and `Import-CsvFile` against
 `Import-Csv` (including the quote and spacing rules), `Find-CsvRows` with and

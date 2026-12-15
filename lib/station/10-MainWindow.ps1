@@ -812,7 +812,10 @@ function Get-ListIds {
     # Only the devices of the OUs picked, unless Find has text (21-Workspace.ps1).
     if (${function:Get-SchoolListFilter}) {
         $f = Get-SchoolListFilter
-        if ($f) { $own = @($own | Where-Object { Test-StationRowListed "$_" $f }) }
+        if ($f) {
+            $lc = New-ListedContext $f
+            $own = if ($lc) { @([AssetTagger.Native.Listing]::Filter([object[]]$own, $lc)) } else { @($own | Where-Object { Test-StationRowListed "$_" $f }) }
+        }
     }
     return @($own + $ws)
 }
@@ -872,6 +875,21 @@ function New-RowFillContextCore {
     $c.Done = $clrRowDone; $c.Next = $clrRowNext; $c.Flag = $clrRowFlag; $c.White = [System.Drawing.Color]::White; $c.Ink = [System.Drawing.SystemColors]::WindowText
     $c.Font = $fontRow; $c.FontBold = $fontRowBold
     return $c
+}
+
+# Test-StationRowListed for the whole list at once, compiled
+# (AssetTagger.Native.Listing, 02b-Native.ps1); $null when it can't be used.
+function New-ListedContext($Filter) {
+    if (-not $script:NativeReady -or $script:NoNativeRows -or -not ('AssetTagger.Native.Listing' -as [type])) { return $null }
+    try {
+        $c = New-Object AssetTagger.Native.ListedContext
+        $c.AssignedById = $script:AssignedById; $c.StagedByAsset = $script:StagedByAsset; $c.PlaceByAsset = $script:PlaceByAsset
+        $c.IssuedByAsset = $script:IssuedByAsset; $c.Schools = $script:Schools
+        $c.BySerial = if ($Filter.Ix) { $Filter.Ix.BySerial } else { $null }
+        $c.Ous = [string[]]@($Filter.Ous)
+        $c.Staging = [bool]${function:Get-StagedSchool}
+        return $c
+    } catch { return $null }
 }
 
 $script:PoolBuilds = 0

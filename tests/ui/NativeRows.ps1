@@ -95,6 +95,73 @@ finally {
     Update-Counters
 }
 
+# Which rows the picked OUs list: the compiled check and
+# Test-StationRowListed agree for every row, with made-up schools, staged
+# devices (current and not), places with an OU or only a school, and a
+# device out to a student (made in memory only).
+$keepSch = $script:Schools; $keepStg = $script:StagedByAsset.Clone(); $keepPl = $script:PlaceByAsset.Clone(); $keepIss = $script:IssuedByAsset.Clone(); $keepMode = $script:ScanMode
+$keepDo = ${function:Get-DistributionOus}
+try {
+    $sch = [ordered]@{}
+    foreach ($k in @($keepSch.Keys)) { $sch[$k] = $keepSch[$k] }
+    $sch['Test School X'] = [pscustomobject]@{ Name = 'Test School X'; Top = '/Test/X' }
+    $sch['Test School Y'] = [pscustomobject]@{ Name = 'Test School Y'; Top = '/Test/Y/' }
+    $script:Schools = $sch
+    $ids = @(@($script:Pool) + @($script:AssignedById.Keys) + @(Get-OldListAssetIds) | Sort-Object -Unique)
+    $tg = @($script:AssignedById.Keys | Sort-Object | Select-Object -First 8)
+    if ($tg.Count -ge 8) {
+        $script:StagedByAsset[$tg[0]] = [pscustomobject]@{ School = 'Test School X'; At = '2026-12-01T00:00:00Z' }
+        $script:StagedByAsset[$tg[1]] = [pscustomobject]@{ School = 'test school y'; At = '2026-01-01T00:00:00Z' }
+        $script:PlaceByAsset[$tg[1]] = [pscustomobject]@{ School = 'Test School X'; OU = ''; At = '2026-06-01T00:00:00Z' }
+        $script:PlaceByAsset[$tg[2]] = [pscustomobject]@{ School = ''; OU = '/Test/Y/Grade 2'; At = '2026-06-01T00:00:00Z' }
+        $script:PlaceByAsset[$tg[3]] = [pscustomobject]@{ School = 'Nowhere'; OU = ''; At = '2026-06-01T00:00:00Z' }
+        $script:StagedByAsset[$tg[4]] = [pscustomobject]@{ School = 'Test School Y'; At = '2026-12-01T00:00:00Z' }
+        $script:IssuedByAsset[$tg[4]] = [pscustomobject]@{ StudentId = 'STU900001'; Name = 'Uitest Student' }
+        $script:StagedByAsset[$tg[5]] = [pscustomobject]@{ School = 'Unknown School'; At = '2026-12-01T00:00:00Z' }
+        $script:PlaceByAsset[$tg[6]] = [pscustomobject]@{ School = 'TEST SCHOOL Y'; OU = '  '; At = '2026-06-01T00:00:00Z' }
+        $script:StagedByAsset['NO-SUCH-ID'] = [pscustomobject]@{ School = 'Test School X'; At = '2026-12-01T00:00:00Z' }
+        $ids += 'NO-SUCH-ID'
+    }
+    $ix = Get-WorkspaceIndex
+    $gous = @(if ($ix) { @($ix.Devices | ForEach-Object { "$($_.OU)" } | Where-Object { $_ } | Sort-Object -Unique | Select-Object -First 3) })
+    # A made-up Google list too: some devices in /G/One, one in a school's OU,
+    # one with no OU, and one also staged (staging wins while current).
+    $fix = @{ BySerial = @{} }
+    $gi = 0
+    foreach ($id in @($script:AssignedById.Keys | Sort-Object | Select-Object -Skip 2 -First 40)) {
+        $ou = switch ($gi % 4) { 0 { '/G/One' } 1 { '/Test/X/Grade 3' } 2 { '' } 3 { '/G/Two/' } }
+        $fix.BySerial[(ConvertTo-SerialKey ([string]$script:AssignedById[$id]))] = [pscustomobject]@{ OU = $ou; Serial = [string]$script:AssignedById[$id] }
+        $gi++
+    }
+    $cases = @(foreach ($o in @(@('/Test/X'), @('/test/y'), @('/Test'), @('/Test/X/', '/Elsewhere'), @('/'))) { ,@{ Ous = $o; Ix = $ix } })
+    $cases += @{ Ous = @('/G/One'); Ix = $fix }; $cases += @{ Ous = @('/g'); Ix = $fix }; $cases += @{ Ous = @('/Test/X'); Ix = $fix }
+    if ($gous.Count) { $cases += @{ Ous = $gous; Ix = $ix } }
+    foreach ($case in $cases) {
+        $ous = $case.Ous
+        $f = @{ Ous = @($ous); Ix = $case.Ix }
+        $script:NoNativeRows = $false; $lc = New-ListedContext $f
+        $bad = @(foreach ($id in $ids) { $a = [bool](Test-StationRowListed "$id" $f); $b = [AssetTagger.Native.Listing]::Listed("$id", $lc); if ($a -ne $b) { "$id ps=$a c=$b" } })
+        $n = @(foreach ($id in $ids) { if (Test-StationRowListed "$id" $f) { 1 } }).Count
+        XCheck "OU list, $(@($ous).Count) OU(s): compiled check as PowerShell for $($ids.Count) rows ($n listed)" ($bad.Count -eq 0 -and $lc) (($bad | Select-Object -First 3) -join '; ')
+        $many = @([AssetTagger.Native.Listing]::Filter([object[]]$ids, $lc))
+        $one = @($ids | Where-Object { Test-StationRowListed "$_" $f })
+        XCheck "  the whole list at once, in order" (($many -join ',') -eq ($one -join ',')) "$($many.Count) vs $($one.Count)"
+    }
+    # Get-ListIds itself, Hand out with an OU picked, both ways.
+    function script:Get-DistributionOus { @('/Test/X') }
+    Set-ScanMode HandOut -Quiet
+    $script:NoNativeRows = $true; $p1 = @(Get-ListIds) -join ','
+    $script:NoNativeRows = $false; $p2 = @(Get-ListIds) -join ','
+    XCheck 'Get-ListIds with an OU picked: the same rows both ways' ($p1 -eq $p2) "$($p1.Length) / $($p2.Length)"
+    XCheck '  OuUnder as Test-OuUnder' ((@(foreach ($p in @(@('/A/B', '/A'), @('/A', '/A/'), @('/AB', '/A'), @('/a/b', '/A'), @('', '/A'), @('/A', ''))) { [bool](Test-OuUnder $p[0] $p[1]) -eq [AssetTagger.Native.Listing]::OuUnder($p[0], $p[1]) }) -notcontains $false))
+}
+finally {
+    $script:NoNativeRows = $false
+    Set-Item function:script:Get-DistributionOus $keepDo
+    $script:Schools = $keepSch; $script:StagedByAsset = $keepStg; $script:PlaceByAsset = $keepPl; $script:IssuedByAsset = $keepIss
+    Set-ScanMode $keepMode -Quiet; Build-PoolView
+}
+
 # Format-ShortTime and the compiled one agree.
 foreach ($t in @('2026-12-11T14:42:05Z', '2025-01-02T03:04:05Z', '', 'nonsense', '12/11/2026 14:42:05')) {
     XCheck "short time '$t': the same" ((Format-ShortTime $t) -eq [AssetTagger.Native.Rows]::ShortTime($t)) "$(Format-ShortTime $t) vs $([AssetTagger.Native.Rows]::ShortTime($t))"

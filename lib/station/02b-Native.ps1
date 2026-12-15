@@ -216,15 +216,15 @@ namespace AssetTagger.Native {
     // (returns false), as is any row while Google's side isn't looked up.
     public static class Rows {
         static readonly StringComparer CI = StringComparer.CurrentCultureIgnoreCase;
-        static bool Has(IDictionary d, string k) { return d != null && k != null && d.Contains(k); }
+        internal static bool Has(IDictionary d, string k) { return d != null && k != null && d.Contains(k); }
         static object Get(IDictionary d, string k) { return Has(d, k) ? d[k] : null; }
-        static string Str(object o) {
+        internal static string Str(object o) {
             if (o == null) return "";
             PSObject p = o as PSObject; if (p != null) o = p.BaseObject;
             IFormattable f = o as IFormattable;
             return f != null ? f.ToString(null, System.Globalization.CultureInfo.InvariantCulture) : o.ToString();
         }
-        static object Prop(object o, string name) {
+        internal static object Prop(object o, string name) {
             if (o == null) return null;
             IDictionary d = o as IDictionary; if (d != null) return d.Contains(name) ? d[name] : null;
             PSObject p = o as PSObject ?? PSObject.AsPSObject(o);
@@ -488,6 +488,84 @@ namespace AssetTagger.Native {
                 }
             }
             return probs;
+        }
+    }
+
+    // Which of the station's rows belong to the OUs picked for Hand out and
+    // Check in: Test-StationRowListed (21-Workspace.ps1) for many rows at
+    // once, with the same rules - keep the two in step.
+    public class ListedContext {
+        public IDictionary AssignedById, StagedByAsset, PlaceByAsset, IssuedByAsset, Schools, BySerial;
+        public string[] Ous;
+        public bool Staging = true;
+    }
+    public static class Listing {
+        static bool Has(IDictionary d, string k) { return Rows.Has(d, k); }
+        static string Str(object o) { return Rows.Str(o); }
+        static object Prop(object o, string n) { return Rows.Prop(o, n); }
+
+        // Test-OuUnder: $Ou is $Top or inside it.
+        public static bool OuUnder(string ou, string top) {
+            string o = (ou ?? "").Trim().TrimEnd('/'), t = (top ?? "").Trim().TrimEnd('/');
+            if (o.Length == 0 || t.Length == 0) return false;
+            return string.Equals(o, t, StringComparison.CurrentCultureIgnoreCase) || o.StartsWith(t + "/", StringComparison.OrdinalIgnoreCase);
+        }
+
+        static object FindSchool(IDictionary schools, string name) {
+            string t = (name ?? "").Trim();
+            if (t.Length == 0 || schools == null) return null;
+            if (schools.Contains(t)) return schools[t];
+            foreach (object k in schools.Keys) if (string.Equals(Str(k), t, StringComparison.CurrentCultureIgnoreCase)) return schools[k];
+            return null;
+        }
+
+        // The rows listed, in the order given (the objects as given).
+        public static object[] Filter(object[] ids, ListedContext c) {
+            List<object> keep = new List<object>();
+            if (ids == null) return keep.ToArray();
+            Dictionary<string, bool> memo = new Dictionary<string, bool>(StringComparer.Ordinal);
+            foreach (object o in ids) if (Listed(Str(o), c, memo)) keep.Add(o);
+            return keep.ToArray();
+        }
+
+        public static bool Listed(string id, ListedContext c) { return Listed(id, c, new Dictionary<string, bool>(StringComparer.Ordinal)); }
+
+        static bool InList(string ou, ListedContext c, Dictionary<string, bool> memo) {
+            string key = ou ?? "";
+            bool r;
+            if (memo.TryGetValue(key, out r)) return r;
+            r = false;
+            if (c.Ous != null) foreach (string t in c.Ous) if (OuUnder(key, t)) { r = true; break; }
+            memo[key] = r;
+            return r;
+        }
+
+        static bool Listed(string id, ListedContext c, Dictionary<string, bool> memo) {
+            id = id ?? "";
+            string sn = Has(c.AssignedById, id) ? Str(c.AssignedById[id]) : "";
+            object staged = (id.Length > 0 && Has(c.StagedByAsset, id)) ? c.StagedByAsset[id] : null;
+            object place = Has(c.PlaceByAsset, id) ? c.PlaceByAsset[id] : null;
+            object st = (sn.Length > 0 && c.Staging && staged != null) ? FindSchool(c.Schools, Str(Prop(staged, "School"))) : null;
+            string stTop = st != null ? Str(Prop(st, "Top")).Trim() : "";
+            bool isOut = Has(c.IssuedByAsset, id);
+            if (stTop.Length > 0 && !isOut) {
+                // Test-StagingCurrent
+                bool current = staged != null && (place == null || string.CompareOrdinal(Str(Prop(staged, "At")), Str(Prop(place, "At"))) > 0);
+                if (current) return InList(stTop, c, memo);
+            }
+            if (sn.Length > 0 && c.BySerial != null) {
+                string sk = sn.Trim().ToUpperInvariant();
+                object g = Has(c.BySerial, sk) ? c.BySerial[sk] : null;
+                if (g != null) { string gou = Str(Prop(g, "OU")); if (gou.Trim().Length > 0) return InList(gou, c, memo); }
+            }
+            if (place != null) {
+                string pou = Str(Prop(place, "OU"));
+                if (pou.Trim().Length > 0) return InList(pou, c, memo);
+                object s = FindSchool(c.Schools, Str(Prop(place, "School")));
+                if (s != null) { string top = Str(Prop(s, "Top")); if (top.Trim().Length > 0) return InList(top, c, memo); }
+            }
+            if (stTop.Length > 0) return InList(stTop, c, memo);
+            return sn.Length > 0;
         }
     }
 

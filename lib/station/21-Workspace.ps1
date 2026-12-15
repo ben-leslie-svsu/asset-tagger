@@ -437,6 +437,8 @@ function Test-StationRowListed([string]$Id, $Filter) {
     # it (its OU, or its school's OU); else by its staged school's top-level
     # OU. A device none of these knows is listed (so a newly tagged one
     # doesn't vanish); an asset ID with no device isn't.
+    # Get-ListIds uses the compiled copy of these rules for the whole list
+    # (AssetTagger.Native.Listing, 02b-Native.ps1): change both.
     $sn = if ($script:AssignedById.ContainsKey($Id)) { [string]$script:AssignedById[$Id] } else { '' }
     $staging = [bool]${function:Get-StagedSchool}
     $st = if ($sn -and $staging) { Find-School (Get-StagedSchool $Id) } else { $null }
