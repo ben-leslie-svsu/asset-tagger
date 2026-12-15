@@ -63,10 +63,14 @@ function Invoke-GoogleRequest {
     }
     if ($Method -eq 'Get' -and $Uri -match '/devices/chromeos/([^/?:]+)\?') { return $script:FakeDevs[$Matches[1]] }
     if ($Uri -like '*/devices/chromeos?*') {
+        # Google not reached (no network): what Invoke-GoogleRequest throws.
+        if ($script:GoogleDownTest) { $e = New-Object System.Exception("Google said (0): The remote name could not be resolved: 'admin.googleapis.com'"); $e.Data['Status'] = 0; throw $e }
         $q = [Uri]::UnescapeDataString(([regex]::Match($Uri, '[?&]query=([^&]*)')).Groups[1].Value)
         if ($q -like 'asset_id:*') { $x = $q.Substring(9); return [pscustomobject]@{ chromeosdevices = @($script:FakeDevs.Values | Where-Object { $_.annotatedAssetId -eq $x }) } }
-        $s = $q -replace '^id:', ''
-        return [pscustomobject]@{ chromeosdevices = @($script:FakeDevs.Values | Where-Object { $_.serialNumber -eq $s }) }
+        if ($q -like 'id:*') { $s = $q.Substring(3); return [pscustomobject]@{ chromeosdevices = @($script:FakeDevs.Values | Where-Object { $_.serialNumber -eq $s }) } }
+        # Plain text, as Google does it: whole words of any field (an asset ID
+        # is split at the dash).
+        return [pscustomobject]@{ chromeosdevices = @($script:FakeDevs.Values | Where-Object { $_.serialNumber -eq $q -or (@("$($_.annotatedAssetId)" -split '[^A-Za-z0-9]+') -contains $q) }) }
     }
     throw "unexpected call $Method $Uri"
 }
@@ -179,6 +183,16 @@ Show-RecycleWindow -Test {
     $script:FailNotes = $false
     $log = Get-Content -LiteralPath $script:GoogleChangesPath -Raw
     XCheck 'google-changes.csv has the notes, never the last user' ($log -match ',"?Notes"?,' -and $log -notmatch 'made-up-')
+    # The list, saved as it goes in data\recycle\.
+    $rf = @(Import-Csv -LiteralPath $u.File)
+    XCheck 'the list saved as it goes: recycle-<when>.csv in data\recycle' ((Split-Path -Parent $u.File) -eq $script:RecycleDir -and [IO.Path]::GetFileName($u.File) -match '^recycle-\d{8}-\d{6}(-\d+)?\.csv$' -and $u.FileLabel.Text -like 'Saved as it goes: data\recycle\recycle-*') $u.FileLabel.Text
+    XCheck '  a Scanned row per device looked up, not the repeat' (@($rf | Where-Object { $_.Event -eq 'Scanned' }).Count -eq 5 -and @($rf | Where-Object { $_.Event -eq 'Scanned' -and $_.AssetID -eq $a1 -and $_.GoogleStatus -eq 'ACTIVE' -and $_.AtStation -eq 'Available' -and $_.LastUsed -eq '2026-12-01' }).Count -eq 1 -and @($rf | Where-Object { $_.Serial -eq 'ZZNOTHERE1' -and $_.GoogleStatus -eq 'NOT FOUND' }).Count -eq 1) "$($rf.Count)"
+    XCheck '  a row for each change, with the result and why' (@($rf | Where-Object { $_.Event -eq 'Disable' -and $_.Result -eq 'done' -and $_.Notes -eq 'Cracked screen (DISABLED (was ACTIVE).)' -and $_.GoogleStatus -eq 'DISABLED' }).Count -eq 2 -and @($rf | Where-Object { $_.Event -eq 'Deprovision' -and $_.AssetID -eq $a3 -and $_.Result -eq 'done' -and $_.Notes -like 'Replaced by the same model: Battery swollen (DEPROVISIONED*' }).Count -eq 1 -and @($rf | Where-Object { $_.Event -eq 'Deprovision' -and $_.AssetID -eq $a3 -and $_.Result -eq 'skipped' -and $_.Notes -like 'Retiring the device: Battery swollen (*' }).Count -eq 1) (@($rf | Where-Object { $_.Event -ne 'Scanned' } | ForEach-Object { "$($_.Event) $($_.AssetID) $($_.Result) $($_.Notes)" }) -join ' ; ')
+    XCheck '  never the last user' ((Get-Content -LiteralPath $u.File -Raw) -notmatch 'made-up-' -and -not ($rf[0].PSObject.Properties.Name -match 'User'))
+    $was = $u.File
+    XClick $u.Clear
+    $u.Scan.Text = $a1; & $u.DoAdd
+    XCheck '  Clear list starts another file' ($u.File -and $u.File -ne $was -and @(Import-Csv -LiteralPath $u.File).Count -eq 1) "$was | $($u.File)"
 }
 XCheck 'the window is gone after' ($null -eq $script:RecycleUi)
 
@@ -212,6 +226,29 @@ Show-RecycleWindow -Test {
     $u.Scan.Text = 'BEX77455'; & $u.DoAdd
     $p = @($u.List.Items)[2]
     XCheck '  any prefix: BEX77455 finds 77455' ($u.List.Items.Count -eq 3 -and $p.SubItems[1].Text -eq 'ZZGOOGLE7') (@($p.SubItems | ForEach-Object { $_.Text }) -join ' | ')
+    # Only in Google, not in the saved copy, its asset ID typed with spaces
+    # after it (a no-break and a zero-width one): Google is searched by the
+    # 5 digits, and the asset ID shown without the spaces.
+    $script:FakeDevs['d8'] = New-FakeDev 'd8' 'ZZGOOGLE8' 'DEPROVISIONED' '' @() @()
+    $script:FakeDevs['d8'].annotatedAssetId = "ms-66306 $([char]0x00A0)$([char]0x200B)"
+    $u.Scan.Text = '66306'; & $u.DoAdd
+    $p8 = @($u.List.Items)[3]
+    XCheck 'not in the saved copy: Google searched by the 5 digits, spaces trimmed' ($u.List.Items.Count -eq 4 -and $p8.Text -eq 'ms-66306' -and $p8.SubItems[1].Text -eq 'ZZGOOGLE8' -and $p8.SubItems[2].Text -eq 'DEPROVISIONED') (@($p8.SubItems | ForEach-Object { $_.Text }) -join ' | ')
+    $u.Scan.Text = "ms-66306$([char]0x00A0)"; & $u.DoAdd
+    XCheck '  then ms-66306 (and a space): already on the list' ($u.List.Items.Count -eq 4) "$($u.List.Items.Count)"
+    XCheck '  Get-CleanText' ((Get-CleanText " ab$([char]0x200B) $([char]0x00A0)") -eq 'ab' -and (Get-AssetIdDigits "ms-26306$([char]0x00A0)") -eq '26306')
+    # Google not reached: the saved copy, said so.
+    $script:FakeDevs['d9'] = New-FakeDev 'd9' 'ZZGOOGLE9' 'ACTIVE' '' @() @()
+    $script:FakeDevs['d9'].annotatedAssetId = 'BE-55123'
+    Set-GoogleCacheDevice (ConvertTo-GoogleDevice $script:FakeDevs['d9'])
+    $script:GoogleDownTest = $true
+    $u.Scan.Text = '55123'; & $u.DoAdd
+    $script:GoogleDownTest = $false; $script:GoogleDownUntil = $null
+    $p9 = @($u.List.Items)[4]
+    XCheck 'Google not reached: from the saved copy, said so' ($u.List.Items.Count -eq 5 -and $p9.Text -eq 'BE-55123' -and $p9.SubItems[1].Text -eq 'ZZGOOGLE9' -and $p9.SubItems[2].Text -eq 'ACTIVE' -and $p9.SubItems[4].Text -like 'Google not reached (*could not be resolved*): from the saved copy of *') (@($p9.SubItems | ForEach-Object { $_.Text }) -join ' | ')
+    $u.Scan.Text = 'ZZGOOGLE9'; & $u.DoAdd
+    XCheck '  then by its serial: already on the list' ($u.List.Items.Count -eq 5)
+    $p9.Remove(); $p8.Remove(); $script:FakeDevs.Remove('d8'); $script:FakeDevs.Remove('d9')
     XCheck '  last 5 digits only of asset-ID-shaped values, not serials' ((Get-AssetIdDigits 'ms-26293') -eq '26293' -and (Get-AssetIdDigits 'SCH 26293') -eq '26293' -and -not (Get-AssetIdDigits '0026293') -and -not (Get-AssetIdDigits '123456') -and (Get-AssetIdDigits '26293') -eq '26293' -and -not (Get-AssetIdDigits 'MP1VE26293') -and -not (Get-AssetIdDigits '6293') -and -not (Get-AssetIdDigits 'ABCDEFG26293'))
     # Hand out, Check in and the rest find the station's own devices the same
     # way (Resolve-Device). Made-up IDs on 5 digits no station ID ends in.

@@ -1117,7 +1117,11 @@ Chromebook from Google first, asks before it does anything, and is written to <c
 who has it, its cart and slot, its last hand-out or check-in); the right side is Google's (status, OU, asset ID,
 location, user, ChromeOS version, the date its automatic updates end, last sync). The buttons:</p>
 <ul>
-  <li><span class="btn">Update Google...</span>: the same window as in <a href="#google-update">Update Google</a>.</li>
+  <li><span class="btn">Update Google...</span>: the same window as in <a href="#google-update">Update Google</a>. For an
+      iPad or Mac that Jamf has, the button is <span class="btn">Update Jamf...</span> instead (it needs the Jamf update
+      client): each field as Jamf has it beside what the station would set, ticked when it would be sent (see
+      <a href="#jamfupdate">Update Jamf</a>). A different asset tag in Jamf can be ticked to replace it with the station's;
+      check the label first. Nothing is sent until <span class="btn">Send to Jamf</span>.</li>
   <li><span class="btn">Put in cart...</span> and <span class="btn">Take out of cart</span>: see <a href="#carts">Carts</a>.</li>
   <li><span class="btn">Disable</span>: for a lost or stolen Chromebook. It shows a "disabled" screen and can't be used
       until you press <span class="btn">Re-enable</span>. Nothing on it is wiped. The <strong>Notes</strong> box is for
@@ -1190,6 +1194,9 @@ not in Google).</p>
 <ul>
   <li><strong>Update Google</strong>: sends what the station is sure of for each device - asset ID, location, user and OU,
       as <a href="#google-update">Update Google</a> would tick them. Rows it isn't sure of are left out.</li>
+  <li><strong>Update Jamf (iPads and Macs)</strong>: the same for iPads and Macs in Jamf: a missing asset tag, the
+      username (the student ID, or cleared), the building, the cart room and the PO, as at a hand-out
+      (<a href="#jamfupdate">Update Jamf</a>). A device Jamf doesn't have is FAILED, a Chromebook SKIPPED.</li>
   <li><strong>Move to an OU</strong>: pick the OU from the drop-down, or type the full OU path, starting with <code>/</code>.</li>
   <li><strong>Disable</strong>, <strong>Re-enable</strong>, <strong>Deprovision...</strong>: as on the Device tab (with the same Notes box), 50 at a time.</li>
   <li><strong>Wipe users</strong>, <strong>Reboot</strong>: as on the Device tab, sent to each active Chromebook on the
@@ -1204,7 +1211,11 @@ or the other way round. When an asset ID isn't found exactly as scanned, the sta
 digits</strong> instead, in Hand out, Check in, Manage, audits and Recycle Chromebooks. This only applies to something
 shaped like an asset ID: a prefix with no digits in it (up to 6 characters), then exactly 5 digits. A serial, a
 student ID or a longer number is never matched this way, and if two devices share those 5 digits, neither is picked.
-For Google, the match comes from the saved copy of the Chromebook list and is then checked in Google by serial.</div>
+For Google, the 5 digits are searched for in Google itself (so a device the saved copy doesn't have is found too),
+then in the saved copy. Spaces before or after an asset ID or serial - including the invisible ones a copy and paste or
+the Admin console can leave - are ignored. In Recycle Chromebooks, <em>26293</em> scanned after <em>ms-26293</em> is
+the same row. If Google can't be reached, Recycle shows what the saved copy has and says so; disabling or deprovisioning
+still needs Google.</div>
 
 <h3 id="recycle">Recycling Chromebooks</h3>
 <p><span class="btn">Recycle Chromebooks...</span> at the top right of <a href="#manage">Manage</a> is for a pile of Chromebooks going to recycling. Scan each
@@ -1235,6 +1246,11 @@ station</strong> ticked, they become <a href="#condition">Decommissioned</a> her
 their carts. A device still handed out to a student is changed in Google but not here: check it in first. The list
 is looked up again afterwards, and the box under it says what happened to each device. Comments go to Google, so
 don't put a student's name in them.</p>
+<p>The list is saved as it goes, like an audit, in <code>data\recycle\recycle-&lt;date-time&gt;.csv</code> (the name is
+shown at the bottom of the window): a <em>Scanned</em> line for each device looked up, with what Google and the
+station said, and a <em>Disable</em> or <em>Deprovision</em> line for each one changed, with the result (done, failed,
+skipped) and why. The last user is not saved. <span class="btn">Clear list</span> starts a new file;
+<span class="btn">Saved lists...</span> opens the folder. Open a file in Excel to send it with the pickup.</p>
 
 <h3 id="manage-reports">Reports</h3>
 <p><span class="btn">Refresh from Google</span> reads every Chromebook in your schools' OUs (and your carts' OUs) and
@@ -1538,6 +1554,24 @@ The statuses:</p>
       added is listed and left alone. Nothing prints. <strong>Fix &gt; Undo last import</strong> takes them back.</li>
   <li><span class="btn">Set type from Jamf</span>: ticked devices tagged here as another type become iPad or Mac.</li>
   <li><span class="btn">Save as CSV...</span>: the rows as shown, for a spreadsheet.</li>
+</ul>
+<p>With the Jamf update client saved (<strong>Setup &gt; Jamf sign-in...</strong>), the buttons at the top right change
+the ticked devices in Jamf. Each asks first, and every field sent is a row in <code>data\jamf-changes.csv</code>. Only
+inventory fields change: nothing is wiped, removed from Jamf or sent to the device.</p>
+<ul>
+  <li><span class="btn">Edit checked...</span>: set the building, room or PO number for every ticked device at once.
+      Tick each field to set; an empty box clears it. The building is picked from Jamf's own buildings. Devices that
+      already have that value are left alone.</li>
+  <li><span class="btn">Fix asset tags...</span>: for <em>asset tag differs</em> rows, pick which is right. <em>Station's
+      ID to Jamf</em> sends the station's asset ID to Jamf. <em>Jamf's tag to the station</em> moves the station's record
+      to Jamf's asset tag (the old ID is voided, the type and history stay with the serial); print new labels after
+      (<strong>Fix &gt; Reprint a label...</strong>). That way is refused for a device that is handed out or in a cart, or
+      whose Jamf tag is on another device here. Check the label on the device first.</li>
+  <li><span class="btn">Mark retired...</span>: for iPads and Macs leaving service. In Jamf the building becomes
+      <em>Recycled</em> and the room and username are cleared. Type why; with <em>Mark them Decommissioned at the
+      station</em> ticked (the default) they are marked Decommissioned here with that reason (a device still handed out
+      is not, until it is checked in). Jamf must have a building called <em>Recycled</em>: add it in Jamf (Settings &gt;
+      Buildings), or set <code>"JamfRetiredBuilding"</code> in config.json to the name you use.</li>
 </ul>
 <p>The saved list (<code>data\jamf-devices.csv</code>) holds no student data: only building and room are kept from
 Jamf's location fields, never the username, name or email.</p>

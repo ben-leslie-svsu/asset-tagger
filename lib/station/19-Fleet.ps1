@@ -27,7 +27,7 @@ $script:GoogleBatchSize = 50
 function Resolve-ManageTarget([string]$Value) {
     # One scanned line: @{ Input; AssetId; Serial; Tagged; Note }. A device the
     # station didn't tag can still be acted on in Google by its serial.
-    $v = "$Value".Trim()
+    $v = Get-CleanText $Value
     $d = Resolve-Device $v
     if ($d.State -eq 'tagged') { return @{ Input = $v; AssetId = $d.AssetId; Serial = $d.Serial; Tagged = $true; Note = '' } }
     if ($d.State -eq 'not-tagged') { return @{ Input = $v; AssetId = ''; Serial = ''; Tagged = $false; Note = "$v is an asset ID that is on no device yet." } }
@@ -86,11 +86,14 @@ function Get-LiveGoogleDevice($Target) {
     if ($Target.Tagged -and $Target.AssetId -and ${function:Test-DeviceUsesGoogle} -and -not (Test-DeviceUsesGoogle $Target.AssetId)) {
         return @{ Device = $null; Problem = (Get-NotInGoogleText $Target.AssetId); StationOnly = $true }
     }
-    $hits = @()
-    if ($Target.Serial) { $found = Find-GoogleDevice $Target.Serial; $hits = @($found) }
-    $typed = "$($Target.Input)".Trim()
+    # A look-up that fails (Google not reached) doesn't stop the next one;
+    # with nothing found, the first failure is what is reported.
+    $hits = @(); $err = $null
+    if ($Target.Serial) { try { $found = Find-GoogleDevice $Target.Serial; $hits = @($found) } catch { $err = $_.Exception } }
+    $typed = Get-CleanText $Target.Input
     if (-not $hits.Count -and -not $Target.Tagged -and $typed -and ${function:Find-GoogleDeviceByAsset}) {
-        $byAsset = Find-GoogleDeviceByAsset $typed
+        $byAsset = @()
+        try { $byAsset = Find-GoogleDeviceByAsset $typed } catch { if (-not $err) { $err = $_.Exception } }
         $byAsset = @($byAsset)
         if ($byAsset.Count -gt 1) { return @{ Device = $null; Problem = "$($byAsset.Count) devices in Google have asset ID $typed`: change it in the Admin console." } }
         if ($byAsset.Count -eq 1) {
@@ -100,6 +103,7 @@ function Get-LiveGoogleDevice($Target) {
             $hits = $byAsset
         }
     }
+    if (-not $hits.Count -and $err) { throw $err }
     if (-not $hits.Count) {
         if (-not $Target.Serial -and $Target.Note) { return @{ Device = $null; Problem = $Target.Note } }
         if (-not $Target.Serial -and -not $typed) { return @{ Device = $null; Problem = 'No serial.' } }
@@ -469,13 +473,20 @@ function ConvertTo-SerialKey([string]$s) { return "$s".Trim().ToUpperInvariant()
 # asset ID and not found as typed, the last 5 digits are matched instead.
 $script:AssetIdDigits = 5
 
+function Get-CleanText([string]$Value) {
+    # A scanned or typed value, or one from Google, without spaces at either
+    # end - including the no-break and zero-width ones a copy and paste (or a
+    # field typed in the Admin console) can leave, which Trim() alone misses.
+    return ("$Value" -replace '[\u200B-\u200D\u2060\uFEFF]', '').Trim()
+}
+
 function Get-AssetIdDigits([string]$Value) {
     # The 5 digits of something shaped like an asset ID - a short prefix with
     # no digits in it (up to 6 characters), then exactly 5 digits - or ''.
     # Never a serial with letters after its first digit, and never a student
     # ID or other longer number.
     $n = if ($script:AssetIdDigits) { $script:AssetIdDigits } else { 5 }
-    $m = [regex]::Match("$Value".Trim(), "^[^\d]{0,6}(\d{$n})$")
+    $m = [regex]::Match((Get-CleanText $Value), "^[^\d]{0,6}(\d{$n})$")
     if ($m.Success) { return $m.Groups[1].Value }
     return ''
 }

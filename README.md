@@ -1157,10 +1157,17 @@ work needs no clicks per scan and the station never has to guess:
 gives the 5 digits of a value shaped `^[^\d]{0,6}\d{5}$` (a digit-free prefix,
 then exactly 5 digits), else ''. After exact matches miss:
 `Resolve-Device` uses `Find-TaggedAssetIdByDigits` (the one station ID with
-those digits; two or more: none); `Find-WorkspaceDevice` (no live) and
-`Find-GoogleDeviceByAsset` use `Find-CopyByAssetDigits` (the saved copy's
-devices, deprovisioned only if nothing else), the latter re-reading each from
-Google by serial. Serials, student IDs and longer numbers never match.
+those digits; two or more: none); `Find-WorkspaceDevice` (no live) uses
+`Find-CopyByAssetDigits` (the saved copy's devices, deprovisioned only if
+nothing else). `Find-GoogleDeviceByAsset` first searches Google for the 5
+digits (`asset_id:#####`, then the digits as plain text - Google splits an
+asset ID into words at the dash) and keeps those whose asset ID has the same
+5 digits, so a device the saved copy lacks is found; then the copy, each
+re-read from Google by serial. Serials, student IDs and longer numbers never
+match. `Get-CleanText` (19-Fleet.ps1) trims a value, including no-break and
+zero-width spaces (`Trim()` misses the zero-width ones); `Resolve-Device`,
+`Resolve-ManageTarget`, `Get-AssetIdDigits` and `ConvertTo-GoogleDevice`
+(serial and asset ID) use it.
 
 Devices can be scanned or typed by asset tag or serial in every mode. The held
 device is let go after `StudentHoldSeconds` (**CHECK-IN EXPIRED**) or on
@@ -1719,6 +1726,42 @@ Add checked to ATS builds a `Get-OldListPlan` from the Jamf asset tags and
 serials and runs `Invoke-OldListImport` (source "Jamf Pro", so Undo last
 import works), then `Set-DeviceType`. Set type from Jamf fixes WrongType rows.
 
+### Changing iPads and Macs in Jamf (`29-JamfEdit.ps1`)
+
+All with the update client, by serial: `Send-JamfFields` makes one
+`PUT /JSSResource/mobiledevices|computers/serialnumber/{sn}` of the rows
+marked Send (`ConvertTo-JamfXml`), writes each to `jamf-changes.csv`
+(`sent` or `failed: ...`) and never throws; `Set-JamfCopyFields` puts what
+was sent into `jamf-devices.csv`, keeping the file's date. Only asset tag,
+username, building, room and PO number: no MDM command, no delete.
+
+- **Edit checked...** (Jamf window): `Read-JamfEditValues` (`New-JamfEditDialog`)
+  -> `Get-JamfBulkPlan -Set @{ Building; Room; PoNumber }` ('' clears; the
+  building must be one of `Get-JamfBuildings`, `Resolve-JamfBuildingName`;
+  case-sensitive compare, so a change of case is sent) ->
+  `Invoke-JamfPlanItems` -> `Format-JamfEditResult`.
+- **Fix asset tags...**: `Read-JamfTagFixWay`, `Get-JamfTagFixPlan -Way
+  ToJamf|ToAts`, `Invoke-JamfTagFix`. ToAts writes a `Void` row for the old ID
+  and an `Assigned` row for Jamf's tag on the same serial (type stays: it
+  goes with the serial), then `Initialize-Data`; refused when handed out, in
+  a cart, or Jamf's tag is on another device here.
+- **Mark retired...**: `Get-JamfRetirePlan` (building = `Get-JamfRetiredBuilding`,
+  config `JamfRetiredBuilding`, default `Recycled`, which Jamf must have; room
+  cleared if set; username always cleared), `Read-JamfRetireChoice` (reason
+  required), `Invoke-JamfRetire`, then `Set-DecommissionedAfterDeprovision`
+  with "Retired (Jamf building X): reason".
+- **Manage > Device, Update Jamf...**: `DoFind` keeps the Jamf look-up in
+  `$u.JamfDev`; `Refresh` relabels the button. `New-JamfUpdateDialog` (built,
+  `$script:JamfUpd` with `Sync` / `DoSend`) shows `Get-JamfUpdatePlan` with a
+  `Change` flag per row: a differing asset tag may be ticked to replace it.
+- **Manage > Batch, Update Jamf (iPads and Macs)**: `Invoke-JamfBulkStationUpdate`
+  (`Find-JamfDevice -Write`, the plan, `Send-JamfFields`; `New-BatchResult` /
+  `Format-BatchResults`).
+
+`Get-JamfUpdatePlan` returns its list as one object: assign it, then `@()`.
+The window's `DoEdit -Set -Yes`, `DoFix -Way -Yes` and `DoRetire -Comment
+-Yes` skip the dialogs for the `JamfEdit` suite, which fakes Jamf.
+
 ## Manage (carts, batch actions, reports)
 
 The **Manage** button in the top row (and right-click > **Manage this
@@ -1732,7 +1775,7 @@ than the hidden scan box, and only a real mouse click on a mode button leaves
 Manage (a RadioButton raises Click when it merely gets focus). Four tabs:
 
 - **Device**: the station's record beside Google's for one device, with
-  Update Google..., Put in cart... / Take out of cart, Disable, Re-enable,
+  Update Google... (Update Jamf... for an iPad or Mac Jamf has), Put in cart... / Take out of cart, Disable, Re-enable,
   Deprovision..., Wipe users and Reboot. A serial the station never tagged can
   still be disabled, re-enabled, deprovisioned, wiped or rebooted.
 - **Carts**: the carts and their slots; New / Edit / Delete (the OU is a
@@ -1741,7 +1784,7 @@ Manage (a RadioButton raises Click when it merely gets focus). Four tabs:
   (next empty slot, or a chosen one; scanning `CART-<id>` picks the cart);
   Take out; Audit; Print labels.
 - **Batch**: a scanned list (repeats dropped) and one action: Update Google,
-  Move to an OU, Disable, Re-enable, Deprovision, Wipe users, Reboot, Put in a
+  Update Jamf (iPads and Macs, `29-JamfEdit.ps1`), Move to an OU, Disable, Re-enable, Deprovision, Wipe users, Reboot, Put in a
   cart, Take out of carts. One result line per device: DONE, FAILED or SKIPPED.
 - **Reports**: a copy of the Chromebook list, and reports from it; Export CSV
   and Send to Batch list.
@@ -2074,6 +2117,20 @@ The **Recycle Chromebooks...** button at the top right of Manage (`btnRecycle`; 
   ("(personal account)" for an unmanaged one), last used = latest
   `activeTimeRanges.date`. Shown only, never written to a file. Rows Google
   doesn't have are red and can't be ticked (`ItemCheck`).
+  Saved as it goes: `RecycleUi.Save` -> `Add-RecycleFileRow` writes
+  `data\recycle\recycle-yyyyMMdd-HHmmss.csv` (`$script:RecycleDir`; columns
+  `TimeUtc,Operator,Event,AssetID,Serial,GoogleStatus,Model,LastUsed,LastSync,
+  OU,AtStation,Result,Notes`), Event `Scanned` per look-up, `Disable` /
+  `Deprovision` per changed device (Result from `Invoke-RecycleDevices`'
+  Results, Notes = reason: comment (Google's text)). Never the last user. The
+  file starts at the first scan; Clear list starts another; Saved lists...
+  opens the folder. Not in the backups, like `data\audits\`.
+  `Get-LiveGoogleDevice` goes on to the asset-ID search when the serial
+  search fails, and throws the first failure only when nothing was found;
+  then `Get-RecycleRow` falls back to the saved copy (`Find-WorkspaceDevice`
+  without -Live), the Problem saying "Google not reached (...): from the saved
+  copy of <date>". `RecycleUi.Find` also matches a scan to the one row whose
+  asset ID has the same last 5 digits (none when two do).
 - **Recycle** (`Invoke-RecycleDevices -Action Disable|Deprovision -Reason
   -Comment -Decommission`): `Invoke-GoogleStatusChange`, then for every device
   now in the target state (done, or skipped as already there)
@@ -2203,7 +2260,7 @@ would:
 | `21-Workspace.ps1` | Chromebooks from Google Workspace in Hand out and Check in (OUs..., safeguards), Update Google on each hand-out and check-in, the retry list, Needs reconciling |
 | `24-Audit.ps1` | Reports > Audit devices (scan a pile)... and Manage > Audit devices... (`Show-AuditWindow`, `Get-AuditRow` on top of Recycle's `Get-RecycleRow`, `Get-AuditFlags`, `Add-AuditFileRow` to `data\audits\audit-*.csv`, `Export-AuditPage`; Open saved... with `Get-SavedAudits`, `Show-SavedAuditPicker` and `Read-AuditFile`, which load an audit as it was and keep adding to its file; Look up again refreshes the rows without writing or counting touches; Check labels takes the asset tag then the maker's sticker serial per device - `Resolve-LabelScan`, `Get-LabelCheckRow` - and flags a sticker serial that isn't the tag's paired serial as a wrong label, saved in the audit's `LabelCheck` column); Log maintenance... (`Show-MaintenanceDialog`, `Add-MaintenanceRow` to `maintenance.csv`, types from `MaintenanceTypes` or the defaults); touch history merged from every log (`Get-TouchRows`, `Get-TouchSummary`, `Export-DeviceTouchHistory`) and Reports > Maintenance and touches... (`Export-TouchReport`) |
 | `23-Reports.ps1` | Reports > Grade report... (`Get-GradeReport`, `Export-GradeReport`, `Show-GradeReportDialog`: per grade, students with and without a device, two devices, and from the saved Google copy the last account signed in and last sync, flagged when it isn't the student) and Reports > Student device history... (`Get-StudentDeviceHistory` from issues.csv, `Export-StudentHistory`). Pages in `data\reports\`; read-only |
-| `22-Recycle.ps1` | Manage > Recycle Chromebooks...: look up a scanned pile in Google (last user, last used, last sync), disable or deprovision the ticked ones with a note in Google, mark them Decommissioned |
+| `22-Recycle.ps1` | Manage > Recycle Chromebooks...: look up a scanned pile in Google (last user, last used, last sync), disable or deprovision the ticked ones with a note in Google, mark them Decommissioned; each list saved to `data\recycle\recycle-*.csv` (`Add-RecycleFileRow`) |
 
 Rules for editing:
 

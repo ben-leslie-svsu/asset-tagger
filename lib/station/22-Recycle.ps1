@@ -14,6 +14,29 @@
 # Google's limit for a Chromebook's notes.
 $script:GoogleNotesMax = 500
 
+# Each list is saved as it goes, like an audit: data\recycle\recycle-<when>.csv.
+$script:RecycleDir = Join-Path (Split-Path -Parent $script:AssignPath) 'recycle'
+$script:RecycleFileColumns = 'TimeUtc,Operator,Event,AssetID,Serial,GoogleStatus,Model,LastUsed,LastSync,OU,AtStation,Result,Notes'
+
+function Add-RecycleFileRow {
+    <#
+        One line in a saved recycle list: Event Scanned for each device looked
+        up, Disable or Deprovision (with Result done / failed / skipped) for
+        each one changed. The last user Google shows is never written.
+    #>
+    param([string]$Path, $Row, [string]$Event = 'Scanned', [string]$Result = '', [string]$Notes = '')
+    $dir = Split-Path -Parent $Path
+    if (-not (Test-Path -LiteralPath $dir)) { $null = New-Item -ItemType Directory -Path $dir }
+    if (-not (Test-Path -LiteralPath $Path)) { Set-Content -LiteralPath $Path -Value $script:RecycleFileColumns -Encoding UTF8 }
+    $t = $Row.Target; $d = $Row.Device
+    $st = if ($d) { [string]$d.Status } elseif ($Row.StationOnly) { 'station only' } else { 'NOT FOUND' }
+    $n = if ($Notes) { $Notes } elseif ($Event -eq 'Scanned') { [string]$Row.Problem } else { '' }
+    $f = @([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture), $env:USERNAME, $Event,
+           $t.AssetId, $(if ($t.Serial) { $t.Serial } else { $t.Input }), $st, $(if ($d) { $d.Model } else { '' }), $Row.LastUsed,
+           $(if ($d) { $d.LastSync } else { '' }), $(if ($d) { $d.OU } else { '' }), $Row.Station, $Result, ($n -replace '\s*\r?\n\s*', ' '))
+    Add-LogLines $Path @((($f | ForEach-Object { ConvertTo-CsvField "$_" }) -join ','))
+}
+
 # ---------------------------------------------------------------- reading
 
 function Get-GoogleRecycleDetail([string]$DeviceId) {
@@ -60,7 +83,24 @@ function Get-RecycleRow([string]$Value) {
             $x = Get-GoogleRecycleDetail ([string]$g.Device.DeviceId)
             $row.Notes = $x.Notes; $row.LastUser = $x.LastUser; $row.LastUsed = $x.LastUsed
         } catch { $row.Problem = "Last user not read: $($_.Exception.Message)" }
-    } catch { $row.Problem = "$($_.Exception.Message)" }
+    } catch {
+        # Google not reached: what the saved copy has, said so. Disabling or
+        # deprovisioning still reads the device from Google first.
+        $why = "$($_.Exception.Message)"
+        $c = $null
+        if (-not $row.StationOnly -and ${function:Find-WorkspaceDevice}) { try { $c = Find-WorkspaceDevice ([string]$(if ($t.Serial) { $t.Serial } else { $t.Input })) } catch { $c = $null } }
+        if ((-not $c -or -not $c.Device) -and $t.Serial -ne $t.Input -and ${function:Find-WorkspaceDevice}) { try { $c = Find-WorkspaceDevice $t.Input } catch { $c = $null } }
+        if ($c -and $c.Device) {
+            $row.Device = $c.Device
+            if (-not $t.Tagged) {
+                if ("$($c.Device.Serial)") { $t.Serial = Get-CleanText $c.Device.Serial }
+                if ("$($c.Device.AssetId)") { $t.AssetId = Get-CleanText $c.Device.AssetId }
+            }
+            $ix = Get-WorkspaceIndex
+            $at = if ($ix -and $ix.At) { " of $($ix.At.ToString('g'))" } else { '' }
+            $row.Problem = "Google not reached ($why): from the saved copy$at."
+        } else { $row.Problem = $why }
+    }
     return $row
 }
 
@@ -232,13 +272,29 @@ function Show-RecycleWindow {
     $btnDis = New-ManButton $dlg 'btnRecycleDisable' 'Disable ticked' 632 526 160 32
     $btnDep = New-ManButton $dlg 'btnRecycleDeprovision' 'Deprovision ticked...' 804 526 160 32
     $txtRes = New-ManText $dlg 'txtRecycleResult' 16 566 948 82 -Multi -ReadOnly -MonoSize 9
+    $btnSaved = New-ManButton $dlg 'btnRecycleSaved' 'Saved lists...' 16 658 116 32
+    $lblFile = New-ManLabel $dlg '' 142 666 716
+    $lblFile.Name = 'lblRecycleFile'
     $close = New-ManButton $dlg 'btnRecycleClose' 'Close' 868 658 96 32
     $close.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
     $dlg.CancelButton = $close
 
     $script:RecycleUi = @{ Dialog = $dlg; Scan = $txtScan; Lookup = $btnLook; Count = $lblN; List = $lv; All = $btnAll; None = $btnNone
         Remove = $btnRemove; Clear = $btnClear; Again = $btnAgain; Comment = $txtCom; Reason = $cbo; Decom = $chk
-        Disable = $btnDis; Deprovision = $btnDep; Result = $txtRes; Close = $close }
+        Disable = $btnDis; Deprovision = $btnDep; Result = $txtRes; Close = $close; Saved = $btnSaved; FileLabel = $lblFile; File = $null }
+    $script:RecycleUi.Save = {
+        # A line in this list's file (started at the first scan; Clear list starts another).
+        param($row, [string]$Event = 'Scanned', [string]$Result = '', [string]$Notes = '')
+        $u = $script:RecycleUi
+        if (-not $u.File) {
+            $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'; $k = 1
+            $u.File = Join-Path $script:RecycleDir "recycle-$stamp.csv"
+            while (Test-Path -LiteralPath $u.File) { $k++; $u.File = Join-Path $script:RecycleDir "recycle-$stamp-$k.csv" }
+            $u.FileLabel.Text = "Saved as it goes: data\recycle\$([IO.Path]::GetFileName($u.File))"
+        }
+        try { Add-RecycleFileRow -Path $u.File -Row $row -Event $Event -Result $Result -Notes $Notes }
+        catch { $u.FileLabel.Text = "NOT SAVED: $($_.Exception.Message)" }
+    }
 
     $script:RecycleUi.Say = {
         param([string]$Text)
@@ -275,6 +331,13 @@ function Show-RecycleWindow {
             # the same device by either.
             if ($Target.AssetId -and $t.AssetId -and $t.AssetId -eq $Target.AssetId) { return $it }
         }
+        # An older asset ID by its last 5 digits (26293 for ms-26293), when
+        # just one row on the list ends in them.
+        $dg = if (-not $Target.Tagged) { Get-AssetIdDigits $Target.Input } else { '' }
+        if ($dg) {
+            $m = @(@($script:RecycleUi.List.Items) | Where-Object { $_.Tag.Target.AssetId -and (Get-AssetIdDigits $_.Tag.Target.AssetId) -eq $dg })
+            if ($m.Count -eq 1) { return $m[0] }
+        }
         return $null
     }
     $script:RecycleUi.DoAdd = {
@@ -289,6 +352,7 @@ function Show-RecycleWindow {
             if (& $u.Find $t) { [void]$again.Add($v); continue }
             & $u.Say "Looking up $v in Google..."
             $row = Get-RecycleRow $v
+            & $u.Save $row
             $it = New-Object System.Windows.Forms.ListViewItem('')
             & $u.SetItem $it $row
             [void]$u.List.Items.Add($it)
@@ -337,7 +401,16 @@ function Show-RecycleWindow {
         $targets = @($ticked | ForEach-Object { $_.Tag.Target })
         try {
             $r = Invoke-RecycleDevices -Targets $targets -Action $Action -Reason $reason -Comment $c -Decommission ([bool]$u.Decom.Checked) -Progress { param($m) & $script:RecycleUi.Say $m }
-            foreach ($it in $ticked) { & $u.SetItem $it (Get-RecycleRow ([string]$it.Tag.Target.Input)) }
+            $why = if ($Action -eq 'Deprovision') { "$reason`: $c" } else { $c }
+            foreach ($it in $ticked) {
+                $tt = $it.Tag.Target
+                $res = @(@($r.Results) | Where-Object { $_.Target -eq $tt -or "$($_.Target.Input)" -eq "$($tt.Input)" })
+                $row = Get-RecycleRow ([string]$tt.Input)
+                & $u.SetItem $it $row
+                $rr = if ($res.Count) { [string]$res[0].Result } else { 'failed' }
+                $rt = if ($res.Count -and "$($res[0].Text)") { " ($($res[0].Text))" } else { '' }
+                & $u.Save $row $Action $rr "$why$rt"
+            }
             & $u.Say $r.Text
         } catch { & $u.Say "NOTHING DONE: $($_.Exception.Message)" }
         & $u.UpdateCount
@@ -355,7 +428,11 @@ function Show-RecycleWindow {
         foreach ($it in @($u.List.SelectedItems) + @($u.List.Items | Where-Object { $_.Checked })) { if ($u.List.Items.Contains($it)) { $u.List.Items.Remove($it) } }
         & $u.UpdateCount
     })
-    $btnClear.Add_Click({ $script:RecycleUi.List.Items.Clear(); & $script:RecycleUi.Say ''; & $script:RecycleUi.UpdateCount })
+    $btnClear.Add_Click({ $u = $script:RecycleUi; $u.List.Items.Clear(); $u.File = $null; $u.FileLabel.Text = ''; & $u.Say ''; & $u.UpdateCount })
+    $btnSaved.Add_Click({
+        if (-not (Test-Path -LiteralPath $script:RecycleDir)) { $null = New-Item -ItemType Directory -Path $script:RecycleDir }
+        Start-Process -FilePath 'explorer.exe' -ArgumentList "`"$script:RecycleDir`""
+    })
     $btnAgain.Add_Click({ & $script:RecycleUi.DoAgain })
     $btnDis.Add_Click({ & $script:RecycleUi.DoRecycle 'Disable' })
     $btnDep.Add_Click({ & $script:RecycleUi.DoRecycle 'Deprovision' })

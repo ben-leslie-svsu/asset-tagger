@@ -402,8 +402,8 @@ function Get-GoogleLastUser($RecentUsers) {
 function ConvertTo-GoogleDevice($d) {
     # LastUser: only when Google was asked for recentUsers (the saved copy).
     return @{
-        DeviceId = [string]$d.deviceId; Serial = [string]$d.serialNumber; Status = [string]$d.status; Model = [string]$d.model
-        OU = [string]$d.orgUnitPath; AssetId = [string]$d.annotatedAssetId; Location = [string]$d.annotatedLocation
+        DeviceId = [string]$d.deviceId; Serial = (Get-CleanText $d.serialNumber); Status = [string]$d.status; Model = [string]$d.model
+        OU = [string]$d.orgUnitPath; AssetId = (Get-CleanText $d.annotatedAssetId); Location = [string]$d.annotatedLocation
         User = [string]$d.annotatedUser; LastSync = [string]$d.lastSync; Enrolled = [string]$d.lastEnrollmentTime
         OsVersion = [string]$d.osVersion; AutoUpdateThrough = [string]$d.autoUpdateThrough
         LastUser = (Get-GoogleLastUser $d.recentUsers)

@@ -963,7 +963,7 @@ function Find-SchoolByOu([string]$Ou) {
 function Resolve-Device([string]$Value) {
     # A device by its asset tag or its serial: @{ AssetId; Serial; State }.
     # State: '' (nothing given), tagged, not-tagged (an unused ID), unknown.
-    $v = "$Value".Trim()
+    $v = if (${function:Get-CleanText}) { Get-CleanText $Value } else { "$Value".Trim() }
     $r = @{ AssetId = ''; Serial = ''; State = '' }
     if ($v -eq '') { return $r }
     $a = Find-TaggedAssetId $v

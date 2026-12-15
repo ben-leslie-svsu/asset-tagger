@@ -494,6 +494,7 @@ function New-ManageWindow {
     $cboA.Location = New-Object System.Drawing.Point(326, 30); $cboA.Size = New-Object System.Drawing.Size(360, 24)
     $script:ManageBatchActions = [ordered]@{
         'Update Google (what the station is sure of)' = 'UpdateGoogle'
+        'Update Jamf (iPads and Macs)'               = 'UpdateJamf'
         'Move to an OU in Google'                    = 'Move'
         'Disable in Google'                          = 'Disable'
         'Re-enable in Google'                        = 'Reenable'
@@ -581,7 +582,9 @@ function New-ManageWindow {
         $tagged = [bool]($t -and $t.Tagged)
         $one = [bool]($u.Live -and $u.Live.Device)
         $st = if ($one) { "$($u.Live.Device.Status)" } else { '' }
-        $u.DevUpdate.Enabled = $signed -and $tagged -and $one
+        # An iPad or Mac found in Jamf: the button is Update Jamf... (29-JamfEdit.ps1).
+        if ($u.JamfDev) { $u.DevUpdate.Text = 'Update Jamf...'; $u.DevUpdate.Enabled = $tagged -and (Test-JamfWriteReady) }
+        else { $u.DevUpdate.Text = 'Update Google...'; $u.DevUpdate.Enabled = $signed -and $tagged -and $one }
         $u.DevCartIn.Enabled = $tagged -and @($script:Carts.Keys).Count -gt 0
         $u.DevCartOut.Enabled = $tagged -and [bool](Get-DeviceCart $t.AssetId)
         $u.DevDisable.Enabled = $signed -and $one -and $st -eq 'ACTIVE'
@@ -596,7 +599,7 @@ function New-ManageWindow {
     # ---------------- Device
     $script:ManUi.DoFind = {
         $u = $script:ManUi
-        $u.Target = $null; $u.Live = $null; $u.DevResult.Text = ''
+        $u.Target = $null; $u.Live = $null; $u.JamfDev = $null; $u.DevResult.Text = ''
         $v = $u.Dev.Text.Trim()
         if (-not $v) { $u.Station.Text = ''; $u.GoogleDev.Text = ''; & $u.Refresh; return }
         $t = Resolve-ManageTarget $v
@@ -611,7 +614,11 @@ function New-ManageWindow {
             $ty = Get-DeviceType $t.AssetId
             if (${function:Test-JamfType} -and (Test-JamfType $ty) -and (Test-JamfReady)) {
                 & $u.Say $u.GoogleDev 'Looking it up in Jamf...'
-                try { $u.GoogleDev.Text = Format-JamfLookup $t.Serial (Find-JamfDevice -Serial $t.Serial -Kind (Get-JamfKind $ty)) }
+                try {
+                    $jd = Find-JamfDevice -Serial $t.Serial -Kind (Get-JamfKind $ty)
+                    $u.JamfDev = $jd
+                    $u.GoogleDev.Text = Format-JamfLookup $t.Serial $jd
+                }
                 catch { $u.GoogleDev.Text = "COULD NOT LOOK IT UP IN JAMF`r`n`r`n$($_.Exception.Message)" }
             }
             elseif (${function:Test-JamfType} -and (Test-JamfType $ty)) { $u.GoogleDev.Text = "$(Get-NotInGoogleText $t.AssetId)`r`n`r`nSign in to Jamf (Setup > Jamf sign-in...) to see it in Jamf." }
@@ -639,6 +646,15 @@ function New-ManageWindow {
         param([switch]$NoShow)
         $u = $script:ManUi
         if (-not $u.DevUpdate.Enabled) { return $null }
+        if ($u.JamfDev) {
+            $w = New-JamfUpdateDialog -AssetId $u.Target.AssetId -Device $u.JamfDev
+            if ($NoShow) { return $w }
+            [void]$w.Dialog.ShowDialog($u.Form)
+            $res = $w.Result
+            $w.Dialog.Dispose(); $script:JamfUpd = $null
+            if ($res) { & $u.DoFind; $u.DevResult.Text = $res.Text }
+            return $null
+        }
         $w = New-GoogleUpdateDialog -AssetId $u.Target.AssetId -Device $u.Live.Device
         if ($NoShow) { return $w }
         [void]$w.Dialog.ShowDialog($u.Form)
@@ -881,6 +897,7 @@ function New-ManageWindow {
             'Move' { 'The OU to move them to: pick one, or type it (for example /Users and Groups/Students/Fisher Elementary)' }
             'CartIn' { 'The cart (they go in the next empty slots, in the order scanned)' }
             'UpdateGoogle' { 'Sends asset ID, location, user and OU where the station is sure. Rows it is not sure of are left out.' }
+            'UpdateJamf' { 'For iPads and Macs: sends a missing asset tag, the username (student ID, or cleared), building, cart room and PO, as at a hand-out.' }
             'Deprovision' { 'You will be asked why, and to type DEPROVISION.' }
             'WipeUsers' { 'Removes every account and its local files from each Chromebook; it stays enrolled. Each runs when it is next online.' }
             'Reboot' { 'Restarts each Chromebook when it is next online (ChromeOS 113 or later), applying a downloaded update.' }
@@ -932,12 +949,14 @@ function New-ManageWindow {
             'WipeUsers' { if (-not (Confirm-ManageAction 'Wipe users in Google' (Get-DeviceCommandQuestion 'WipeUsers' $what))) { return } }
             'Reboot' { if (-not (Confirm-ManageAction 'Reboot in Google' (Get-DeviceCommandQuestion 'Reboot' $what))) { return } }
             'UpdateGoogle' { if (-not (Confirm-ManageAction 'Update Google' "Update Google for $what, from the station's records?")) { return } }
+            'UpdateJamf' { if (-not (Confirm-ManageAction 'Update Jamf' "Update Jamf for $what, from the station's records?")) { return } }
         }
         $u.Run.Enabled = $false
         $prog = { param($m) & $script:ManUi.Say $script:ManUi.BatchResult $m }
         try {
             $r = switch ($k) {
                 'UpdateGoogle' { Invoke-GoogleBulkUpdate -Targets $targets -Progress $prog }
+                'UpdateJamf' { Invoke-JamfBulkStationUpdate -Targets $targets -Progress $prog }
                 'Move' { Invoke-GoogleBulkMove -Targets $targets -Ou $ou -Progress $prog }
                 'CartIn' { Invoke-CartBatch -Targets $targets -CartId $cartId }
                 'CartOut' { Invoke-CartBatch -Targets $targets -Out }

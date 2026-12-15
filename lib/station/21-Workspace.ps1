@@ -172,20 +172,40 @@ function Set-GoogleCacheDevice($Device) {
 function Find-GoogleDeviceByAsset {
     # The Chromebooks in Google Admin with exactly this asset ID. Read-only.
     param([string]$AssetId, [switch]$NoVariants)
-    $a = "$AssetId".Trim()
+    $a = Get-CleanText $AssetId
     if (-not $a) { return ,@() }
     $token = Get-GoogleAccessToken
     $fields = 'chromeosdevices(deviceId,serialNumber,status,model,orgUnitPath,annotatedAssetId,annotatedLocation,annotatedUser,lastSync,lastEnrollmentTime,osVersion,autoUpdateThrough),nextPageToken'
     $uri = "$script:GoogleApiRoot/customer/my_customer/devices/chromeos?projection=BASIC&maxResults=20&query=$([Uri]::EscapeDataString("asset_id:$a"))&fields=$([Uri]::EscapeDataString($fields))"
     $r = Invoke-GoogleRequest -Method Get -Uri $uri -Token $token
-    $out = @(@($r.chromeosdevices) | Where-Object { $_ -and "$($_.annotatedAssetId)".Trim() -eq $a } | ForEach-Object { ConvertTo-GoogleDevice $_ })
+    $out = @(@($r.chromeosdevices) | Where-Object { $_ -and (Get-CleanText $_.annotatedAssetId) -eq $a } | ForEach-Object { ConvertTo-GoogleDevice $_ })
     if ($out.Count -or $NoVariants) { return ,$out }
     # Not found as typed: an older device whose asset ID has another prefix
-    # (ms-26293 for 26293). Google can't search on the end of an asset ID, so
-    # the saved copy finds those ending in the same 5 digits, and each is read
-    # from Google by its serial to be sure it still does.
+    # (ms-26293 for 26293). Google splits an asset ID into words at the dash,
+    # so the 5 digits are searched for on their own and only asset IDs ending
+    # in them are kept. Then the saved copy, each read from Google by its
+    # serial to be sure it still has that asset ID.
     $dg = Get-AssetIdDigits $a
+    if (-not $dg) { return ,@() }
     $more = New-Object System.Collections.ArrayList
+    $ids = @{}
+    foreach ($q in @("asset_id:$dg", $dg)) {
+        $uri = "$script:GoogleApiRoot/customer/my_customer/devices/chromeos?projection=BASIC&maxResults=50&query=$([Uri]::EscapeDataString($q))&fields=$([Uri]::EscapeDataString($fields))"
+        $r = Invoke-GoogleRequest -Method Get -Uri $uri -Token $token
+        foreach ($x in @($r.chromeosdevices)) {
+            if (-not $x -or $ids.ContainsKey("$($x.deviceId)")) { continue }
+            if ((Get-AssetIdDigits $x.annotatedAssetId) -ne $dg) { continue }
+            $ids["$($x.deviceId)"] = $true
+            [void]$more.Add((ConvertTo-GoogleDevice $x))
+        }
+        if ($more.Count) { break }
+    }
+    if ($more.Count) {
+        # More than one: the ones still in use, as the saved copy does.
+        $live = @($more | Where-Object { $_.Status -ne 'DEPROVISIONED' })
+        if ($live.Count -and $live.Count -lt $more.Count) { return ,$live }
+        return ,@($more)
+    }
     foreach ($c in @(Find-CopyByAssetDigits $a)) {
         foreach ($d in @(Find-GoogleDevice ([string]$c.Serial))) { if ($d -and (Get-AssetIdDigits ([string]$d.AssetId)) -eq $dg) { [void]$more.Add($d) } }
     }

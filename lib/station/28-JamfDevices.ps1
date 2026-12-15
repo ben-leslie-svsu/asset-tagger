@@ -167,7 +167,7 @@ function Get-JamfInventoryRows {
                } elseif ($atsType -ne $type) { 'WrongType' }
                elseif ($tag -and $tag -ne $ats) { 'TagDiffers' } else { 'InAts' }
         [void]$out.Add([pscustomobject]@{
-            Kind = "$($d.Kind)"; Type = $type; Serial = $sn; Name = "$($d.Name)"; JamfTag = $tag; AtsId = $ats; AtsType = $atsType
+            Kind = "$($d.Kind)"; JamfId = "$($d.JamfId)"; Type = $type; Serial = $sn; Name = "$($d.Name)"; JamfTag = $tag; AtsId = $ats; AtsType = $atsType
             Model = "$($d.Model)"; OsVersion = "$($d.OsVersion)"; Managed = "$($d.Managed)"; LastSeen = "$($d.LastSeen)"
             Building = "$($d.Building)"; Room = "$($d.Room)"; PoNumber = "$($d.PoNumber)"; StatusKey = $key; Status = $script:JamfStatusText[$key]
         })
@@ -181,7 +181,7 @@ function Get-JamfInventoryRows {
             $sn = "$($script:AssignedById[$a])".Trim()
             if (-not $sn -or $seen.ContainsKey($sn.ToUpperInvariant())) { continue }
             [void]$out.Add([pscustomobject]@{
-                Kind = $kind; Type = $t; Serial = $sn; Name = ''; JamfTag = ''; AtsId = [string]$a; AtsType = $t
+                Kind = $kind; JamfId = ''; Type = $t; Serial = $sn; Name = ''; JamfTag = ''; AtsId = [string]$a; AtsType = $t
                 Model = ''; OsVersion = ''; Managed = ''; LastSeen = ''; Building = ''; Room = ''; PoNumber = ''; StatusKey = 'NotInJamf'; Status = $script:JamfStatusText['NotInJamf']
             })
         }
@@ -282,8 +282,13 @@ function Show-JamfDevicesWindow {
     $f.BackColor = [System.Drawing.Color]::White
     $add = { param($t, $n, $txt, $x, $y, $w, $h) Add-DialogControl $f $t $n $txt $x $y $w $h }
     $bRefresh = & $add 'Button' 'btnJdRefresh' 'Refresh from Jamf' 10 10 150 30
-    $lAge = & $add 'Label' 'lblJdAge' '' 170 16 930 22
+    $lAge = & $add 'Label' 'lblJdAge' '' 170 16 548 22
     $lAge.Anchor = 'Top,Left,Right'
+    # Changes in Jamf (29-JamfEdit.ps1): the update client, inventory fields only.
+    $bEdit = & $add 'Button' 'btnJdEdit' 'Edit checked...' 724 10 120 30
+    $bFix = & $add 'Button' 'btnJdFixTags' 'Fix asset tags...' 850 10 124 30
+    $bRet = & $add 'Button' 'btnJdRetire' 'Mark retired...' 980 10 120 30
+    foreach ($c in @($bEdit, $bFix, $bRet)) { $c.Anchor = 'Top,Right' }
     $null = & $add 'Label' '' 'Show' 10 54 40 20
     $cKind = & $add 'ComboBox' 'cboJdKind' '' 52 50 110 24
     $null = & $add 'Label' '' 'Building' 172 54 58 20
@@ -315,10 +320,16 @@ function Show-JamfDevicesWindow {
     foreach ($c in @($bAll, $bNone, $bAdd, $bType, $bSave, $bClose)) { $c.Anchor = 'Bottom,Right' }
     $bClose.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
     $f.CancelButton = $bClose
+    $tt = New-Object System.Windows.Forms.ToolTip
+    $tt.SetToolTip($bEdit, 'Sets the building, room or PO number in Jamf for every checked device.')
+    $tt.SetToolTip($bFix, "Sends the station's asset ID to Jamf, or takes Jamf's asset tag into the station, for the checked devices.")
+    $tt.SetToolTip($bRet, 'Sets the checked devices to the retired building in Jamf, clears room and username, and marks them Decommissioned here. Nothing is wiped.')
     (New-Object System.Windows.Forms.ToolTip).SetToolTip($bAdd, 'Adds the checked devices that the station does not have yet and that have an asset tag in Jamf, with that asset ID, recorded as iPad or Mac. Fix > Undo last import takes them back.')
 
     $script:JdUi = @{ Form = $f; Refresh = $bRefresh; Age = $lAge; Kind = $cKind; Building = $cBld; Room = $cRoom; Status = $cStat; Find = $tFind; List = $lv; Count = $lCount
-                      CheckAll = $bAll; Clear = $bNone; Add = $bAdd; SetType = $bType; Save = $bSave; Close = $bClose; Rows = @(); Shown = @(); SortCol = 1; SortDesc = $false; Cols = $cols; Busy = $false; Result = '' }
+                      CheckAll = $bAll; Clear = $bNone; Add = $bAdd; SetType = $bType; Edit = $bEdit; FixTags = $bFix; Retire = $bRet; Save = $bSave; Close = $bClose; Rows = @(); Shown = @(); SortCol = 1; SortDesc = $false; Cols = $cols; Busy = $false; Result = ''
+                      # The self-test never gets a message box.
+                      Quiet = [bool]$Test }
     $script:JdUi.Filters = {
         $u = $script:JdUi
         $k = switch ($u.Kind.SelectedIndex) { 1 { 'mobile' } 2 { 'computer' } default { '' } }
@@ -403,7 +414,7 @@ function Show-JamfDevicesWindow {
     $script:JdUi.DoAdd = {
         param([switch]$Yes)
         $u = $script:JdUi
-        $rows = & $u.Checked
+        $rows = @(& $u.Checked)
         if (-not $rows.Count) { $u.Result = 'Check the devices to add first.'; $u.Count.Text = $u.Result; return }
         $x = Get-JamfAddPlan $rows
         $n = if ($x.Plan) { @($x.Plan.Tag).Count } else { 0 }
@@ -425,12 +436,77 @@ function Show-JamfDevicesWindow {
     }
     $script:JdUi.DoType = {
         $u = $script:JdUi
-        $rows = & $u.Checked
+        $rows = @(& $u.Checked)
         $n = Set-JamfTypesFromRows $rows
         $u.Result = if ($n) { "$n device$(if ($n -ne 1) { 's' }) recorded as iPad or Mac to match Jamf." } else { 'Nothing changed: no checked device is tagged here as another type.' }
         try { Build-PoolView } catch { }
         & $u.Load
         $u.Count.Text = "$($u.Count.Text). $($u.Result)"
+    }
+    $script:JdUi.Say = {
+        param([string]$m)
+        $u = $script:JdUi
+        $u.Result = $m
+        $u.Count.Text = ($m -split "`r?`n")[0]
+        if (($m -split "`r?`n").Count -gt 1 -and -not $u.Quiet) { [void][System.Windows.Forms.MessageBox]::Show($u.Form, $m, 'Jamf') }
+    }
+    $script:JdUi.NeedWrite = {
+        # $true when checked rows and the update client are there; says why not.
+        param($rows)
+        $u = $script:JdUi
+        if (-not @($rows).Count) { & $u.Say 'Check the devices first.'; return $false }
+        if (-not (Test-JamfWriteReady)) { & $u.Say 'No Jamf update client saved: Setup > Jamf sign-in... first.'; return $false }
+        return $true
+    }
+    $script:JdUi.DoEdit = {
+        # -Set skips the window (the self-test); -Yes skips the question.
+        param([hashtable]$Set = $null, [switch]$Yes)
+        $u = $script:JdUi
+        $rows = @(& $u.Checked)
+        if (-not (& $u.NeedWrite $rows)) { return }
+        $bld = Get-JamfBuildings
+        if ($null -eq $Set) { $Set = Read-JamfEditValues $rows.Count $bld $u.Form; if ($null -eq $Set) { return } }
+        try { $plan = Get-JamfBulkPlan -Rows $rows -Set $Set -Buildings $bld } catch { & $u.Say "NOTHING CHANGED: $($_.Exception.Message)"; return }
+        if (-not $Yes -and -not (Confirm-ManageAction 'Edit in Jamf' (Format-JamfBulkQuestion $plan))) { return }
+        $r = Invoke-JamfPlanItems -Items $plan.Items -Progress { param($m) $script:JdUi.Count.Text = $m; try { $script:JdUi.Count.Refresh() } catch { } }
+        & $u.Load
+        & $u.Say (Format-JamfEditResult 'Edit in Jamf' $r $plan.Left)
+    }
+    $script:JdUi.DoFix = {
+        param([string]$Way = '', [switch]$Yes)
+        $u = $script:JdUi
+        $rows = @(& $u.Checked)
+        if (-not @($rows).Count) { & $u.Say 'Check the devices first.'; return }
+        if (-not $Way) { $Way = Read-JamfTagFixWay $u.Form; if (-not $Way) { return } }
+        if ($Way -eq 'ToJamf' -and -not (& $u.NeedWrite $rows)) { return }
+        $plan = Get-JamfTagFixPlan -Rows $rows -Way $Way
+        $n = @($plan.Items).Count
+        if (-not $n) { & $u.Say ("Nothing to fix.`r`n" + (@($plan.Left) -join "`r`n")); return }
+        $q = if ($Way -eq 'ToJamf') { "Send the station's asset ID to Jamf for $n device$(if ($n -ne 1) { 's' })? Jamf's asset tag is replaced." }
+             else { "Take Jamf's asset tag into the station for $n device$(if ($n -ne 1) { 's' })? The station's asset ID on each is voided and Jamf's put on it instead; print new labels after." }
+        if (@($plan.Left).Count) { $q += "`r`n`r`n$(@($plan.Left).Count) left alone." }
+        if (-not $Yes -and -not (Confirm-ManageAction 'Fix asset tags' $q)) { return }
+        $t = Invoke-JamfTagFix -Plan $plan -Progress { param($m) $script:JdUi.Count.Text = $m; try { $script:JdUi.Count.Refresh() } catch { } }
+        & $u.Load
+        & $u.Say $t
+    }
+    $script:JdUi.DoRetire = {
+        param([string]$Comment = '', [bool]$Decommission = $true, [switch]$Yes)
+        $u = $script:JdUi
+        $rows = @(& $u.Checked)
+        if (-not (& $u.NeedWrite $rows)) { return }
+        try { $plan = Get-JamfRetirePlan -Rows $rows -Buildings (Get-JamfBuildings) } catch { & $u.Say "NOTHING CHANGED: $($_.Exception.Message)"; return }
+        if (-not @($plan.Items).Count) { & $u.Say ("Nothing to retire.`r`n" + (@($plan.Left) -join "`r`n")); return }
+        if (-not $Yes) {
+            $c = Read-JamfRetireChoice @($plan.Items).Count $plan.Building @($plan.HandedOut).Count $u.Form
+            if (-not $c) { return }
+            $Comment = $c.Comment; $Decommission = $c.Decommission
+        }
+        try { $t = Invoke-JamfRetire -Plan $plan -Comment $Comment -Decommission $Decommission -Progress { param($m) $script:JdUi.Count.Text = $m; try { $script:JdUi.Count.Refresh() } catch { } } }
+        catch { & $u.Say "NOTHING CHANGED: $($_.Exception.Message)"; return }
+        try { Build-PoolView } catch { }
+        & $u.Load
+        & $u.Say $t
     }
     $script:JdUi.DoSave = {
         $u = $script:JdUi
@@ -455,6 +531,9 @@ function Show-JamfDevicesWindow {
     $bAdd.Add_Click({ & $script:JdUi.DoAdd })
     $bType.Add_Click({ & $script:JdUi.DoType })
     $bSave.Add_Click({ & $script:JdUi.DoSave })
+    $bEdit.Add_Click({ & $script:JdUi.DoEdit })
+    $bFix.Add_Click({ & $script:JdUi.DoFix })
+    $bRet.Add_Click({ & $script:JdUi.DoRetire })
     & $script:JdUi.Load
     try {
         if ($Test) { $null = $f.Handle; & $Test $script:JdUi }
