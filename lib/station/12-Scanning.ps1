@@ -259,6 +259,8 @@ function Show-DeviceActions([string]$AssetId) {
         @(@{ Text = 'Student label'; Kind = 'label'; AssetId = $AssetId }, @{ Text = 'Check in...'; Kind = 'checkin'; AssetId = $AssetId })
     } elseif (Test-NotCollected $AssetId) {
         @(@{ Text = 'Collected...'; Kind = 'condition'; Status = 'Spare'; AssetId = $AssetId })
+    } elseif ((Get-DeviceCondition $AssetId).Status -eq 'Stolen') {
+        @(@{ Text = 'Recovered...'; Kind = 'recovered'; AssetId = $AssetId })
     } elseif (Get-DeviceCondition $AssetId) {
         @(@{ Text = 'Back in service...'; Kind = 'condition'; Status = 'Spare'; AssetId = $AssetId })
     } else {
@@ -337,6 +339,7 @@ function Invoke-BannerAction([int]$Index) {
         }
         'oldlabel' { Invoke-OldLabelAction $a.Serial }
         'condition' { $null = Request-DeviceCondition -Owner $form -AssetId $a.AssetId -Status $a.Status }
+        'recovered' { $null = Start-RecoveredFlow -AssetId $a.AssetId -Owner $form }
         'repair' { $null = Start-RepairFlow -AssetId $a.AssetId -StudentId ([string]$a.StudentId) -Problem ([string]$a.Problem) -Owner $form }
         'swapback' { $null = Invoke-RepairSwapBackFlow ([string]$a.RepairId) }
         'maint' { $null = Show-MaintenanceDialog -Targets @(@{ AssetId = [string]$a.AssetId; Serial = [string]$script:AssignedById[[string]$a.AssetId] }) -Owner $form -Notes ([string]$a.Notes) }
@@ -666,6 +669,8 @@ function Invoke-Scan([string]$Raw) {
     }
     $serial = Get-CleanSerial $Raw
     if ($serial -eq '') { Reset-Input; return }
+    # A device reported stolen (33-Stolen.ps1) stops here in every mode.
+    if (${function:Test-StolenScan} -and (Test-StolenScan $serial)) { Reset-Input; return }
     switch ($script:ScanMode) {
         'HandOut' { Invoke-HandOutScan $serial }
         'CheckIn' { Invoke-CheckInScan $serial }

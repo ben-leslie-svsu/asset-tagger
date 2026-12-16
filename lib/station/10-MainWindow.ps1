@@ -599,7 +599,7 @@ function Set-RowStyle($Item, [string]$Id, [switch]$Known, $Cond = $null, $Fu = $
     if ($cond) {
         # Out of service: amber for broken (may come back), grey for decommissioned,
         # teal for not collected yet (bulk swap; Bulk return collects it).
-        if ($cond.Status -in 'Broken', 'InRepair') { $Item.BackColor = $clrRowBroken }
+        if ($cond.Status -in 'Broken', 'InRepair', 'Stolen') { $Item.BackColor = $clrRowBroken }
         elseif ($cond.Status -eq 'NotCollected') { $Item.BackColor = $clrRowUncollected }
         else { $Item.BackColor = $clrRowRetired; $Item.ForeColor = [System.Drawing.Color]::FromArgb(120, 124, 130) }
         $Item.Font = $fontRow

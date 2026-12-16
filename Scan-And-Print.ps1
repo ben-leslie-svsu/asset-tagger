@@ -314,6 +314,14 @@ try {
 
 . (Get-StationPart '32-SignIns.ps1')
 
+. (Get-StationPart '33-Stolen.ps1')
+
+. (Get-StationPart '34-NoDevice.ps1')
+
+. (Get-StationPart '35-Collection.ps1')
+
+. (Get-StationPart '36-ReportsHub.ps1')
+
 if ($UiTest) {
     # Build and populate every control without ever showing the window.
     # The self-tests were written for a station that starts in Tag devices.

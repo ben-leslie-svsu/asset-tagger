@@ -124,7 +124,7 @@ $keep = $script:ManUi; $script:ManUi = $mh
 $realOpt = ${function:Read-OtherDevicesOptions}
 $script:OptAnswer = $null
 function Read-OtherDevicesOptions { param($Owner = $null) $script:OptAsked = $true; return $script:OptAnswer }
-$mh.Report.SelectedIndex = [array]::IndexOf(@($script:FleetReports.Keys), 'OtherDevices')
+$mh.Report.SelectedIndex = Get-ReportIndex 'OtherDevices'
 XCheck 'no days box (the options are asked instead)' (-not $mh.Number.Visible)
 $before = $mh.ReportList.Items.Count
 $script:OptAsked = $false

@@ -494,6 +494,9 @@ $script:FleetReports = [ordered]@{
     Status       = 'Disabled or deprovisioned, or decommissioned here but active in Google'
     Carts        = 'Every device in a cart, by cart and slot'
     OtherDevices = 'Using other devices: students signing in to devices that aren''t theirs'
+    NoDevice     = 'Students without a device'
+    Leavers      = 'Devices with students no longer on the student list'
+    NotUsed      = 'Handed out, not used in N days (Google or Jamf has not heard from it)'
 }
 
 function ConvertTo-SerialKey([string]$s) { return "$s".Trim().ToUpperInvariant() }
@@ -535,6 +538,10 @@ function Get-FleetReport {
     if ($Kind -eq 'Reconcile') { return @(Get-ReconcileRows -Cache $Cache) }
     # From the sign-in history (32-SignIns.ps1); the copy only fills in the columns.
     if ($Kind -eq 'OtherDevices') { return @(Get-OtherDevicesRows -Cache $Cache -Options $Options) }
+    # From the station's own records (34-NoDevice.ps1); the copies only fill in columns.
+    if ($Kind -eq 'NoDevice') { return @(Get-NoDeviceRows -Marked:([bool]($Options -and $Options.Marked))) }
+    if ($Kind -eq 'Leavers') { return @(Get-LeaverRows -Cache $Cache) }
+    if ($Kind -eq 'NotUsed') { return @(Get-NotUsedRows -Cache $Cache -Days $(if ($Number -gt 0) { $Number } else { [int]$cfg.NotUsedDays })) }
     if ($Kind -ne 'Carts' -and -not $Cache) { throw 'No copy of the Chromebook list yet: press Refresh from Google.' }
     $stationBySerial = @{}
     foreach ($a in @($script:AssignedById.Keys)) { $stationBySerial[(ConvertTo-SerialKey $script:AssignedById[$a])] = [string]$a }

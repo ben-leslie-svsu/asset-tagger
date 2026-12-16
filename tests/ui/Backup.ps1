@@ -6,6 +6,7 @@ $script:XPass = 0; $script:XFail = 0
 function XCheck([string]$n, [bool]$ok, [string]$d = '') {
     if ($ok) { $script:XPass++; Write-Host "  PASS  $n" -ForegroundColor Green } else { $script:XFail++; Write-Host "  FAIL  $n  $d" -ForegroundColor Red }
 }
+function XPart($d, [string]$n) { return $d.Controls.Find($n, $true)[0] }
 function Get-Dirs([string]$Root) { @(Get-ChildItem -LiteralPath $Root -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^\d{8}-\d{6}$' } | Sort-Object Name) }
 
 $live = Join-Path $script:AppRoot 'data-full'   # Run-Tests.ps1's copy of every record, never the station's own
@@ -129,9 +130,9 @@ $list = @(Get-BackupList)
 XCheck 'backups listed newest first' ($list.Count -ge 2 -and $list[0].When -ge $list[1].When -and $list[0].Files -gt 0) "$($list.Count)"
 $safety = Show-RestoreDialog -Test {
     param($d)
-    $lv = $d.Controls['lvBackups']
+    $lv = (XPart $d 'lvBackups')
     XCheck '  window lists every backup, newest picked' ($lv.Items.Count -eq $list.Count -and $lv.Items[0].Selected -and $lv.Items[0].Tag.Path -eq $list[0].Path)
-    XCheck '  settings not restored unless ticked' (-not $d.Controls['chkConfig'].Checked)
+    XCheck '  settings not restored unless ticked' (-not (XPart $d 'chkConfig').Checked)
     foreach ($it in $lv.Items) { $it.Selected = ($it.Tag.Path -eq $Bdir) }
     [System.Windows.Forms.DialogResult]::OK
 }
@@ -150,18 +151,18 @@ Write-Host "`n=== 7. Station settings ==="
 $low0 = [int]$cfg.LowStockWarning; $retry0 = [int]$cfg.GoogleRetryMinutes; $bk0 = [string]$cfg.BackupFolder
 $saved = Show-StationSettings -Test {
     param($d)
-    XCheck '  shows the current values' ([int]$d.Controls['numLowStock'].Value -eq $low0 -and $d.Controls['txtBackupFolder'].Text -eq $bk0 -and $d.Controls['chkDryRun'].Checked -eq [bool]$cfg.DryRun)
-    $d.Controls['numLowStock'].Value = 7
-    $d.Controls['numGoogleRetry'].Value = 12
+    XCheck '  shows the current values' ([int](XPart $d 'numLowStock').Value -eq $low0 -and (XPart $d 'txtBackupFolder').Text -eq $bk0 -and (XPart $d 'chkDryRun').Checked -eq [bool]$cfg.DryRun)
+    (XPart $d 'numLowStock').Value = 7
+    (XPart $d 'numGoogleRetry').Value = 12
     [System.Windows.Forms.DialogResult]::OK
 }
 $j = Get-Content -LiteralPath $ConfigPath -Raw | ConvertFrom-Json
 XCheck 'saved: used straight away' ($saved -and [int]$cfg.LowStockWarning -eq 7 -and [int]$cfg.GoogleRetryMinutes -eq 12) "$($cfg.LowStockWarning) $($cfg.GoogleRetryMinutes)"
 XCheck 'saved: written to config.json' ([int]$j.LowStockWarning -eq 7 -and [int]$j.GoogleRetryMinutes -eq 12 -and [string]$j.BackupFolder -eq $bk0)
 XCheck 'saved: banner' ($lblStatus.Text -eq 'SETTINGS SAVED') $lblStatus.Text
-$c = Show-StationSettings -Test { param($d) $d.Controls['numLowStock'].Value = 99; [System.Windows.Forms.DialogResult]::Cancel }
+$c = Show-StationSettings -Test { param($d) (XPart $d 'numLowStock').Value = 99; [System.Windows.Forms.DialogResult]::Cancel }
 XCheck 'cancel: nothing changed' (-not $c -and [int]$cfg.LowStockWarning -eq 7)
-$null = Show-StationSettings -Test { param($d) $d.Controls['numLowStock'].Value = $low0; $d.Controls['numGoogleRetry'].Value = $retry0; [System.Windows.Forms.DialogResult]::OK }
+$null = Show-StationSettings -Test { param($d) (XPart $d 'numLowStock').Value = $low0; (XPart $d 'numGoogleRetry').Value = $retry0; [System.Windows.Forms.DialogResult]::OK }
 
 Write-Host "`n=== 8. Menus ==="
 function Get-MenuTexts($m) { @($m.DropDownItems | ForEach-Object { $_.Text }) }
@@ -170,7 +171,7 @@ XCheck 'File: Restore from a backup..., right after Back up now' ($f.IndexOf('Re
 XCheck 'File: no Recycle or Undo last import' ($f -notcontains 'Recycle Chromebooks...' -and $f -notcontains 'Undo last import...')
 XCheck 'File: Student barcode sheets...' ($f -contains 'Student barcode sheets...')
 XCheck 'Fix: Undo last import...' ($x -contains 'Undo last import...')
-XCheck 'Reports: Chromebook reports and the renamed exports' ($r -contains 'Chromebook reports (Manage)...' -and $r -contains 'Export for the asset system (serial, asset ID)' -and $r -contains 'Export the list as shown' -and $r -notcontains 'Student barcode sheets...') ($r -join '|')
+XCheck 'Reports: All reports first, the shortcut ones, then Manage' ($r[0] -eq 'All reports (Manage > Reports)...' -and $r -contains 'Export for the asset system (serial, asset ID)' -and $r -contains "Today's hand-outs (live)" -and $r[-1] -eq 'Manage Chromebooks' -and $r -notcontains 'Export the list as shown' -and $r -notcontains 'Student barcode sheets...') ($r -join '|')
 $mm = @($mnuReports.DropDownItems | Where-Object { $_.Text -eq 'Manage Chromebooks' })
 XCheck 'Ctrl+M: Manage' ($mm.Count -eq 1 -and $mm[0].ShortcutKeys -eq ([System.Windows.Forms.Keys]::Control -bor [System.Windows.Forms.Keys]::M))
 XCheck 'Setup: Station settings... and Google sign-in...' ($s -contains 'Station settings...' -and $s -contains 'Google sign-in...' -and $s -notcontains 'Google Admin...') ($s -join '|')
