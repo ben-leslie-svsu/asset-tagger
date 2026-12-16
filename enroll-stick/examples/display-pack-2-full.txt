@@ -1,11 +1,10 @@
-# Pico + Pimoroni Pico Display Pack 2.0: the one-button full enrollment, with
-# Wi-Fi, email-only and Esc on the other three buttons.
+# Pico + Pimoroni Pico Display Pack 2.0: Wi-Fi, the full enrollment and Esc.
 # For the 1.14" pack, change the hardware line to: pimoroni_display_pack
 #
-#   A  Enroll: Ctrl+Alt+E, email, password; press again on the asset ID box (Esc)
-#   B  Wi-Fi: pick the building's guest network on the screen and join it
-#   X  Email only: Ctrl+Alt+E and the email; you type the password
-#   Y  Esc: skip the asset ID box (or back out of a screen)
+#   A  Wi-Fi: pick the building's guest network on the screen and join it
+#   B  Enroll: Ctrl+Alt+E, email, password; press again on the asset ID box (Esc)
+#   X  Esc: skip the asset ID box (or back out of a screen)
+#   Y  (not used)
 #
 # While a step waits ("Press to ..."), any button goes on. To stop part-way,
 # unplug the stick.
@@ -24,24 +23,11 @@ type_delay = 0.03
 EMAIL = your-enroll-account@svsu.org
 PASSWORD = change-me
 
-[button A: Enroll]
-PRESS CTRL ALT E
-# The enrollment sign-in box takes a few seconds to load.
-SHOW Opening enrollment...
-WAIT 5
-TYPELN {EMAIL}
-# Password page.
-WAIT 3
-TYPELN {PASSWORD}
-# Enrolling. Press once the asset ID / location box shows.
-WAITBUTTON Asset ID box showing? Press to skip it
-PRESS ESC
-
-[button B: Wi-Fi]
+[button A: Wi-Fi]
 # Network screen. Tab into the network list, then Down to its bottom: Down
 # stops at "Add other Wi-Fi" however many networks are in range.
 # More than 10 networks in range? Raise the 10.
-CHOOSE WIFI = SVSU-Guest | FES-GUEST | AMHS-GUEST
+CHOOSE WIFI = AMHS-GUEST | FES-GUEST | SVSU-Guest
 SHOW Joining {WIFI}
 PRESS TAB
 REPEAT 10 DOWN
@@ -49,13 +35,22 @@ PRESS ENTER
 WAIT 1.5
 TYPE {WIFI}
 PRESS ENTER
-SHOW Joined? Press A to enroll
+SHOW Joined? Click Next, then press B to enroll
 
-[button X: Email only]
+[button B: Enroll]
 PRESS CTRL ALT E
-WAITBUTTON Enrollment sign-in showing? Press to type the account
+# The enrollment sign-in box takes a few seconds to load. If the email is
+# typed before the box shows, raise this WAIT.
+SHOW Opening enrollment...
+WAIT 3
 TYPELN {EMAIL}
-SHOW Type the password and do the 2-step check.
+# Password page. If the password is typed too early, raise this WAIT.
+WAIT 1
+TYPELN {PASSWORD}
+# Enrolling. Press once the asset ID / location box shows: an Esc that lands
+# while it's still enrolling could cancel the enrollment.
+WAITBUTTON Asset ID box showing? Press to skip it
+PRESS ESC
 
-[button Y: Esc]
+[button X: Esc]
 PRESS ESC

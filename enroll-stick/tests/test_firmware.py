@@ -285,14 +285,16 @@ class Firmware(unittest.TestCase):
         self.assertEqual((a['width'], a['height'], a['rowstart'], a['colstart'], a['rotation']), (320, 240, 0, 0, 270))
 
     def test_display_pack_2_full_layout(self):
-        # A: full enrollment, then a press (any button) for Esc on the asset
-        # ID box. Y on its own: Esc. X: email only, after a press.
+        # A: Wi-Fi, picking A (AMHS-GUEST). B: full enrollment, then a press
+        # (any button) for Esc on the asset ID box. X: Esc. Y: nothing.
         cfg = open(os.path.join(os.path.dirname(HERE), 'examples', 'display-pack-2-full.txt')).read()
-        sim = Sim([('A', 1.0), ('B', 20.0), ('Y', 25.0), ('X', 28.0), ('Y', 32.0)], cfg, display=True)
+        sim = Sim([('A', 1.0), ('A', 3.0), ('B', 15.0), ('Y', 25.0), ('X', 28.0), ('Y', 32.0), ('X', 35.0)],
+                  cfg, display=True)
         run_file('code.py', sim, PACK)
-        self.assertEqual(typed(sim), ['CONTROL+ALT+E', 'your-enroll-account@svsu.org', 'ENTER', 'change-me', 'ENTER',
-                                      'ESCAPE', 'ESCAPE',
-                                      'CONTROL+ALT+E', 'your-enroll-account@svsu.org', 'ENTER'])
+        self.assertEqual(typed(sim), ['TAB'] + ['DOWN_ARROW'] * 10 + ['ENTER', 'AMHS-GUEST', 'ENTER',
+                                      'CONTROL+ALT+E', 'your-enroll-account@svsu.org', 'ENTER', 'change-me', 'ENTER',
+                                      # Asset ID press, then X twice (Y between does nothing)
+                                      'ESCAPE', 'ESCAPE', 'ESCAPE'])
         self.assertTrue(any('Asset ID' in s for s in sim.shown), sim.shown)
 
     def test_start_button_runs_the_whole_chain(self):
