@@ -2298,6 +2298,42 @@ Student, School, Detail, Ticket, TicketLink, By); a maintenance entry's
 ticket comes from `Get-MaintenanceTickets` and links with `Get-TicketUrl`
 (`Format-TicketHtml` on the page). Local only; nothing is sent anywhere.
 
+### Loaners (`43-Loaners.ps1`)
+
+A pool of devices lent to a student who keeps their own assigned device.
+`loaner-pool.csv` (AssetID, Serial, Action Added/Removed, School,
+TimestampUtc, Operator, Notes) and `loans.csv` (LoanId, Event Out/Back,
+AssetID, Serial, StudentID, StudentName, DueUtc, TimestampUtc, Operator,
+Notes) are replayed by `Initialize-Loaners` into `$script:LoanerPool` and
+`$script:LoanByAsset`; both files are backed up. A pool entry is tied to the
+serial (`Test-LoanerDevice`). A loan writes no Issued row, so
+`Get-StudentDevices` and the one-device rule ignore it.
+
+- `Add-LoanerToPool` / `Remove-LoanerFromPool`: only a spare, in service,
+  not in a cart; removing one with an open loan is refused, and a removed
+  loaner becomes a spare. Both tell Google like a check-in
+  (`Invoke-GoogleAfterScan`).
+- `Invoke-Lend` (due: `-Due`, else `Get-LoanerDefaultDue` = today at
+  `LoanerDueTime`, or the next weekday once that has passed; one open loan
+  per student) and `Invoke-LoanReturn` (late = past due, noted `late`).
+- `Test-LoanerScan` runs after `Test-StolenScan` in `Invoke-Scan`: Hand out
+  with a held student lends, Check in takes back, otherwise the banner says
+  where it is (OVERDUE in red), with `loanback` / `loaners` banner actions.
+- Guards: `Invoke-Issue` refuses a loaner, `Set-DeviceCondition` refuses one
+  on loan, `Test-SpareDevice` and the main list leave loaners out of spares
+  (status Loaner / On loan).
+- `Get-GoogleUpdatePlan`: a loaner not handed out has User '' and, with
+  `LoanerOu`, that OU; `Get-GoogleSyncRows` keeps the OU on a check-in.
+  `Get-JamfUpdatePlan` already clears the username (no Issued row).
+- `Show-LoanerWindow` (Reports > Loaners..., Ctrl+Shift+L; catalog key
+  `Loaners`, added in 36-ReportsHub.ps1): `Get-LoanerRows` (overdue first),
+  `Get-LoanerCounts` per school, `Export-LoanerList` to `data\reports`.
+- Station settings > Loaners: `LoanerDueTime` (HH:mm, default 15:30) and
+  `LoanerOu` (starts with /, '' = not moved).
+- Manage > Device > Status...: Make it a loaner / Take out of the loaner pool
+  (`Get-DeviceLoanerChoice`).
+
+Repair swaps are not loans: they stay hand-outs (`31-Repairs.ps1`).
 ### Reports in one place (`36-ReportsHub.ps1`)
 
 `$script:ReportCatalog` lists every report as `@{ Key; Group; Type; Title;

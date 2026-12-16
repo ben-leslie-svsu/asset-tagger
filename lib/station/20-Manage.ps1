@@ -1837,7 +1837,19 @@ function Get-DeviceStatusChoices([string]$AssetId) {
         @{ Key = 'Broken'; Text = "Mark broken...$first"; Enabled = ($free -and -not $cond) }
         @{ Key = 'Decommissioned'; Text = "Decommission...$first"; Enabled = ($free -and -not ($cond -and $cond.Status -eq 'Decommissioned')) }
         @{ Key = 'Spare'; Text = 'Back in service as a spare...'; Enabled = ($free -and [bool]$cond -and -not $stolen) }
+        $(Get-DeviceLoanerChoice $AssetId)
     )
+}
+
+function Get-DeviceLoanerChoice([string]$AssetId) {
+    # The loaner line of Status... (43-Loaners.ps1).
+    if (-not ${function:Test-LoanerDevice}) { return @() }
+    if (Test-LoanerDevice $AssetId) {
+        $l = Get-DeviceLoan $AssetId
+        return @{ Key = 'NotLoaner'; Text = $(if ($l) { 'Take out of the loaner pool (check the loaner in first)' } else { 'Take out of the loaner pool' }); Enabled = (-not $l) }
+    }
+    $ok = -not $script:IssuedByAsset.ContainsKey($AssetId) -and -not (Get-DeviceCondition $AssetId) -and -not ($script:CartByAsset -and $script:CartByAsset.ContainsKey($AssetId))
+    return @{ Key = 'Loaner'; Text = $(if ($ok) { 'Make it a loaner' } else { 'Make it a loaner (only a spare, in service, not in a cart)' }); Enabled = $ok }
 }
 
 function Invoke-DeviceStatusChoice {
@@ -1850,6 +1862,13 @@ function Invoke-DeviceStatusChoice {
         'Repair' { $null = Start-RepairFlow -AssetId $AssetId -Owner $Owner }
         'Stolen' { if ($before -and $before.Status -eq 'Stolen') { $null = Start-RecoveredFlow -AssetId $AssetId -Owner $Owner } else { $null = Start-StolenFlow -AssetId $AssetId -Owner $Owner } }
         { $_ -in 'Broken', 'Decommissioned', 'Spare' } { $null = Request-DeviceCondition -Owner $Owner -AssetId $AssetId -Status $Key }
+        { $_ -in 'Loaner', 'NotLoaner' } {
+            # 43-Loaners.ps1: a loaner change counts as a change too.
+            $was = Test-LoanerDevice $AssetId
+            try { $r = if ($Key -eq 'Loaner') { Add-LoanerToPool -AssetId $AssetId } else { Remove-LoanerFromPool -AssetId $AssetId }; Set-Status $r.Main $r.Sub $r.Kind }
+            catch { Set-Status 'NOT CHANGED' "$($_.Exception.Message)" 'error' }
+            return ((Test-LoanerDevice $AssetId) -ne $was)
+        }
         default { return $false }
     }
     $after = Get-DeviceCondition $AssetId

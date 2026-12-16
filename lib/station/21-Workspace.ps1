@@ -938,6 +938,8 @@ function Get-GoogleSyncRows {
         foreach ($r in $plan) {
             $keep = ($r.Field -eq 'User') -or ($r.Field -eq 'AssetId' -and -not "$($Device.AssetId)".Trim())
             if ($cfg.CheckInMovesToSchool -and ($r.Field -eq 'OU' -or $r.Field -eq 'Location')) { $keep = $true }
+            # A loaner goes to the loaner OU (43-Loaners.ps1).
+            if ($r.Field -eq 'OU' -and "$($cfg.LoanerOu)".Trim() -and ${function:Test-LoanerDevice} -and (Test-LoanerDevice $AssetId)) { $keep = $true }
             if (-not $keep) { $r.Send = $false }
         }
     }

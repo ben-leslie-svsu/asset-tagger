@@ -398,7 +398,8 @@ function Show-StationSettings {
     $tabs = Add-DialogControl $dlg 'TabControl' 'tabSettings' '' 10 10 560 430
     $pGen = New-Object System.Windows.Forms.TabPage 'General'; $pHand = New-Object System.Windows.Forms.TabPage 'Hand out and check in'
     $pGoo = New-Object System.Windows.Forms.TabPage 'Google'; $pRep = New-Object System.Windows.Forms.TabPage 'Reports'
-    foreach ($p in @($pGen, $pHand, $pGoo, $pRep)) { $p.UseVisualStyleBackColor = $true; [void]$tabs.TabPages.Add($p) }
+    $pLoan = New-Object System.Windows.Forms.TabPage 'Loaners'
+    foreach ($p in @($pGen, $pHand, $pGoo, $pRep, $pLoan)) { $p.UseVisualStyleBackColor = $true; [void]$tabs.TabPages.Add($p) }
     $num = {
         param($Page, [string]$Name, [string]$Text, [int]$Y, [int]$Min, [int]$Max, $Value)
         $null = Add-DialogControl $Page 'Label' '' $Text 12 ($Y + 3) 410 22
@@ -470,6 +471,14 @@ function Show-StationSettings {
     $numAudit = & $num $pRep 'numAuditEveryDays' 'Audit schedule: a cart or school is due after (days):' 198 7 730 $cfg.AuditEveryDays
     $numMissing = & $num $pRep 'numMissingDays' 'Suspected missing: no touch, audit or sign of life in (days):' 232 7 730 $cfg.MissingDays
 
+    # ---- Loaners (43-Loaners.ps1)
+    $null = Add-DialogControl $pLoan 'Label' '' 'A day loan is due back at (24-hour time, like 15:30):' 12 15 410 22
+    $txtDue = Add-DialogControl $pLoan 'TextBox' 'txtLoanerDue' '' 430 12 96 24
+    $txtDue.Text = if ($cfg.Contains('LoanerDueTime')) { [string]$cfg.LoanerDueTime } else { '15:30' }
+    $null = Add-DialogControl $pLoan 'Label' '' 'Google OU for loaners, like /Devices/Loaners (empty: they are not moved). A loaner never gets a user in Google or Jamf.' 12 50 516 34
+    $txtLou = Add-DialogControl $pLoan 'TextBox' 'txtLoanerOu' '' 12 86 516 24
+    $txtLou.Text = [string]$cfg.LoanerOu
+
     $null = Add-DialogControl $dlg 'Label' '' 'Saved in config.json and used straight away.' 12 452 300 22
     $ok = Add-DialogControl $dlg 'Button' 'btnSave' 'Save' 362 452 100 32
     $ok.DialogResult = [System.Windows.Forms.DialogResult]::OK
@@ -484,6 +493,10 @@ function Show-StationSettings {
         if ($dom -and $dom -notmatch '^[A-Za-z0-9.-]+\.[A-Za-z]{2,}$') { Set-Status 'SETTINGS NOT SAVED' "'$dom' isn't a domain (like school.org). Nothing was changed." 'error'; return $false }
         $url = "$($txtUrl.Text)".Trim()
         if ($url -and ($url -notmatch '^https?://' -or $url -notlike '*{ticket}*')) { Set-Status 'SETTINGS NOT SAVED' 'The helpdesk ticket link must start with http:// or https:// and have {ticket} in it. Nothing was changed.' 'error'; return $false }
+        $due = "$($txtDue.Text)".Trim()
+        if ($due -notmatch '^([01]?\d|2[0-3]):[0-5]\d$') { Set-Status 'SETTINGS NOT SAVED' "'$due' isn't a time like 15:30. Nothing was changed." 'error'; return $false }
+        $lou = "$($txtLou.Text)".Trim()
+        if ($lou -and $lou -notmatch '^/') { Set-Status 'SETTINGS NOT SAVED' "The loaner OU starts with /, like /Devices/Loaners. Nothing was changed." 'error'; return $false }
         $reasons = ConvertFrom-SettingsLines $txtReasons.Text
         $wasDry = [bool]$cfg.DryRun
         $cfg['DryRun'] = [bool]$chkDry.Checked
@@ -510,6 +523,8 @@ function Show-StationSettings {
     $cfg['SchoolYearStartMonth'] = [int]$numYear.Value
     $cfg['AuditEveryDays'] = [int]$numAudit.Value
     $cfg['MissingDays'] = [int]$numMissing.Value
+        $cfg['LoanerDueTime'] = $due
+        $cfg['LoanerOu'] = $lou
         $label = [bool]$chkLabel.Checked; $upd = [bool]$chkUpd.Checked
     } finally { $dlg.Dispose() }
     try { Save-Config }

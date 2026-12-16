@@ -340,6 +340,7 @@ function Invoke-BannerAction([int]$Index) {
         'oldlabel' { Invoke-OldLabelAction $a.Serial }
         'condition' { $null = Request-DeviceCondition -Owner $form -AssetId $a.AssetId -Status $a.Status }
         'recovered' { $null = Start-RecoveredFlow -AssetId $a.AssetId -Owner $form }
+        { $_ -in 'loanback', 'loaners' } { Invoke-LoanerBannerAction $a }
         'repair' { $null = Start-RepairFlow -AssetId $a.AssetId -StudentId ([string]$a.StudentId) -Problem ([string]$a.Problem) -Owner $form }
         'swapback' { $null = Invoke-RepairSwapBackFlow ([string]$a.RepairId) }
         'maint' { $null = Show-MaintenanceDialog -Targets @(@{ AssetId = [string]$a.AssetId; Serial = [string]$script:AssignedById[[string]$a.AssetId] }) -Owner $form -Notes ([string]$a.Notes) }
@@ -673,6 +674,8 @@ function Invoke-Scan([string]$Raw) {
     if ($serial -eq '') { Reset-Input; return }
     # A device reported stolen (33-Stolen.ps1) stops here in every mode.
     if (${function:Test-StolenScan} -and (Test-StolenScan $serial)) { Reset-Input; return }
+    # A loaner (43-Loaners.ps1): lent, taken back or shown, whatever the mode.
+    if (${function:Test-LoanerScan} -and (Test-LoanerScan $serial)) { Reset-Input; return }
     switch ($script:ScanMode) {
         'HandOut' { Invoke-HandOutScan $serial }
         'CheckIn' { Invoke-CheckInScan $serial }
@@ -717,7 +720,8 @@ function Invoke-HandOutScan([string]$Value) {
                 Set-Status "STUDENT: $($stu.Name)" "$($stu.Id)$inf has $($owned -join ', '). Scan the new device - $($owned -join ', ') is checked off them without asking and marked not collected (bulk swap is on). Esc cancels." 'info'
                 return
             }
-            Set-Status 'ALREADY HAS A DEVICE' "$(Format-Student $stu)$inf has $($owned -join ', '). To swap it for another device, scan the new one - you'll be asked to check $($owned -join ', ') in first. Esc cancels." 'warn'
+            Set-Status 'ALREADY HAS A DEVICE' "$(Format-Student $stu)$inf has $($owned -join ', '). To swap it for another device, scan the new one - you'll be asked to check $($owned -join ', ') in first. To lend a loaner for the day, scan the loaner. Esc cancels." 'warn'
+            if (${function:Get-LoanerStudentText}) { $lt = Get-LoanerStudentText $stu.Id; if ($lt) { $lblStatusSub.Text += " $lt" } }
             Show-DeviceActions $owned[0]
             return
         }
@@ -728,7 +732,8 @@ function Invoke-HandOutScan([string]$Value) {
         $print = if ($cfg.PrintStudentLabel) { ' A student label prints too.' } else { '' }
         $inf = Format-StudentInfo $stu.Id
         $inf = if ($inf) { " ($inf)" } else { '' }
-        Set-Status "STUDENT: $($stu.Name)" "Now scan the asset tag (or serial) of the device for $($stu.Id)$inf.$hasText$print Esc cancels." 'info'
+        Set-Status "STUDENT: $($stu.Name)" "Now scan the asset tag (or serial) of the device for $($stu.Id)$inf.$hasText$print Scanning a loaner lends it instead. Esc cancels." 'info'
+        if (${function:Get-LoanerStudentText}) { $lt = Get-LoanerStudentText $stu.Id; if ($lt) { $lblStatusSub.Text += " $lt" } }
         return
     }
     $d = Resolve-Device $Value

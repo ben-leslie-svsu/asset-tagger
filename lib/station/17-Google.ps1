@@ -854,6 +854,14 @@ function Get-GoogleUpdatePlan {
     } else {
         [void]$rows.Add((New-GooglePlanRow 'OU' 'OU' $Device.OU '' $false 'No OU recorded for this device.'))
     }
+    # A loaner (43-Loaners.ps1): never a user, and the loaner OU when one is set.
+    if ($AssetId -and -not $holder -and ${function:Test-LoanerDevice} -and (Test-LoanerDevice $AssetId)) {
+        for ($i = 0; $i -lt $rows.Count; $i++) {
+            if ($rows[$i].Field -eq 'User') { $rows[$i] = New-GooglePlanRow 'User' 'User' $Device.User '' $true 'A loaner: it never has a user in Google, even while lent.' }
+            $lou = "$($cfg.LoanerOu)".Trim()
+            if ($rows[$i].Field -eq 'OU' -and $lou) { $rows[$i] = New-GooglePlanRow 'OU' 'OU' $Device.OU $lou $true "A loaner: the loaner OU (Station settings > Loaners). Moving it applies that OU's policies and apps." }
+        }
+    }
     return ,$rows
 }
 

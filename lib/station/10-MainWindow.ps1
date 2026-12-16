@@ -663,6 +663,8 @@ function Update-RowItem([System.Windows.Forms.ListViewItem]$item, [string]$Id) {
     $issued = [bool]($assigned -and $script:IssuedByAsset -and $script:IssuedByAsset.ContainsKey($Id))
     $item.SubItems[3].Text = if ($cond) { Get-ConditionLabel $cond.Status }
                              elseif ($fu) { 'Check import' }
+                             # A loaner (43-Loaners.ps1): in the pool, or out on loan.
+                             elseif ($assigned -and $script:LoanerPool -and $script:LoanerPool.ContainsKey($Id)) { if ($script:LoanByAsset -and $script:LoanByAsset.ContainsKey($Id)) { 'On loan' } else { 'Loaner' } }
                              # Hand out and Check in: where the device is. Assigned (a student
                              # has it), Available (here, ready to hand out), or an ID with no
                              # device yet. Tag new devices keeps the tagging states below.

@@ -102,7 +102,7 @@ Write-Host "`n--- station settings"
 $null = Show-StationSettings -Test {
     param($d)
     $tabs = XPart $d 'tabSettings'
-    XCheck 'four tabs' ((@($tabs.TabPages | ForEach-Object { $_.Text }) -join '|') -eq 'General|Hand out and check in|Google|Reports') (@($tabs.TabPages | ForEach-Object { $_.Text }) -join '|')
+    XCheck 'five tabs' ((@($tabs.TabPages | ForEach-Object { $_.Text }) -join '|') -eq 'General|Hand out and check in|Google|Reports|Loaners') (@($tabs.TabPages | ForEach-Object { $_.Text }) -join '|')
     XCheck '  Not used days shown' ([int](XPart $d 'numNotUsedDays').Value -eq [int]$cfg.NotUsedDays)
     XCheck '  check-in reasons, one a line' ((XPart $d 'txtCheckInReasons').Lines.Count -eq @($cfg.CheckInReasons).Count)
     [System.Windows.Forms.DialogResult]::Cancel
