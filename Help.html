@@ -1460,7 +1460,7 @@ the last year's finished repairs, greyed. Asset IDs, serials, students and loane
 <ul>
   <li><strong>Send for repair:</strong> scan the device into the box at the top (or press
       <span class="btn">Send for repair...</span> on the check-in banner, or right-click its row in the list). Say what's
-      wrong, add a ticket number if there is one, and tick <em>Hand out a loaner</em> and scan one to lend the student a
+      wrong, add a ticket number if there is one, tick <em>Warranty repair, shipped to a repair facility</em> if it is (SolarWinds then shows <a href="#solarwindsstatus">In Repair</a>), and tick <em>Hand out a loaner</em> and scan one to lend the student a
       device straight away (the spares at the station are listed). A device a student still has is checked in first;
       that student stays on the repair. It shows as <strong>In repair</strong> (amber) in the list and can't be handed
       out or put in a cart. It counts as a touch (<em>Sent for repair</em>).</li>
@@ -1953,8 +1953,7 @@ Jamf's location fields, never the username, name or email.</p>
 
 <h3 id="solarwinds">SolarWinds sign-in</h3>
 <p><strong>Setup &rarr; SolarWinds sign-in...</strong> saves the API token for SolarWinds Service Desk, so the station can
-update assets there (the first use is coming: marking recycled devices, including ones from the old domain that aren't
-in Google Workspace).</p>
+keep each asset's status there in step with the station (see <a href="#solarwindsstatus">SolarWinds asset status</a>).</p>
 <ul>
   <li><strong>Make the token</strong> in Service Desk: <strong>Setup &rarr; Users &amp; Groups &rarr; Users</strong>, open the
     user's page (not the small profile card), then <strong>Actions &rarr; Generate JSON Web Token</strong>. The token can do
@@ -1966,6 +1965,39 @@ in Google Workspace).</p>
     can't read it. <span class="btn">Sign out</span> deletes it from this PC.</li>
   <li>Only device fields ever go to SolarWinds - asset ID, serial, model and status - never a student's name, ID or
     email.</li>
+</ul>
+<h3 id="solarwindsstatus">SolarWinds asset status</h3>
+<p>Once you're signed in, and with <em>Update SolarWinds with each hand-out, check-in and status change</em> ticked in
+<strong>Setup &rarr; SolarWinds sign-in...</strong> (on to start with), each change at the station sets the asset's
+<strong>Status</strong> in SolarWinds. The banner ends with what SolarWinds was told.</p>
+<table>
+  <tr><th>At the station</th><th>SolarWinds status</th></tr>
+  <tr><td>Handed out, in a cart, or a loaner out on loan</td><td>Operational</td></tr>
+  <tr><td>A spare or available, or a loaner in the pool</td><td>Spare</td></tr>
+  <tr><td>Decommissioned (deprovisioned, recycled, can't be repaired)</td><td>Disposed</td></tr>
+  <tr><td>Marked lost (Mark lost or stolen..., Lost)</td><td>Lost</td></tr>
+  <tr><td>Marked stolen</td><td>Stolen</td></tr>
+  <tr><td>Sent for repair as a <em>warranty repair, shipped to a repair facility</em></td><td>In Repair</td></tr>
+  <tr><td>Any other repair, broken, not collected</td><td>not changed</td></tr>
+</table>
+<ul>
+  <li><strong>Repairs</strong>: the check-ins and hand-outs that are part of a repair - sending it, its loaner, swap back,
+    back from repair - don't change SolarWinds. Tick <em>Warranty repair, shipped to a repair facility</em> in
+    <strong>Send for repair</strong> when it's shipped out: SolarWinds then shows <em>In Repair</em>, and when it comes back
+    it's set to where it is then (Operational or Spare). One that can't be repaired becomes <em>Disposed</em>.</li>
+  <li><strong>Finding the asset</strong>: by serial number, else by Asset ID. One SolarWinds doesn't have, or has more than
+    once, is left alone and the banner says so. An asset SolarWinds has as <em>Duplicate</em>, <em>Hold</em> or
+    <em>Replacement</em> is never changed by the station.</li>
+  <li><strong>When SolarWinds can't be reached</strong> the device goes on a waiting list; <span class="btn">Send waiting</span>
+    in SolarWinds sign-in sends them. Every status sent is in <code>data\solarwinds-changes.csv</code>.</li>
+  <li><strong>Fix &rarr; SolarWinds: check and update...</strong> checks a list against SolarWinds and updates the ticked ones:
+    scan or paste asset tags or serials (any mix), or <span class="btn">Every station device</span>, then
+    <span class="btn">Check SolarWinds</span> (it only reads: each row shows SolarWinds' status now and what it will be) and
+    <span class="btn">Update ticked</span>. <em>Set them to</em> picks what the station says, or <em>Disposed (recycled)</em>.</li>
+  <li><strong>Recycled devices from the old domain</strong> (not in Google Workspace, maybe not tagged here): scan them in
+    <a href="#recycle">Recycle Chromebooks</a> as usual, then <span class="btn">SolarWinds: disposed...</span> opens that window with
+    the ticked ones (or all) set to Disposed.</li>
+  <li>Only the status is changed - never a student's name, ID or email.</li>
 </ul><h3 id="shortcut">A Start menu shortcut</h3>
 <p>To start the station from the Start menu or the taskbar, run this once in PowerShell from the station folder:</p>
 <pre><code>powershell -NoProfile -ExecutionPolicy Bypass -File tools\Install-Shortcut.ps1</code></pre>

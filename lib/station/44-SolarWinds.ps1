@@ -102,7 +102,7 @@ function Test-SolarWindsSignIn([string]$Api, [string]$Token) {
 function Show-SolarWindsDialog {
     # -Test (self-test) gets the built window, never shown, with its parts.
     param($Owner = $form, [scriptblock]$Test = $null)
-    $dlg = New-SmallDialog 'SolarWinds sign-in' 580 360
+    $dlg = New-SmallDialog 'SolarWinds sign-in' 580 420
     $null = Add-DialogControl $dlg 'Label' '' 'SolarWinds Service Desk API token: in Service Desk, Setup > Users & Groups > Users, open a user (not the profile card), then Actions > Generate JSON Web Token. The token can do what that user''s role can, so a user that may only view and edit assets is best. The station sends SolarWinds only device fields (asset ID, serial, model, status), never student data.' 14 12 552 82
     $null = Add-DialogControl $dlg 'Label' '' 'Region' 14 106 160 20
     $cbo = Add-DialogControl $dlg 'ComboBox' 'cboSolarWindsRegion' '' 180 104 386 24
@@ -112,13 +112,17 @@ function Show-SolarWindsDialog {
     $null = Add-DialogControl $dlg 'Label' '' 'API token' 14 140 160 20
     $txt = Add-DialogControl $dlg 'TextBox' 'txtSolarWindsToken' '' 180 138 386 24
     $txt.UseSystemPasswordChar = $true
-    $lblState = Add-DialogControl $dlg 'Label' 'lblSolarWindsState' '' 14 174 552 128
-    $btnSave = Add-DialogControl $dlg 'Button' 'btnSolarWindsSave' 'Test and save' 234 314 116 32
-    $btnOut = Add-DialogControl $dlg 'Button' 'btnSolarWindsSignOut' 'Sign out' 356 314 100 32
-    $btnClose = Add-DialogControl $dlg 'Button' 'btnSolarWindsClose' 'Close' 466 314 100 32
+    $lblState = Add-DialogControl $dlg 'Label' 'lblSolarWindsState' '' 14 174 552 104
+    # 45-SolarWindsSync.ps1: tell SolarWinds each device's status after a change here.
+    $chkUpd = Add-DialogControl $dlg 'CheckBox' 'chkUpdateSolarWinds' 'Update SolarWinds with each hand-out, check-in and status change' 14 284 552 22
+    $chkUpd.Checked = [bool]$cfg.UpdateSolarWinds
+    $btnWait = Add-DialogControl $dlg 'Button' 'btnSolarWindsWaiting' 'Send waiting' 14 312 150 28
+    $btnSave = Add-DialogControl $dlg 'Button' 'btnSolarWindsSave' 'Test and save' 234 374 116 32
+    $btnOut = Add-DialogControl $dlg 'Button' 'btnSolarWindsSignOut' 'Sign out' 356 374 100 32
+    $btnClose = Add-DialogControl $dlg 'Button' 'btnSolarWindsClose' 'Close' 466 374 100 32
     $btnClose.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
     $dlg.CancelButton = $btnClose; $dlg.AcceptButton = $btnSave
-    $script:SolarWindsUi = @{ Dialog = $dlg; Region = $cbo; Token = $txt; State = $lblState; Save = $btnSave; SignOut = $btnOut; Close = $btnClose }
+    $script:SolarWindsUi = @{ Dialog = $dlg; Region = $cbo; Token = $txt; State = $lblState; Save = $btnSave; SignOut = $btnOut; Close = $btnClose; Update = $chkUpd; Waiting = $btnWait }
     $script:SolarWindsUi.Show = {
         $ui = $script:SolarWindsUi
         $s = Read-SolarWindsSignIn
@@ -131,6 +135,20 @@ function Show-SolarWindsDialog {
             $ui.State.Text = 'Not signed in to SolarWinds.'
             $ui.SignOut.Enabled = $false
         }
+        $n = if (${function:Get-SolarWindsPending}) { (Get-SolarWindsPending).Count } else { 0 }
+        $ui.Waiting.Text = "Send waiting ($n)"; $ui.Waiting.Enabled = ($n -gt 0 -and [bool]$s)
+    }
+    $script:SolarWindsUi.DoUpdate = {
+        $ui = $script:SolarWindsUi
+        $cfg['UpdateSolarWinds'] = [bool]$ui.Update.Checked
+        try { Save-Config } catch { $ui.State.Text = "NOT SAVED: $($_.Exception.Message)" }
+    }
+    $script:SolarWindsUi.DoWaiting = {
+        $ui = $script:SolarWindsUi
+        $lines = @(Invoke-SolarWindsPendingRetry)
+        & $ui.Show
+        $ui.State.Text = (@($lines) -join "
+")
     }
     $script:SolarWindsUi.DoSave = {
         $ui = $script:SolarWindsUi
@@ -154,6 +172,8 @@ function Show-SolarWindsDialog {
     }
     $btnSave.Add_Click({ $null = & $script:SolarWindsUi.DoSave })
     $btnOut.Add_Click({ & $script:SolarWindsUi.DoSignOut })
+    $chkUpd.Add_CheckedChanged({ & $script:SolarWindsUi.DoUpdate })
+    $btnWait.Add_Click({ & $script:SolarWindsUi.DoWaiting })
     & $script:SolarWindsUi.Show
     try {
         if ($Test) { $null = $dlg.Handle; & $Test $script:SolarWindsUi }

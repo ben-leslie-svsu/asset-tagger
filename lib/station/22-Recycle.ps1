@@ -291,6 +291,15 @@ function Show-RecycleWindow {
     $btnRemove = New-ManButton $dlg 'btnRecycleRemove' 'Remove from list' 224 398 124
     $btnClear = New-ManButton $dlg 'btnRecycleClear' 'Clear list' 354 398 90
     $btnAgain = New-ManButton $dlg 'btnRecycleAgain' 'Look up again' 450 398 112
+    # 45-SolarWindsSync.ps1: the ticked ones (or all) to Disposed in SolarWinds.
+    $btnSw = New-ManButton $dlg 'btnRecycleSolarWinds' 'SolarWinds: disposed...' 568 398 170
+    $btnSw.Add_Click({
+        $lv = $this.FindForm().Controls.Find('lvRecycle', $true)
+        if (-not $lv.Count -or -not ${function:Show-SolarWindsWindow}) { return }
+        $its = @($lv[0].CheckedItems); if (-not $its.Count) { $its = @($lv[0].Items) }
+        $vals = @($its | ForEach-Object { $t = $_.Tag.Target; if ($t.AssetId) { $t.AssetId } elseif ($t.Serial) { $t.Serial } else { $t.Input } })
+        $null = Show-SolarWindsWindow -Owner $this.FindForm() -Lines $vals -Disposed
+    })
 
     $null = New-ManLabel $dlg 'Comments: why they are being recycled (added to each one''s notes in Google)' 16 440 600
     $txtCom = New-ManText $dlg 'txtRecycleComment' 16 460 600 64 -Multi

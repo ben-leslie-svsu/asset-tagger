@@ -42,7 +42,7 @@ function Get-Repairs {
                 if (-not $id) { continue }
                 if (-not $by.Contains($id)) {
                     $by[$id] = [pscustomobject]@{ Id = $id; AssetId = ''; Serial = ''; StudentId = ''; Problem = ''; Ticket = ''; Loaner = ''; LoanerBack = $false
-                                                  State = 'In repair'; Outcome = ''; Opened = ''; OpenedBy = ''; Closed = ''; Open = $true }
+                                                  State = 'In repair'; Outcome = ''; Opened = ''; OpenedBy = ''; Closed = ''; Open = $true; Warranty = $false }
                 }
                 $x = $by[$id]
                 switch ("$($r.Event)") {
@@ -54,6 +54,7 @@ function Get-Repairs {
                     'LoanerBack' { $x.LoanerBack = $true }
                     'Ticket' { $x.Ticket = "$($r.Ticket)" }
                     'Ready' { $x.State = 'Ready' }
+                    'Warranty' { $x.Warranty = $true }
                     'Closed' { $x.Open = $false; $x.Outcome = "$($r.Outcome)"; $x.State = "$($r.Outcome)"; $x.Closed = "$($r.TimestampUtc)" }
                 }
             }
@@ -135,7 +136,7 @@ function Start-Repair {
         a 'Sent for repair' touch. -StudentId: whose it is, when it was checked
         in just before. Returns @{ Repair; Text; CheckedIn }.
     #>
-    param([string]$AssetId, [string]$Problem, [string]$Ticket = '', [string]$StudentId = '')
+    param([string]$AssetId, [string]$Problem, [string]$Ticket = '', [string]$StudentId = '', [switch]$Warranty)
     $d = Resolve-Device $AssetId
     if ($d.State -ne 'tagged') { throw "'$AssetId' is not a device this station tagged." }
     $a = $d.AssetId
@@ -151,14 +152,17 @@ function Start-Repair {
     if ($script:IssuedByAsset.ContainsKey($a)) {
         $h = $script:IssuedByAsset[$a]
         $sid = [string]$h.StudentId
-        $ret = Invoke-Return -AssetId $a -Note "sent for repair: $p"
+        # Check-ins for a repair tell SolarWinds nothing (45-SolarWindsSync.ps1).
+        $script:SolarWindsQuiet++; try { $ret = Invoke-Return -AssetId $a -Note "sent for repair: $p" } finally { $script:SolarWindsQuiet-- }
         if ($ret.At) { try { $null = Set-ReturnReason -AssetId $a -StudentId $sid -At $ret.At -Reason "Sent for repair: $p" } catch { } }
         $text = "Checked in from $(Format-Student @{ Id = $h.StudentId; Name = $h.Name }). "
         $in = @($a)
     }
-    $null = Set-DeviceCondition -AssetId $a -Status 'InRepair' -Note $p
+    $script:SolarWindsQuiet++; try { $null = Set-DeviceCondition -AssetId $a -Status 'InRepair' -Note $p } finally { $script:SolarWindsQuiet-- }
     $id = "$a-$([DateTime]::UtcNow.ToString('yyyyMMddHHmmss', [System.Globalization.CultureInfo]::InvariantCulture))"
     Add-RepairRow $id 'Opened' @{ AssetId = $a; Serial = $d.Serial; StudentId = $sid; Problem = $p; Ticket = $tk }
+    # Shipped to a repair facility under warranty: SolarWinds hears In Repair (Start-RepairFlow).
+    if ($Warranty) { Add-RepairRow $id 'Warranty' @{ AssetId = $a } }
     try { $null = Add-MaintenanceRow -AssetId $a -Serial $d.Serial -Type 'Sent for repair' -Notes $p -Ticket $tk } catch { }
     $r = Get-OpenRepair $a
     $for = if ($sid) { " It is $(Get-RepairStudentText $r)'s." } else { '' }
@@ -178,7 +182,7 @@ function Start-RepairLoaner {
     if ($plan.AssetId -and $plan.AssetId -eq $r.AssetId) { throw "$($r.AssetId) is the device in repair. Scan another one as the loaner." }
     if ($plan.Action -eq 'has-device') { throw "$(Get-RepairStudentText $r) already has $(@(Get-StudentDevices $r.StudentId) -join ', '). Check it in first." }
     if ($plan.Action -ne 'issue') { throw $plan.Message }
-    $res = Invoke-Issue -Plan $plan -Batch "loaner while $($r.AssetId) is in repair"
+    $script:SolarWindsQuiet++; try { $res = Invoke-Issue -Plan $plan -Batch "loaner while $($r.AssetId) is in repair" } finally { $script:SolarWindsQuiet-- }
     Add-RepairRow $r.Id 'Loaner' @{ AssetId = $r.AssetId; Loaner = $plan.AssetId }
     return @{ Text = "$($res.Sub) It is a loaner while $($r.AssetId) is in repair."; AssetId = $plan.AssetId }
 }
@@ -216,6 +220,8 @@ function Invoke-RepairSwapBack {
     $others = @(Get-StudentDevices $r.StudentId | Where-Object { -not ($loan -and $_ -eq $r.Loaner) })
     if ($others.Count) { throw "$(Get-RepairStudentText $r) has $($others -join ', '). Check it in first." }
     $in = @(); $text = ''
+    $script:SolarWindsQuiet++
+    try {
     if ($loan) {
         $ret = Invoke-Return -AssetId $r.Loaner -Note "loaner returned: $($r.AssetId) back from repair"
         if ($ret.At) { try { $null = Set-ReturnReason -AssetId $r.Loaner -StudentId $r.StudentId -At $ret.At -Reason 'Loaner returned' } catch { } }
@@ -226,6 +232,7 @@ function Invoke-RepairSwapBack {
     $plan = Get-IssuePlan -StudentId $r.StudentId -Device $r.AssetId
     if ($plan.Action -ne 'issue') { throw "$($plan.Message) $text$($r.AssetId) is a spare now." }
     $res = Invoke-Issue -Plan $plan -Batch 'back from repair'
+    } finally { $script:SolarWindsQuiet-- }
     Add-RepairRow $r.Id 'Closed' @{ AssetId = $r.AssetId; Outcome = $(if ($loan) { 'Swapped back' } else { 'Back to student' }) }
     return @{ Text = "$text$($res.Sub)"; CheckedIn = $in; HandedOut = $r.AssetId }
 }
@@ -261,7 +268,7 @@ function Complete-Repair {
             return $none + @{ Text = "$($r.AssetId) is repaired and kept for $(Get-RepairStudentText $r).$how" }
         }
         default {
-            $null = Set-DeviceCondition -AssetId $r.AssetId -Status 'Spare' -Note $(if ($n) { "Back from repair: $n" } else { 'Back from repair' })
+            $script:SolarWindsQuiet++; try { $null = Set-DeviceCondition -AssetId $r.AssetId -Status 'Spare' -Note $(if ($n) { "Back from repair: $n" } else { 'Back from repair' }) } finally { $script:SolarWindsQuiet-- }
             Add-RepairRow $r.Id 'Closed' @{ AssetId = $r.AssetId; Outcome = 'Repaired' }
             $keep = if (Test-LoanerOut $r) { " $(Get-RepairStudentText $r) still has loaner $($r.Loaner)." } else { '' }
             return $none + @{ Text = "$($r.AssetId) is repaired and a spare again, ready to hand out.$keep" }
@@ -279,7 +286,7 @@ function Get-SpareSuggestions([int]$Max = 8) {
 function Read-RepairStart {
     # Send for repair: @{ Problem; Ticket; Loaner } or $null (Cancel).
     param([string]$AssetId, [string]$StudentText = '', [string]$Problem = '', $Owner = $null)
-    $H = if ($StudentText) { 330 } else { 230 }
+    $H = if ($StudentText) { 360 } else { 260 }
     $dlg = New-SmallDialog 'Send for repair' 520 $H
     $sn = [string]$script:AssignedById[$AssetId]
     $who = if ($StudentText) { " It is $StudentText's: they stay on the repair, and can have a loaner meanwhile." } else { '' }
@@ -291,14 +298,15 @@ function Read-RepairStart {
     $null = Add-DialogControl $dlg 'Label' '' 'Helpdesk ticket # (optional)' 348 54 158 20
     $tk = Add-DialogControl $dlg 'TextBox' 'txtRepairTicket' '' 348 76 158 24
     Set-TicketBoxDigits $tk
+    $chkW = Add-DialogControl $dlg 'CheckBox' 'chkRepairWarranty' 'Warranty repair, shipped to a repair facility (SolarWinds: In Repair)' 14 112 492 22
     $chk = $null; $ln = $null
     if ($StudentText) {
-        $chk = Add-DialogControl $dlg 'CheckBox' 'chkRepairLoaner' "Hand out a loaner to $StudentText now" 14 118 492 22
-        $null = Add-DialogControl $dlg 'Label' '' 'Scan or type the loaner''s asset tag' 34 144 300 20
-        $ln = Add-DialogControl $dlg 'TextBox' 'txtRepairLoaner' '' 34 166 220 24
+        $chk = Add-DialogControl $dlg 'CheckBox' 'chkRepairLoaner' "Hand out a loaner to $StudentText now" 14 146 492 22
+        $null = Add-DialogControl $dlg 'Label' '' 'Scan or type the loaner''s asset tag' 34 172 300 20
+        $ln = Add-DialogControl $dlg 'TextBox' 'txtRepairLoaner' '' 34 194 220 24
         $ln.Enabled = $false
         $sp = @(Get-SpareSuggestions 5)
-        $null = Add-DialogControl $dlg 'Label' 'lblRepairSpares' $(if ($sp.Count) { "Spares: $($sp -join ', ')" } else { 'No spares at the station.' }) 264 170 242 20
+        $null = Add-DialogControl $dlg 'Label' 'lblRepairSpares' $(if ($sp.Count) { "Spares: $($sp -join ', ')" } else { 'No spares at the station.' }) 264 198 242 20
         $chk.Tag = $ln
         $chk.Add_CheckedChanged({ $this.Tag.Enabled = $this.Checked; if ($this.Checked) { $this.Tag.Focus() | Out-Null } })
     }
@@ -313,7 +321,7 @@ function Read-RepairStart {
     try {
         $o = if ($Owner) { $Owner } else { $form }
         if ($dlg.ShowDialog($o) -ne [System.Windows.Forms.DialogResult]::OK -or -not $cbo.Text.Trim()) { return $null }
-        return @{ Problem = $cbo.Text.Trim(); Ticket = $tk.Text.Trim(); Loaner = $(if ($chk -and $chk.Checked) { $ln.Text.Trim() } else { '' }) }
+        return @{ Problem = $cbo.Text.Trim(); Ticket = $tk.Text.Trim(); Loaner = $(if ($chk -and $chk.Checked) { $ln.Text.Trim() } else { '' }); Warranty = [bool]$chkW.Checked }
     } finally { $dlg.Dispose() }
 }
 
@@ -384,12 +392,13 @@ function Start-RepairFlow {
     $st = if ($sid -and $script:Roster.ContainsKey($sid)) { "$($script:Roster[$sid]) ($sid)" } else { '' }
     $ans = Read-RepairStart -AssetId $a -StudentText $st -Problem $Problem -Owner $Owner
     if (-not $ans) { return @{ Ok = $false; Text = "$a was not sent for repair."; Kind = 'info' } }
-    try { $r = Start-Repair -AssetId $a -Problem $ans.Problem -Ticket $ans.Ticket -StudentId $sid }
+    try { $r = Start-Repair -AssetId $a -Problem $ans.Problem -Ticket $ans.Ticket -StudentId $sid -Warranty:([bool]$ans.Warranty) }
     catch {
         Set-Status 'NOT SENT FOR REPAIR' "$($_.Exception.Message)" 'error'
         return @{ Ok = $false; Text = "$($_.Exception.Message)"; Kind = 'error' }
     }
     $text = $r.Text; $kind = 'ok'; $out = ''
+    if ($ans.Warranty) { $text += ' Warranty repair, shipped out.'; if (${function:Request-SolarWindsSync}) { $text += (Request-SolarWindsSync @($a)) } }
     if ($ans.Loaner) {
         try { $l = Start-RepairLoaner -RepairId $r.Repair.Id -Loaner $ans.Loaner; $text += " Loaner: $($l.Text)"; $out = $l.AssetId }
         catch { $text += " NO LOANER handed out: $($_.Exception.Message)"; $kind = 'warn' }
@@ -418,6 +427,8 @@ function Complete-RepairFlow($Repair, $Owner = $null) {
     if (-not $ans) { return @{ Ok = $false; Text = 'Nothing changed.'; Kind = 'info' } }
     try { $x = Complete-Repair -RepairId $Repair.Id -Outcome $ans.Outcome -Then $ans.Then -Note $ans.Note }
     catch { Update-RepairsTab; return @{ Ok = $false; Text = "NOT DONE: $($_.Exception.Message)"; Kind = 'error' } }
+    # A warranty repair back: SolarWinds hears where it is now.
+    if ($Repair.Warranty -and ${function:Request-SolarWindsSync}) { $x.Text += (Request-SolarWindsSync @($Repair.AssetId)) }
     return (Show-RepairResult $Repair.AssetId $x)
 }
 
@@ -425,6 +436,7 @@ function Invoke-RepairSwapBackFlow([string]$RepairId) {
     $r = Get-RepairById $RepairId
     try { $x = Invoke-RepairSwapBack -RepairId $RepairId }
     catch { Set-Status 'NOT SWAPPED BACK' "$($_.Exception.Message)" 'error'; return @{ Ok = $false; Text = "NOT SWAPPED BACK: $($_.Exception.Message)"; Kind = 'error' } }
+    if ($r -and $r.Warranty -and ${function:Request-SolarWindsSync}) { $x.Text += (Request-SolarWindsSync @($r.AssetId)) }
     return (Show-RepairResult $(if ($r) { $r.AssetId } else { '' }) $x)
 }
 

@@ -98,6 +98,9 @@ $defaults = @{
     # this PC's clock), and loaners are filed in this Google OU ('' = not moved).
     LoanerDueTime            = '15:30'
     LoanerOu                 = ''
+    # SolarWinds Service Desk (45-SolarWindsSync.ps1): tell it each device's status
+    # after a change here, once signed in (Setup > SolarWinds sign-in...).
+    UpdateSolarWinds         = $true
     # Check in: ask why each device came back (after the student is verified;
     # it can be skipped). A swap in Hand out always asks. Bulk return and bulk
     # swap never do. The reasons offered (any other can be typed):

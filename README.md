@@ -1933,6 +1933,30 @@ only). Every call goes through `Invoke-SolarWindsRequest` (header
 `X-Samanage-Authorization: Bearer <token>`, Accept
 `application/vnd.samanage.v2.1+json`); the tests replace it. Only device
 fields are ever sent, never student data.
+### SolarWinds asset status (`45-SolarWindsSync.ps1`)
+
+`Get-SolarWindsStatus` maps the station to a SolarWinds status: Issued, in a
+cart or a loaner on loan = Operational; spare / available / loaner in the
+pool = Spare; Decommissioned = Disposed; Stolen with a `Lost:` note = Lost,
+else Stolen; InRepair = In Repair only for an open repair with a `Warranty`
+row in repairs.csv (Send for repair's box), else ''; Broken and
+NotCollected = '' (not told). `Find-SolarWindsAsset` looks up
+`/other_assets.json?serial_number=`, then `?asset_id=`, filtering the reply
+itself; none or more than one = left alone. `Set-SolarWindsAssetStatus`
+PUTs `{ other_asset: { status: { name } } }` to `/other_assets/<id>.json` and
+checks the reply. Statuses in `$script:SolarWindsProtected` (Duplicate,
+Hold, Replacement) are never changed.
+
+`Request-SolarWindsSync` (when `UpdateSolarWinds` is on, signed in, and
+`$script:SolarWindsQuiet` is 0) runs from `Invoke-Issue`, `Invoke-Return`
+(not during a bulk swap), `Set-DeviceCondition` and the loaner functions; the
+text goes on the banner. The repair functions raise `SolarWindsQuiet` around
+their check-ins, hand-outs and back-in-service; `Start-RepairFlow` and the
+completion flows tell SolarWinds for a warranty repair. Failures go to
+`solarwinds-pending.csv` (`Invoke-SolarWindsPendingRetry`, Send waiting);
+every send to `solarwinds-changes.csv`. `Show-SolarWindsWindow` (Fix >
+SolarWinds: check and update...; Recycle's SolarWinds: disposed... with
+`-Disposed`) plans rows with `Get-SolarWindsPlanRow` and sends ticked ones.
 ### Repairs and loaners (`31-Repairs.ps1`)
 
 A device in repair has the condition `InRepair` (device-status.csv; in
