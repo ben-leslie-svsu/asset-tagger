@@ -726,17 +726,20 @@ function Get-GoogleStudentSyncPlan {
         has none). Nothing about who has which device changes.
     #>
     $g = Get-GoogleStudentList
+    # A grade an imported CSV gave (GradeFrom CSV) wins over the one the OU stands for.
     $rows = foreach ($a in $g.Students) {
         $old = Get-StudentInfo $a.Id
-        [pscustomobject]@{ StudentID = $a.Id; Name = $a.Name; Grade = (Get-GradeFromOu $a.Ou)
+        $csv = [bool]($old -and "$($old.GradeFrom)" -eq 'CSV' -and "$($old.Grade)".Trim())
+        [pscustomobject]@{ StudentID = $a.Id; Name = $a.Name; Grade = $(if ($csv) { [string]$old.Grade } else { Get-GradeFromOu $a.Ou }); GradeFrom = $(if ($csv) { 'CSV' } else { '' })
                            Homeroom = $(if ($old) { [string]$old.Homeroom } else { '' }); Email = $a.Email; OU = $a.Ou }
     }
-    $plan = Get-RosterImportPlan -Rows @($rows) -IdColumn 'StudentID' -NameColumn 'Name' -GradeColumn 'Grade' -HomeroomColumn 'Homeroom' -EmailColumn 'Email' -OuColumn 'OU'
+    $plan = Get-RosterImportPlan -Rows @($rows) -IdColumn 'StudentID' -NameColumn 'Name' -GradeColumn 'Grade' -HomeroomColumn 'Homeroom' -EmailColumn 'Email' -OuColumn 'OU' -GradeFromColumn 'GradeFrom'
     $nl = "`r`n"
     $where = (@($g.BySchool.Keys | ForEach-Object { "$_ $($g.BySchool[$_])" }) -join ', ')
     $msg = "Google has $($plan.Count) student accounts ($where). This replaces the current student list of $(@($script:Roster.Keys).Count)."
     $msg += "$nl$nl- Each student's Google account OU is kept, for where their Chromebook goes. $($plan.WithGrade) have a grade (from the OU)."
-    if ($plan.WithHomeroom) { $msg += " $($plan.WithHomeroom) keep their homeroom from the current list (Google has none)." }
+    if ($plan.WithHomeroom) { $msg += " $($plan.WithHomeroom) keep their homeroom or advisor from the current list (Google has none)." }
+    if ($plan.CsvGrades) { $msg += " $($plan.CsvGrades) keep the grade from the imported student file instead." }
     if ($g.Suspended) { $msg += "$nl$nl- $($g.Suspended) suspended accounts are left out." }
     if ($g.NotStudent) { $msg += "$nl$nl- $($g.NotStudent) accounts in those OUs aren't <student ID>@$(Get-StudentEmailDomain) and are left out." }
     $notes = Get-RosterPlanNotes $plan

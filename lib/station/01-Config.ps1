@@ -63,6 +63,15 @@ $defaults = @{
     # Update Google with each hand-out (OU, location, asset ID, student ID)
     # and check-in (the student is cleared). The box in Hand out and Check in.
     UpdateGoogleOnHandOut    = $true
+    # A check-in also sends the school's top-level OU and location (Google)
+    # and building (Jamf), so a spare is filed under its school.
+    CheckInMovesToSchool     = $true
+    # While Update Google is off, each hand-out, check-in and cart move goes
+    # on the retry list all the same; turning it back on offers to send them.
+    QueueWhenGoogleOff       = $true
+    # A hand-out where the device's school isn't the school of the student's
+    # Google account asks which school to record.
+    AskSchoolMismatch        = $true
     # Devices Google could not be told about (the retry list) are looked up
     # again this often, when the station is idle, and updated once Google has
     # them. 0: only Manage > Reports > Retry Google updates.
@@ -76,6 +85,15 @@ $defaults = @{
     # Manage > Reports > Not used: handed-out devices not used in this many
     # days (the report's box starts at it).
     NotUsedDays              = 14
+    # Repeat repairs: a device or student at this many repairs or damage
+    # check-ins this school year is flagged (hand-out banner, report).
+    RepeatRepairCount        = 3
+    # The month the school year starts (7: July 1), for Repeat repairs.
+    SchoolYearStartMonth     = 7
+    # Audit schedule: a cart or school is due when not checked in this many days.
+    AuditEveryDays           = 90
+    # Suspected missing: no touch, audit or sign of life for this many days.
+    MissingDays              = 60
     # Check in: ask why each device came back (after the student is verified;
     # it can be skipped). A swap in Hand out always asks. Bulk return and bulk
     # swap never do. The reasons offered (any other can be typed):
@@ -192,6 +210,9 @@ if ($UiTest) {
     # Never tell Google about a simulated hand-out; the suites that test it
     # turn it on with Google itself replaced.
     $cfg['UpdateGoogleOnHandOut'] = $false
+    # Nothing queued or asked behind a test's back; the suites that test them turn them on.
+    $cfg['QueueWhenGoogleOff'] = $false
+    $cfg['AskSchoolMismatch'] = $false
     $cfg['DistributionOus'] = @()
     $script:UiTestSandbox = $sandbox
     Write-Host "UiTest sandbox   : $sandbox (the station's own files are not touched)"
@@ -278,7 +299,7 @@ function Save-Config {
         'SerialPattern', 'StripPrefixes', 'SerialMustContain', 'DryRun', 'LowStockWarning',
         'BackupFolder', 'BackupKeep', 'BackupKeepDays', 'BackupEveryMinutes',
         'StudentsCsv', 'IssuesCsv', 'StudentLabelTemplate', 'PrintStudentLabel', 'StudentHoldSeconds',
-        'SchoolsCsv', 'StageSchool', 'DistributionOus', 'UpdateGoogleOnHandOut', 'GoogleRetryMinutes', 'AutoRefreshHours', 'SignInHistoryDays', 'NotUsedDays',
+        'SchoolsCsv', 'StageSchool', 'DistributionOus', 'UpdateGoogleOnHandOut', 'CheckInMovesToSchool', 'QueueWhenGoogleOff', 'AskSchoolMismatch', 'GoogleRetryMinutes', 'AutoRefreshHours', 'SignInHistoryDays', 'NotUsedDays', 'RepeatRepairCount', 'SchoolYearStartMonth', 'AuditEveryDays', 'MissingDays',
         'AskCheckInReason', 'CheckInReasons', 'RecycleRecentDays', 'MaintenanceReasonWords'
     )
     $out = [ordered]@{}

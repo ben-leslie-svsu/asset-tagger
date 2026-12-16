@@ -318,6 +318,11 @@ function Show-CollectionWindow {
     $u.DoScan = {
         param($u)
         $v = $u.Scan.Text; $u.Scan.Clear()
+        # Command barcodes (38-CommandBarcodes.ps1): Undo last and Damaged work here.
+        $cmd = if (${function:Get-CommandName}) { Get-CommandName $v } else { '' }
+        if ($cmd -eq 'UNDO') { & $u.DoUndo $u; return }
+        if ($cmd -eq 'DAMAGED') { & $u.DoDamaged $u; return }
+        if ($cmd) { $u.Say.Text = "That command doesn't work on collection day: only Undo last and Damaged."; return }
         $r = Invoke-CollectionScan -Collection $u.Collection -Value $v
         if (-not $r.Main) { return }
         $u.Say.Text = "$($r.Main): $($r.Sub)"

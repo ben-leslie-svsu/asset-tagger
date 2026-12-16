@@ -320,6 +320,12 @@ try {
 
 . (Get-StationPart '35-Collection.ps1')
 
+. (Get-StationPart '37-RepeatRepairs.ps1')
+. (Get-StationPart '38-CommandBarcodes.ps1')
+. (Get-StationPart '39-AuditPlus.ps1')
+. (Get-StationPart '40-ImportMatch.ps1')
+. (Get-StationPart '41-DailyActivity.ps1')
+. (Get-StationPart '42-LiveCheckIns.ps1')
 . (Get-StationPart '36-ReportsHub.ps1')
 
 if ($UiTest) {

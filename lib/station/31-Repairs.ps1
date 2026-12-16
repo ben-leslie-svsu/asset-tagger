@@ -162,6 +162,7 @@ function Start-Repair {
     try { $null = Add-MaintenanceRow -AssetId $a -Serial $d.Serial -Type 'Sent for repair' -Notes $p -Ticket $tk } catch { }
     $r = Get-OpenRepair $a
     $for = if ($sid) { " It is $(Get-RepairStudentText $r)'s." } else { '' }
+    if (${function:Get-RepeatRepairText}) { try { $rt = Get-RepeatRepairText -AssetId $a -StudentId $sid; if ($rt) { $for += " $rt" } } catch { } }
     return @{ Repair = $r; Text = "$text$a (serial $($d.Serial)) is in repair: $p.$(if ($tk) { " Ticket #$tk." })$for"; CheckedIn = $in }
 }
 

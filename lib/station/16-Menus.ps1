@@ -152,7 +152,7 @@ $miRepair.Add_Click({
 })
 [void]$cmPool.Items.Add($miRepair)
 # Mark stolen / Recovered (33-Stolen.ps1, loaded later: looked up when clicked).
-$miStolen = New-Object System.Windows.Forms.ToolStripMenuItem 'Mark stolen...'
+$miStolen = New-Object System.Windows.Forms.ToolStripMenuItem 'Mark lost or stolen...'
 $miStolen.Add_Click({
     $id = Get-SelectedTaggedId
     if (-not $id) { Set-Status 'MARK STOLEN' 'Select a tagged device in the list first.' 'info'; return }
@@ -211,7 +211,7 @@ $cmPool.Add_Opening({
     $miRetire.Enabled = $free -and -not ($cond -and $cond.Status -eq 'Decommissioned')
     $miService.Enabled = $free -and [bool]$cond -and $cond.Status -ne 'Stolen'
     $miStolen.Enabled = [bool]$tid
-    $miStolen.Text = if ($cond -and $cond.Status -eq 'Stolen') { 'Recovered (was stolen)...' } elseif ($held) { 'Mark stolen... (checks it in first)' } else { 'Mark stolen...' }
+    $miStolen.Text = if ($cond -and $cond.Status -eq 'Stolen') { 'Recovered (was lost or stolen)...' } elseif ($held) { 'Mark lost or stolen... (checks it in first)' } else { 'Mark lost or stolen...' }
     $miBroken.Text = if ($held) { 'Mark broken... (check it in first)' } else { 'Mark broken...' }
     $miRetire.Text = if ($held) { 'Decommission... (check it in first)' } else { 'Decommission...' }
     $vu = if ($tid -and -not $held) { Get-ReturnUndo $tid } else { $null }
@@ -457,11 +457,18 @@ function Show-StationSettings {
     $null = Add-DialogControl $pGoo 'Label' '' 'Students'' Google accounts are <student ID>@ this domain (empty: the domain of the Google Admin sign-in):' 12 148 516 34
     $txtDom = Add-DialogControl $pGoo 'TextBox' 'txtStudentDomain' '' 12 184 300 24
     $txtDom.Text = [string]$cfg.StudentEmailDomain
+    $chkMove = & $chk $pGoo 'chkCheckInMoves' 'Check-in files a spare under its school (top-level OU, location, Jamf building)' 220 $cfg.CheckInMovesToSchool
+    $chkQueue = & $chk $pGoo 'chkQueueWhenOff' 'While Update Google is off, keep each change on the retry list to send later' 248 $cfg.QueueWhenGoogleOff
+    $chkAskSchool = & $chk $pGoo 'chkAskSchool' 'Hand-out: ask when the device''s school isn''t the student''s school' 276 $cfg.AskSchoolMismatch
 
     # ---- Reports
     $numHist = & $num $pRep 'numHistoryDays' 'Keep sign-in history for (days):' 12 7 365 $cfg.SignInHistoryDays
     $numUnused = & $num $pRep 'numNotUsedDays' 'Not used: handed-out devices not used in (days, to start):' 46 1 365 $cfg.NotUsedDays
     $null = Add-DialogControl $pRep 'Label' '' 'Sign-in history is kept on this PC only. Shorter keeps less; days already older are dropped at the next refresh.' 12 84 516 40
+    $numRepeat = & $num $pRep 'numRepeatRepairs' 'Repeat repairs: flag a device or student at (repairs this school year):' 130 2 50 $cfg.RepeatRepairCount
+    $numYear = & $num $pRep 'numSchoolYearMonth' 'The school year starts in month (1-12, 7 = July):' 164 1 12 $cfg.SchoolYearStartMonth
+    $numAudit = & $num $pRep 'numAuditEveryDays' 'Audit schedule: a cart or school is due after (days):' 198 7 730 $cfg.AuditEveryDays
+    $numMissing = & $num $pRep 'numMissingDays' 'Suspected missing: no touch, audit or sign of life in (days):' 232 7 730 $cfg.MissingDays
 
     $null = Add-DialogControl $dlg 'Label' '' 'Saved in config.json and used straight away.' 12 452 300 22
     $ok = Add-DialogControl $dlg 'Button' 'btnSave' 'Save' 362 452 100 32
@@ -494,8 +501,15 @@ function Show-StationSettings {
         $cfg['AutoRefreshHours'] = [int]$numAuto.Value
         $cfg['RecycleRecentDays'] = [int]$numRecycle.Value
         $cfg['StudentEmailDomain'] = $dom
+        $cfg['CheckInMovesToSchool'] = [bool]$chkMove.Checked
+        $cfg['QueueWhenGoogleOff'] = [bool]$chkQueue.Checked
+        $cfg['AskSchoolMismatch'] = [bool]$chkAskSchool.Checked
         $cfg['SignInHistoryDays'] = [int]$numHist.Value
         $cfg['NotUsedDays'] = [int]$numUnused.Value
+    $cfg['RepeatRepairCount'] = [int]$numRepeat.Value
+    $cfg['SchoolYearStartMonth'] = [int]$numYear.Value
+    $cfg['AuditEveryDays'] = [int]$numAudit.Value
+    $cfg['MissingDays'] = [int]$numMissing.Value
         $label = [bool]$chkLabel.Checked; $upd = [bool]$chkUpd.Checked
     } finally { $dlg.Dispose() }
     try { Save-Config }
@@ -846,6 +860,7 @@ $miRptCheckup.ShortcutKeys = $ctrl -bor [System.Windows.Forms.Keys]::K
 [void]$mnuReports.DropDownItems.Add($miRptCheckup)
 [void]$mnuReports.DropDownItems.Add($miRptRecords)
 [void]$mnuReports.DropDownItems.Add((New-MenuItem "Today's hand-outs (live)" { $null = Show-LiveHandOuts; Reset-Input } ($ctrl -bor [System.Windows.Forms.Keys]::H)))
+[void]$mnuReports.DropDownItems.Add((New-MenuItem "Today's check-ins (live)" { $null = Show-LiveCheckIns; Reset-Input } ($ctrl -bor [System.Windows.Forms.Keys]::Shift -bor [System.Windows.Forms.Keys]::H)))
 # The Chromebook reports from Google's copy live in Manage > Reports; this
 # opens them from here so they aren't only behind the Manage button.
 [void]$mnuReports.DropDownItems.Add((New-MenuItem 'Chromebook reports (Manage)...' { Enter-ManageMode -Tab 'Reports' }))
@@ -873,6 +888,8 @@ $mnuFix = New-Object System.Windows.Forms.ToolStripMenuItem 'F&ix'
     $null = Invoke-UndoLastImport $form
     Reset-Input
 }))
+# Imports waiting for a serial: take it from the saved copy of Google's list (40-ImportMatch.ps1).
+[void]$mnuFix.DropDownItems.Add((New-MenuItem 'Match imports to Google...' { $null = Show-ImportGoogleMatch -Owner $form; Reset-Input }))
 [void]$mnuFix.DropDownItems.Add((New-Object System.Windows.Forms.ToolStripSeparator))
 [void]$mnuFix.DropDownItems.Add((New-MenuItem 'Reassign or untag an asset ID...' { Invoke-MenuButton $btnReassign }))
 
@@ -928,7 +945,12 @@ $miUpdateGoogle.Add_CheckedChanged({
     if ($script:LabelMenuSync) { return }
     Set-GoogleUpdating ([bool]$miUpdateGoogle.Checked)
     if ($chkUpdateGoogle) { $chkUpdateGoogle.Checked = [bool]$miUpdateGoogle.Checked }
-    if ($miUpdateGoogle.Checked) { Set-Status 'GOOGLE UPDATES ON' 'Each hand-out moves the Chromebook to the student''s OU and sets its location, asset ID and user (the student ID); each check-in clears the user. When Google can''t be reached, the device goes on the retry list (Manage > Reports).' 'ok' }
+    if ($miUpdateGoogle.Checked) {
+        $queued = if (${function:Resolve-GoogleOffQueue}) { Resolve-GoogleOffQueue } else { '' }
+        $ci = if ($cfg.CheckInMovesToSchool) { 'each check-in clears the user and files it under its school''s top-level OU and location' } else { 'each check-in clears the user' }
+        Set-Status 'GOOGLE UPDATES ON' ("Each hand-out moves the Chromebook to the student's OU and sets its location, asset ID and user (the student ID); $ci. When Google can't be reached, the device goes on the retry list (Manage > Reports). $queued".TrimEnd()) 'ok'
+    }
+    elseif ($cfg.QueueWhenGoogleOff) { Set-Status 'GOOGLE UPDATES OFF' 'Hand-outs, check-ins and cart moves are recorded here and kept on the retry list; turning Update Google back on offers to send them.' 'warn' }
     else { Set-Status 'GOOGLE UPDATES OFF' 'Hand-outs and check-ins are recorded here only. Send them later with Manage > Update Google.' 'warn' }
     Reset-Input
 })
@@ -943,6 +965,8 @@ $miBulkReturn.Add_CheckedChanged({
     if ($script:BulkReturn) {
         $script:BulkReturnCount = 0
         Set-ScanMode 'CheckIn' -Quiet
+        # The live list, to match the pile against what has been checked in.
+        if (-not $UiTest) { $null = Show-LiveCheckIns }
         Set-Status 'BULK RETURN ON' (Get-BulkReturnText) 'warn'
     } else {
         $n = if ($script:BulkReturnCount) { " $($script:BulkReturnCount) checked in." } else { '' }

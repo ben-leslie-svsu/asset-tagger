@@ -38,6 +38,45 @@ function New-ManText($Parent, [string]$Name, [int]$X, [int]$Y, [int]$W, [int]$H,
     return $t
 }
 
+# A read-only record panel (Manage > Device): a RichTextBox in Consolas 10
+# with an inner margin; the first line (the heading) bold, and the
+# 'Label:' part of each line grey, so the values stand out.
+$script:ManPanelBusy = $false
+
+function New-ManPanel($Parent, [string]$Name, [int]$X, [int]$Y, [int]$W, [int]$H) {
+    $t = New-Object System.Windows.Forms.RichTextBox
+    $t.Name = $Name
+    $t.Location = New-Object System.Drawing.Point($X, $Y); $t.Size = New-Object System.Drawing.Size($W, $H)
+    $t.ReadOnly = $true; $t.WordWrap = $true; $t.ScrollBars = 'Vertical'; $t.DetectUrls = $false
+    $t.BorderStyle = 'FixedSingle'
+    $t.BackColor = [System.Drawing.Color]::FromArgb(250, 251, 252)
+    $t.Font = New-Object System.Drawing.Font('Consolas', 10)
+    $t.Add_TextChanged({ Set-ManPanelStyle $this })
+    # Text set before the window is first shown is styled once it has a handle.
+    $t.Add_HandleCreated({ Set-ManPanelStyle $this })
+    $Parent.Controls.Add($t)
+    return $t
+}
+
+function Set-ManPanelStyle($Box) {
+    if ($script:ManPanelBusy -or -not $Box.TextLength -or -not $Box.IsHandleCreated) { return }
+    $script:ManPanelBusy = $true
+    try {
+        $bold = New-Object System.Drawing.Font($Box.Font, [System.Drawing.FontStyle]::Bold)
+        $ink = [System.Drawing.Color]::FromArgb(28, 32, 38); $soft = [System.Drawing.Color]::FromArgb(110, 117, 128)
+        $Box.SelectAll(); $Box.SelectionColor = $ink; $Box.SelectionFont = $Box.Font
+        $Box.SelectionIndent = 8; $Box.SelectionRightIndent = 8
+        $pos = 0; $i = 0
+        foreach ($ln in @($Box.Lines)) {
+            $s = [string]$ln
+            if ($i -eq 0 -and $s) { $Box.Select($pos, $s.Length); $Box.SelectionFont = $bold }
+            elseif ($s -match '^(\s*[A-Za-z][A-Za-z .()/''-]{0,24}:)\s') { $Box.Select($pos, $Matches[1].Length); $Box.SelectionColor = $soft }
+            $pos += $s.Length + 1; $i++
+        }
+        $Box.Select(0, 0)
+    } catch { } finally { $script:ManPanelBusy = $false }
+}
+
 function New-ManList($Parent, [string]$Name, [int]$X, [int]$Y, [int]$W, [int]$H, [object[]]$Columns) {
     $lv = New-Object System.Windows.Forms.ListView
     $lv.Name = $Name
@@ -429,8 +468,8 @@ function New-CartDialog($Cart = $null) {
 
 function Get-ManageStationText($Target) {
     if (-not $Target.Tagged) {
-        $t = if ($Target.Note) { $Target.Note } else { 'Not tagged at this station.' }
-        return "NOT TAGGED AT THIS STATION`r`n`r`n$t`r`n`r`nDisable, re-enable, deprovision, wipe users and reboot still work in Google by the serial."
+        $t = if ($Target.Note -and "$($Target.Note)" -notlike 'Not tagged at this station*') { "$($Target.Note)`r`n`r`n" } else { '' }
+        return "NOT TAGGED AT THIS STATION`r`n`r`n${t}Found by its serial only. Disable, re-enable, deprovision, wipe users and reboot still work in Google by the serial."
     }
     $a = $Target.AssetId
     $l = New-Object System.Collections.ArrayList
@@ -516,14 +555,14 @@ function New-ManageWindow {
     if ($script:Theme) { $lnkStu.LinkColor = $script:Theme.Cobalt; $lnkStu.ActiveLinkColor = $script:Theme.Cobalt }
     $lnkStu.Add_LinkClicked({ if ("$($this.Tag)") { Open-ManageLink 'Student' ([string]$this.Tag) } })
     $pDev.Controls.Add($lnkStu)
-    $txtSt = New-ManText $pDev 'txtStation' 10 92 420 254 -Multi -ReadOnly -MonoSize 9
+    $txtSt = New-ManPanel $pDev 'txtStation' 10 92 420 254
     $bMaint = New-ManButton $pDev 'btnDevMaint' 'Log maintenance...' 10 352 136
     $bTouch = New-ManButton $pDev 'btnDevTouches' 'Touch history' 152 352 112
     # A Chromebook found in Google: every account recently signed in to it.
     $bRecent = New-ManButton $pDev 'btnDevRecentUsers' 'Recent users' 270 352 110
     # 'In Jamf' for an iPad or Mac (DoFind).
     $lblGd = New-ManLabel $pDev 'In Google Admin' 438 72 300 -Bold
-    $txtGd = New-ManText $pDev 'txtGoogleDevice' 438 92 418 290 -Multi -ReadOnly -MonoSize 9
+    $txtGd = New-ManPanel $pDev 'txtGoogleDevice' 438 92 418 290
     $bUpd = New-ManButton $pDev 'btnDevUpdate' 'Update Google...' 10 390 128
     $bIn = New-ManButton $pDev 'btnDevCartIn' 'Put in cart...' 144 390 112
     $bOut = New-ManButton $pDev 'btnDevCartOut' 'Take out of cart' 262 390 124
@@ -1001,7 +1040,12 @@ function New-ManageWindow {
         $c = & $u.SelectedCart
         if (-not $c) { return }
         $lines = @($u.Audit.Text -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ })
-        try { $u.CartResult.Text = Format-CartAudit (Get-CartAudit -CartId $c.Id -Scanned $lines) } catch { $u.CartResult.Text = $_.Exception.Message }
+        try {
+            $au = Get-CartAudit -CartId $c.Id -Scanned $lines
+            $u.CartResult.Text = Format-CartAudit $au
+            # Saved for the audit schedule (39-AuditPlus.ps1).
+            if (${function:Save-CartAudit} -and @($lines).Count) { try { Save-CartAudit $au } catch { Write-ErrorLog $_ 'save cart audit' } }
+        } catch { $u.CartResult.Text = $_.Exception.Message }
     }
     $lvC.Add_SelectedIndexChanged({ & $script:ManUi.FillSlots })
     $bNew.Add_Click({ $null = & $script:ManUi.DoCartEdit -New })
@@ -1123,10 +1167,13 @@ function New-ManageWindow {
         $u = $script:ManUi
         $k = & $u.ReportKey
         $e = & $u.ReportEntry
-        $u.Number.Visible = $k -in 'NotSynced', 'EndOfUpdates', 'NeedsAttention', 'NotUsed'
+        $u.Number.Visible = $k -in 'NotSynced', 'EndOfUpdates', 'NeedsAttention', 'NotUsed', 'RepeatRepairs', 'AuditSchedule', 'SuspectedMissing'
         $u.NumLabel.Visible = $u.Number.Visible
         if ($k -in 'NotSynced', 'NeedsAttention') { $u.NumLabel.Text = 'Days'; $u.Number.Value = 30 }
         if ($k -eq 'EndOfUpdates') { $u.NumLabel.Text = 'Months'; $u.Number.Value = 6 }
+        if ($k -eq 'AuditSchedule') { $u.NumLabel.Text = 'Days'; $u.Number.Value = [Math]::Max(1, [Math]::Min(999, [int]$cfg.AuditEveryDays)) }
+        if ($k -eq 'SuspectedMissing') { $u.NumLabel.Text = 'Days'; $u.Number.Value = [Math]::Max(1, [Math]::Min(999, [int]$cfg.MissingDays)) }
+        if ($k -eq 'RepeatRepairs') { $u.NumLabel.Text = 'Times'; $u.Number.Value = [Math]::Max(2, [Math]::Min(50, (Get-RepeatRepairLimit))) }
         if ($k -eq 'NotUsed') { $u.NumLabel.Text = 'Days'; $u.Number.Value = [Math]::Max(1, [Math]::Min(999, [int]$cfg.NotUsedDays)) }
         $u.ReportMarked.Visible = ($k -eq 'NoDevice')
         $u.ReportSkip.Visible = ($k -eq 'NoDevice')
@@ -1157,6 +1204,9 @@ function New-ManageWindow {
             $r = Update-GoogleDeviceCache -Progress { param($m) & $script:ManUi.Say $script:ManUi.CacheLabel $m }
             & $u.Refresh
             $u.ReportCount.Text = "Read $($r.Count) Chromebooks from $(@($r.Ous).Count) OU(s)."
+            # Imports waiting for a serial that the new copy can fill in.
+            $nm = if (${function:Get-ImportGoogleMatchCount}) { Get-ImportGoogleMatchCount } else { 0 }
+            if ($nm) { $u.ReportCount.Text += " $nm imported device(s) can be matched from Google: Fix > Match imports to Google..." }
         } catch { & $u.Refresh; $u.CacheLabel.Text = "NOT REFRESHED: $($_.Exception.Message)" }
         $u.CacheRefresh.Enabled = [bool](Read-GoogleSignIn)
     }

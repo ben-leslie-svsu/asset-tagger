@@ -435,7 +435,7 @@ function Get-Rec([string]$Id) { @($recs | Where-Object { $_.StudentID -eq $Id })
 XCheck 'sync: students from both schools, two pages' ($s.Count -eq 4 -and $s.Text -like '*Google has 4 student accounts (AMHS 3, Fisher Elementary 1)*') $s.Text
 XCheck 'sync: read-only list calls, by school OU' (@($script:Calls | Where-Object { $_.Uri -match '/users\?' }).Count -eq 3 -and -not @($script:Calls | Where-Object { $_.Method -ne 'Get' }).Count -and @($script:Calls | Where-Object { $_.Uri -like "*query=$([Uri]::EscapeDataString("orgUnitPath='$amhs'"))*" }).Count -eq 2)
 XCheck 'sync: suspended and non-student accounts left out' ($s.Text -like '*1 suspended accounts are left out*' -and $s.Text -like "*1 accounts in those OUs aren't <student ID>@svsu.org*" -and -not ($lines -match 'teacher\.x|1000002'))
-XCheck 'sync: file has the OU column' ($lines[0] -eq 'StudentID,Name,Grade,Homeroom,Email,OU') $lines[0]
+XCheck 'sync: file has the OU column' ($lines[0] -eq 'StudentID,Name,Grade,Homeroom,Email,OU,GradeFrom') $lines[0]
 $r1 = Get-Rec '1000001'
 XCheck 'sync: grade from schools.csv, homeroom kept' ($r1.Name -eq 'Amy Ninth' -and $r1.Grade -eq '9' -and $r1.Homeroom -eq 'H12' -and $r1.Email -eq '1000001@svsu.org' -and $r1.OU -eq "$amhs/9th Grade") ($lines -join ' | ')
 XCheck 'sync: grade from the OU name, none for a top OU' ((Get-Rec '1000004').Grade -eq '6' -and (Get-Rec '1000005').Grade -eq 'K' -and (Get-Rec '1000003').Grade -eq '' -and (Get-Rec '1000003').OU -eq $amhs) ($lines -join ' | ')

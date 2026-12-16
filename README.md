@@ -755,8 +755,8 @@ in the scan box.
 | Menu | Items |
 | --- | --- |
 | File | Import asset IDs... (Ctrl+I), Generate asset IDs..., Import student roster..., Sync students from Google..., Student barcode sheets..., Import existing devices..., Add an existing device..., Back up now, Restore from a backup..., Open the station folder, Exit |
-| Reports | Assignment report (Ctrl+P), Check-up report... (Ctrl+K), Check the records..., Today's hand-outs (live) (Ctrl+H), Grade report..., Student device history... (both 23-Reports.ps1), Chromebook reports (Manage)... (`Enter-ManageMode -Tab Reports`), Manage Chromebooks (Ctrl+M, the Manage button), Export for the asset system (serial, asset ID) (Ctrl+E), Export the list as shown |
-| Fix | Reprint a label... (Ctrl+R), Void last, Undo last hand-out, Undo last check-in, Void a check-in..., Undo last import..., Reassign or untag an asset ID... |
+| Reports | Assignment report (Ctrl+P), Check-up report... (Ctrl+K), Check the records..., Today's hand-outs (live) (Ctrl+H), Today's check-ins (live) (Ctrl+Shift+H, `42-LiveCheckIns.ps1`), Daily activity... (Ctrl+D, `41-DailyActivity.ps1`), Grade report..., Student device history... (both 23-Reports.ps1), Chromebook reports (Manage)... (`Enter-ManageMode -Tab Reports`), Manage Chromebooks (Ctrl+M, the Manage button), Export for the asset system (serial, asset ID) (Ctrl+E), Export the list as shown |
+| Fix | Reprint a label... (Ctrl+R), Void last, Undo last hand-out, Undo last check-in, Void a check-in..., Undo last import..., Match imports to Google..., Reassign or untag an asset ID... |
 | Setup | Labels... (Ctrl+L), Students... (Ctrl+T), Station settings... (`Show-StationSettings`), Print a student label with every hand-out, Update Google with each hand-out and check-in, then under a "Today's mode" heading (`lblTodayMode`, never saved): Bulk swap and Bulk return; Google sign-in... |
 | Help | Help guide (F1), Keyboard shortcuts (`Show-KeyboardShortcuts`), Open the error log (`errors.log` in Notepad), About... (version, folders, PC) |
 
@@ -1373,8 +1373,36 @@ them into rows (Grade from the OU via `schools.csv`, else the OU name, e.g.
 `9th Grade` -> `9`; Homeroom carried over from the current list) and runs them
 through `Get-RosterImportPlan -OuColumn OU`, so the file gains an `OU` column
 and the same checks are shown (`Get-RosterPlanNotes`, shared with the roster
-import). Saving is `Save-Roster`. A list with an `OU` column sets
-`$script:RosterFromGoogle` and `RosterInfo[id].Ou`.
+import). Saving is `Save-Roster`. A list with an `OU` column (and any OU in
+it) sets `$script:RosterFromGoogle` and `RosterInfo[id].Ou`.
+
+students.csv also has a `GradeFrom` column. A roster import passes
+`-KeepFromList`: each student's OU (and email, homeroom, grade when the file
+lacks that column) comes over from the current list, and a grade from the file
+is marked `CSV`. The sync (`-GradeFromColumn GradeFrom`) keeps a `CSV` grade
+instead of `Get-GradeFromOu`. Device OUs still follow the account OU
+(`Get-HandOutPlace`); no student account is ever moved.
+
+### Places: check-in, Update Google off, a different school
+
+- `CheckInMovesToSchool` (default on): `Get-GoogleSyncRows -Kind CheckIn`
+  also sends the plan's OU and Location rows (the Returned place: the school's
+  top-level OU), and `Get-JamfUpdatePlan -Kind CheckIn` the building.
+- `QueueWhenGoogleOff` (default on): with Update Google off,
+  `Invoke-GoogleAfterScan` / `Invoke-CartGoogleSync` call `Add-GoogleOffQueue`,
+  a retry-list row with Error `Update Google was off`. Ticking Update Google
+  runs `Resolve-GoogleOffQueue`: `Read-GoogleOffChoice` Yes sets
+  `$script:GoogleRetryStartupDue` (the next idle retry takes up to 20); No
+  writes `done` rows.
+- `AskSchoolMismatch` (default on): `Add-IssueRow` gets the school from
+  `Resolve-HandOutSchool` (the device's, `Get-DeviceSchool`); when
+  `Get-StudentSchoolName` (the school holding the student's account OU)
+  differs, `Read-SchoolMismatch` asks; Yes records the student's school
+  (`$script:SchoolMovedFrom`, on the HANDED OUT banner).
+- Check in (`Invoke-CheckInScan`) takes a Not collected device straight back
+  as a spare (`Set-DeviceCondition Spare`, then `Invoke-GoogleAfterScan`).
+- UiTest turns `QueueWhenGoogleOff` and `AskSchoolMismatch` off;
+  `tests\ui\Places.ps1` turns them on.
 
 The sync never touches `issues.csv`: who has a device only changes through a
 tech's hand-out or check-in. A holder missing from Google is listed and keeps
@@ -1413,6 +1441,19 @@ student. Turning bulk swap on also opens the live hand-out list.
 sit right of Find (`lblMatch` is narrower to make room). `AutoCheck` is off:
 a click flips the menu item, whose `CheckedChanged` does the work, and
 `Sync-BulkBox` keeps the box ticked and amber while on.
+
+**Today's check-ins (live)** (Reports menu, Ctrl+Shift+H; `Show-LiveCheckIns`,
+`42-LiveCheckIns.ps1`). The check-in partner of the hand-outs window:
+modeless, TopMost, docked bottom-right (`$script:LiveInForm`), opened by
+itself when Bulk return is turned on. `Get-TodayCheckIns` lists today's
+`Returned` rows (not `hand-out undone`) with How = bulk return (note
+`bulk return*`), swap (`swapped for` / `replaced by`) or with student, and
+`device-status.csv` Spare rows noted `collected*` (How = collected). An
+`Issued` row noted `check-in undone*`, or a later NotCollected row for a
+collected device, marks it UNDONE (greyed). The heading counts today's,
+bulk return/collected, and devices still Not collected
+(`Get-NotCollectedCount`). `Invoke-Return`, `Set-DeviceCondition` and the
+undo call `Update-LiveCheckIns`.
 
 **Today's hand-outs (live)** (Reports menu, Ctrl+H; `Show-LiveHandOuts`,
 `15-StudentWindows.ps1`). A modeless, TopMost window docked top-right
@@ -2125,8 +2166,14 @@ the main list's shown rows and open columns (width above 0) to
 
 ### Stolen (`33-Stolen.ps1`)
 
+Lost uses the same condition: `Invoke-StolenReport -Kind Lost` starts the note
+with `Lost:`, and `Get-StolenText`, `Test-StolenScan` and the banners say lost.
+With a holder, `Invoke-GoogleAfterScan -CheckedIn` clears the student in
+Google/Jamf before any disable. `Test-StolenCanDisable` is true for a Google
+device type as well as one in the saved copy.
+
 `Stolen` is a device condition (in `$script:ConditionStatuses` and
-`$script:OutOfService`; the row is red). Right-click > **Mark stolen...**
+`$script:OutOfService`; the row is red). Right-click > **Mark lost or stolen...**
 (`Start-StolenFlow` → `Read-StolenReport` → `Invoke-StolenReport`): a device a
 student has is checked in first (`Invoke-Return`, reason `Stolen: <note>`), the
 condition note holds the note, the police report number and who had it, a
@@ -2155,6 +2202,49 @@ Three fleet reports built from the station's own records:
 The roster comes from Sync students from Google (each school's top OU) or a
 roster import; no separate list is needed.
 
+### Repeat repairs (`37-RepeatRepairs.ps1`)
+
+`Get-RepeatRepairs` counts this school year's events (from the 1st of
+`SchoolYearStartMonth`, 7) per device and per student, from what is already
+recorded: each repair opened in `repairs.csv`, and each check-in in
+`return-reasons.csv` whose reason is `Sent for repair...` or matches
+`MaintenanceReasonWords` (`Test-MaintenanceReason`). One event per device and
+local day, so a damage check-in followed by Send for repair counts once.
+Cached until either file changes. `Get-RepeatRepairText` adds the note to the
+HANDED OUT banner (`Invoke-Issue`, which then turns amber) and to Start-Repair's
+text once a device or student reaches `RepeatRepairCount` (3).
+`Get-RepeatRepairRows` is the Manage > Reports > Repeat repairs list (device
+rows, then student rows; the Number box is the count). Nothing new is written.
+
+### Command barcodes (`38-CommandBarcodes.ps1`)
+
+`Invoke-Scan` hands the raw scan to `Invoke-CommandScan` first: the exact values
+`CMD-HANDOUT`, `CMD-CHECKIN`, `CMD-UNDO` (Invoke-UndoLastHandOut /
+Invoke-UndoLastReturn by mode), `CMD-DAMAGED` (Request-DeviceCondition Broken
+on `$script:LastHandledId`), `CMD-CANCEL` (the Esc paths) and `CMD-MANAGE` run
+their action; anything else scans as usual. Collection day's box takes UNDO and
+DAMAGED. `Export-CommandSheet` writes the printable page (File > Command barcode
+sheet), using `Get-BarcodeSvg`.
+
+### Audit schedule, suspected missing, compare, inventory (`39-AuditPlus.ps1`)
+
+- Check cart (Manage > Carts) now calls `Save-CartAudit`: a line in
+  `data\cart-audits.csv` (`TimestampUtc,CartID,Present,Missing,Wrong,Loose,Unknown,Operator`,
+  add-only, backed up) and an `Audited` maintenance touch per device found.
+- `Get-AuditScheduleRows -Days` (`AuditEveryDays`, 90): carts by last check,
+  schools by the share of their devices with an Audited touch in the window
+  (due under 90%).
+- `Get-SuspectedMissingRows -Days` (`MissingDays`, 60): devices (not
+  decommissioned or stolen) whose last touch (`Get-LastTouches`, from
+  `Get-TouchRows`) and last Google sync / Jamf check-in (saved copies) are
+  both older than the window.
+- `Compare-Audits` / `Export-AuditComparePage` / `Show-AuditCompare`: two
+  saved `audits\audit-*.csv` files, keyed by asset ID (else serial): gone,
+  new, changed (AtStation, GoogleStatus, OU, Flags).
+- `Get-InventorySummary` / `Export-InventoryPage`: type -> school
+  (`Get-DeviceSchool`) -> state (`Get-DeviceStateName`: the condition, else
+  HandedOut, InCart, Spare).
+
 ### Collection day (`35-Collection.ps1`)
 
 `Show-CollectionWindow` (Manage's **Collection...** button, or the hub's Work
@@ -2171,6 +2261,23 @@ scan in `...-scans.csv`. `Get-CollectionProgress` works from the live records
 made elsewhere count. `Export-CollectionPage` writes the still-out page, by
 group, to `data\reports\`. The collection files hold names and IDs and stay on
 the PC (not backed up).
+
+### Daily activity (`41-DailyActivity.ps1`)
+
+Reports > Daily activity... (Ctrl+D; catalog key `DailyActivity`, Work log).
+`Show-DailyActivityDialog` picks From..To (local dates, both included; Today,
+Yesterday, This week via `Set-DailyDates`). `Get-DailyActivityRows` reads
+`issues.csv` (Issued = HandOut, Returned = CheckIn with
+`Get-ReturnReasonText`; a reason starting "Swapped for" sets Swap),
+`device-status.csv` (Status) and `maintenance.csv` (Maintenance, not
+`Audited`). A hand-out's or check-in's school is the `device-places.csv` row
+for the same asset and action within 60 s; the others use `Get-DeviceSchool`.
+`Get-DailyActivityCounts` gives school -> kind -> count.
+`Export-DailyActivity` writes `data\reports\daily-activity-<dates>-<stamp>.html`
+and a `.csv` beside it (Date, Time, Kind, What, AssetID, Serial, StudentID,
+Student, School, Detail, Ticket, TicketLink, By); a maintenance entry's
+ticket comes from `Get-MaintenanceTickets` and links with `Get-TicketUrl`
+(`Format-TicketHtml` on the page). Local only; nothing is sent anywhere.
 
 ### Reports in one place (`36-ReportsHub.ps1`)
 
@@ -2189,7 +2296,7 @@ knowledge: `DryRun`, the backup keys, `LowStockWarning`, `StudentHoldSeconds`,
 `PrintStudentLabel`, `AskCheckInReason`, `CheckInReasons`, the repair words,
 the ticket URL (must contain `{ticket}`), `UpdateGoogleOnHandOut`,
 `GoogleRetryMinutes`, `AutoRefreshHours`, the Recycle days,
-`StudentEmailDomain`, `SignInHistoryDays` and `NotUsedDays`. Saved and used
+`StudentEmailDomain`, `CheckInMovesToSchool`, `QueueWhenGoogleOff`, `AskSchoolMismatch`, `SignInHistoryDays`, `NotUsedDays`, `RepeatRepairCount`, `SchoolYearStartMonth`, `AuditEveryDays` and `MissingDays`. Saved and used
 straight away.
 
 ## Existing devices (old list)
@@ -2207,6 +2314,17 @@ confirmed. `Get-OldListPlan` changes nothing; its summary is shown with
 | asset ID + serial | `Assigned` row, note `imported from <file> (row n) [import yyyyMMdd-HHmmss]`; the student gets an `Issued` row with the same note |
 | serial only | `data\old-list.csv`. First Tag scan: **ON THE OLD LIST**, hold 120 s; scan again = normal tag; **It has a label...** = link to the typed asset ID (`old list: existing label typed in`), no print |
 | asset ID only | `data\old-list.csv`, kept off the queue. Scan the label: **NOW SCAN ITS SERIAL**; the next scan links (`old list: serial scanned for its existing label`), no print |
+
+**Match imports to Google** (Fix menu, `40-ImportMatch.ps1`). For each
+asset-ID-only entry still waiting, `Get-ImportGoogleMatches` looks the ID up
+in the saved copy (`Get-WorkspaceIndex` ByAsset; else by `Get-AssetIdDigits`,
+deprovisioned left out). Linkable = exactly one Chromebook, a serial, not in
+`AssignedBySerial`, and not the match for another entry. It also says whether
+Google's User/LastUser is the entry's student ID (IDs only). **Link ticked**
+calls `Invoke-OldLink` (`old list: serial from Google (asset ID match)` or
+`(last 5 digits match)`), so the device is handed out as a scan would. Read
+only: nothing goes to Google to match. After Refresh from Google the Reports
+tab adds how many can be matched (`Get-ImportGoogleMatchCount`).
 
 Students are matched by roster ID, an email's first part as an ID, then by
 name (`Doe, Jane`, `Jane Doe`, `jane.doe`; one match only). A repeated row

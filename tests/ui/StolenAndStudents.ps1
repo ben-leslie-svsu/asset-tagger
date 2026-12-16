@@ -45,7 +45,7 @@ Invoke-Scan $sn[$a1]
 XCheck 'scanned in any mode: the stolen banner' ($lblStatus.Text -eq "REPORTED STOLEN $a1") $lblStatus.Text
 Set-ScanMode 'Tag' -Quiet
 $cm = @($cmPool.Items | ForEach-Object { $_.Text })
-XCheck 'right-click a device: Mark stolen...' (@($cm | Where-Object { $_ -like 'Mark stolen*' -or $_ -like 'Recovered*' }).Count -eq 1) ($cm -join '|')
+XCheck 'right-click a device: Mark lost or stolen...' (@($cm | Where-Object { $_ -like 'Mark lost or stolen*' -or $_ -like 'Recovered*' }).Count -eq 1) ($cm -join '|')
 $r = Invoke-StolenRecovered -AssetId $a1 -Note 'Found by the police' -Reenable $false
 XCheck 'recovered: a spare again, a touch' (-not (Get-DeviceCondition $a1) -and (Test-SpareDevice $a1) -and @(Import-Csv -LiteralPath $script:MaintenancePath | Where-Object { $_.AssetID -eq $a1 -and $_.Type -eq 'Recovered' }).Count -eq 1) $r.Sub
 XCheck '  no longer stops a scan' (-not (Test-StolenScan $sn[$a1]))
