@@ -30,6 +30,7 @@ $script:ReportCatalog = @(
     @{ Key = 'NotSynced';      Group = 'Chromebooks in Google'; Type = 'List'; Title = 'Haven''t synced in N days' }
     @{ Key = 'EndOfUpdates';   Group = 'Chromebooks in Google'; Type = 'List'; Title = 'No more ChromeOS updates within N months' }
     @{ Key = 'NeedsUpdate';    Group = 'Chromebooks in Google'; Type = 'List'; Title = 'Google doesn''t match the station' }
+    @{ Key = 'InUseNotOut';    Group = 'Chromebooks in Google'; Type = 'List'; Title = 'In use, not handed out: used in the last N days with no student at the station' }
     @{ Key = 'NotTagged';      Group = 'Chromebooks in Google'; Type = 'List'; Title = 'In Google, not tagged at this station' }
     @{ Key = 'NotInGoogle';    Group = 'Chromebooks in Google'; Type = 'List'; Title = 'Tagged at this station, not in Google' }
     @{ Key = 'DailyActivity';  Group = 'Work log'; Type = 'Open'; Title = 'Daily activity: hand-outs, check-ins, status changes, maintenance (Ctrl+D, page)'; Run = { $null = Show-DailyActivityDialog -Owner $form } }
@@ -67,6 +68,7 @@ $script:ReportHeads = @{
     SuspectedMissing = @('Asset', 'Serial', 'Where', 'OU', 'School', 'Student', 'Last sign', 'Updates to', 'Details', 'Model')
     RepeatRepairs = @('Asset', 'Serial', 'Repeat', 'OU', 'Location', 'Student', 'Last', 'Updates to', 'Events', 'Model')
     NotUsed      = @('Asset', 'Serial', 'Status', 'OU', 'Location', 'Student', 'Last seen', 'Updates to', 'Issue', 'Model')
+    InUseNotOut  = @('Asset', 'Serial', 'Status', 'OU', 'Location', 'Last user', 'Last used', 'Updates to', 'At the station', 'Model')
 }
 
 function Set-ReportHeads($List, [string]$Key) {

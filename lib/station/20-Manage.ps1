@@ -556,10 +556,15 @@ function New-ManageWindow {
     $lnkStu.Add_LinkClicked({ if ("$($this.Tag)") { Open-ManageLink 'Student' ([string]$this.Tag) } })
     $pDev.Controls.Add($lnkStu)
     $txtSt = New-ManPanel $pDev 'txtStation' 10 92 420 254
-    $bMaint = New-ManButton $pDev 'btnDevMaint' 'Log maintenance...' 10 352 136
-    $bTouch = New-ManButton $pDev 'btnDevTouches' 'Touch history' 152 352 112
+    $bMaint = New-ManButton $pDev 'btnDevMaint' 'Log maintenance...' 10 352 120
+    # The station's own status: broken, repair, lost or stolen... (Get-DeviceStatusChoices).
+    $bStat = New-ManButton $pDev 'btnDevStatus' 'Status...' 136 352 72
+    $bTouch = New-ManButton $pDev 'btnDevTouches' 'Touch history' 214 352 100
     # A Chromebook found in Google: every account recently signed in to it.
-    $bRecent = New-ManButton $pDev 'btnDevRecentUsers' 'Recent users' 270 352 110
+    $bRecent = New-ManButton $pDev 'btnDevRecentUsers' 'Recent users' 320 352 90
+    # Each from the one before (the look may widen a button for its icon).
+    $bStat.Left = $bMaint.Right + 6; $bTouch.Left = $bStat.Right + 6; $bRecent.Left = $bTouch.Right + 6
+    # Recent users keeps its width; the panel above may be narrowed later.
     # 'In Jamf' for an iPad or Mac (DoFind).
     $lblGd = New-ManLabel $pDev 'In Google Admin' 438 72 300 -Bold
     $txtGd = New-ManPanel $pDev 'txtGoogleDevice' 438 92 418 290
@@ -912,6 +917,28 @@ function New-ManageWindow {
         # A ticket may have been set on an earlier entry even when nothing was logged.
         $u.Station.Text = Get-ManageStationText $t
     })
+    # Status...: the same choices as the main list's right-click menu, for the
+    # device looked up. Built each time, so it matches the device as it is now.
+    $script:ManUi.DoDevStatusMenu = {
+        $u = $script:ManUi; $t = $u.Target
+        if (-not $t -or -not "$($t.AssetId)$($t.Serial)") { $u.DevResult.Text = 'Look up a device first.'; return }
+        $cm = New-Object System.Windows.Forms.ContextMenuStrip
+        foreach ($c in @(Get-DeviceStatusChoices ([string]$t.AssetId))) {
+            $mi = New-Object System.Windows.Forms.ToolStripMenuItem $c.Text
+            $mi.Enabled = $c.Enabled; $mi.Tag = $c.Key
+            $mi.Add_Click({
+                $u = $script:ManUi; $t = $u.Target
+                $done = Invoke-DeviceStatusChoice -AssetId ([string]$t.AssetId) -Key ([string]$this.Tag) -Owner $u.Form
+                $u.DevResult.Text = if ($done) { "$($lblStatus.Text): $($lblStatusSub.Text)" } else { 'Nothing changed.' }
+                $u.Station.Text = Get-ManageStationText $t
+            })
+            [void]$cm.Items.Add($mi)
+        }
+        $u.StatusMenu = $cm
+        $b = $u.Form.Controls.Find('btnDevStatus', $true)[0]
+        if (-not $script:UiTest) { $cm.Show($b, (New-Object System.Drawing.Point(0, $b.Height))) }
+    }
+    $bStat.Add_Click({ & $script:ManUi.DoDevStatusMenu })
     $bTouch.Add_Click({
         $u = $script:ManUi; $t = $u.Target
         if (-not $t -or -not "$($t.AssetId)$($t.Serial)") { $u.DevResult.Text = 'Look up a device first.'; return }
@@ -1167,13 +1194,14 @@ function New-ManageWindow {
         $u = $script:ManUi
         $k = & $u.ReportKey
         $e = & $u.ReportEntry
-        $u.Number.Visible = $k -in 'NotSynced', 'EndOfUpdates', 'NeedsAttention', 'NotUsed', 'RepeatRepairs', 'AuditSchedule', 'SuspectedMissing'
+        $u.Number.Visible = $k -in 'NotSynced', 'EndOfUpdates', 'NeedsAttention', 'NotUsed', 'RepeatRepairs', 'AuditSchedule', 'SuspectedMissing', 'InUseNotOut'
         $u.NumLabel.Visible = $u.Number.Visible
         if ($k -in 'NotSynced', 'NeedsAttention') { $u.NumLabel.Text = 'Days'; $u.Number.Value = 30 }
         if ($k -eq 'EndOfUpdates') { $u.NumLabel.Text = 'Months'; $u.Number.Value = 6 }
         if ($k -eq 'AuditSchedule') { $u.NumLabel.Text = 'Days'; $u.Number.Value = [Math]::Max(1, [Math]::Min(999, [int]$cfg.AuditEveryDays)) }
         if ($k -eq 'SuspectedMissing') { $u.NumLabel.Text = 'Days'; $u.Number.Value = [Math]::Max(1, [Math]::Min(999, [int]$cfg.MissingDays)) }
         if ($k -eq 'RepeatRepairs') { $u.NumLabel.Text = 'Times'; $u.Number.Value = [Math]::Max(2, [Math]::Min(50, (Get-RepeatRepairLimit))) }
+        if ($k -eq 'InUseNotOut') { $u.NumLabel.Text = 'Days'; $u.Number.Value = 7 }
         if ($k -eq 'NotUsed') { $u.NumLabel.Text = 'Days'; $u.Number.Value = [Math]::Max(1, [Math]::Min(999, [int]$cfg.NotUsedDays)) }
         $u.ReportMarked.Visible = ($k -eq 'NoDevice')
         $u.ReportSkip.Visible = ($k -eq 'NoDevice')
@@ -1788,3 +1816,43 @@ $miManage.Add_Click({
     if ($id) { Enter-ManageMode -AssetId $id } else { Reset-Input }
 })
 [void]$cmPool.Items.Insert(2, $miManage)
+
+# ---- the station's own status for one device (Manage > Device, Status...)
+
+function Get-DeviceStatusChoices([string]$AssetId) {
+    # The status choices for a device, as the main list's right-click menu
+    # has them: @{ Key; Text; Enabled } each.
+    $tagged = [bool]($AssetId -and $script:AssignedById.ContainsKey($AssetId))
+    if (-not $tagged) {
+        return @(@{ Key = ''; Text = 'Not tagged at this station: no status to change'; Enabled = $false })
+    }
+    $held = $script:IssuedByAsset.ContainsKey($AssetId)
+    $cond = Get-DeviceCondition $AssetId
+    $stolen = [bool]($cond -and $cond.Status -eq 'Stolen')
+    $free = -not $held
+    $first = if ($held) { ' (check it in first)' } else { '' }
+    return @(
+        @{ Key = 'Repair'; Text = 'Send for repair...'; Enabled = $true }
+        @{ Key = 'Stolen'; Text = $(if ($stolen) { 'Recovered (was lost or stolen)...' } elseif ($held) { 'Mark lost or stolen... (checks it in first)' } else { 'Mark lost or stolen...' }); Enabled = $true }
+        @{ Key = 'Broken'; Text = "Mark broken...$first"; Enabled = ($free -and -not $cond) }
+        @{ Key = 'Decommissioned'; Text = "Decommission...$first"; Enabled = ($free -and -not ($cond -and $cond.Status -eq 'Decommissioned')) }
+        @{ Key = 'Spare'; Text = 'Back in service as a spare...'; Enabled = ($free -and [bool]$cond -and -not $stolen) }
+    )
+}
+
+function Invoke-DeviceStatusChoice {
+    # Runs one choice, through the same windows as the right-click menu.
+    # Returns $true when something was changed (as far as can be told).
+    param([string]$AssetId, [string]$Key, $Owner = $form)
+    $before = Get-DeviceCondition $AssetId
+    $beforeText = "$(if ($before) { "$($before.Status)|$($before.At)" })|$($script:IssuedByAsset.ContainsKey($AssetId))"
+    switch ($Key) {
+        'Repair' { $null = Start-RepairFlow -AssetId $AssetId -Owner $Owner }
+        'Stolen' { if ($before -and $before.Status -eq 'Stolen') { $null = Start-RecoveredFlow -AssetId $AssetId -Owner $Owner } else { $null = Start-StolenFlow -AssetId $AssetId -Owner $Owner } }
+        { $_ -in 'Broken', 'Decommissioned', 'Spare' } { $null = Request-DeviceCondition -Owner $Owner -AssetId $AssetId -Status $Key }
+        default { return $false }
+    }
+    $after = Get-DeviceCondition $AssetId
+    $afterText = "$(if ($after) { "$($after.Status)|$($after.At)" })|$($script:IssuedByAsset.ContainsKey($AssetId))"
+    return ($afterText -ne $beforeText)
+}

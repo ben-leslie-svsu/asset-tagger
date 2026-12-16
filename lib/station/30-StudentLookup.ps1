@@ -29,7 +29,8 @@ function Find-RosterStudents {
         At most -Max; Total says how many matched.
     #>
     param([string]$Text, [int]$Max = 200)
-    $t = "$Text".Trim()
+    # A pasted student email searches by its ID.
+    $t = if (${function:ConvertFrom-StudentEmail}) { ConvertFrom-StudentEmail $Text } else { "$Text".Trim() }
     $none = [pscustomobject]@{ Students = @(); Total = 0 }
     if (-not $t -or -not $script:Roster -or -not $script:Roster.Count) { return $none }
     $keys = Get-StudentSearchIndex
@@ -333,7 +334,7 @@ function Add-ManageStudentTab($Page) {
         $u = $script:ManUi
         $r = & $u.DoStuSearch
         # One match (or a scanned ID): show it straight away.
-        if ($u.StuList.Items.Count -and ($r.Total -eq 1 -or [string]$u.StuList.Items[0].Tag -eq $u.StuFind.Text.Trim())) {
+        if ($u.StuList.Items.Count -and ($r.Total -eq 1 -or [string]$u.StuList.Items[0].Tag -eq $(if (${function:ConvertFrom-StudentEmail}) { ConvertFrom-StudentEmail $u.StuFind.Text } else { $u.StuFind.Text.Trim() }))) {
             $u.StuList.Items[0].Selected = $true
             & $u.DoStuShow ([string]$u.StuList.Items[0].Tag)
         }

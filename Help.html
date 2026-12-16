@@ -405,6 +405,11 @@ matches the name or ID of the student a device is issued to.</p>
 </ul>
 <div class="tip">While the cursor is in the Find box, a scan only searches. It cannot tag anything by mistake.</div>
 
+<p><strong>Student emails work as IDs.</strong> Wherever you type, scan or paste a student ID - Find, the Student tab,
+Hand out, Check in - you can paste the student's email instead (for example <em>1234567@school.org</em>, even copied as
+<em>mailto:...</em> or <em>&lt;...&gt;</em>): the station drops the <em>@</em> and everything after it. It does this when
+the part before the <em>@</em> is on the roster or looks like a student ID, or the email is at the student email domain
+in Station settings. Any other email is searched as typed.</p>
 <h2 id="students">6. Students</h2>
 <p>The station can record which student has which device. This is kept separate from the asset ID and serial
 record: handing a device out, or checking it back in, never changes its asset tag.</p>
@@ -1343,6 +1348,13 @@ is headed <strong>In Jamf</strong> and shows Jamf's record instead. The buttons:
       Put the building back to <em>(as above)</em> or empty the room box to undo it. Nothing is sent until
       <span class="btn">Send to Jamf</span>.</li>
   <li><span class="btn">Put in cart...</span> and <span class="btn">Take out of cart</span>: see <a href="#carts">Carts</a>.</li>
+  <li><span class="btn">Status...</span> (under the station's side) changes the device's status here, with the same
+      choices as right-clicking it in the main list: <strong>Send for repair...</strong>, <strong>Mark lost or
+      stolen...</strong> (or <strong>Recovered...</strong>), <strong>Mark broken...</strong>,
+      <strong>Decommission...</strong> and <strong>Back in service as a spare...</strong>. A choice that doesn't fit the
+      device now is greyed (for example, Mark broken... for a device that's handed out: check it in first). For a device
+      that's missing, use <strong>Mark lost or stolen...</strong> and pick <em>Lost</em>. These are the station's own
+      records; Disable and Deprovision below change Google.</li>
   <li><span class="btn">Recent users</span> (under the station's side, for a Chromebook found in Google): every account
       Google lists as recently signed in to it, newest first, in the box at the bottom. A sign-in that isn't a school
       account shows as <em>(personal account)</em>. When the station has it handed out, that student's account is marked
@@ -1561,6 +1573,10 @@ scanning and Manage is closed, a little at a time, so a scan never waits long. W
   <li><strong>Needs attention</strong>: active Chromebooks with developer mode on, an update downloaded and waiting for a restart, no more updates, or not synced in N days (30 to start). Each row lists every reason. It uses only what Google already reports, so no OU settings need changing. Click <em>Refresh from Google</em> once first so the copy holds the new details.</li>
   <li><strong>No more ChromeOS updates within N months</strong>: plan their replacement.</li>
   <li><strong>Google doesn't match the station</strong>: what Update Google would change, field by field.</li>
+  <li><strong>In use, not handed out</strong> (Days, 7 to start): active Chromebooks that synced or were signed in to in
+      the last N days but have no student here - spares, ones never handed out, ones marked broken or in repair, and ones
+      not tagged here at all. <strong>Last user</strong> is the account last signed in to it, and <strong>At the station</strong>
+      says what the station has. Devices in a cart are left out. Pick a school or OU in the <strong>Filter</strong> row to see one OU.</li>
   <li><strong>In Google, not tagged at this station</strong> and <strong>Tagged at this station, not in Google</strong> (not
       enrolled, or in an OU outside your schools).</li>
   <li><strong>Disabled or deprovisioned</strong>, and devices decommissioned here that are still active in Google.</li>

@@ -497,6 +497,7 @@ $script:FleetReports = [ordered]@{
     NoDevice     = 'Students without a device'
     Leavers      = 'Devices with students no longer on the student list'
     NotUsed      = 'Handed out, not used in N days (Google or Jamf has not heard from it)'
+    InUseNotOut  = 'In use, not handed out: used in the last N days, no student at the station'
     RepeatRepairs = 'Repeat repairs: devices and students with N or more repairs this school year'
     AuditSchedule = 'Audit schedule: carts and schools due for an audit'
     SuspectedMissing = 'Suspected missing: no touch, audit or sign of life in N days'
@@ -547,6 +548,7 @@ function Get-FleetReport {
     if ($Kind -eq 'AuditSchedule') { return @(Get-AuditScheduleRows -Days $Number) }
     if ($Kind -eq 'SuspectedMissing') { return @(Get-SuspectedMissingRows -Cache $Cache -Days $Number) }
     if ($Kind -eq 'RepeatRepairs') { return @(Get-RepeatRepairRows -Cache $Cache -Count $Number) }
+    if ($Kind -eq 'InUseNotOut') { return @(Get-InUseNotOutRows -Cache $Cache -Days $(if ($Number -gt 0) { $Number } else { 7 })) }
     if ($Kind -eq 'NotUsed') { return @(Get-NotUsedRows -Cache $Cache -Days $(if ($Number -gt 0) { $Number } else { [int]$cfg.NotUsedDays })) }
     if ($Kind -ne 'Carts' -and -not $Cache) { throw 'No copy of the Chromebook list yet: press Refresh from Google.' }
     $stationBySerial = @{}
