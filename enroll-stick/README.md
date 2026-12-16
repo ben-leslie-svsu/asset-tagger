@@ -293,7 +293,7 @@ One section per button; the label shows on the screen. Steps run top to bottom:
 | `WAIT seconds` | `WAIT 1.5` | Waits (0 to 600) |
 | `WAITBUTTON message` | `WAITBUTTON Password screen showing?` | Shows the message and waits for any button |
 | `SHOW message` | `SHOW Joining {WIFI}` | Shows the message on the screen |
-| `CHOOSE NAME = a \| b \| c` | `CHOOSE WIFI = SVSU-Guest \| FES-GUEST \| AHS-GUEST` | Lists the choices on the screen against the board's buttons in order (A, B, X, Y) and waits for one. The later steps of **this button** can use the pick as `{NAME}`. Asks again on every press. No more choices than the board has buttons. |
+| `CHOOSE NAME = a \| b \| c` | `CHOOSE WIFI = SVSU-Guest \| FES-GUEST \| AMHS-GUEST` | Lists the choices on the screen against the board's buttons in order (A, B, X, Y) and waits for one. The later steps of **this button** can use the pick as `{NAME}`. Asks again on every press. No more choices than the board has buttons. |
 
 **Key names:** `CTRL`, `ALT`, `SHIFT`, `SEARCH` (the launcher key; also `GUI`),
 `ENTER`, `TAB`, `ESC`, `SPACE`, `BACKSPACE`, `DELETE`, `UP`, `DOWN`, `LEFT`,
@@ -324,8 +324,8 @@ PRESS ENTER
 3. With more than 10 networks in range, raise the 10 (up to 50).
 
 **Which network:** the buildings have different open networks:
-`SVSU-Guest`, `FES-GUEST` and `AHS-GUEST`. On the Display Pack setup, button B
-lists them on the screen (A: SVSU-Guest, B: FES-GUEST, X: AHS-GUEST); press the
+`SVSU-Guest`, `FES-GUEST` and `AMHS-GUEST`. On the Display Pack setup, button B
+lists them on the screen (A: SVSU-Guest, B: FES-GUEST, X: AMHS-GUEST); press the
 one for the building you're in, and it types that name. The plain-Pico file has
 one button, so it has a fixed `WIFI =` to change per building. Network names are
 case-sensitive: type them exactly as they appear on a Chromebook's list.

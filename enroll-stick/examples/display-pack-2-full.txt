@@ -41,7 +41,7 @@ PRESS ESC
 # Network screen. Tab into the network list, then Down to its bottom: Down
 # stops at "Add other Wi-Fi" however many networks are in range.
 # More than 10 networks in range? Raise the 10.
-CHOOSE WIFI = SVSU-Guest | FES-GUEST | AHS-GUEST
+CHOOSE WIFI = SVSU-Guest | FES-GUEST | AMHS-GUEST
 SHOW Joining {WIFI}
 PRESS TAB
 REPEAT 10 DOWN

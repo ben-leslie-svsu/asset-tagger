@@ -45,7 +45,7 @@ def run(text, name='A', pick='A'):
 
 
 PACK2 = '[settings]\nhardware = pimoroni_display_pack_2\n'
-NETS = 'CHOOSE WIFI = SVSU-Guest | FES-GUEST | AHS-GUEST\n'
+NETS = 'CHOOSE WIFI = SVSU-Guest | FES-GUEST | AMHS-GUEST\n'
 
 
 class Autostart(unittest.TestCase):
@@ -72,10 +72,10 @@ class Choose(unittest.TestCase):
     def test_pick_fills_the_later_steps(self):
         text = PACK2 + '[button B: Wi-Fi]\n' + NETS + 'SHOW Joining {WIFI}\nTYPELN {wifi}\nWAITBUTTON On {WIFI}?'
         log = run(text, 'B', pick='B')
-        self.assertEqual(log[0], ('choose', (('A', 'SVSU-Guest'), ('B', 'FES-GUEST'), ('X', 'AHS-GUEST'))))
+        self.assertEqual(log[0], ('choose', (('A', 'SVSU-Guest'), ('B', 'FES-GUEST'), ('X', 'AMHS-GUEST'))))
         self.assertEqual(log[1:], [('show', 'Joining FES-GUEST'), ('type', 'FES-GUEST'), ('press', ('ENTER',)),
                                    ('wait', 'On FES-GUEST?')])
-        self.assertEqual(run(text, 'B', pick='X')[2], ('type', 'AHS-GUEST'))
+        self.assertEqual(run(text, 'B', pick='X')[2], ('type', 'AMHS-GUEST'))
 
     def test_vars_allowed_in_choices_and_text(self):
         text = PACK2 + '[vars]\nHOME = SVSU\n[button A]\nCHOOSE NET = {HOME}-Guest | Other\nTYPE {NET} via {HOME}'
@@ -91,13 +91,13 @@ class Choose(unittest.TestCase):
         for p in ('A', 'X'):
             io.pick = p
             es.run(cfg.button('A'), cfg, io)
-        self.assertEqual([x[1] for x in io.log if x[0] == 'type'], ['SVSU-Guest', 'AHS-GUEST'])
+        self.assertEqual([x[1] for x in io.log if x[0] == 'type'], ['SVSU-Guest', 'AMHS-GUEST'])
 
     def test_shipped_display_pack_setup_offers_the_three_networks(self):
         with open(os.path.join(os.path.dirname(HERE), 'examples', 'display-pack-guided.txt')) as f:
             cfg = es.parse(f.read())
         st = [s for s in cfg.button('B').steps if s.cmd == 'CHOOSE'][0]
-        self.assertEqual(st.options, ['SVSU-Guest', 'FES-GUEST', 'AHS-GUEST'])
+        self.assertEqual(st.options, ['SVSU-Guest', 'FES-GUEST', 'AMHS-GUEST'])
 
     def test_errors(self):
         cases = {

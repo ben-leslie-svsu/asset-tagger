@@ -27,7 +27,7 @@ EMAIL = your-enroll-account@svsu.org
 PRESS ENTER
 # Network screen: the list on the stick's screen doubles as "ready?".
 # Tab into the network list, then Down to its bottom ("Add other Wi-Fi").
-CHOOSE WIFI = SVSU-Guest | FES-GUEST | AHS-GUEST
+CHOOSE WIFI = SVSU-Guest | FES-GUEST | AMHS-GUEST
 SHOW Joining {WIFI}
 PRESS TAB
 REPEAT 10 DOWN
@@ -42,7 +42,7 @@ TYPELN {EMAIL}
 SHOW Type the password and do the 2-step check. Asset ID box: scan the tag.
 
 [button B: Join Wi-Fi]
-CHOOSE WIFI = SVSU-Guest | FES-GUEST | AHS-GUEST
+CHOOSE WIFI = SVSU-Guest | FES-GUEST | AMHS-GUEST
 SHOW Joining {WIFI}
 PRESS TAB
 REPEAT 10 DOWN

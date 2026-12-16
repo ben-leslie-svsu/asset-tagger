@@ -309,7 +309,7 @@ class Firmware(unittest.TestCase):
         cfg = open(os.path.join(os.path.dirname(HERE), 'examples', 'display-pack-guided.txt')).read()
         sim = Sim([('A', 1.0), ('X', 3.0)], cfg, display=True)
         run_file('code.py', sim, PACK)
-        self.assertEqual(typed(sim), ['ENTER'] + ['TAB'] + ['DOWN_ARROW'] * 10 + ['ENTER', 'AHS-GUEST', 'ENTER'])
+        self.assertEqual(typed(sim), ['ENTER'] + ['TAB'] + ['DOWN_ARROW'] * 10 + ['ENTER', 'AMHS-GUEST', 'ENTER'])
 
     def test_autostart_runs_after_the_countdown(self):
         cfg = '[settings]\nautostart = A 20\n[button A]\nPRESS ENTER'
@@ -357,13 +357,13 @@ class Firmware(unittest.TestCase):
 
     def test_display_pack_picks_a_network(self):
         # B joins Wi-Fi: the screen lists the networks; Y isn't one, so it's
-        # ignored, then X picks AHS-GUEST.
+        # ignored, then X picks AMHS-GUEST.
         cfg = open(os.path.join(os.path.dirname(HERE), 'examples', 'display-pack-guided.txt')).read()
         sim = Sim([('B', 1.0), ('Y', 3.0), ('X', 5.0)], cfg, display=True)
         run_file('code.py', sim, PACK)
-        self.assertEqual(typed(sim), ['TAB'] + ['DOWN_ARROW'] * 10 + ['ENTER', 'AHS-GUEST', 'ENTER'])
-        self.assertIn('A: SVSU-Guest\nB: FES-GUEST\nX: AHS-GUEST', sim.shown)
-        self.assertIn('Joining AHS-GUEST', sim.shown)
+        self.assertEqual(typed(sim), ['TAB'] + ['DOWN_ARROW'] * 10 + ['ENTER', 'AMHS-GUEST', 'ENTER'])
+        self.assertIn('A: SVSU-Guest\nB: FES-GUEST\nX: AMHS-GUEST', sim.shown)
+        self.assertIn('Joining AMHS-GUEST', sim.shown)
 
     def test_small_display_pack_keeps_its_offsets(self):
         cfg = '[settings]\nhardware = pimoroni_display_pack\n[button A]\nSHOW ' + 'word ' * 40

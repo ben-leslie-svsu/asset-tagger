@@ -190,7 +190,7 @@ def _typeable(cfg, line, text):
 
 
 def _choose(cfg, line, rest, button):
-    # CHOOSE WIFI = SVSU-Guest | FES-GUEST | AHS-GUEST
+    # CHOOSE WIFI = SVSU-Guest | FES-GUEST | AMHS-GUEST
     name, eq, opts = rest.partition('=')
     name = name.strip().upper()
     if not eq or not name or not opts.strip() or [ch for ch in name if ch not in NAME_CHARS]:
