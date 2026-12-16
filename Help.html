@@ -1951,7 +1951,22 @@ inventory fields change: nothing is wiped, removed from Jamf or sent to the devi
 <p>The saved list (<code>data\jamf-devices.csv</code>) holds no student data: only building and room are kept from
 Jamf's location fields, never the username, name or email.</p>
 
-<h3 id="shortcut">A Start menu shortcut</h3>
+<h3 id="solarwinds">SolarWinds sign-in</h3>
+<p><strong>Setup &rarr; SolarWinds sign-in...</strong> saves the API token for SolarWinds Service Desk, so the station can
+update assets there (the first use is coming: marking recycled devices, including ones from the old domain that aren't
+in Google Workspace).</p>
+<ul>
+  <li><strong>Make the token</strong> in Service Desk: <strong>Setup &rarr; Users &amp; Groups &rarr; Users</strong>, open the
+    user's page (not the small profile card), then <strong>Actions &rarr; Generate JSON Web Token</strong>. The token can do
+    whatever that user's role can, so a user that may only view and edit assets is best. Resetting or deleting it in
+    Service Desk, or disabling its user, stops it working.</li>
+  <li><strong>At the station</strong>: pick the region (United States for most), paste the token and click
+    <span class="btn">Test and save</span>. The station reads one asset to check the token (nothing is changed), then saves
+    it in <code>data\solarwinds-signin.dat</code>, encrypted for your Windows account on this PC - another account or PC
+    can't read it. <span class="btn">Sign out</span> deletes it from this PC.</li>
+  <li>Only device fields ever go to SolarWinds - asset ID, serial, model and status - never a student's name, ID or
+    email.</li>
+</ul><h3 id="shortcut">A Start menu shortcut</h3>
 <p>To start the station from the Start menu or the taskbar, run this once in PowerShell from the station folder:</p>
 <pre><code>powershell -NoProfile -ExecutionPolicy Bypass -File tools\Install-Shortcut.ps1</code></pre>
 <p><strong>Asset Tagging Station</strong> then appears in the Start menu with the station's blue tag icon. Right-click it and choose
