@@ -93,7 +93,7 @@ closing the window, or a power cut, loses nothing.</p>
       <a href="#restore">Restore from a backup...</a>, Open the station folder, Exit</td></tr>
     <tr><td><strong>Reports</strong></td><td><a href="#manage-reports">All reports (Manage &gt; Reports)...</a> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd>),
       then the ones with shortcuts: Assignment report (<kbd>Ctrl</kbd>+<kbd>P</kbd>), Check-up report... (<kbd>Ctrl</kbd>+<kbd>K</kbd>),
-      <a href="#livelist">Today's hand-outs (live)</a> (<kbd>Ctrl</kbd>+<kbd>H</kbd>), <a href="#livecheckins">Today's check-ins (live)</a> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd>), <a href="#dailyactivity">Daily activity...</a> (<kbd>Ctrl</kbd>+<kbd>D</kbd>),
+      <a href="#livelist">Today's hand-outs (live)</a> (<kbd>Ctrl</kbd>+<kbd>H</kbd>), <a href="#livecheckins">Today's check-ins (live)</a> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd>), <a href="#dailyactivity">Daily activity...</a> (<kbd>Ctrl</kbd>+<kbd>D</kbd>), <a href="#loaners">Loaners...</a> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd>),
       Export for the asset system (serial, asset ID) (<kbd>Ctrl</kbd>+<kbd>E</kbd>), and <a href="#manage">Manage Chromebooks</a> (<kbd>Ctrl</kbd>+<kbd>M</kbd>).
       Every other report is in the one list on Manage's Reports tab.</td></tr>
     <tr><td><strong>Fix</strong></td><td>Reprint a label... (<kbd>Ctrl</kbd>+<kbd>R</kbd>), Void last,
@@ -125,7 +125,7 @@ Student tab, and <kbd>Enter</kbd> looks a device up. A button with a shortcut sh
 right. <strong>Help &rarr; Keyboard shortcuts</strong> shows the same list.</p>
 <h4 id="settings">Station settings</h4>
 <p><strong>Setup &rarr; Station settings...</strong> holds the settings that used to need <code>config.json</code>
-edited by hand, in four tabs. They are saved and used straight away, with no restart. (Label and printer settings
+edited by hand, in five tabs. They are saved and used straight away, with no restart. (Label and printer settings
 are in <strong>Labels...</strong>.)</p>
 <ul>
   <li><strong>General</strong>: <em>Practice mode (dry run)</em> - nothing prints and nothing is recorded, so scanning to
@@ -146,6 +146,7 @@ are in <strong>Labels...</strong>.)</p>
   <li><strong>Reports</strong>: how many days of sign-in history to keep, how many days without use count for
       <a href="#manage-reports">Not used</a> (14), how many repairs a year flag a device or student as
       <a href="#repeatrepairs">repeat repairs</a> (3), the month the school year starts (7, July), and the days for the <a href="#auditschedule">audit schedule</a> (90) and <a href="#auditschedule">suspected missing</a> (60).</li>
+  <li><strong>Loaners</strong>: when a day loan is due back (15:30 to start with) and the Google OU loaners are filed in (empty: not moved). See <a href="#loaners">Loaners</a>.</li>
 </ul>
 <p>From the top down: <span class="btn">Hand out</span>, <span class="btn">Check in</span> and
 <a href="#manage"><span class="btn">Manage</span></a> (Manage swaps everything below the top row for its tabs).
@@ -827,7 +828,37 @@ fills in as you scan. Your scanning still goes to the main window.</p>
   <li>An undone check-in stays in the list, greyed, marked <em>UNDONE</em>.</li>
   <li>Click a row to find that device in the main list.</li>
 </ul>
-<h3 id="livelist">Today's hand-outs (live list)</h3>
+<h3 id="loaners">Loaners</h3>
+<p>A loaner is a device lent to a student for the day (or a few days) while they <strong>keep their own assigned
+device</strong> - a forgotten or flat Chromebook, say. A loan is not a hand-out: the one-device rule doesn't stop it, and
+the student's own device stays theirs. (A device sent for repair still gets its replacement through
+<a href="#repairs">Send for repair</a>, as before.)</p>
+<ul>
+  <li><strong>Making a loaner</strong>: in <strong>Manage &rarr; Device</strong>, <span class="btn">Status...</span> &rarr;
+    <strong>Make it a loaner</strong>, or type or scan it in <strong>Pool</strong> in the Loaners window and click
+    <span class="btn">Make a loaner</span>. Only a spare that is in service and not in a cart can be one. It shows as
+    <em>Loaner</em> in the main list (<em>On loan</em> while lent) and is never handed out or counted as a spare.
+    <span class="btn">Take out of pool</span> (or <strong>Take out of the loaner pool</strong> in Status...) makes it a
+    spare again.</li>
+  <li><strong>Google and Jamf</strong>: a loaner never gets a user - not even while it's lent - so Update Google and Update
+    Jamf clear it. With a <strong>loaner OU</strong> set in <a href="#settings">Station settings &rarr; Loaners</a>, Google
+    files loaners in that OU (when Update Google is on, as soon as it becomes one).</li>
+  <li><strong>Lending</strong>: in <strong>Hand out</strong>, scan the student, then the loaner. The banner says it's lent
+    and when it's due back. It's due at the end of the day (<em>15:30</em> to start with; change it in Station settings
+    &rarr; Loaners); after that time, the next school day. In the Loaners window you can pick another due time first
+    (<span class="btn">End of day</span>, <span class="btn">+1 day</span>). A student can have one loaner at a time.</li>
+  <li><strong>Taking it back</strong>: scan the loaner in <strong>Check in</strong> (no student scan needed), or use
+    <span class="btn">Check loaner in</span> on the banner, or scan it in the Loaners window. A late one is amber and
+    noted <em>late</em>.</li>
+  <li><strong>Overdue</strong>: scanning an overdue loaner, in any mode, shows <strong>OVERDUE LOANER</strong> in red with
+    who has it. Scanning a student who has a loaner says so.</li>
+</ul>
+<p><strong>Reports &rarr; Loaners...</strong> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd>, also in Manage &gt; Reports)
+opens the Loaners window: the counts at the top (loaners, in, out, overdue, out of service) for all schools or the school
+picked in <strong>Show</strong>, then every loaner, overdue first in red, with who has it, when it went out and when it's
+due. <strong>Only overdue</strong> narrows the list; <span class="btn">Check in selected</span> takes one back;
+<span class="btn">Export (CSV)</span> saves the list in <code>data\reports</code>. Loans are kept in
+<code>data\loans.csv</code> and the pool in <code>data\loaner-pool.csv</code>, on this PC only.</p><h3 id="livelist">Today's hand-outs (live list)</h3>
 <p>When student labels are printing one after another, <strong>Reports &rarr; Today's hand-outs (live)</strong>
 (<kbd>Ctrl</kbd>+<kbd>H</kbd>) shows which label goes with which device. It opens by itself when you turn on bulk swap.
 It's a separate window at the top right that stays on top of the station (untick <strong>Keep on top</strong> to stop
@@ -1351,7 +1382,7 @@ is headed <strong>In Jamf</strong> and shows Jamf's record instead. The buttons:
   <li><span class="btn">Status...</span> (under the station's side) changes the device's status here, with the same
       choices as right-clicking it in the main list: <strong>Send for repair...</strong>, <strong>Mark lost or
       stolen...</strong> (or <strong>Recovered...</strong>), <strong>Mark broken...</strong>,
-      <strong>Decommission...</strong> and <strong>Back in service as a spare...</strong>. A choice that doesn't fit the
+      <strong>Decommission...</strong>, <strong>Back in service as a spare...</strong>, and <strong>Make it a loaner</strong> (or <strong>Take out of the loaner pool</strong>; see <a href="#loaners">Loaners</a>). A choice that doesn't fit the
       device now is greyed (for example, Mark broken... for a device that's handed out: check it in first). For a device
       that's missing, use <strong>Mark lost or stolen...</strong> and pick <em>Lost</em>. These are the station's own
       records; Disable and Deprovision below change Google.</li>

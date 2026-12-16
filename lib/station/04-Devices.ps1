@@ -466,6 +466,7 @@ function Initialize-Students {
         }
     }
     Initialize-Conditions
+    if (${function:Initialize-Loaners}) { Initialize-Loaners }
     if (${function:Initialize-Schools}) { Initialize-Schools; Initialize-Places; Initialize-Staging }
     if (${function:Initialize-Carts}) { Initialize-Carts }
     if (${function:Initialize-DeviceTypes}) { Initialize-DeviceTypes }
@@ -1223,6 +1224,8 @@ function Invoke-Issue {
     param($Plan, [bool]$PrintLabel = $false, [string]$Batch = '')
     if (-not $Plan -or $Plan.Action -ne 'issue') { throw "Nothing to issue: $($Plan.Message)" }
     $s = $Plan.Student; $a = $Plan.AssetId
+    # A loaner is lent, never handed out (43-Loaners.ps1).
+    if (${function:Test-LoanerDevice} -and (Test-LoanerDevice $a)) { throw "$a is a loaner: lend it (Hand out: scan the student, then the loaner), or take it out of the loaner pool first." }
     Add-IssueRow $a $Plan.Serial $s.Id $s.Name 'Issued' ("$Batch".Trim())
     $script:LastHandledId = $a   # the Manage button opens on this (20-Manage.ps1)
     $script:IssuedByAsset[$a] = @{ StudentId = $s.Id; Name = $s.Name; At = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture) }
@@ -1412,7 +1415,8 @@ function Test-SpareDevice([string]$AssetId) {
     # A device in a cart is the cart's, not a spare.
     return ($script:ReturnedAssets -and $script:ReturnedAssets.ContainsKey("$AssetId") -and
             -not $script:IssuedByAsset.ContainsKey("$AssetId") -and -not (Get-DeviceCondition $AssetId) -and
-            -not ($script:CartByAsset -and $script:CartByAsset.ContainsKey("$AssetId")))
+            -not ($script:CartByAsset -and $script:CartByAsset.ContainsKey("$AssetId")) -and
+            -not (${function:Test-LoanerDevice} -and (Test-LoanerDevice $AssetId)))
 }
 
 function Get-ConditionLabel([string]$Status) {
@@ -1446,6 +1450,9 @@ function Set-DeviceCondition {
         $h = $script:IssuedByAsset[$a]
         throw "$a is with $($h.Name) ($($h.StudentId)). Check it in first."
     }
+    # A loaner out on loan (43-Loaners.ps1): back first.
+    $loan = if (${function:Get-DeviceLoan}) { Get-DeviceLoan $a } else { $null }
+    if ($loan) { throw "$a is on loan to $($loan.Name) ($($loan.StudentId)). Check the loaner in first." }
     $cur = Get-DeviceCondition $a
     if ($Status -eq 'Spare' -and -not $cur -and -not $Added) { throw "$a is already in service." }
     if ($cur -and $cur.Status -eq $Status) { throw "$a is already marked $((Get-ConditionLabel $Status).ToLowerInvariant())." }

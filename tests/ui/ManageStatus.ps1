@@ -24,7 +24,7 @@ $u = Show-ManagePopup -Kind 'Device' -Value $a1 -Owner $form -Test
 try {
     XCheck 'the Status... button, next to Log maintenance' ($u.Form.Controls.Find('btnDevStatus', $true).Count -eq 1)
     $m = XMenu $u
-    XCheck 'a spare: the five choices; Back in service greyed' ($m.Count -eq 5 -and $m['Repair'].Enabled -and $m['Stolen'].Enabled -and $m['Broken'].Enabled -and $m['Decommissioned'].Enabled -and -not $m['Spare'].Enabled) "$($m.Keys -join ',')"
+    XCheck 'a spare: the six choices (with Make it a loaner); Back in service greyed' ($m.Count -eq 6 -and $m['Loaner'].Enabled -and $m['Repair'].Enabled -and $m['Stolen'].Enabled -and $m['Broken'].Enabled -and $m['Decommissioned'].Enabled -and -not $m['Spare'].Enabled) "$($m.Keys -join ',')"
     $m['Broken'].PerformClick()
     XCheck 'Mark broken...: done, and the panels say so' ((Get-DeviceCondition $a1).Status -eq 'Broken' -and $u.DevResult.Text -like "BROKEN $a1*" -and $u.Station.Text -like '*Broken*') $u.DevResult.Text
     $m = XMenu $u

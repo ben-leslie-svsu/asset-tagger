@@ -94,6 +94,10 @@ $defaults = @{
     AuditEveryDays           = 90
     # Suspected missing: no touch, audit or sign of life for this many days.
     MissingDays              = 60
+    # Loaners (43-Loaners.ps1): a day loan is due back at this time (24-hour,
+    # this PC's clock), and loaners are filed in this Google OU ('' = not moved).
+    LoanerDueTime            = '15:30'
+    LoanerOu                 = ''
     # Check in: ask why each device came back (after the student is verified;
     # it can be skipped). A swap in Hand out always asks. Bulk return and bulk
     # swap never do. The reasons offered (any other can be typed):

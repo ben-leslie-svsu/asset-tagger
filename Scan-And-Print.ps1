@@ -326,6 +326,7 @@ try {
 . (Get-StationPart '40-ImportMatch.ps1')
 . (Get-StationPart '41-DailyActivity.ps1')
 . (Get-StationPart '42-LiveCheckIns.ps1')
+. (Get-StationPart '43-Loaners.ps1')
 . (Get-StationPart '36-ReportsHub.ps1')
 
 if ($UiTest) {

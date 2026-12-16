@@ -15,6 +15,7 @@ $script:ReportCatalog = @(
     @{ Key = 'StudentHistory'; Group = 'Students'; Type = 'Open'; Title = 'Student device history (page)'; Run = { $null = Show-StudentHistoryDialog -Owner $form } }
     @{ Key = 'LiveHandOuts';   Group = 'Students'; Type = 'Open'; Title = 'Today''s hand-outs, live (Ctrl+H)'; Run = { $null = Show-LiveHandOuts } }
     @{ Key = 'LiveCheckIns';   Group = 'Students'; Type = 'Open'; Title = 'Today''s check-ins, live (Ctrl+Shift+H)'; Run = { $null = Show-LiveCheckIns } }
+    @{ Key = 'Loaners';        Group = 'Students'; Type = 'Open'; Title = 'Loaners: lend, take back, overdue, counts per school (Ctrl+Shift+L, window)'; Run = { $null = Show-LoanerWindow -Owner $form } }
     @{ Key = 'Assignment';     Group = 'Devices'; Type = 'Open'; Title = 'Assignment report (Ctrl+P, page)'; Run = { $miRptAssign.PerformClick() } }
     @{ Key = 'Checkup';        Group = 'Devices'; Type = 'Open'; Title = 'Check-up report (Ctrl+K, page)'; Run = { $miRptCheckup.PerformClick() } }
     @{ Key = 'Records';        Group = 'Devices'; Type = 'Open'; Title = 'Check the records'; Run = { $miRptRecords.PerformClick() } }
@@ -90,6 +91,8 @@ if ($mnuReports) {
             [void]$mnuReports.DropDownItems.Add($it[0])
         }
         # Daily activity (41-DailyActivity.ps1) goes after the two live lists.
-        if ($t -eq "Today's check-ins (live)") { [void]$mnuReports.DropDownItems.Add((New-MenuItem 'Daily activity...' { $null = Show-DailyActivityDialog -Owner $form; Reset-Input } ([System.Windows.Forms.Keys]::Control -bor [System.Windows.Forms.Keys]::D))) }
+        if ($t -eq "Today's check-ins (live)") { [void]$mnuReports.DropDownItems.Add((New-MenuItem 'Daily activity...' { $null = Show-DailyActivityDialog -Owner $form; Reset-Input } ([System.Windows.Forms.Keys]::Control -bor [System.Windows.Forms.Keys]::D)))
+            # Loaners (43-Loaners.ps1).
+            [void]$mnuReports.DropDownItems.Add((New-MenuItem 'Loaners...' { $null = Show-LoanerWindow -Owner $form; Reset-Input } ([System.Windows.Forms.Keys]::Control -bor [System.Windows.Forms.Keys]::Shift -bor [System.Windows.Forms.Keys]::L))) }
     }
 }
