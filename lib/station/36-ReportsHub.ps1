@@ -14,10 +14,14 @@ $script:ReportCatalog = @(
     @{ Key = 'GradeReport';    Group = 'Students'; Type = 'Open'; Title = 'Grade report: who in a grade has a device (page)'; Run = { $null = Show-GradeReportDialog -Owner $form } }
     @{ Key = 'StudentHistory'; Group = 'Students'; Type = 'Open'; Title = 'Student device history (page)'; Run = { $null = Show-StudentHistoryDialog -Owner $form } }
     @{ Key = 'LiveHandOuts';   Group = 'Students'; Type = 'Open'; Title = 'Today''s hand-outs, live (Ctrl+H)'; Run = { $null = Show-LiveHandOuts } }
+    @{ Key = 'LiveCheckIns';   Group = 'Students'; Type = 'Open'; Title = 'Today''s check-ins, live (Ctrl+Shift+H)'; Run = { $null = Show-LiveCheckIns } }
     @{ Key = 'Assignment';     Group = 'Devices'; Type = 'Open'; Title = 'Assignment report (Ctrl+P, page)'; Run = { $miRptAssign.PerformClick() } }
     @{ Key = 'Checkup';        Group = 'Devices'; Type = 'Open'; Title = 'Check-up report (Ctrl+K, page)'; Run = { $miRptCheckup.PerformClick() } }
     @{ Key = 'Records';        Group = 'Devices'; Type = 'Open'; Title = 'Check the records'; Run = { $miRptRecords.PerformClick() } }
     @{ Key = 'NotUsed';        Group = 'Devices'; Type = 'List'; Title = 'Not used: handed out, not used in N days' }
+    @{ Key = 'RepeatRepairs';  Group = 'Devices'; Type = 'List'; Title = 'Repeat repairs: devices and students with N or more this school year' }
+    @{ Key = 'SuspectedMissing'; Group = 'Devices'; Type = 'List'; Title = 'Suspected missing: no touch, audit or sign of life in N days' }
+    @{ Key = 'Inventory';      Group = 'Devices'; Type = 'Open'; Title = 'Inventory summary: counts by school and status (page)'; Run = { $null = Invoke-InventoryPage } }
     @{ Key = 'Status';         Group = 'Devices'; Type = 'List'; Title = 'Disabled or deprovisioned, or decommissioned here but active in Google' }
     @{ Key = 'Carts';          Group = 'Devices'; Type = 'List'; Title = 'Every device in a cart, by cart and slot' }
     @{ Key = 'Jamf';           Group = 'Devices'; Type = 'Open'; Title = 'iPads and Macs in Jamf (window)'; Run = { Show-JamfDevicesWindow -Owner $form } }
@@ -28,11 +32,15 @@ $script:ReportCatalog = @(
     @{ Key = 'NeedsUpdate';    Group = 'Chromebooks in Google'; Type = 'List'; Title = 'Google doesn''t match the station' }
     @{ Key = 'NotTagged';      Group = 'Chromebooks in Google'; Type = 'List'; Title = 'In Google, not tagged at this station' }
     @{ Key = 'NotInGoogle';    Group = 'Chromebooks in Google'; Type = 'List'; Title = 'Tagged at this station, not in Google' }
+    @{ Key = 'DailyActivity';  Group = 'Work log'; Type = 'Open'; Title = 'Daily activity: hand-outs, check-ins, status changes, maintenance (Ctrl+D, page)'; Run = { $null = Show-DailyActivityDialog -Owner $form } }
     @{ Key = 'Touches';        Group = 'Work log'; Type = 'Open'; Title = 'Maintenance and touches (page)'; Run = { $null = Show-TouchReportDialog -Owner $form } }
     @{ Key = 'Audits';         Group = 'Work log'; Type = 'Open'; Title = 'Audit devices: scan a pile, or open a saved audit (window)'; Run = { Show-AuditWindow -Owner $form } }
+    @{ Key = 'AuditSchedule';  Group = 'Work log'; Type = 'List'; Title = 'Audit schedule: carts and schools due for an audit' }
+    @{ Key = 'AuditCompare';   Group = 'Work log'; Type = 'Open'; Title = 'Compare two audits: what disappeared, appeared or changed (page)'; Run = { $null = Show-AuditCompare -Owner $form } }
     @{ Key = 'Collection';     Group = 'Work log'; Type = 'Open'; Title = 'Collection day: get devices back, or carry on with one (window)'; Run = { $null = Show-CollectionWindow -Owner $form } }
     @{ Key = 'ExportAssets';   Group = 'Exports'; Type = 'Open'; Title = 'Export for the asset system: serial, asset ID (Ctrl+E)'; Run = { Invoke-MenuButton $btnExport } }
     @{ Key = 'ExportList';     Group = 'Exports'; Type = 'Open'; Title = 'Export the main list as shown'; Run = { Invoke-PoolListExport } }
+    @{ Key = 'CommandSheet';   Group = 'Exports'; Type = 'Open'; Title = 'Command barcode sheet (page to print)'; Run = { Invoke-CommandSheetMenu } }
 )
 
 function Get-ReportCatalog {
@@ -55,6 +63,9 @@ $script:ReportHeads = @{
     NoDevice     = @('Asset', 'Serial', 'Needs', 'OU', 'Homeroom', 'Student', 'Last sync', 'Grade', 'Notes', 'Model')
     OtherDevices = @('Asset', 'Serial', 'Status', 'OU', 'Location', 'Student', 'Last sync', 'Updates to', 'Issue', 'Model')
     Leavers      = @('Asset', 'Serial', 'Status', 'OU', 'Location', 'Student', 'Last sync', 'Updates to', 'Issue', 'Model')
+    AuditSchedule = @('Asset', 'Serial', 'Due', 'School', 'Cart or school', 'Devices', 'Last audit', 'Since', 'Details', 'Model')
+    SuspectedMissing = @('Asset', 'Serial', 'Where', 'OU', 'School', 'Student', 'Last sign', 'Updates to', 'Details', 'Model')
+    RepeatRepairs = @('Asset', 'Serial', 'Repeat', 'OU', 'Location', 'Student', 'Last', 'Updates to', 'Events', 'Model')
     NotUsed      = @('Asset', 'Serial', 'Status', 'OU', 'Location', 'Student', 'Last seen', 'Updates to', 'Issue', 'Model')
 }
 
@@ -65,7 +76,7 @@ function Set-ReportHeads($List, [string]$Key) {
 
 # ---- the Reports menu: All reports, and the ones with keyboard shortcuts.
 if ($mnuReports) {
-    $keep = @($miRptAssign.Text, $miRptCheckup.Text, "Today's hand-outs (live)", 'Export for the asset system (serial, asset ID)', 'Manage Chromebooks')
+    $keep = @($miRptAssign.Text, $miRptCheckup.Text, "Today's hand-outs (live)", "Today's check-ins (live)", 'Export for the asset system (serial, asset ID)', 'Manage Chromebooks')
     $items = @($mnuReports.DropDownItems | ForEach-Object { $_ })
     $mnuReports.DropDownItems.Clear()
     [void]$mnuReports.DropDownItems.Add((New-MenuItem 'All reports (Manage > Reports)...' { Enter-ManageMode -Tab 'Reports' } ([System.Windows.Forms.Keys]::Control -bor [System.Windows.Forms.Keys]::Shift -bor [System.Windows.Forms.Keys]::R)))
@@ -76,5 +87,7 @@ if ($mnuReports) {
             if ($t -eq 'Manage Chromebooks') { [void]$mnuReports.DropDownItems.Add((New-Object System.Windows.Forms.ToolStripSeparator)) }
             [void]$mnuReports.DropDownItems.Add($it[0])
         }
+        # Daily activity (41-DailyActivity.ps1) goes after the two live lists.
+        if ($t -eq "Today's check-ins (live)") { [void]$mnuReports.DropDownItems.Add((New-MenuItem 'Daily activity...' { $null = Show-DailyActivityDialog -Owner $form; Reset-Input } ([System.Windows.Forms.Keys]::Control -bor [System.Windows.Forms.Keys]::D))) }
     }
 }

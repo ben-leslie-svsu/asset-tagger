@@ -316,7 +316,7 @@ XCheck '  the banner says so' ($lblStatus.Text -eq "HANDED OUT $s1" -and $lblSta
 XCheck '  only the student ID went to Google' (-not @($script:Calls | Where-Object { $_.Method -eq 'Patch' -and ($_.Body.Values -contains $script:Roster[$st[4]]) }).Count)
 Set-ScanMode 'CheckIn' -Quiet
 Invoke-Scan $sn[$s1]; Invoke-Scan $st[4]
-XCheck 'check-in: the user is cleared, the OU stays' ($g1.annotatedUser -eq '' -and $g1.orgUnitPath -eq "$fisherTop/Grade 5" -and $lblStatusSub.Text -like '*Google updated: user cleared*') (XBan)
+XCheck 'check-in: the user is cleared, filed under the school''s top OU' ($g1.annotatedUser -eq '' -and $g1.orgUnitPath -eq "$fisherTop" -and $lblStatusSub.Text -like '*Google updated: user cleared, OU Fisher Elementary*') (XBan)
 
 Set-ScanMode 'HandOut' -Quiet
 $script:FailPatch = $true
@@ -392,7 +392,7 @@ XCheck '  Retry tries anyway, and sends it' (-not (Get-GooglePending).ContainsKe
 
 # ---- the retry list, worked through by itself
 Write-Host "`n--- background Google retry"
-XCheck 'every 5 minutes by default, and saved' ($cfgSrc -match 'GoogleRetryMinutes\s+= 5' -and $cfgSrc -match "'UpdateGoogleOnHandOut', 'GoogleRetryMinutes'")
+XCheck 'every 5 minutes by default, and saved' ($cfgSrc -match 'GoogleRetryMinutes\s+= 5' -and $cfgSrc -match "'UpdateGoogleOnHandOut', .*'GoogleRetryMinutes'")
 function XLines { @(Get-Content -LiteralPath $script:GooglePendingPath).Count }
 function XPatches { @($script:Calls | Where-Object { $_.Method -eq 'Patch' }).Count }
 # Handed out before it was enrolled: Google has no Chromebook with that serial.

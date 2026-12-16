@@ -497,6 +497,9 @@ $script:FleetReports = [ordered]@{
     NoDevice     = 'Students without a device'
     Leavers      = 'Devices with students no longer on the student list'
     NotUsed      = 'Handed out, not used in N days (Google or Jamf has not heard from it)'
+    RepeatRepairs = 'Repeat repairs: devices and students with N or more repairs this school year'
+    AuditSchedule = 'Audit schedule: carts and schools due for an audit'
+    SuspectedMissing = 'Suspected missing: no touch, audit or sign of life in N days'
 }
 
 function ConvertTo-SerialKey([string]$s) { return "$s".Trim().ToUpperInvariant() }
@@ -541,6 +544,9 @@ function Get-FleetReport {
     # From the station's own records (34-NoDevice.ps1); the copies only fill in columns.
     if ($Kind -eq 'NoDevice') { return @(Get-NoDeviceRows -Marked:([bool]($Options -and $Options.Marked))) }
     if ($Kind -eq 'Leavers') { return @(Get-LeaverRows -Cache $Cache) }
+    if ($Kind -eq 'AuditSchedule') { return @(Get-AuditScheduleRows -Days $Number) }
+    if ($Kind -eq 'SuspectedMissing') { return @(Get-SuspectedMissingRows -Cache $Cache -Days $Number) }
+    if ($Kind -eq 'RepeatRepairs') { return @(Get-RepeatRepairRows -Cache $Cache -Count $Number) }
     if ($Kind -eq 'NotUsed') { return @(Get-NotUsedRows -Cache $Cache -Days $(if ($Number -gt 0) { $Number } else { [int]$cfg.NotUsedDays })) }
     if ($Kind -ne 'Carts' -and -not $Cache) { throw 'No copy of the Chromebook list yet: press Refresh from Google.' }
     $stationBySerial = @{}

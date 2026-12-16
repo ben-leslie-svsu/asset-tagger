@@ -429,13 +429,15 @@ function Initialize-Students {
     $script:RosterFromGoogle = $false
     if ($script:StudentsPath -and (Test-Path -LiteralPath $script:StudentsPath)) {
         $first = "$(Get-Content -LiteralPath $script:StudentsPath -TotalCount 1)"
-        $script:RosterFromGoogle = ($first -split ',' | ForEach-Object { $_.Trim('"', ' ', [char]0xFEFF) }) -contains 'OU'
+        $hasOu = ($first -split ',' | ForEach-Object { $_.Trim('"', ' ', [char]0xFEFF) }) -contains 'OU'
         foreach ($r in @(Import-CsvFile $script:StudentsPath)) {
             $id = "$($r.StudentID)".Trim()
             if ($id -ne '' -and -not $script:Roster.ContainsKey($id)) {
                 $script:Roster[$id] = "$($r.Name)".Trim()
-                $g = "$($r.Grade)".Trim(); $h = "$($r.Homeroom)".Trim(); $e = "$($r.Email)".Trim(); $o = "$($r.OU)".Trim()
-                if ($g -or $h -or $e -or $o) { $script:RosterInfo[$id] = @{ Grade = $g; Homeroom = $h; Email = $e; Ou = $o } }
+                $g = "$($r.Grade)".Trim(); $h = "$($r.Homeroom)".Trim(); $e = "$($r.Email)".Trim(); $o = "$($r.OU)".Trim(); $gf = "$($r.GradeFrom)".Trim()
+                if ($g -or $h -or $e -or $o) { $script:RosterInfo[$id] = @{ Grade = $g; Homeroom = $h; Email = $e; Ou = $o; GradeFrom = $gf } }
+                # The account OUs are known (synced from Google, or kept through a CSV import).
+                if ($o -and $hasOu) { $script:RosterFromGoogle = $true }
             }
         }
     }
@@ -670,9 +672,10 @@ function Add-IssueRow {
     # Where the device belongs in Google Admin now (device-places.csv). This
     # never undoes the hand-out or check-in: issues.csv has it either way.
     $script:LastPlace = $null
+    $script:SchoolMovedFrom = ''
     try {
         if ($Action -eq 'Issued') {
-            $sch = if ($null -ne $School) { [string]$School } else { Get-DeviceSchool $AssetId }
+            $sch = if ($null -ne $School) { [string]$School } else { Resolve-HandOutSchool -AssetId $AssetId -StudentId $StudentId }
             $place = Get-HandOutPlace -StudentId $StudentId -School $sch
             Add-PlaceRow -AssetId $AssetId -Serial $Serial -StudentId $StudentId -Action $Action -Place $place
         } else {
@@ -801,6 +804,46 @@ function Get-HandOutPlace {
     if ($s.Grades.ContainsKey($k)) { $p.OU = [string]$s.Grades[$k] }
     else { $p.Note = "$($s.Name) has no OU for grade $g in schools.csv, so no OU was recorded." }
     return $p
+}
+
+function Get-StudentSchoolName([string]$StudentId) {
+    # The school whose OU holds the student's Google account (from the student
+    # list synced from Google), or ''.
+    $i = Get-StudentInfo $StudentId
+    $ou = if ($i) { "$($i.Ou)".Trim() } else { '' }
+    if (-not $ou) { return '' }
+    $s = Find-SchoolByOu $ou
+    if ($s) { return [string]$s.Name }
+    return ''
+}
+
+function Read-SchoolMismatch([string]$AssetId, [string]$DeviceSchool, [string]$StudentSchool) {
+    # Yes (Enter): record the student's school. (Tests replace this.)
+    $how = if ($cfg.UpdateGoogleOnHandOut) { 'Google gets that school''s location and the student''s OU with the hand-out (Jamf: its building).' } else { 'Update Google is off, so Google and Jamf get it when it is turned back on.' }
+    $t = "$AssetId belongs to $DeviceSchool, but the student's Google account is at $StudentSchool.`r`n`r`nRecord this hand-out at $StudentSchool? $how`r`n`r`nNo: it stays at $DeviceSchool."
+    $owner = [System.Windows.Forms.Form]::ActiveForm
+    if (-not $owner) { $owner = $form }
+    $r = [System.Windows.Forms.MessageBox]::Show($owner, $t, 'Different school', [System.Windows.Forms.MessageBoxButtons]::YesNo, [System.Windows.Forms.MessageBoxIcon]::Question, [System.Windows.Forms.MessageBoxDefaultButton]::Button1)
+    return ($r -eq [System.Windows.Forms.DialogResult]::Yes)
+}
+
+function Resolve-HandOutSchool([string]$AssetId, [string]$StudentId) {
+    # The school a hand-out records. The station doesn't know where it is
+    # itself: it is the device's school (Get-DeviceSchool: staged, or where it
+    # was last handed out or checked in). When the student's Google account is
+    # at another school in schools.csv and AskSchoolMismatch is on, the tech
+    # is asked; Yes records the student's school, which the device keeps from
+    # then on ($script:SchoolMovedFrom says where it was).
+    $dev = Get-DeviceSchool $AssetId
+    if (-not $cfg.AskSchoolMismatch -or -not $dev) { return $dev }
+    $stu = Get-StudentSchoolName $StudentId
+    if (-not $stu) { return $dev }
+    $ds = Find-School $dev
+    $devName = if ($ds) { [string]$ds.Name } else { $dev }
+    if ($devName -eq $stu) { return $dev }
+    if (-not (Read-SchoolMismatch -AssetId $AssetId -DeviceSchool $devName -StudentSchool $stu)) { return $dev }
+    $script:SchoolMovedFrom = $devName
+    return $stu
 }
 
 function Get-ReturnPlace([string]$AssetId) {
@@ -1042,7 +1085,7 @@ function Get-IssuePlan {
         $plan.Message = if ($cond.Status -eq 'Decommissioned') { "$($d.AssetId) is decommissioned$why. It can't be handed out." }
                         elseif ($cond.Status -eq 'InRepair') { $(if (${function:Get-RepairPlanText}) { Get-RepairPlanText $d.AssetId } else { "$($d.AssetId) is in repair$why. It can't be handed out until it comes back." }) }
                         elseif ($cond.Status -eq 'Stolen') { "$($d.AssetId) was reported stolen$why. It can't be handed out. Recovered... (right-click it in the list) puts it back in service." }
-                        elseif ($cond.Status -eq 'NotCollected') { "$($d.AssetId) is not collected yet$why. Scan it in Bulk return (Setup menu) when it comes back, then it can be handed out." }
+                        elseif ($cond.Status -eq 'NotCollected') { "$($d.AssetId) is not collected yet$why. Scan it in Check in when it comes back, then it can be handed out." }
                         else { "$($d.AssetId) is marked broken$why. It can't be handed out until it is put back in service (right-click it in the list)." }
         if ("$StudentId".Trim()) { $plan.Student = Find-Student "$StudentId".Trim() }
         return $plan
@@ -1193,6 +1236,9 @@ function Invoke-Issue {
     if (${function:Update-LiveHandOuts}) { Update-LiveHandOuts }
     $others = @(Get-StudentDevices $s.Id | Where-Object { $_ -ne $a })
     if ($others.Count) { $sub += " They also have $($others -join ', ')." }
+    if ($script:SchoolMovedFrom) { $sub += " Moved from $($script:SchoolMovedFrom) to the student's school." }
+    # Repeat repairs (37-RepeatRepairs.ps1): amber, so it is noticed.
+    if (${function:Get-RepeatRepairText}) { try { $rt = Get-RepeatRepairText -AssetId $a -StudentId $s.Id; if ($rt) { $sub += " $rt"; if ($kind -eq 'ok') { $kind = 'warn' } } } catch { } }
     return @{ Main = "HANDED OUT $a"; Sub = $sub; Kind = $kind }
 }
 
@@ -1213,6 +1259,7 @@ function Invoke-Return {
     if (${function:Update-FreePointer}) { Update-FreePointer }
     if (${function:Update-Counters}) { Update-Counters }
     if (${function:Update-LiveHandOuts}) { Update-LiveHandOuts }
+    if (${function:Update-LiveCheckIns}) { Update-LiveCheckIns }
     return @{ Main = "CHECKED IN $a"; Sub = "$a (serial $sn) is checked in from $($h.Name) ($($h.StudentId)) and is now a spare, ready to hand out again.$(Format-PlaceText $script:LastPlace)"; Kind = 'ok'
               At = [string]$script:LastIssueRowAt; StudentId = [string]$h.StudentId; AssetId = $a }
 }
@@ -1405,13 +1452,15 @@ function Set-DeviceCondition {
     Update-RowContent $a
     if (${function:Update-FreePointer}) { Update-FreePointer }
     if (${function:Update-Counters}) { Update-Counters }
+    # Today's check-ins (42-LiveCheckIns.ps1): a Not collected device scanned in, or its undo.
+    if (${function:Update-LiveCheckIns}) { Update-LiveCheckIns }
     $why = if ("$Note".Trim()) { " ($("$Note".Trim()))" } else { '' }
     switch ($Status) {
         'Broken'         { return @{ Main = "BROKEN $a"; Sub = "$a (serial $sn) is marked broken$why. It won't be handed out until it is put back in service."; Kind = 'warn' } }
         'Decommissioned' { return @{ Main = "DECOMMISSIONED $a"; Sub = "$a (serial $sn) is decommissioned$why. It won't be handed out again. Its records are kept."; Kind = 'warn' } }
         'Stolen'         { return @{ Main = "STOLEN $a"; Sub = "$a (serial $sn) is marked stolen$why. It won't be handed out, and the station says so if it is scanned."; Kind = 'warn' } }
         'InRepair'       { return @{ Main = "IN REPAIR $a"; Sub = "$a (serial $sn) is in repair$why. It won't be handed out until it comes back."; Kind = 'warn' } }
-        'NotCollected'   { return @{ Main = "NOT COLLECTED $a"; Sub = "$a (serial $sn) is checked in on the record but not collected yet$why. Scan it in Bulk return when it comes back."; Kind = 'warn' } }
+        'NotCollected'   { return @{ Main = "NOT COLLECTED $a"; Sub = "$a (serial $sn) is checked in on the record but not collected yet$why. Scan it in Check in when it comes back."; Kind = 'warn' } }
         default {
             if ($wasOut) { return @{ Main = "COLLECTED $a"; Sub = "$a (serial $sn) is collected and is a spare now, ready to hand out$why."; Kind = 'ok' } }
             return @{ Main = "BACK IN SERVICE $a"; Sub = "$a (serial $sn) is a spare again and can be handed out$why."; Kind = 'ok' }
@@ -1570,6 +1619,7 @@ function Invoke-UndoReturn {
     Update-RowContent $a
     if (${function:Update-FreePointer}) { Update-FreePointer }
     if (${function:Update-Counters}) { Update-Counters }
+    if (${function:Update-LiveCheckIns}) { Update-LiveCheckIns }
     $tail = if ($why) { " ($why)" } else { '' }
     return @{ Main = "UNDONE $a"; Sub = "$a (serial $sn) is checked out to $($u.Name) ($($u.StudentId)) again, as before the check-in$tail."; Kind = 'warn' }
 }

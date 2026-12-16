@@ -643,6 +643,8 @@ function Set-SerialQualifier {
 function Invoke-Scan([string]$Raw) {
     # The background Google retry waits for a quiet minute (Test-StationIdle).
     $script:LastScanAt = Get-Date
+    # A command barcode (38-CommandBarcodes.ps1): does what its button does.
+    if (${function:Invoke-CommandScan} -and (Invoke-CommandScan $Raw)) { Reset-Input; return }
     if ($script:ScanMode -in 'HandOut', 'CheckIn') {
         # A name or ID typed (or picked from the suggestions) instead of scanned.
         $who = Resolve-StudentText $Raw
@@ -865,6 +867,18 @@ function Invoke-CheckInScan([string]$Value) {
     }
     Select-DeviceRow $d.AssetId
     $dropped = if ($pd -and $pd.AssetId -ne $d.AssetId) { " $($pd.AssetId) was not checked in." } else { '' }
+    # Not collected (a swap checked it in on the record while the student
+    # still had it): it is back in hand now, so Check in takes it as it is -
+    # no student scan, the record already says who had it.
+    if (-not $script:IssuedByAsset.ContainsKey($d.AssetId) -and (Test-NotCollected $d.AssetId)) {
+        Clear-PendingDevice
+        try { $r = Set-DeviceCondition -AssetId $d.AssetId -Status 'Spare' -Note 'collected at check-in' }
+        catch { Set-Status 'NOT CHANGED' "$($_.Exception.Message)$dropped" 'error'; return }
+        $g = Invoke-GoogleAfterScan -CheckedIn @($d.AssetId)
+        Set-Status $r.Main "$($r.Sub)$($g.Text)$dropped" $(if ($g.Warn) { 'warn' } else { 'ok' })
+        Show-ReturnActions $d.AssetId -Just
+        return
+    }
     if (-not $script:IssuedByAsset.ContainsKey($d.AssetId)) {
         Clear-PendingDevice
         Set-Status 'NOT CHECKED OUT' "$($d.AssetId) (serial $($d.Serial)) was not handed out to anyone. Nothing changed.$dropped" 'warn'

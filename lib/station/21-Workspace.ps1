@@ -929,12 +929,16 @@ function Get-GoogleSyncRows {
     # What a hand-out or check-in tells Google, from Update Google's own plan
     # (the station's records, never Google's): a hand-out sends what the plan
     # ticks (asset ID, location, user = student ID, OU); a check-in clears the
-    # user and fills in an asset ID Google lacks, and leaves the OU.
+    # user and fills in an asset ID Google lacks, and - with
+    # CheckInMovesToSchool - files the spare under its school (the school's
+    # top-level OU and location, from device-places.csv).
     param([string]$AssetId, $Device, [string]$Kind)
     $plan = Get-GoogleUpdatePlan -AssetId $AssetId -Device $Device
     if ($Kind -eq 'CheckIn') {
         foreach ($r in $plan) {
-            if (-not (($r.Field -eq 'User') -or ($r.Field -eq 'AssetId' -and -not "$($Device.AssetId)".Trim()))) { $r.Send = $false }
+            $keep = ($r.Field -eq 'User') -or ($r.Field -eq 'AssetId' -and -not "$($Device.AssetId)".Trim())
+            if ($cfg.CheckInMovesToSchool -and ($r.Field -eq 'OU' -or $r.Field -eq 'Location')) { $keep = $true }
+            if (-not $keep) { $r.Send = $false }
         }
     }
     return ,$plan
@@ -1015,7 +1019,10 @@ function Invoke-CartGoogleSync([string]$AssetId) {
     # label as user (the student ID if handed out) and the cart's OU, when
     # Update Google is ticked. On failure it goes on the retry list. Returns
     # the text to show, '' when Update Google is off.
-    if (-not $cfg.UpdateGoogleOnHandOut) { return '' }
+    if (-not $cfg.UpdateGoogleOnHandOut) {
+        if ((Add-GoogleOffQueue @($AssetId) 'Cart') -gt 0) { return 'Update Google is off: noted, and sent once it is turned back on.' }
+        return ''
+    }
     $r = Invoke-StationGoogleSync -AssetId $AssetId -Kind 'Cart'
     if (${function:Update-GoogleRows}) { try { Update-GoogleRows @($AssetId) } catch { } }
     return $r.Text
@@ -1025,7 +1032,14 @@ function Invoke-GoogleAfterScan {
     # After a hand-out or check-in on the main screen: Google is told when
     # Update Google is ticked. Returns @{ Text; Warn } for the banner.
     param([string[]]$CheckedIn = @(), [string]$HandedOut = '')
-    if (-not $cfg.UpdateGoogleOnHandOut) { return @{ Text = ''; Warn = $false } }
+    if (-not $cfg.UpdateGoogleOnHandOut) {
+        $n = (Add-GoogleOffQueue @($CheckedIn) 'CheckIn') + (Add-GoogleOffQueue @($HandedOut) 'HandOut')
+        if ($n -gt 0) {
+            if (${function:Update-Counters}) { Update-Counters }
+            return @{ Text = ' Update Google is off: noted, and sent once it is turned back on.'; Warn = $false }
+        }
+        return @{ Text = ''; Warn = $false }
+    }
     $lblStatus.Text = 'UPDATING GOOGLE...'
     try { $form.Refresh() } catch { }
     $parts = New-Object System.Collections.ArrayList
@@ -1181,6 +1195,55 @@ function Invoke-GoogleRetryTick {
         $what = @($ok | ForEach-Object { "$($_.AssetId): $($_.Text)" }) -join ' '
         Set-Status 'CAUGHT UP' "$what It was on the retry list; the station sent it once the device showed up in Google or Jamf." 'idle'
     }
+}
+
+# ---- changes made while Update Google is off
+#
+# With QueueWhenGoogleOff, a hand-out, check-in or cart move made while Update
+# Google is off goes on the retry list all the same, marked 'Update Google was
+# off', so nothing is lost. Turning Update Google back on asks: send them (the
+# next idle retry takes up to 20 at once, the rest a few at a time), or take
+# them off the list (Manage > Update Google can still send them later).
+
+$script:GoogleOffNote = 'Update Google was off'
+
+function Add-GoogleOffQueue([string[]]$AssetIds, [string]$Kind) {
+    # Returns how many went on the list. Devices neither Google nor Jamf hold
+    # (Windows, other hardware) don't.
+    if (-not $cfg.QueueWhenGoogleOff) { return 0 }
+    $n = 0
+    foreach ($a in @($AssetIds | Where-Object { $_ })) {
+        if (-not $script:AssignedById.ContainsKey($a)) { continue }
+        $g = (-not ${function:Test-DeviceUsesGoogle}) -or (Test-DeviceUsesGoogle $a)
+        $j = [bool](${function:Get-JamfKind} -and (Get-JamfKind (Get-DeviceType $a)))
+        if (-not $g -and -not $j) { continue }
+        try { Add-GooglePendingRow $a ([string]$script:AssignedById[$a]) $Kind 'pending' $script:GoogleOffNote; $n++ } catch { }
+    }
+    return $n
+}
+
+function Get-GoogleOffQueue {
+    return @((Get-GooglePending).Values | Where-Object { "$($_.Error)" -eq $script:GoogleOffNote })
+}
+
+function Read-GoogleOffChoice([int]$Count, $Owner = $form) {
+    # Yes: send them. (Tests replace this.)
+    $t = "$Count devices were handed out, checked in or moved while Update Google was off.`r`n`r`nSend them to Google (and Jamf) now?`r`n`r`nYes: they are sent in the background over the next few minutes.`r`nNo: they come off the retry list (Manage > Update Google can still send them)."
+    $r = [System.Windows.Forms.MessageBox]::Show($Owner, $t, 'Update Google', [System.Windows.Forms.MessageBoxButtons]::YesNo, [System.Windows.Forms.MessageBoxIcon]::Question)
+    return ($r -eq [System.Windows.Forms.DialogResult]::Yes)
+}
+
+function Resolve-GoogleOffQueue($Owner = $form) {
+    # Update Google was just turned on. Returns a sentence for the banner, or ''.
+    $q = @(Get-GoogleOffQueue)
+    if (-not $q.Count) { return '' }
+    if (Read-GoogleOffChoice -Count $q.Count -Owner $Owner) {
+        $script:GoogleRetryStartupDue = $true
+        return "$($q.Count) devices changed while it was off are sent in the background over the next few minutes."
+    }
+    foreach ($p in $q) { try { Add-GooglePendingRow $p.AssetId $p.Serial $p.Action 'done' 'dropped: changed while Update Google was off' } catch { } }
+    if (${function:Update-Counters}) { Update-Counters }
+    return "The $($q.Count) devices changed while it was off came off the retry list."
 }
 
 function Set-GoogleUpdating([bool]$On) {

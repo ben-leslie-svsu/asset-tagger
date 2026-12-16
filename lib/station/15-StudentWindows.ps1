@@ -25,7 +25,7 @@ function Show-RosterColumnsDialog {
 
     $intro = New-Object System.Windows.Forms.Label
     $intro.Location = New-Object System.Drawing.Point(16, 12); $intro.Size = New-Object System.Drawing.Size(448, 36)
-    $intro.Text = "$FileName - $($Data.Rows.Count) rows. Check which columns hold the student ID and the name, and grade and homeroom if it has them. This replaces the current roster."
+    $intro.Text = "$FileName - $($Data.Rows.Count) rows. Check which columns hold the student ID and the name, and grade and homeroom or advisor if it has them. Each student's Google account OU is kept."
     $dlg.Controls.Add($intro)
 
     $mk = {
@@ -48,7 +48,7 @@ function Show-RosterColumnsDialog {
     $cmbFirst = & $mk 'First name'  126 (@($none) + $cols) ($(if ($guess.First) { $guess.First } else { $none }))
     $cmbLast  = & $mk 'Last name'   160 (@($none) + $cols) ($(if ($guess.Last) { $guess.Last } else { $none }))
     $cmbGrade = & $mk 'Grade'       194 (@($none) + $cols) ($(if ($guess.Grade) { $guess.Grade } else { $none }))
-    $cmbHome  = & $mk 'Homeroom'    228 (@($none) + $cols) ($(if ($guess.Homeroom) { $guess.Homeroom } else { $none }))
+    $cmbHome  = & $mk 'Homeroom/advisor' 228 (@($none) + $cols) ($(if ($guess.Homeroom) { $guess.Homeroom } else { $none }))
     $cmbEmail = & $mk 'Email'       262 (@($none) + $cols) ($(if ($guess.Email) { $guess.Email } else { $none }))
 
     $preview = New-Object System.Windows.Forms.Label
@@ -161,7 +161,7 @@ function Invoke-ImportRoster($Owner) {
     $c = Show-RosterColumnsDialog -Owner $Owner -Data $data -FileName ([System.IO.Path]::GetFileName($ofd.FileName))
     if (-not $c) { return }
     $plan = Get-RosterImportPlan -Rows $data.Rows -IdColumn $c.Id -NameColumn $c.Name -FirstColumn $c.First -LastColumn $c.Last `
-                                 -GradeColumn $c.Grade -HomeroomColumn $c.Homeroom -EmailColumn $c.Email
+                                 -GradeColumn $c.Grade -HomeroomColumn $c.Homeroom -EmailColumn $c.Email -KeepFromList
     $nl = "`r`n"
     if ($plan.Count -eq 0) {
         $why = if (@($plan.Invalid).Count) { " $(@($plan.Invalid).Count) values don't look like student IDs, for example $(Format-SomeItems $plan.Invalid)." } else { '' }
@@ -170,7 +170,9 @@ function Invoke-ImportRoster($Owner) {
         return
     }
     $msg = "Ready to import $($plan.Count) students. This replaces the current roster of $(@($script:Roster.Keys).Count)."
-    if ($c.Grade -or $c.Homeroom) { $msg += "$nl$nl- $($plan.WithGrade) have a grade and $($plan.WithHomeroom) a homeroom." }
+    if ($c.Grade -or $c.Homeroom) { $msg += "$nl$nl- $($plan.WithGrade) have a grade and $($plan.WithHomeroom) a homeroom or advisor." }
+    if ($plan.KeptOu) { $msg += "$nl$nl- $($plan.KeptOu) keep their Google account OU from the current list, so their Chromebook still goes there. Nobody is moved in Google." }
+    if ($plan.CsvGrades) { $msg += " The grades in this file are used instead of the grade each OU stands for, also after the next Sync students from Google." }
     $notes = Get-RosterPlanNotes $plan
     $msg += $notes.Text
     $warn = $notes.Warn
@@ -567,7 +569,7 @@ function Show-DeviceDialog {
             $lblNow.Text = "$(Format-DeviceCondition $cond). Marked $(Format-LocalTime $cond.At)$by. It can't be handed out" +
                 $(if ($cond.Status -eq 'Broken') { ' until it is put back in service.' } else { '.' })
             $pnlNow.BackColor = if ($cond.Status -eq 'Broken') { $clrRowBroken } elseif ($cond.Status -eq 'NotCollected') { $clrRowUncollected } else { $clrRowRetired }
-            if ($cond.Status -eq 'NotCollected') { $lblNow.Text = "$(Format-DeviceCondition $cond). Marked $(Format-LocalTime $cond.At)$by. It can't be handed out until it is collected (Setup > Bulk return, then scan it)." }
+            if ($cond.Status -eq 'NotCollected') { $lblNow.Text = "$(Format-DeviceCondition $cond). Marked $(Format-LocalTime $cond.At)$by. It can't be handed out until it is collected (scan it in Check in)." }
         } elseif ($held) {
             $lblNow.Text = "With $($held.Name) ($($held.StudentId)) since $(Format-LocalTime $held.At)."
             $pnlNow.BackColor = $clrInfoBg

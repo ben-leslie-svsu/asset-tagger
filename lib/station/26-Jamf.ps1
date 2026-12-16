@@ -373,7 +373,8 @@ function Get-JamfUpdatePlan {
           Room       the cart slot label; a slot label left from a cart is
                      cleared when the device is no longer in one.
           PO number  the Batch / PO text from tagging, when Jamf has none.
-        -Kind CheckIn sends the username and a missing asset tag only.
+        -Kind CheckIn sends the username and a missing asset tag, and - with
+        CheckInMovesToSchool - the school's building too.
     #>
     param([string]$AssetId, $Device, [string]$Kind = 'HandOut', $Buildings = $null)
     $rows = New-Object System.Collections.ArrayList
@@ -386,7 +387,7 @@ function Get-JamfUpdatePlan {
 
     $user = if ($holder) { [string]$holder.StudentId } else { '' }
     [void]$rows.Add((New-JamfPlanRow 'Username' 'Username' '' $user $true $(if ($holder) { 'The student ID of who has it at the station.' } else { 'Not handed out at the station: cleared.' })))
-    if ($Kind -eq 'CheckIn') { return ,$rows }
+    if ($Kind -eq 'CheckIn' -and -not $cfg.CheckInMovesToSchool) { return ,$rows }
 
     # The school: the cart's, else the last hand-out's or check-in's, else the staged one.
     $school = ''

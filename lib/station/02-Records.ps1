@@ -398,9 +398,17 @@ function Get-RosterImportPlan {
         device now but are missing from the new list.
     #>
     param([object[]]$Rows, [string]$IdColumn, [string]$NameColumn = '', [string]$FirstColumn = '', [string]$LastColumn = '',
-          [string]$GradeColumn = '', [string]$HomeroomColumn = '', [string]$EmailColumn = '', [string]$OuColumn = '')
+          [string]$GradeColumn = '', [string]$HomeroomColumn = '', [string]$EmailColumn = '', [string]$OuColumn = '',
+          [string]$GradeFromColumn = '', [switch]$KeepFromList)
     # -OuColumn: the student's Google account OU (Sync students from Google).
-    $withGrade = 0; $withHomeroom = 0
+    # -GradeFromColumn: 'CSV' for a grade an imported file gave (the sync keeps it).
+    # -KeepFromList (a CSV import): each student's Google account OU comes
+    # over from the current list, so their Chromebook still goes to it, and
+    # their email, homeroom and grade too when the file has no such column. A
+    # grade from the file is marked CSV: it wins over the grade the OU stands
+    # for, from now on. Nobody's Google account is moved.
+    $withGrade = 0; $withHomeroom = 0; $keptOu = 0; $csvGrades = 0
+    $extra = [bool]($OuColumn -or $GradeFromColumn -or $KeepFromList)
     $pattern = if ("$($cfg.StudentIdPattern)".Trim()) { "$($cfg.StudentIdPattern)" } else { '^[A-Za-z0-9][A-Za-z0-9._-]{2,24}$' }
     $seen = @{}; $names = @{}; $blank = 0; $noName = 0
     $dupes = New-Object System.Collections.ArrayList
@@ -408,7 +416,7 @@ function Get-RosterImportPlan {
     $lines = New-Object System.Collections.ArrayList
     # Grade, homeroom and email are kept when the export has them: they sort the
     # barcode sheets, and help check the right student is in front of you.
-    [void]$lines.Add('StudentID,Name,Grade,Homeroom,Email' + $(if ($OuColumn) { ',OU' }))
+    [void]$lines.Add('StudentID,Name,Grade,Homeroom,Email' + $(if ($extra) { ',OU,GradeFrom' }))
     foreach ($r in $Rows) {
         $id = Get-RowText $IdColumn $r
         $name = if ($NameColumn) { Get-RowText $NameColumn $r }
@@ -422,9 +430,22 @@ function Get-RosterImportPlan {
         if ($name -eq '') { $noName++ }
         $seen[$id] = $true; $names[$id] = $name
         $g = Get-RowText $GradeColumn $r; $h = Get-RowText $HomeroomColumn $r; $e = Get-RowText $EmailColumn $r
-        if ($g) { $withGrade++ }; if ($h) { $withHomeroom++ }
+        $o = if ($OuColumn) { Get-RowText $OuColumn $r } else { '' }
+        $gf = if ($GradeFromColumn) { Get-RowText $GradeFromColumn $r } else { '' }
+        if ($KeepFromList) {
+            $old = Get-StudentInfo $id
+            if ($old) {
+                $o = "$($old.Ou)".Trim()
+                if (-not $e) { $e = "$($old.Email)".Trim() }
+                if (-not $HomeroomColumn) { $h = "$($old.Homeroom)".Trim() }
+                if (-not $GradeColumn) { $g = "$($old.Grade)".Trim(); $gf = "$($old.GradeFrom)".Trim() }
+            }
+            if ($GradeColumn -and $g) { $gf = 'CSV' }
+            if ($o) { $keptOu++ }
+        }
+        if ($g) { $withGrade++ }; if ($h) { $withHomeroom++ }; if ($gf -eq 'CSV' -and $g) { $csvGrades++ }
         $f = @($id, $name, $g, $h, $e)
-        if ($OuColumn) { $f += (Get-RowText $OuColumn $r) }
+        if ($extra) { $f += @($o, $gf) }
         [void]$lines.Add((@($f) | ForEach-Object { ConvertTo-CsvField $_ }) -join ',')
     }
     # A student ID that is also an asset ID would scan as the asset tag.
@@ -439,5 +460,5 @@ function Get-RosterImportPlan {
     }
     return @{ Lines = $lines; Count = $seen.Count; Duplicates = $dupes.Count; DuplicateList = @($dupes); Blank = $blank
               Invalid = @($invalid); NoName = $noName; Clashes = $clash; Dropped = $dropped; Pattern = $pattern
-              WithGrade = $withGrade; WithHomeroom = $withHomeroom }
+              WithGrade = $withGrade; WithHomeroom = $withHomeroom; KeptOu = $keptOu; CsvGrades = $csvGrades }
 }
