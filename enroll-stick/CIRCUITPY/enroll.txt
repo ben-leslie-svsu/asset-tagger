@@ -34,14 +34,14 @@ TYPELN {EMAIL}
 SHOW Type the password and do the 2-step check
 
 # --- Joining {WIFI} from the keyboard -------------------------------------
-# NOT ENABLED YET. Which keys reach "Add other Wi-Fi network" differs between
-# ChromeOS versions, so try it by hand on ONE Chromebook first: on the network
-# screen, press Tab and count the presses until that entry is highlighted.
-# Then put the count in REPEAT below, remove the # in front of each line, and
+# NOT ENABLED YET. Tab goes into the network list and Down stops at its
+# bottom, on "Add other Wi-Fi network", however many networks are in range.
+# Try it on ONE Chromebook first, then remove the # in front of each line and
 # put these lines ABOVE "PRESS CTRL ALT E" if the network screen comes first.
 #
 # WAITBUTTON Network screen showing? Press A to join {WIFI}
-# REPEAT 4 TAB
+# PRESS TAB
+# REPEAT 10 DOWN
 # PRESS ENTER
 # WAIT 1.5
 # TYPE {WIFI}

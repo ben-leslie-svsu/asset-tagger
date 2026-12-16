@@ -284,13 +284,24 @@ class Firmware(unittest.TestCase):
         a = sim.screen_args
         self.assertEqual((a['width'], a['height'], a['rowstart'], a['colstart'], a['rotation']), (320, 240, 0, 0, 270))
 
+    def test_display_pack_2_full_layout(self):
+        # A: full enrollment, then a press (any button) for Esc on the asset
+        # ID box. Y on its own: Esc. X: email only, after a press.
+        cfg = open(os.path.join(os.path.dirname(HERE), 'examples', 'display-pack-2-full.txt')).read()
+        sim = Sim([('A', 1.0), ('B', 20.0), ('Y', 25.0), ('X', 28.0), ('Y', 32.0)], cfg, display=True)
+        run_file('code.py', sim, PACK)
+        self.assertEqual(typed(sim), ['CONTROL+ALT+E', 'your-enroll-account@svsu.org', 'ENTER', 'change-me', 'ENTER',
+                                      'ESCAPE', 'ESCAPE',
+                                      'CONTROL+ALT+E', 'your-enroll-account@svsu.org', 'ENTER'])
+        self.assertTrue(any('Asset ID' in s for s in sim.shown), sim.shown)
+
     def test_start_button_runs_the_whole_chain(self):
         # A: Enter on the welcome screen, pick B (FES-GUEST) as the network,
         # then a press at each "ready?" stop.
         cfg = open(os.path.join(os.path.dirname(HERE), 'examples', 'display-pack-guided.txt')).read()
         sim = Sim([('A', 1.0), ('B', 3.0), ('Y', 12.0), ('Y', 16.0)], cfg, display=True)
         run_file('code.py', sim, PACK)
-        self.assertEqual(typed(sim), ['ENTER'] + ['TAB'] * 4 +
+        self.assertEqual(typed(sim), ['ENTER'] + ['TAB'] + ['DOWN_ARROW'] * 10 +
                          ['ENTER', 'FES-GUEST', 'ENTER', 'CONTROL+ALT+E', 'your-enroll-account@svsu.org', 'ENTER'])
         self.assertTrue(any('2-step' in s for s in sim.shown), sim.shown)
 
@@ -298,7 +309,7 @@ class Firmware(unittest.TestCase):
         cfg = open(os.path.join(os.path.dirname(HERE), 'examples', 'display-pack-guided.txt')).read()
         sim = Sim([('A', 1.0), ('X', 3.0)], cfg, display=True)
         run_file('code.py', sim, PACK)
-        self.assertEqual(typed(sim), ['ENTER'] + ['TAB'] * 4 + ['ENTER', 'AHS-GUEST', 'ENTER'])
+        self.assertEqual(typed(sim), ['ENTER'] + ['TAB'] + ['DOWN_ARROW'] * 10 + ['ENTER', 'AHS-GUEST', 'ENTER'])
 
     def test_autostart_runs_after_the_countdown(self):
         cfg = '[settings]\nautostart = A 20\n[button A]\nPRESS ENTER'
@@ -350,7 +361,7 @@ class Firmware(unittest.TestCase):
         cfg = open(os.path.join(os.path.dirname(HERE), 'examples', 'display-pack-guided.txt')).read()
         sim = Sim([('B', 1.0), ('Y', 3.0), ('X', 5.0)], cfg, display=True)
         run_file('code.py', sim, PACK)
-        self.assertEqual(typed(sim), ['TAB'] * 4 + ['ENTER', 'AHS-GUEST', 'ENTER'])
+        self.assertEqual(typed(sim), ['TAB'] + ['DOWN_ARROW'] * 10 + ['ENTER', 'AHS-GUEST', 'ENTER'])
         self.assertIn('A: SVSU-Guest\nB: FES-GUEST\nX: AHS-GUEST', sim.shown)
         self.assertIn('Joining AHS-GUEST', sim.shown)
 

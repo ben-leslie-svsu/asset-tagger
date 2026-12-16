@@ -26,10 +26,11 @@ EMAIL = your-enroll-account@svsu.org
 # Welcome screen: "Get started".
 PRESS ENTER
 # Network screen: the list on the stick's screen doubles as "ready?".
-# Count the Tabs on one Chromebook first (see README) and fix REPEAT.
+# Tab into the network list, then Down to its bottom ("Add other Wi-Fi").
 CHOOSE WIFI = SVSU-Guest | FES-GUEST | AHS-GUEST
 SHOW Joining {WIFI}
-REPEAT 4 TAB
+PRESS TAB
+REPEAT 10 DOWN
 PRESS ENTER
 WAIT 1.5
 TYPE {WIFI}
@@ -43,7 +44,8 @@ SHOW Type the password and do the 2-step check. Asset ID box: scan the tag.
 [button B: Join Wi-Fi]
 CHOOSE WIFI = SVSU-Guest | FES-GUEST | AHS-GUEST
 SHOW Joining {WIFI}
-REPEAT 4 TAB
+PRESS TAB
+REPEAT 10 DOWN
 PRESS ENTER
 WAIT 1.5
 TYPE {WIFI}

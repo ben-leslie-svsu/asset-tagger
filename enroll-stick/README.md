@@ -72,6 +72,12 @@ with the USB end matching the outline printed on the pack. Then set
 `hardware` in `enroll.txt` to `pimoroni_display_pack_2` (2.0") or
 `pimoroni_display_pack` (1.14").
 
+**Moving a plain-Pico stick onto a Display Pack:** take the wired button off
+GP15 first. The pack's own buttons use GP12 to GP15, and its **Y** button is
+GP15, the plain Pico's button A. So if the old `enroll.txt` hides the drive,
+hold **Y** while plugging in to get the drive back. Once the new `enroll.txt`
+is on, hold **A** instead.
+
 ## Installing
 
 ### 1. CircuitPython
@@ -131,6 +137,7 @@ Pick a ready-made setup from `examples\` (or **Start from** in the editor):
 | `examples\button-enroll-esc.txt` | Plain Pico, one button (or a joystick's click). You get the Chromebook online; one press does Ctrl+Alt+E, the account and the password, a second press skips the asset ID box with Esc. No timer, so it can go in with the Chromebook off. Holds a password: read [Security](#security) first. |
 | `examples\timer-ctrl-alt-e.txt` | Plain Pico, **no button**: presses Ctrl+Alt+E by itself 10 seconds after it's plugged in (see [Starting without a press](#starting-without-a-press)). Unplug and plug in again for each Chromebook. |
 | `examples\display-pack-guided.txt` | **For the Display Pack 2.0** (one line to change for the 1.14"). A: the whole run (see [Using it](#using-it)). B: join Wi-Fi. X: Ctrl+Alt+E and the account. Y: Enter. |
+| `examples\display-pack-2-full.txt` | **For the Display Pack 2.0.** The one-button setup moved onto the pack. A: Ctrl+Alt+E, the account and the password, then a press skips the asset ID box with Esc. B: pick and join the guest Wi-Fi. X: Ctrl+Alt+E and the account only. Y: Esc. Holds a password: read [Security](#security) first. |
 | `examples\powerwash.txt` | Display Pack. Resets used Chromebooks: see [Resetting used Chromebooks](#resetting-used-chromebooks-powerwash). |
 | `examples\full-enrollment.txt` | Types the enrollment account and password, waiting for a press between screens. Read [Security](#security) first. |
 
@@ -298,17 +305,23 @@ tabs inside `TYPE`.
 
 ## Joining the open Wi-Fi
 
-The Chromebook's network screen has no keyboard shortcut, so the stick has to
-Tab to "Add other Wi-Fi network". How many Tabs that takes can differ between
-ChromeOS versions, so count it once:
+The Chromebook's network screen has no keyboard shortcut for "Add other Wi-Fi
+network", and it sits below the list of networks in range, so a fixed number of
+Tabs lands somewhere different in every room. Instead, the Wi-Fi step presses
+**Tab once** to get into the network list, then **Down 10 times**. Down stops
+at the bottom of the list, which is the **Add other Wi-Fi** entry, so extra
+presses do no harm:
 
-1. On one Chromebook at the network screen, press Tab by hand and count the
-   presses until the **Add other Wi-Fi** entry (or **Join other**) is highlighted.
-2. Put that count in the `REPEAT ... TAB` line of the Wi-Fi step.
-3. Uncomment the Wi-Fi lines in `enroll.txt` (remove the `#` in front), or use
-   the Display Pack example, whose button B does it.
-4. Try it on that Chromebook. If it lands in the wrong place, press Esc and
-   adjust the count.
+```
+PRESS TAB
+REPEAT 10 DOWN
+PRESS ENTER
+```
+
+1. Uncomment the Wi-Fi lines in `enroll.txt` (remove the `#` in front), or use
+   a Display Pack example, whose button B does it.
+2. Try it on one Chromebook. If it lands in the wrong place, press Esc.
+3. With more than 10 networks in range, raise the 10 (up to 50).
 
 **Which network:** the buildings have different open networks:
 `SVSU-Guest`, `FES-GUEST` and `AHS-GUEST`. On the Display Pack setup, button B

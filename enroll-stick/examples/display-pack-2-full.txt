@@ -1,0 +1,61 @@
+# Pico + Pimoroni Pico Display Pack 2.0: the one-button full enrollment, with
+# Wi-Fi, email-only and Esc on the other three buttons.
+# For the 1.14" pack, change the hardware line to: pimoroni_display_pack
+#
+#   A  Enroll: Ctrl+Alt+E, email, password; press again on the asset ID box (Esc)
+#   B  Wi-Fi: pick the building's guest network on the screen and join it
+#   X  Email only: Ctrl+Alt+E and the email; you type the password
+#   Y  Esc: skip the asset ID box (or back out of a screen)
+#
+# While a step waits ("Press to ..."), any button goes on. To stop part-way,
+# unplug the stick.
+#
+# The stick holds a password: use an account that can ONLY enroll devices,
+# keep hide_drive = yes, and lock the stick away when not in use. Keep your
+# real copy of this file in enroll-stick\private\ (git-ignored), never here.
+# To edit enroll.txt: hold A while plugging the stick into your PC.
+
+[settings]
+hardware = pimoroni_display_pack_2
+hide_drive = yes
+type_delay = 0.03
+
+[vars]
+EMAIL = your-enroll-account@svsu.org
+PASSWORD = change-me
+
+[button A: Enroll]
+PRESS CTRL ALT E
+# The enrollment sign-in box takes a few seconds to load.
+SHOW Opening enrollment...
+WAIT 5
+TYPELN {EMAIL}
+# Password page.
+WAIT 3
+TYPELN {PASSWORD}
+# Enrolling. Press once the asset ID / location box shows.
+WAITBUTTON Asset ID box showing? Press to skip it
+PRESS ESC
+
+[button B: Wi-Fi]
+# Network screen. Tab into the network list, then Down to its bottom: Down
+# stops at "Add other Wi-Fi" however many networks are in range.
+# More than 10 networks in range? Raise the 10.
+CHOOSE WIFI = SVSU-Guest | FES-GUEST | AHS-GUEST
+SHOW Joining {WIFI}
+PRESS TAB
+REPEAT 10 DOWN
+PRESS ENTER
+WAIT 1.5
+TYPE {WIFI}
+PRESS ENTER
+SHOW Joined? Press A to enroll
+
+[button X: Email only]
+PRESS CTRL ALT E
+WAITBUTTON Enrollment sign-in showing? Press to type the account
+TYPELN {EMAIL}
+SHOW Type the password and do the 2-step check.
+
+[button Y: Esc]
+PRESS ESC
