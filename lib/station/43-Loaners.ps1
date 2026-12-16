@@ -142,6 +142,7 @@ function Add-LoanerToPool {
     $script:LoanerPool[$a] = @{ Serial = $sn; School = $school; At = $now; Note = "$Note".Trim() }
     Update-LoanerViews $a
     $g = if ($NoGoogle) { '' } else { Send-LoanerGoogle $a }
+    if (${function:Request-SolarWindsSync}) { $g += (Request-SolarWindsSync @($a)) }
     $ou = if ("$($cfg.LoanerOu)".Trim()) { " Google files it in $("$($cfg.LoanerOu)".Trim()) with no user." } else { ' It never gets a user in Google or Jamf.' }
     return @{ Main = "LOANER $a"; Sub = "$a (serial $sn) is in the loaner pool$(if ($school) { " for $school" }).$ou$g"; Kind = 'ok' }
 }
@@ -160,6 +161,7 @@ function Remove-LoanerFromPool {
     if ($null -ne $script:ReturnedAssets) { $script:ReturnedAssets[$a] = $true }
     Update-LoanerViews $a
     $g = if ($NoGoogle) { '' } else { Send-LoanerGoogle $a }
+    if (${function:Request-SolarWindsSync}) { $g += (Request-SolarWindsSync @($a)) }
     return @{ Main = "NOT A LOANER $a"; Sub = "$a (serial $sn) is out of the loaner pool and is a spare now.$g"; Kind = 'ok' }
 }
 
@@ -189,6 +191,7 @@ function Invoke-Lend {
     Update-LoanerViews $a
     $own = @(Get-StudentDevices $s.Id)
     $keeps = if ($own.Count) { " They keep their own $($own -join ', ')." } else { '' }
+    if (${function:Request-SolarWindsSync}) { $keeps += (Request-SolarWindsSync @($a)) }
     return @{ Main = "LOANED $a"; Sub = "$a (serial $sn) is lent to $(Format-Student $s), $(Format-LoanDue $loan).$keeps"; Kind = 'ok'; Loan = $loan }
 }
 
@@ -206,6 +209,7 @@ function Invoke-LoanReturn {
     Add-LogLines $script:LoansPath @(((@($l.LoanId, 'Back', $a, $sn, $l.StudentId, $l.Name, $l.DueUtc, (Get-LoanerNowText), $env:USERNAME, $n) | ForEach-Object { ConvertTo-CsvField "$_" }) -join ','))
     $script:LoanByAsset.Remove($a) | Out-Null
     Update-LoanerViews $a
+    if (${function:Request-SolarWindsSync}) { $lateText += (Request-SolarWindsSync @($a)) }
     return @{ Main = "LOANER BACK $a"; Sub = "$a (serial $sn) is back from $($l.Name) ($($l.StudentId)) and in the loaner pool again.$lateText"; Kind = $(if ($late) { 'warn' } else { 'ok' }); Late = $late }
 }
 

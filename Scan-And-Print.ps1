@@ -328,6 +328,7 @@ try {
 . (Get-StationPart '42-LiveCheckIns.ps1')
 . (Get-StationPart '43-Loaners.ps1')
 . (Get-StationPart '44-SolarWinds.ps1')
+. (Get-StationPart '45-SolarWindsSync.ps1')
 . (Get-StationPart '36-ReportsHub.ps1')
 
 if ($UiTest) {

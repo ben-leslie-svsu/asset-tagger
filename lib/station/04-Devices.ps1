@@ -1257,6 +1257,8 @@ function Invoke-Issue {
     if ($script:SchoolMovedFrom) { $sub += " Moved from $($script:SchoolMovedFrom) to the student's school." }
     # Repeat repairs (37-RepeatRepairs.ps1): amber, so it is noticed.
     if (${function:Get-RepeatRepairText}) { try { $rt = Get-RepeatRepairText -AssetId $a -StudentId $s.Id; if ($rt) { $sub += " $rt"; if ($kind -eq 'ok') { $kind = 'warn' } } } catch { } }
+    # SolarWinds (45-SolarWindsSync.ps1): Operational.
+    if (${function:Request-SolarWindsSync}) { $sub += (Request-SolarWindsSync @($a)) }
     return @{ Main = "HANDED OUT $a"; Sub = $sub; Kind = $kind }
 }
 
@@ -1278,7 +1280,9 @@ function Invoke-Return {
     if (${function:Update-Counters}) { Update-Counters }
     if (${function:Update-LiveHandOuts}) { Update-LiveHandOuts }
     if (${function:Update-LiveCheckIns}) { Update-LiveCheckIns }
-    return @{ Main = "CHECKED IN $a"; Sub = "$a (serial $sn) is checked in from $($h.Name) ($($h.StudentId)) and is now a spare, ready to hand out again.$(Format-PlaceText $script:LastPlace)"; Kind = 'ok'
+    # SolarWinds: Spare - not for a bulk swap, where it stays with the student (Not collected).
+    $sw = if (${function:Request-SolarWindsSync} -and -not $script:BulkSwap) { Request-SolarWindsSync @($a) } else { '' }
+    return @{ Main = "CHECKED IN $a"; Sub = "$a (serial $sn) is checked in from $($h.Name) ($($h.StudentId)) and is now a spare, ready to hand out again.$(Format-PlaceText $script:LastPlace)$sw"; Kind = 'ok'
               At = [string]$script:LastIssueRowAt; StudentId = [string]$h.StudentId; AssetId = $a }
 }
 
@@ -1477,15 +1481,17 @@ function Set-DeviceCondition {
     # Today's check-ins (42-LiveCheckIns.ps1): a Not collected device scanned in, or its undo.
     if (${function:Update-LiveCheckIns}) { Update-LiveCheckIns }
     $why = if ("$Note".Trim()) { " ($("$Note".Trim()))" } else { '' }
+    # SolarWinds (45-SolarWindsSync.ps1): Disposed, Lost, Stolen, Spare...
+    $sw = if (${function:Request-SolarWindsSync}) { Request-SolarWindsSync @($a) } else { '' }
     switch ($Status) {
-        'Broken'         { return @{ Main = "BROKEN $a"; Sub = "$a (serial $sn) is marked broken$why. It won't be handed out until it is put back in service."; Kind = 'warn' } }
-        'Decommissioned' { return @{ Main = "DECOMMISSIONED $a"; Sub = "$a (serial $sn) is decommissioned$why. It won't be handed out again. Its records are kept."; Kind = 'warn' } }
-        'Stolen'         { return @{ Main = "STOLEN $a"; Sub = "$a (serial $sn) is marked stolen$why. It won't be handed out, and the station says so if it is scanned."; Kind = 'warn' } }
-        'InRepair'       { return @{ Main = "IN REPAIR $a"; Sub = "$a (serial $sn) is in repair$why. It won't be handed out until it comes back."; Kind = 'warn' } }
-        'NotCollected'   { return @{ Main = "NOT COLLECTED $a"; Sub = "$a (serial $sn) is checked in on the record but not collected yet$why. Scan it in Check in when it comes back."; Kind = 'warn' } }
+        'Broken'         { return @{ Main = "BROKEN $a"; Sub = "$a (serial $sn) is marked broken$why. It won't be handed out until it is put back in service.$sw"; Kind = 'warn' } }
+        'Decommissioned' { return @{ Main = "DECOMMISSIONED $a"; Sub = "$a (serial $sn) is decommissioned$why. It won't be handed out again. Its records are kept.$sw"; Kind = 'warn' } }
+        'Stolen'         { return @{ Main = "STOLEN $a"; Sub = "$a (serial $sn) is marked stolen$why. It won't be handed out, and the station says so if it is scanned.$sw"; Kind = 'warn' } }
+        'InRepair'       { return @{ Main = "IN REPAIR $a"; Sub = "$a (serial $sn) is in repair$why. It won't be handed out until it comes back.$sw"; Kind = 'warn' } }
+        'NotCollected'   { return @{ Main = "NOT COLLECTED $a"; Sub = "$a (serial $sn) is checked in on the record but not collected yet$why. Scan it in Check in when it comes back.$sw"; Kind = 'warn' } }
         default {
-            if ($wasOut) { return @{ Main = "COLLECTED $a"; Sub = "$a (serial $sn) is collected and is a spare now, ready to hand out$why."; Kind = 'ok' } }
-            return @{ Main = "BACK IN SERVICE $a"; Sub = "$a (serial $sn) is a spare again and can be handed out$why."; Kind = 'ok' }
+            if ($wasOut) { return @{ Main = "COLLECTED $a"; Sub = "$a (serial $sn) is collected and is a spare now, ready to hand out$why.$sw"; Kind = 'ok' } }
+            return @{ Main = "BACK IN SERVICE $a"; Sub = "$a (serial $sn) is a spare again and can be handed out$why.$sw"; Kind = 'ok' }
         }
     }
 }
