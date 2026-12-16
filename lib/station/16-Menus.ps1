@@ -142,6 +142,15 @@ $miRetire  = New-Object System.Windows.Forms.ToolStripMenuItem 'Decommission...'
 $miService = New-Object System.Windows.Forms.ToolStripMenuItem 'Back in service as a spare...'
 [void]$cmPool.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
 [void]$cmPool.Items.Add($miBroken)
+# Send for repair (31-Repairs.ps1, loaded later: looked up when clicked).
+$miRepair = New-Object System.Windows.Forms.ToolStripMenuItem 'Send for repair...'
+$miRepair.Add_Click({
+    $id = Get-SelectedTaggedId
+    if (-not $id) { Set-Status 'SEND FOR REPAIR' 'Select a tagged device in the list first.' 'info'; return }
+    $null = Start-RepairFlow -AssetId $id -Owner $form
+    Reset-Input
+})
+[void]$cmPool.Items.Add($miRepair)
 [void]$cmPool.Items.Add($miRetire)
 [void]$cmPool.Items.Add($miService)
 $miVoidReturn = New-Object System.Windows.Forms.ToolStripMenuItem 'Void its last check-in...'
@@ -344,7 +353,7 @@ function Show-RestoreDialog {
         if ($ans -ne [System.Windows.Forms.DialogResult]::Yes) { return $null }
     }
     # No timer may write what it has in memory over the restored files.
-    if (-not $Test) { foreach ($t in @($script:BackupTimer, $script:PrintTimer, $script:GoogleRetryTimer)) { if ($t) { $t.Stop() } } }
+    if (-not $Test) { foreach ($t in @($script:BackupTimer, $script:PrintTimer, $script:GoogleRetryTimer, $script:AutoRefreshTimer)) { if ($t) { $t.Stop() } } }
     try { $safety = Invoke-RestoreBackup -Folder $pick.Path -IncludeConfig:$withCfg }
     catch { Set-Status 'NOT RESTORED' "$($_.Exception.Message)" 'error'; return $null }
     $from = if ($safety) { " How things were just before is in $safety." } else { '' }
@@ -678,6 +687,8 @@ function Initialize-Ui {
     # Everything waiting for Google gets a go a few seconds after opening.
     $script:GoogleRetryStartupDue = $true
     if (-not $UiTest) { $script:GoogleRetryTimer.Interval = 5000; $script:GoogleRetryTimer.Start() }
+    # The daily Chromebook list refresh (32-SignIns.ps1).
+    if (-not $UiTest -and $script:AutoRefreshTimer) { $script:AutoRefreshTimer.Start() }
     Reset-Input
 }
 
@@ -945,6 +956,7 @@ $form.Add_FormClosing({
     $script:BackupTimer.Stop()
     $script:PrintTimer.Stop()
     $script:GoogleRetryTimer.Stop()
+    if ($script:AutoRefreshTimer) { $script:AutoRefreshTimer.Stop() }
     Invoke-BackupNow -Wait
     $null = Complete-RemoteBackup -WaitMs 15000
 })

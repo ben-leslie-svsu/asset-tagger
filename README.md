@@ -1289,9 +1289,12 @@ swap, an exception's `reason:`, handed to another student), else blank.
 the history page. A reason matching `MaintenanceReasonWords` (`Test-MaintenanceReason`,
 case-insensitive substring; defaults Damaged, Not working, Broken, Cracked,
 Battery, Charging, Screen, Keyboard) makes `Show-ReturnActions -Reason`
-offer **Log maintenance...** (banner kind `maint`) in place of
-Decommission...; `Invoke-BannerAction` opens `Show-MaintenanceDialog -Notes
-'Came back: <reason>'`. Tests answer through `$script:ReasonAnswers`; a self-test
+offer **Send for repair...** (kind `repair`, `Start-RepairFlow`) and **Log
+maintenance...** (kind `maint`) in place of Broken... and Decommission...;
+`Invoke-BannerAction` opens `Show-MaintenanceDialog -Notes 'Came back:
+<reason>'` for the latter. A checked-in loaner (`Set-RepairLoanerBack`) whose
+repair is Ready gets `Show-ReturnActions -SwapBack <id>`: Undo, **Swap back**
+(kind `swapback`, `Invoke-RepairSwapBackFlow`). Tests answer through `$script:ReasonAnswers`; a self-test
 with none skips the question. The
 Students window's student box suggests names like the scan box
 (`Get-StudentSuggestions`) and resolves typed names with `Resolve-StudentText`.
@@ -1811,7 +1814,8 @@ covers everything under the top row while `$script:ManageOn` is set
 (`Enter-ManageMode` / `Exit-ManageMode`). The tagging boxes in the top row are
 hidden meanwhile. `Reset-Input` puts the cursor in the open tab's box rather
 than the hidden scan box, and only a real mouse click on a mode button leaves
-Manage (a RadioButton raises Click when it merely gets focus). Five tabs:
+Manage (a RadioButton raises Click when it merely gets focus). Six tabs
+(Repairs, last, is built by `Add-ManageRepairsTab` in `31-Repairs.ps1`):
 
 - **Device**: the station's record beside Google's for one device, with
   Update Google... (Update Jamf... for an iPad or Mac Jamf has), Put in cart... / Take out of cart, Disable, Re-enable,
@@ -1867,6 +1871,36 @@ to each changed Chromebook's notes in Google, read fresh first, through the
 same `Add-GoogleRecycleNote` / `Join-GoogleNotes` as Recycle (500-character
 limit, oldest lines first), logged in google-changes.csv; a deprovision's
 notes also go on the station's Decommissioned mark.
+
+### Repairs and loaners (`31-Repairs.ps1`)
+
+A device in repair has the condition `InRepair` (device-status.csv; in
+`$script:ConditionStatuses` and `$script:OutOfService`, so it can't be handed
+out or put in a cart; `Get-IssuePlan` says why with `Get-RepairPlanText`; the
+row is amber, labelled *In repair*) and an open repair in `repairs.csv`.
+
+- `Start-Repair -AssetId -Problem [-Ticket] [-StudentId]`: checks the device
+  in first when a student has it (note `sent for repair: <problem>`, return
+  reason `Sent for repair: <problem>`; that student stays on the repair),
+  `Set-DeviceCondition InRepair`, an `Opened` row and a `Sent for repair`
+  maintenance touch. Returns `@{ Repair; Text; CheckedIn }`.
+- `Start-RepairLoaner -RepairId -Loaner`: `Get-IssuePlan` must say `issue`
+  (a student with another device is refused), then `Invoke-Issue -Batch
+  'loaner while <asset> is in repair'` and a `Loaner` row.
+- `Complete-Repair -RepairId -Outcome Repaired|Decommissioned [-Then
+  SwapBack|Hold|Spare] [-Note]`: a `Back from repair` touch; SwapBack is
+  `Invoke-RepairSwapBack` (checks first that the student has nothing but the
+  loaner, then returns the loaner with reason `Loaner returned`, makes the
+  device a spare and issues it to them with note `back from repair`; Closed
+  `Swapped back`, or `Back to student` when no loaner was out); Hold writes
+  `Ready`; Spare and Decommissioned set the condition and close it.
+- The flows (`Start-RepairFlow`, `Start-RepairLoanerFlow`,
+  `Complete-RepairFlow`, `Invoke-RepairSwapBackFlow`) ask through
+  `Read-RepairStart`, `Read-RepairLoaner`, `Read-RepairDone` and
+  `Read-RepairTicket` (the `Repairs` suite replaces them), call
+  `Invoke-GoogleAfterScan` for what was checked in and handed out, set the
+  banner and refresh the tab (`Update-RepairsTab`). The main list's
+  right-click menu has *Send for repair...*.
 
 ### Carts (`18-Carts.ps1`)
 
@@ -1937,6 +1971,9 @@ or student ID, cart OU). Failures go on the retry list; `Get-GoogleRetryKind`
 gives a device in a cart `Cart`, so the retry sends the cart place too.
 
 | `data\maintenance.csv` | `AssetID,Serial,Type,TimestampUtc,Operator,Notes`. Add-only. Maintenance entries, and `Type` `Audited` for each audit scan (notes: the audit file). Backed up. |
+| `data\repairs.csv` | `RepairID,Event,AssetID,Serial,StudentID,Problem,Ticket,LoanerAssetID,Outcome,TimestampUtc,Operator`. Add-only. One row per event of a repair (`Opened`, `Loaner`, `LoanerBack`, `Ticket`, `Ready`, `Closed` with `Outcome` Repaired / Swapped back / Back to student / Decommissioned), folded by `RepairID` (asset ID and the UTC time it opened) in `Get-Repairs`. Backed up. |
+| `data\signin-history.csv` | `Serial,Email,Days`. Who signed in to each Chromebook and on which days (`Update-SignInHistory`, 32-SignIns.ps1). Rewritten at each refresh; `SignInHistoryDays` kept. Not backed up. |
+| `data\recent-users.csv` | `Serial,LastSync,Users`. Each Chromebook's recent users as last read, to compare with at the next refresh. Not backed up. |
 | `data\return-reasons.csv` | `EntryUtc,AssetID,StudentID,Reason,TimestampUtc,Operator`. Add-only. Why a device came back, keyed by the check-in's `TimestampUtc` in issues.csv and the asset ID; the last line wins, an empty Reason clears it. Backed up. |
 | `data\maintenance-tickets.csv` | `EntryUtc,AssetID,Serial,Type,Ticket,TimestampUtc,Operator`. Add-only. Helpdesk ticket numbers (digits, `ConvertTo-TicketNumber`) for maintenance entries, keyed by the entry's `TimestampUtc`, asset ID, serial and type (`Get-MaintenanceTicketKey`). Logging with a ticket and Save ticket (`Set-MaintenanceTicket`) each add a line; the last line for an entry wins, an empty `Ticket` clears it (`Get-MaintenanceTickets`). `Get-TouchRows` puts it in each maintenance touch's `Ticket` (and `Entry`). Pages show it with `Format-TicketHtml`: a link to `HelpdeskTicketUrl` (config.json, http(s), with `{ticket}`; when it isn't there, `$script:DefaultTicketUrl`, the district helpdesk's ticket page; `""` for no link). Backed up. |
 | `data\audits\audit-*.csv` | One per audit: `ScannedUtc,Operator,AssetID,Serial,StudentID,AtStation,GoogleStatus,Model,OsVersion,LastUsed,LastUser,LastSync,OU,Flags`. Not backed up. |
@@ -2002,7 +2039,7 @@ asks only for `deviceId, serialNumber, status, model, orgUnitPath,
 annotatedAssetId, annotatedLocation, annotatedUser, lastSync,
 lastEnrollmentTime, osVersion, autoUpdateThrough, recentUsers(type,email)`.
 No IP addresses, notes or usage. `recentUsers` becomes one `LastUser` column
-(`Get-GoogleLastUser`: the first email, or "(personal account)"). It is saved
+(`Get-GoogleLastUser`: the first email, or "(personal account)"). The whole list goes only to the sign-in history (`32-SignIns.ps1`). It is saved
 as `data\google-devices.csv` (its age is the file's time), not backed up, and
 used for reports and the list's Google columns. `Set-GoogleCacheDevice` keeps
 a row's `LastUser` when the device it writes came from a look-up without it.
@@ -2026,7 +2063,9 @@ change; student OUs from the synced list only, so no call per student),
 for a restart, past their last update, or not synced in N days; reads
 `bootMode` and `osUpdateStatus.state`, which Google already reports, so no OU
 setting changes), `NotTagged`, `NotInGoogle`, `Status` (disabled or deprovisioned, or
-decommissioned/broken here but active in Google), `Carts`.
+decommissioned/broken here but active in Google), `Carts`, `OtherDevices`
+(students signing in to devices that aren't theirs; from the sign-in history,
+below; `-Options`).
 `Export-FleetReport` writes `data\exports\chromebooks-<report>[-<filter>]-<stamp>.csv`.
 
 **Report filters** (`$script:ReportColumns`, `Test-ReportRowMatch`,
@@ -2037,6 +2076,46 @@ ListViewItems once per Show (`ReportItems`, with each row's search text);
 (`ReportSort`, `AssetTagger.ListSorter`). Export, Copy rows
 (`ConvertTo-ReportTsv`) and Send to Batch take `ShownReportRows`: the rows on
 screen, in that order.
+
+**Refresh, a page at a time** (19-Fleet.ps1): `New-FleetRefresh` (OUs and a
+token), `Step-FleetRefresh` (one page of up to 300; also collects each device's
+managed `recentUsers` emails, newest first), `Save-FleetRefresh` (writes the
+copy, then `Update-SignInHistory`). `Update-GoogleDeviceCache` (the button)
+runs them in one go.
+
+### Sign-in history, Using other devices, daily refresh (`32-SignIns.ps1`)
+
+Google's `recentUsers` has no dates. `Update-SignInHistory` compares each
+device's list with the last one (`data\recent-users.csv`: `Serial,LastSync,Users`,
+emails space-separated) and `Get-SignInsSince` returns who signed in since:
+an account signing in moves to the front and the rest keep their order, so the
+accounts before the last out-of-order (or new) one count; `-Synced` (the
+`lastSync` changed) adds the last user; a device's first read counts everyone.
+Each goes in `data\signin-history.csv` (`Serial,Email,Days`: days since
+2020-01-01, space-separated) for today, once; days older than
+`SignInHistoryDays` (config, 90) are dropped. Neither file is backed up or
+sent anywhere, and nothing here touches the issued-to student.
+
+`Get-OtherDevicesRows -Options @{ Days; MinDays; MinDevices; Carts; NoDevice }`
+(defaults in ``, the last ones used): maps emails
+to roster IDs (`Get-StudentMailGuess`), splits each student's days into their
+own devices (anything handed out to them, loaners included) and other devices
+(cart devices skipped unless `Carts`), and lists them when the other devices
+add up to `MinDays` days and are more days than their own (*Not using their
+own device*), or `MinDevices` or more (*Uses several devices*), or they have
+nothing handed out (*No device handed out*, with `NoDevice`). Rows use the
+report columns (`AssetId`/`Serial` their own device, `User` their ID,
+`Issue` the devices and days). `Read-OtherDevicesOptions` asks before
+`DoReport` runs it; Cancel shows nothing. `Get-SignInHistoryNote` adds how
+far back the history goes to the count line.
+
+**Daily refresh**: `` (every 2 s, started in
+`Initialize-Ui`, never in tests) calls `Invoke-AutoRefreshTick`: with
+Manage closed and `Test-StationIdle`, it starts a refresh when
+`Test-AutoRefreshDue` (`AutoRefreshHours`, default 20, 0 = off; the copy at
+least that old; signed in to Google; OUs known; checked every 15 minutes),
+then reads one page per tick and saves. A refresh still going after an hour
+is dropped. Errors go to errors.log. The `SignIns` suite covers it.
 
 **Export the list as shown** (Reports menu, `Export-PoolList` in 10-MainWindow.ps1):
 the main list's shown rows and open columns (width above 0) to
@@ -2184,7 +2263,8 @@ not only on devices tagged or imported here.
   `Get-ReconcileRows`): no asset ID in Google, asset IDs that disagree, scan
   refusals not in the copy, and the retry list. `Retry Google updates`
   (`Invoke-GooglePendingRetry`) resends with the station's current state.
-- **Background retry** (`GoogleRetryMinutes`, default 5; 0 = off).
+- **Background retry** (`GoogleRetryMinutes`, default 5; 0 = off). The daily
+  Chromebook list refresh (`AutoRefreshHours`) is in 32-SignIns.ps1.
   `$script:GoogleRetryTimer` (16-Menus.ps1) ticks once a minute and calls
   `Invoke-GoogleRetryTick`: when the interval is up and `Test-StationIdle`
   (no scan for 60 s, no held student or device, empty scan box, no other
@@ -2383,6 +2463,7 @@ asset-tagger\
               device-staging.csv,
               client_secret_*.json (Google), google-signin.dat (encrypted), google-changes.csv,
               carts.csv, cart-log.csv, google-devices.csv (Manage),
+              signin-history.csv, recent-users.csv (sign-in history),
               google-pending.csv, google-exceptions.csv (Workspace devices),
               records-reviewed.txt, errors.log, station.lock,
               backups\, reports\, exports\

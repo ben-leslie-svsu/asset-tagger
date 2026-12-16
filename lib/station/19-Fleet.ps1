@@ -371,8 +371,9 @@ function Invoke-CartBatch {
 # ---------------------------------------------------------------- the copy of the Chromebook list
 #
 # data\google-devices.csv: the Chromebooks in this station's schools' OUs (and
-# its carts' OUs), with only the fields the reports need. No recent users, IP
-# addresses, notes or usage. It is a copy for reports only: every change reads
+# its carts' OUs), with only the fields the reports need. No recent users (but
+# the last), IP addresses, notes or usage. The recent users go to the sign-in
+# history instead (32-SignIns.ps1), also kept on this PC only. It is a copy for reports only: every change reads
 # Google again first. Not backed up - Refresh makes it again.
 
 # LastUser: the most recent account signed in (Google's recentUsers), for the
@@ -395,37 +396,61 @@ function Get-FleetOus {
     return @($keep)
 }
 
+function New-FleetRefresh {
+    # A read of the Chromebook list, done a page at a time with
+    # Step-FleetRefresh (the daily refresh does one page per idle moment) and
+    # saved with Save-FleetRefresh. Signs in to Google; throws if it can't.
+    $ous = @(Get-FleetOus)
+    if (-not $ous.Count) { throw 'schools.csv has no top-level OUs (and no cart has an OU), so the station does not know which Chromebooks are yours. Add the schools first.' }
+    return @{ Ous = $ous; OuIndex = 0; Page = ''; Token = (Get-GoogleAccessToken); Seen = @{}
+              Rows = (New-Object System.Collections.ArrayList); Users = (New-Object System.Collections.ArrayList); Done = $false; Started = Get-Date }
+}
+
+function Step-FleetRefresh($Job) {
+    # Reads the next page. Returns $true once every OU has been read.
+    if ($Job.Done) { return $true }
+    $fields = 'chromeosdevices(deviceId,serialNumber,status,model,orgUnitPath,annotatedAssetId,annotatedLocation,annotatedUser,lastSync,lastEnrollmentTime,osVersion,autoUpdateThrough,recentUsers(type,email),bootMode,osUpdateStatus(state)),nextPageToken'
+    $o = [string]$Job.Ous[$Job.OuIndex]
+    $uri = "$script:GoogleApiRoot/customer/my_customer/devices/chromeos?projection=FULL&maxResults=300&includeChildOrgunits=true" +
+           "&orgUnitPath=$([Uri]::EscapeDataString($o.TrimStart('/')))&fields=$([Uri]::EscapeDataString($fields))"
+    if ($Job.Page) { $uri += "&pageToken=$([Uri]::EscapeDataString($Job.Page))" }
+    $r = Invoke-GoogleRequest -Method Get -Uri $uri -Token $Job.Token
+    foreach ($d in @($r.chromeosdevices)) {
+        if (-not $d -or $Job.Seen.ContainsKey("$($d.deviceId)")) { continue }
+        $Job.Seen["$($d.deviceId)"] = $true
+        $g = ConvertTo-GoogleDevice $d
+        [void]$Job.Rows.Add($g)
+        # Every signed-in account Google lists, newest first, for the sign-in
+        # history (32-SignIns.ps1). Kept on this PC only.
+        $mails = @(ConvertTo-RecentUserList $d.recentUsers | Where-Object { $_.Email } | ForEach-Object { $_.Email.ToLowerInvariant() })
+        if ($g.Serial -and $mails.Count) { [void]$Job.Users.Add(@{ Serial = $g.Serial; LastSync = $g.LastSync; Status = $g.Status; Users = $mails }) }
+    }
+    $Job.Page = "$($r.nextPageToken)"
+    if (-not $Job.Page) { $Job.OuIndex++ }
+    $Job.Done = $Job.OuIndex -ge $Job.Ous.Count
+    return $Job.Done
+}
+
+function Save-FleetRefresh($Job) {
+    # Writes the copy (and the day's sign-ins). Returns @{ Count; Ous; Path }.
+    $lines = New-Object System.Collections.ArrayList
+    [void]$lines.Add($script:GoogleCacheColumns -join ',')
+    foreach ($d in $Job.Rows) { [void]$lines.Add((($script:GoogleCacheColumns | ForEach-Object { ConvertTo-CsvField ([string]$d[$_]) }) -join ',')) }
+    Write-TextFileAtomic -Path $script:GoogleDevicesPath -Lines $lines
+    if (${function:Update-SignInHistory}) {
+        try { $null = Update-SignInHistory -Devices @($Job.Users) } catch { if (${function:Write-ErrorLog}) { $null = Write-ErrorLog $_ 'Sign-in history not saved' } }
+    }
+    return @{ Count = $Job.Rows.Count; Ous = $Job.Ous; Path = $script:GoogleDevicesPath }
+}
+
 function Update-GoogleDeviceCache {
     # Reads every Chromebook in the station's OUs from Google and saves the copy.
     # Returns @{ Count; Ous; Path }.
     param([scriptblock]$Progress = $null)
-    $ous = @(Get-FleetOus)
-    if (-not $ous.Count) { throw 'schools.csv has no top-level OUs (and no cart has an OU), so the station does not know which Chromebooks are yours. Add the schools first.' }
-    $token = Get-GoogleAccessToken
-    $fields = 'chromeosdevices(deviceId,serialNumber,status,model,orgUnitPath,annotatedAssetId,annotatedLocation,annotatedUser,lastSync,lastEnrollmentTime,osVersion,autoUpdateThrough,recentUsers(type,email),bootMode,osUpdateStatus(state)),nextPageToken'
-    $seen = @{}
-    $rows = New-Object System.Collections.ArrayList
-    foreach ($o in $ous) {
-        $page = ''
-        do {
-            $uri = "$script:GoogleApiRoot/customer/my_customer/devices/chromeos?projection=FULL&maxResults=300&includeChildOrgunits=true" +
-                   "&orgUnitPath=$([Uri]::EscapeDataString($o.TrimStart('/')))&fields=$([Uri]::EscapeDataString($fields))"
-            if ($page) { $uri += "&pageToken=$([Uri]::EscapeDataString($page))" }
-            $r = Invoke-GoogleRequest -Method Get -Uri $uri -Token $token
-            foreach ($d in @($r.chromeosdevices)) {
-                if (-not $d -or $seen.ContainsKey("$($d.deviceId)")) { continue }
-                $seen["$($d.deviceId)"] = $true
-                [void]$rows.Add((ConvertTo-GoogleDevice $d))
-            }
-            $page = "$($r.nextPageToken)"
-            if ($Progress) { & $Progress "Read $($rows.Count) Chromebooks..." }
-        } while ($page)
-    }
-    $lines = New-Object System.Collections.ArrayList
-    [void]$lines.Add($script:GoogleCacheColumns -join ',')
-    foreach ($d in $rows) { [void]$lines.Add((($script:GoogleCacheColumns | ForEach-Object { ConvertTo-CsvField ([string]$d[$_]) }) -join ',')) }
-    Write-TextFileAtomic -Path $script:GoogleDevicesPath -Lines $lines
-    return @{ Count = $rows.Count; Ous = $ous; Path = $script:GoogleDevicesPath }
+    $job = New-FleetRefresh
+    while (-not (Step-FleetRefresh $job)) { if ($Progress) { & $Progress "Read $($job.Rows.Count) Chromebooks..." } }
+    if ($Progress) { & $Progress "Read $($job.Rows.Count) Chromebooks..." }
+    return (Save-FleetRefresh $job)
 }
 
 function Read-GoogleDeviceCache {
@@ -468,6 +493,7 @@ $script:FleetReports = [ordered]@{
     NeedsAttention = 'Needs attention: developer mode, update waiting for a reboot, no more updates, not synced in N days'
     Status       = 'Disabled or deprovisioned, or decommissioned here but active in Google'
     Carts        = 'Every device in a cart, by cart and slot'
+    OtherDevices = 'Using other devices: students signing in to devices that aren''t theirs'
 }
 
 function ConvertTo-SerialKey([string]$s) { return "$s".Trim().ToUpperInvariant() }
@@ -503,10 +529,12 @@ function Get-FleetReport {
         UpdatesTo; Issue }. -Number is the days (NotSynced) or months
         (EndOfUpdates). Changes nothing and calls nothing.
     #>
-    param([string]$Kind, $Cache, [int]$Number = 0)
+    param([string]$Kind, $Cache, [int]$Number = 0, $Options = $null)
     if (-not $script:FleetReports.Contains($Kind)) { throw "Unknown report '$Kind'." }
     $devs = if ($Cache) { @($Cache.Devices) } else { @() }
     if ($Kind -eq 'Reconcile') { return @(Get-ReconcileRows -Cache $Cache) }
+    # From the sign-in history (32-SignIns.ps1); the copy only fills in the columns.
+    if ($Kind -eq 'OtherDevices') { return @(Get-OtherDevicesRows -Cache $Cache -Options $Options) }
     if ($Kind -ne 'Carts' -and -not $Cache) { throw 'No copy of the Chromebook list yet: press Refresh from Google.' }
     $stationBySerial = @{}
     foreach ($a in @($script:AssignedById.Keys)) { $stationBySerial[(ConvertTo-SerialKey $script:AssignedById[$a])] = [string]$a }

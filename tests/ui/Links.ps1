@@ -84,10 +84,10 @@ Set-ScanMode 'CheckIn' -Quiet
 $script:ReasonAnswers.Enqueue('Not working (won''t turn on, software)')
 Invoke-Scan $sn[$a1]; Invoke-Scan $sid
 $acts = @($script:BannerActions)
-XCheck 'the banner: Undo, Log maintenance..., Broken...' (($acts | ForEach-Object { $_.Text }) -join ',' -eq 'Undo,Log maintenance...,Broken...') (($acts | ForEach-Object { $_.Text }) -join ',')
+XCheck 'the banner: Undo, Send for repair..., Log maintenance...' (($acts | ForEach-Object { $_.Text }) -join ',' -eq 'Undo,Send for repair...,Log maintenance...') (($acts | ForEach-Object { $_.Text }) -join ',')
 $script:MaintCall = $null; $realMaint = ${function:Show-MaintenanceDialog}
 function Show-MaintenanceDialog { param($Targets, $Owner = $null, [scriptblock]$Test = $null, [string]$Notes = '') $script:MaintCall = @{ Targets = @($Targets); Notes = $Notes }; return 1 }
-Invoke-BannerAction 1
+Invoke-BannerAction 2
 XCheck '  Log maintenance... opens it for that device, the reason in the notes' ($script:MaintCall -and $script:MaintCall.Targets[0].AssetId -eq $a1 -and $script:MaintCall.Targets[0].Serial -eq $sn[$a1] -and $script:MaintCall.Notes -eq 'Came back: Not working (won''t turn on, software)') "$($script:MaintCall.Notes)"
 ${function:Show-MaintenanceDialog} = $realMaint
 $n = Show-MaintenanceDialog -Targets @(@{ AssetId = $a1; Serial = $sn[$a1] }) -Owner $form -Notes 'Came back: x' -Test { param($d) $script:MaintNotes = $d.Controls['txtMaintNotes'].Text; [System.Windows.Forms.DialogResult]::Cancel }

@@ -67,6 +67,12 @@ $defaults = @{
     # again this often, when the station is idle, and updated once Google has
     # them. 0: only Manage > Reports > Retry Google updates.
     GoogleRetryMinutes       = 5
+    # The copy of the Chromebook list (Manage > Reports) is read from Google
+    # again by itself once it is this many hours old, while the station is
+    # idle, a page at a time. 0: only the Refresh from Google button.
+    AutoRefreshHours         = 20
+    # Days of sign-in history kept (data\signin-history.csv, 32-SignIns.ps1).
+    SignInHistoryDays        = 90
     # Check in: ask why each device came back (after the student is verified;
     # it can be skipped). A swap in Hand out always asks. Bulk return and bulk
     # swap never do. The reasons offered (any other can be typed):
@@ -269,7 +275,7 @@ function Save-Config {
         'SerialPattern', 'StripPrefixes', 'SerialMustContain', 'DryRun', 'LowStockWarning',
         'BackupFolder', 'BackupKeep', 'BackupKeepDays', 'BackupEveryMinutes',
         'StudentsCsv', 'IssuesCsv', 'StudentLabelTemplate', 'PrintStudentLabel', 'StudentHoldSeconds',
-        'SchoolsCsv', 'StageSchool', 'DistributionOus', 'UpdateGoogleOnHandOut', 'GoogleRetryMinutes',
+        'SchoolsCsv', 'StageSchool', 'DistributionOus', 'UpdateGoogleOnHandOut', 'GoogleRetryMinutes', 'AutoRefreshHours', 'SignInHistoryDays',
         'AskCheckInReason', 'CheckInReasons', 'RecycleRecentDays', 'MaintenanceReasonWords'
     )
     $out = [ordered]@{}

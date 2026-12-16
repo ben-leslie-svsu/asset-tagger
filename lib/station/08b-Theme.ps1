@@ -628,6 +628,9 @@ if ($script:ThemeReady) {
     $sc['Assigned'] = $script:Theme.Green; $sc['Not tagged'] = $script:Theme.Rule
     $sc['Broken'] = $script:Theme.Ink; $sc['Decommissioned'] = $script:Theme.Ink
     $sc['Not collected'] = $script:Theme.Red
+    # Manage > Repairs (and In repair in the main list).
+    $sc['In repair'] = $script:Theme.Amber; $sc['Ready'] = $script:Theme.Green; $sc['Repaired'] = $script:Theme.Teal
+    $sc['Swapped back'] = $script:Theme.Green; $sc['Back to student'] = $script:Theme.Green
     # Google's device states, in Manage's lists.
     $sc['ACTIVE'] = $script:Theme.Green; $sc['DISABLED'] = $script:Theme.Red; $sc['DEPROVISIONED'] = $script:Theme.Slate
     # Manage > Student.
@@ -646,6 +649,7 @@ if ($script:ThemeReady) {
         btnReportShow = 0xE890; btnReportExport = 0xE896; btnReportCopy = 0xE8C8; btnReportToBatch = 0xE8FD
         btnReportOpen = 0xE8E5; btnCartNew = 0xE710; btnCartEdit = 0xE70F; btnCartDelete = 0xE74D; btnCartLabels = 0xE749
         btnSave = 0xE74E; btnTagNew = 0xE8EC; btnRecycle = 0xE895
+        btnRepairStart = 0xE90F; btnRepairLoaner = 0xE8AB; btnRepairDone = 0xE73E; btnRepairSwap = 0xE8AB; btnRepairTicket = 0xE8C8; btnRepairOpen = 0xE8A7
     }
     foreach ($k in $script:ThemeIcons.Keys) { [AssetTagger.Skin]::Icons[$k] = [string][char]$script:ThemeIcons[$k] }
     # Shortcut keys shown on their buttons (the keys themselves: Invoke-StationKey
@@ -657,7 +661,7 @@ if ($script:ThemeReady) {
     foreach ($k in $script:ThemeKeys.Keys) { [AssetTagger.Skin]::KeyHints[$k] = [string]$script:ThemeKeys[$k] }
     $ti = [AssetTagger.Skin]::TabIcons
     $ti['Device'] = [string][char]0xE7F8; $ti['Student'] = [string][char]0xE77B; $ti['Carts'] = [string][char]0xE7BF
-    $ti['Batch'] = [string][char]0xE8FD; $ti['Reports'] = [string][char]0xE9D2
+    $ti['Batch'] = [string][char]0xE8FD; $ti['Reports'] = [string][char]0xE9D2; $ti['Repairs'] = [string][char]0xE90F
 }
 
 function Set-StatusColoursForMode([string]$Mode) {

@@ -310,6 +310,10 @@ try {
 
 . (Get-StationPart '30-StudentLookup.ps1')
 
+. (Get-StationPart '31-Repairs.ps1')
+
+. (Get-StationPart '32-SignIns.ps1')
+
 if ($UiTest) {
     # Build and populate every control without ever showing the window.
     # The self-tests were written for a station that starts in Tag devices.

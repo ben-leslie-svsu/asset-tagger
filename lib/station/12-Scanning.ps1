@@ -337,6 +337,8 @@ function Invoke-BannerAction([int]$Index) {
         }
         'oldlabel' { Invoke-OldLabelAction $a.Serial }
         'condition' { $null = Request-DeviceCondition -Owner $form -AssetId $a.AssetId -Status $a.Status }
+        'repair' { $null = Start-RepairFlow -AssetId $a.AssetId -StudentId ([string]$a.StudentId) -Problem ([string]$a.Problem) -Owner $form }
+        'swapback' { $null = Invoke-RepairSwapBackFlow ([string]$a.RepairId) }
         'maint' { $null = Show-MaintenanceDialog -Targets @(@{ AssetId = [string]$a.AssetId; Serial = [string]$script:AssignedById[[string]$a.AssetId] }) -Owner $form -Notes ([string]$a.Notes) }
         'undo-handout' { Invoke-HandOutUndoAction -AssetId $a.AssetId -Reason 'undone right after it was scanned' }
         'label-again' { Invoke-StudentLabelReprint $a.AssetId }
@@ -906,10 +908,19 @@ function Confirm-CheckInStudent($Student) {
                 catch { $said = " The reason was not saved: $($_.Exception.Message)" }
             }
         }
+        # A loaner coming back (31-Repairs.ps1): noted on its repair; when the
+        # student's own device is repaired and kept for them, Swap back.
+        $swap = ''
+        $lr = if (${function:Set-RepairLoanerBack}) { Set-RepairLoanerBack $pd.AssetId } else { $null }
+        if ($lr) {
+            if ($lr.State -eq 'Ready') { $said += " It was the loaner for $($lr.AssetId), which is repaired: Swap back hands it to them."; $swap = $lr.Id }
+            else { $said += " It was the loaner for $($lr.AssetId), still in repair." }
+            Update-RepairsTab
+        }
         $g = Invoke-GoogleAfterScan -CheckedIn @($pd.AssetId)
         $kind = if ($g.Warn -and $r.Kind -eq 'ok') { 'warn' } else { $r.Kind }
         Set-Status $r.Main "$($r.Sub) Verified: $(Format-Student $Student) is the student it was checked out to.$said$($g.Text)" $kind
-        Show-ReturnActions $pd.AssetId -Just -Reason $(if ($said -like ' Reason:*') { $why } else { '' })
+        Show-ReturnActions $pd.AssetId -Just -Reason $(if ($said -like ' Reason:*') { $why } else { '' }) -StudentId ([string]$Student.Id) -SwapBack $swap
         return
     }
     Set-Status 'WRONG STUDENT' "$($pd.AssetId) is not checked out to $(Format-Student $Student). Nothing was checked in. Check the card, or use Exception to check it in anyway (it will be flagged red)." 'error'

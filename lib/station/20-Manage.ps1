@@ -648,6 +648,7 @@ function New-ManageWindow {
         DevPage = $pDev; BatchPage = $pBat; ReportPage = $pRep; DoLabel = $lblDo; CartPage = $pCart; StuPage = $pStu
     }
     if (${function:Add-ManageStudentTab}) { Add-ManageStudentTab $pStu }
+    if (${function:Add-ManageRepairsTab}) { Add-ManageRepairsTab $script:ManUi; Set-RepairsLayout $script:ManUi; & $script:ManUi.RepFill }
     # Asset IDs, serials and students in the lists open in Manage when clicked.
     Set-ListLinks $lvS @{ 1 = 'Device'; 2 = 'Device'; 3 = 'Student' }
     Set-ListLinks $lvR @{ 0 = 'Device'; 1 = 'Device'; 5 = 'Student' }
@@ -1141,7 +1142,14 @@ function New-ManageWindow {
         $k = & $u.ReportKey
         $items = [System.Collections.Generic.List[object]]::new()
         try {
-            $rows = @(Get-FleetReport -Kind $k -Cache (Read-GoogleDeviceCache) -Number ([int]$u.Number.Value))
+            $opt = $null
+            if ($k -eq 'OtherDevices') {
+                # Asked first: how far back, and how much counts.
+                $opt = Read-OtherDevicesOptions -Owner $u.Form
+                if (-not $opt) { return }
+                $script:OtherDevicesOptions = $opt
+            }
+            $rows = @(Get-FleetReport -Kind $k -Cache (Read-GoogleDeviceCache) -Number ([int]$u.Number.Value) -Options $opt)
             $u.ReportRows = $rows; $u.ReportKind = $k
             foreach ($r in $rows) {
                 $sync = if ($r.LastSync -and "$($r.LastSync)".Length -ge 10) { "$($r.LastSync)".Substring(0, 10) } else { '' }
@@ -1186,7 +1194,10 @@ function New-ManageWindow {
             if ($u.ReportSort -and ('AssetTagger.ListSorter' -as [type])) { [void][AssetTagger.ListSorter]::Apply($u.ReportList, $u.ReportSort.Column, $u.ReportSort.Desc) }
         } finally { $u.ReportList.EndUpdate() }
         $all = @($u.ReportItems).Count
-        $u.ReportCount.Text = if ($show.Count -ne $all) { "Showing $($show.Count) of $all device$(if ($all -ne 1) { 's' })." } else { "$all device$(if ($all -ne 1) { 's' })." }
+        $what = if ($u.ReportKind -eq 'OtherDevices') { 'student' } else { 'device' }
+        $u.ReportCount.Text = if ($show.Count -ne $all) { "Showing $($show.Count) of $all $what$(if ($all -ne 1) { 's' })." } else { "$all $what$(if ($all -ne 1) { 's' })." }
+        # How far back the sign-in history goes (32-SignIns.ps1).
+        if ($u.ReportKind -eq 'OtherDevices' -and ${function:Get-SignInHistoryNote}) { $u.ReportCount.Text += ' ' + (Get-SignInHistoryNote) }
         & $u.ReportButtons
     }
     $script:ManUi.ReportButtons = {
@@ -1587,7 +1598,7 @@ function Set-ManageFocus {
     if (-not $u -or -not $script:ManageOn) { return }
     if (-not $Tab -and $pnlManage.ContainsFocus) { return }
     $p = $u.Tabs.SelectedTab
-    $t = if ($p -eq $u.DevPage) { $u.Dev } elseif ($u.StuPage -and $p -eq $u.StuPage) { $u.StuFind } elseif ($p -eq $u.CartPage) { $u.CartScan } elseif ($p -eq $u.BatchPage) { $u.List } else { $u.Tabs }
+    $t = if ($p -eq $u.DevPage) { $u.Dev } elseif ($u.StuPage -and $p -eq $u.StuPage) { $u.StuFind } elseif ($p -eq $u.CartPage) { $u.CartScan } elseif ($p -eq $u.BatchPage) { $u.List } elseif ($u.RepPage -and $p -eq $u.RepPage) { $u.RepScan } else { $u.Tabs }
     $t.Focus() | Out-Null
     if ($t -is [System.Windows.Forms.TextBox] -and -not $t.Multiline) { $t.SelectAll() }
 }

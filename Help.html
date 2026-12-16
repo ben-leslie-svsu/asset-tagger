@@ -120,7 +120,7 @@ closing the window, or a power cut, loses nothing.</p>
 <kbd>Ctrl</kbd>+<kbd>L</kbd> labels, <kbd>Ctrl</kbd>+<kbd>T</kbd> students, <kbd>Ctrl</kbd>+<kbd>M</kbd> Manage
 (press it again to go back to scanning), <kbd>F2</kbd> Hand out, <kbd>F3</kbd> Check in (both work from Manage too),
 <kbd>Ctrl</kbd>+<kbd>Z</kbd> void last, <kbd>Ctrl</kbd>+<kbd>J</kbd> jump to next, <kbd>F1</kbd> this guide,
-<kbd>Esc</kbd> drops the student being held. In Manage: <kbd>Ctrl</kbd>+<kbd>1</kbd> to <kbd>Ctrl</kbd>+<kbd>5</kbd>
+<kbd>Esc</kbd> drops the student being held. In Manage: <kbd>Ctrl</kbd>+<kbd>1</kbd> to <kbd>Ctrl</kbd>+<kbd>6</kbd>
 open the Device, Student, Carts, Batch and Reports tabs, <kbd>Ctrl</kbd>+<kbd>G</kbd> is Check Google now on the
 Student tab, and <kbd>Enter</kbd> looks a device up. A button with a shortcut shows its key in a small grey box at its
 right. <strong>Help &rarr; Keyboard shortcuts</strong> shows the same list.</p>
@@ -597,8 +597,12 @@ catch up after a Chromebook is used.</p>
           <code>CheckInReasons</code> is the list offered. Bulk return never asks.
           When the reason sounds like a repair (damaged, not working, broken, cracked, battery, charging, screen,
           keyboard: <code>MaintenanceReasonWords</code> in config.json), the banner offers
-          <span class="btn">Log maintenance...</span> in place of Decommission..., with <em>Came back: &lt;reason&gt;</em>
-          already in its notes, so the repair goes straight into the device's <a href="#touches">touch history</a>.</li>
+          <span class="btn">Send for repair...</span> (see <a href="#repairs">Repairs and loaners</a>; the student can get a
+          loaner straight away) and <span class="btn">Log maintenance...</span> in place of Broken... and Decommission...,
+          with <em>Came back: &lt;reason&gt;</em> already in the notes, so the work goes straight into the device's
+          <a href="#touches">touch history</a>. When the device checked in was a loaner and the student's own device is
+          repaired and kept for them, the banner says so and offers <span class="btn">Swap back</span>, which hands
+          their own device out again.</li>
       <li><strong>It doesn't</strong> (<strong>WRONG STUDENT</strong>), or the student isn't in the roster: nothing is
           checked in. Check the card, or press <span class="btn">Exception: check in</span> on the banner to check it
           in anyway. <span class="btn">Cancel</span> (or <kbd>Esc</kbd>) leaves it checked out.</li>
@@ -1156,13 +1160,13 @@ report.</p>
 <h2 id="manage">10. Managing Chromebooks (Manage)</h2>
 <p>The <span class="btn">Manage</span> button at the top (beside the mode buttons), or right-click a device &rarr;
 <strong>Manage this device...</strong>, switches the station to Manage: day-to-day Chromebook work, kept apart from
-tagging and printing labels. It works like a fourth mode. The Manage button turns teal, and five tabs take the place of
+tagging and printing labels. It works like a fourth mode. The Manage button turns teal, and six tabs take the place of
 the banner, scan box and list. To go back, click <span class="btn">Hand out</span> or <span class="btn">Check in</span>
 (or press <kbd>F2</kbd> or <kbd>F3</kbd>), or <span class="btn">Manage</span> again. The tabs keep what they showed,
-so a list or report is still there next time. <kbd>Ctrl</kbd>+<kbd>1</kbd> to <kbd>Ctrl</kbd>+<kbd>5</kbd> open the
+so a list or report is still there next time. <kbd>Ctrl</kbd>+<kbd>1</kbd> to <kbd>Ctrl</kbd>+<kbd>6</kbd> open the
 tabs. At the right of the tab bar are <span class="btn">Audit...</span>, <span class="btn">Recycle...</span> and
 <span class="btn">Tag new devices</span>; the Google sign-in line and button keep the row above.</p>
-<p>The tabs are along the top (Device, Student, Carts, Batch, Reports); the open one is dark with a blue line under it.
+<p>The tabs are along the top (Device, Student, Carts, Batch, Reports, Repairs); the open one is dark with a blue line under it.
 In the lists, statuses show as coloured labels (green: has it, active; amber: someone else has it; red: disabled or
 not collected; grey: not handed out, not tagged). A short message beside a tab's buttons (green when something
 worked, amber when something is needed first, red when it failed) clears itself after a few seconds.</p>
@@ -1254,6 +1258,31 @@ device history. To add a reason that was skipped, or fix one, pick the device an
 <span class="btn">Set reason...</span>; the newest one is shown. Reasons stay on this PC
 (<code>data\return-reasons.csv</code>, backed up). Nothing else on this tab changes anything, and only Check Google
 now contacts Google.</p>
+
+<h3 id="repairs">Repairs and loaners</h3>
+<p>The <strong>Repairs</strong> tab lists the devices out for repair, longest out first: asset, serial, whose it is,
+what's wrong, the helpdesk ticket, when it was sent, how many days ago, the loaner (if any) and its state
+(<em>In repair</em>, or <em>Ready</em> when it is repaired and kept for its student). <em>Show finished ones too</em> adds
+the last year's finished repairs, greyed. Asset IDs, serials, students and loaners are links.</p>
+<ul>
+  <li><strong>Send for repair:</strong> scan the device into the box at the top (or press
+      <span class="btn">Send for repair...</span> on the check-in banner, or right-click its row in the list). Say what's
+      wrong, add a ticket number if there is one, and tick <em>Hand out a loaner</em> and scan one to lend the student a
+      device straight away (the spares at the station are listed). A device a student still has is checked in first;
+      that student stays on the repair. It shows as <strong>In repair</strong> (amber) in the list and can't be handed
+      out or put in a cart. It counts as a touch (<em>Sent for repair</em>).</li>
+  <li><span class="btn">Hand out loaner...</span>: lend one later. It's an ordinary hand-out (Google is told the same
+      way), noted as the loaner. A student who still has another device has to check it in first.</li>
+  <li><span class="btn">Back from repair...</span>: it came back. Either it was <strong>repaired</strong>, and then:
+      <em>give it back now</em> (the student is here: their loaner is checked in and their own device handed out
+      again), <em>keep it for them</em> (it stays out of the spares as <em>Ready</em>; when they bring the loaner back,
+      check it in and press <span class="btn">Swap back</span> on the banner), or <em>make it a spare</em>. Or it
+      <strong>can't be repaired</strong>, and it is decommissioned; a loaner then stays with the student as their
+      device. Either way it counts as a touch (<em>Back from repair</em>).</li>
+  <li><span class="btn">Swap back</span> (for a Ready one): hands it back to its student, checking their loaner in
+      first if they still have it. <span class="btn">Ticket #...</span> sets or clears the ticket.</li>
+</ul>
+<p>Repairs are kept on this PC in <code>data\repairs.csv</code> (backed up). Only the student ID is written there.</p>
 
 <h3 id="carts">Carts</h3>
 <p>For classrooms that keep Chromebooks in a cart rather than giving one to each student. Each cart has numbered
@@ -1367,6 +1396,10 @@ skipped) and why. The last user is not saved. <span class="btn">Clear list</span
 keeps a copy in <code>data\google-devices.csv</code>. The line at the top says how old the copy is; refresh it before
 you rely on a report. The copy is for reports and for the <a href="#workspace">OUs in Hand out and Check in</a>:
 anything that changes a device in Google reads Google again first.</p>
+<p><strong>Daily refresh.</strong> Once the copy is 20 hours old, the station reads it again by itself while nobody is
+scanning and Manage is closed, a little at a time, so a scan never waits long. When it finishes, the banner says
+<em>Chromebook list updated</em> (if it isn't showing anything else). To change how old the copy gets first, set
+<code>AutoRefreshHours</code> in <code>config.json</code> (0 turns it off; the button still works).</p>
 <ul>
   <li><strong>Needs reconciling</strong>: Chromebooks with no asset ID in Google; ones where Google and the station
       disagree on the asset ID (or Google has one asset ID on two devices); Chromebooks refused at a scan for those
@@ -1381,7 +1414,20 @@ anything that changes a device in Google reads Google again first.</p>
       enrolled, or in an OU outside your schools).</li>
   <li><strong>Disabled or deprovisioned</strong>, and devices decommissioned here that are still active in Google.</li>
   <li><strong>Every device in a cart</strong>, by cart and slot.</li>
+  <li><strong>Using other devices</strong>: students who keep signing in to Chromebooks that aren't theirs. One row per
+      student; the <em>User</em> column is their ID (click it for the Student tab) and the asset ID is their own device.
+      <span class="btn">Show</span> asks first: how many days to look back (30), how many days on other devices count
+      (3), how many other devices count (2), whether cart devices count (no: sharing those is expected), and whether to
+      list students with no device handed out. A student is listed for one of three reasons:
+      <em>Not using their own device</em> (on other devices more days than on their own), <em>Uses several devices</em>,
+      or <em>No device handed out</em>. The <em>Issue</em> column lists the other devices with their days (and whose they
+      are), and when their own device was last used. A loaner from a repair counts as theirs.</li>
 </ul>
+<p><strong>Where Using other devices gets its days.</strong> Google lists the accounts recently signed in to each
+Chromebook, but not when. So at every refresh the station compares each list with the one before and notes who
+signed in since, in <code>data\signin-history.csv</code> (90 days, <code>SignInHistoryDays</code>). The days are an
+estimate and the report gets better as the history grows: the count line says how far back it goes. The history stays
+on this PC: it is never sent anywhere or backed up, and it never changes who a device is issued to.</p>
 <p><strong>Narrow and sort a report.</strong> Under the report picker: <em>Filter</em> (any words, in any column), a
 school or OU (a school takes every OU under its top-level OU), a status and a model - the drop-downs list only what
 the report found. The count says <em>Showing 12 of 310 devices</em>; <span class="btn">Clear</span> shows them all

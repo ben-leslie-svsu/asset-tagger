@@ -1040,6 +1040,7 @@ function Get-IssuePlan {
         $plan.Action = 'out-of-service'
         $why = if ("$($cond.Note)".Trim()) { " ($("$($cond.Note)".Trim()))" } else { '' }
         $plan.Message = if ($cond.Status -eq 'Decommissioned') { "$($d.AssetId) is decommissioned$why. It can't be handed out." }
+                        elseif ($cond.Status -eq 'InRepair') { $(if (${function:Get-RepairPlanText}) { Get-RepairPlanText $d.AssetId } else { "$($d.AssetId) is in repair$why. It can't be handed out until it comes back." }) }
                         elseif ($cond.Status -eq 'NotCollected') { "$($d.AssetId) is not collected yet$why. Scan it in Bulk return (Setup menu) when it comes back, then it can be handed out." }
                         else { "$($d.AssetId) is marked broken$why. It can't be handed out until it is put back in service (right-click it in the list)." }
         if ("$StudentId".Trim()) { $plan.Student = Find-Student "$StudentId".Trim() }
@@ -1313,8 +1314,8 @@ function Read-ReturnReason {
 # NotCollected: checked in on the record by a bulk swap, but still with the
 # student until it is scanned in Bulk return. Not a spare, not handed out.
 
-$script:OutOfService = @('Broken', 'Decommissioned')
-$script:ConditionStatuses = @('Broken', 'Decommissioned', 'NotCollected')
+$script:OutOfService = @('Broken', 'Decommissioned', 'InRepair')
+$script:ConditionStatuses = @('Broken', 'Decommissioned', 'NotCollected', 'InRepair')
 
 function Initialize-Conditions {
     $script:ConditionByAsset = @{}
@@ -1354,6 +1355,7 @@ function Test-SpareDevice([string]$AssetId) {
 function Get-ConditionLabel([string]$Status) {
     # How a status reads on screen: NotCollected -> 'Not collected'.
     if ($Status -eq 'NotCollected') { return 'Not collected' }
+    if ($Status -eq 'InRepair') { return 'In repair' }
     return $Status
 }
 
@@ -1375,7 +1377,7 @@ function Set-DeviceCondition {
     # Workspace) is made a spare though it was never out of service.
     param([string]$AssetId, [string]$Status, [string]$Note = '', [switch]$Added)
     $a = "$AssetId".Trim()
-    if ($Status -notin @('Broken', 'Decommissioned', 'NotCollected', 'Spare')) { throw "Unknown device status '$Status'." }
+    if ($Status -notin @('Broken', 'Decommissioned', 'NotCollected', 'InRepair', 'Spare')) { throw "Unknown device status '$Status'." }
     if (-not $script:AssignedById.ContainsKey($a)) { throw "$a is not on a tagged device." }
     if ($script:IssuedByAsset.ContainsKey($a)) {
         $h = $script:IssuedByAsset[$a]
@@ -1406,6 +1408,7 @@ function Set-DeviceCondition {
     switch ($Status) {
         'Broken'         { return @{ Main = "BROKEN $a"; Sub = "$a (serial $sn) is marked broken$why. It won't be handed out until it is put back in service."; Kind = 'warn' } }
         'Decommissioned' { return @{ Main = "DECOMMISSIONED $a"; Sub = "$a (serial $sn) is decommissioned$why. It won't be handed out again. Its records are kept."; Kind = 'warn' } }
+        'InRepair'       { return @{ Main = "IN REPAIR $a"; Sub = "$a (serial $sn) is in repair$why. It won't be handed out until it comes back."; Kind = 'warn' } }
         'NotCollected'   { return @{ Main = "NOT COLLECTED $a"; Sub = "$a (serial $sn) is checked in on the record but not collected yet$why. Scan it in Bulk return when it comes back."; Kind = 'warn' } }
         default {
             if ($wasOut) { return @{ Main = "COLLECTED $a"; Sub = "$a (serial $sn) is collected and is a spare now, ready to hand out$why."; Kind = 'ok' } }
@@ -1462,7 +1465,7 @@ function Test-MaintenanceReason([string]$Reason) {
     return $false
 }
 
-function Show-ReturnActions([string]$AssetId, [switch]$Just, [string]$Reason = '') {
+function Show-ReturnActions([string]$AssetId, [switch]$Just, [string]$Reason = '', [string]$StudentId = '', [string]$SwapBack = '') {
     # After a check-in banner: it came in as a spare; these mark it otherwise.
     # -Just: it was checked in by this scan, so Undo comes first (and it goes
     # on the session's undo list). Otherwise Void check-in... when its last
@@ -1478,8 +1481,18 @@ function Show-ReturnActions([string]$AssetId, [switch]$Just, [string]$Reason = '
     }
     # Came back damaged or not working (the check-in reason): log the repair
     # straight away, in place of Decommission.
+    # -SwapBack: it was the loaner for a device that is repaired and kept for
+    # this student: Swap back hands that out.
+    if ($SwapBack) { $acts += @{ Text = 'Swap back'; Kind = 'swapback'; RepairId = $SwapBack; AssetId = $AssetId }; Set-BannerActions $acts; return }
     $fix = Test-MaintenanceReason $Reason
-    if ($fix) { $acts += @{ Text = 'Log maintenance...'; Kind = 'maint'; AssetId = $AssetId; Notes = "Came back: $("$Reason".Trim())" } }
+    if ($fix) {
+        # Send for repair (31-Repairs.ps1): its student stays on the repair and can have a loaner.
+        if (${function:Start-RepairFlow}) { $acts += @{ Text = 'Send for repair...'; Kind = 'repair'; AssetId = $AssetId; StudentId = $StudentId; Problem = "$Reason".Trim() } }
+        $acts += @{ Text = 'Log maintenance...'; Kind = 'maint'; AssetId = $AssetId; Notes = "Came back: $("$Reason".Trim())" }
+        if (-not ${function:Start-RepairFlow}) { $acts += @{ Text = 'Broken...'; Kind = 'condition'; Status = 'Broken'; AssetId = $AssetId } }
+        Set-BannerActions @($acts | Select-Object -First 3)
+        return
+    }
     $acts += @{ Text = 'Broken...'; Kind = 'condition'; Status = 'Broken'; AssetId = $AssetId }
     if (-not $fix) { $acts += @{ Text = 'Decommission...'; Kind = 'condition'; Status = 'Decommissioned'; AssetId = $AssetId } }
     Set-BannerActions $acts

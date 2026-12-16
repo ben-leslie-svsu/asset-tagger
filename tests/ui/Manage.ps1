@@ -350,7 +350,7 @@ foreach ($pg in @($u.Tabs.TabPages)) {
 XCheck 'window: nothing overlaps, everything inside its tab' (-not $overl.Count) ($overl -join ' ; ')
 $tight = @($u.Form.Controls + @($u.Tabs.TabPages | ForEach-Object { @($_.Controls) }) | Where-Object { $_ -is [System.Windows.Forms.Button] } | Where-Object { ([System.Windows.Forms.TextRenderer]::MeasureText($_.Text, $_.Font).Width + 10) -gt $_.Width } | ForEach-Object { $_.Text })
 XCheck 'window: button captions fit' (-not $tight.Count) ($tight -join ', ')
-XCheck 'window: tabs' ((@($u.Tabs.TabPages | ForEach-Object { $_.Text }) -join ',') -eq 'Device,Student,Carts,Batch,Reports')
+XCheck 'window: tabs' ((@($u.Tabs.TabPages | ForEach-Object { $_.Text }) -join ',') -eq 'Device,Student,Carts,Batch,Reports,Repairs')
 & $u.DoFind
 XCheck 'device: station and Google side by side' ($u.Station.Text -like "ASSET $a1*" -and $u.Station.Text -like '*Cart:       Room 114 Cart A #1 (cart A114, Fisher Elementary)*' -and $u.GoogleDev.Text -like 'IN GOOGLE ADMIN*') $u.Station.Text
 XCheck 'device: buttons for an active device' ($u.DevUpdate.Enabled -and $u.DevDisable.Enabled -and -not $u.DevReenable.Enabled -and $u.DevDeprovision.Enabled -and $u.DevCartOut.Enabled -and $u.DevCartIn.Enabled -and $u.DevWipeUsers.Enabled -and $u.DevReboot.Enabled)
