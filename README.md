@@ -1922,6 +1922,17 @@ same `Add-GoogleRecycleNote` / `Join-GoogleNotes` as Recycle (500-character
 limit, oldest lines first), logged in google-changes.csv; a deprovision's
 notes also go on the station's Decommissioned mark.
 
+### SolarWinds Service Desk (`44-SolarWinds.ps1`)
+
+Setup > SolarWinds sign-in... (`Show-SolarWindsDialog`) saves the region's API
+address (`$script:SolarWindsRegions`: api / apieu / apiau.samanage.com) and
+the JSON Web Token in `data\solarwinds-signin.dat`, the token DPAPI-encrypted
+with `Protect-JamfText` (`Save-` / `Read-` / `Remove-SolarWindsSignIn`).
+`Test-SolarWindsSignIn` reads `/other_assets.json?per_page=1` (a look-up
+only). Every call goes through `Invoke-SolarWindsRequest` (header
+`X-Samanage-Authorization: Bearer <token>`, Accept
+`application/vnd.samanage.v2.1+json`); the tests replace it. Only device
+fields are ever sent, never student data.
 ### Repairs and loaners (`31-Repairs.ps1`)
 
 A device in repair has the condition `InRepair` (device-status.csv; in
