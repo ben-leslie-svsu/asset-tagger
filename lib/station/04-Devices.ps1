@@ -473,10 +473,25 @@ function Initialize-Students {
     if (${function:Initialize-ImportFollowUps}) { Initialize-ImportFollowUps }
 }
 
+function ConvertFrom-StudentEmail([string]$Value) {
+    # A student's email pasted where their ID goes - 1234567@school.org, or
+    # copied as mailto:... or <...> - becomes the ID: the part before the @,
+    # when that is on the roster, looks like a student ID, or the domain is
+    # StudentEmailDomain. Anything else comes back as it was (trimmed).
+    $v = "$Value".Trim()
+    if ($v.IndexOf('@') -lt 0) { return $v }
+    $m = [regex]::Match($v, '^(?:mailto:)?<?\s*([^@\s<>]+)@([^\s<>]+?)\s*>?$', 'IgnoreCase')
+    if (-not $m.Success) { return $v }
+    $id = $m.Groups[1].Value; $dom = $m.Groups[2].Value.TrimEnd('.')
+    $cd = if ($cfg -and $cfg.Contains('StudentEmailDomain')) { "$($cfg.StudentEmailDomain)".Trim().TrimStart('@') } else { '' }
+    if (($script:Roster -and $script:Roster.ContainsKey($id)) -or (Test-StudentShape $id) -or ($cd -and $dom -eq $cd)) { return $id }
+    return $v
+}
+
 function Find-Student([string]$Value) {
     # @{ Id; Name } for a student ID in the roster (spelled as the roster has
-    # it), or $null.
-    $v = "$Value".Trim()
+    # it), or $null. A pasted student email works too (ConvertFrom-StudentEmail).
+    $v = if (${function:ConvertFrom-StudentEmail}) { ConvertFrom-StudentEmail $Value } else { "$Value".Trim() }
     if ($v -eq '' -or -not $script:Roster -or -not $script:Roster.ContainsKey($v)) { return $null }
     foreach ($k in $script:Roster.Keys) { if ($k -eq $v) { return @{ Id = [string]$k; Name = [string]$script:Roster[$k] } } }
     return $null

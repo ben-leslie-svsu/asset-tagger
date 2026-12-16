@@ -1442,6 +1442,13 @@ sit right of Find (`lblMatch` is narrower to make room). `AutoCheck` is off:
 a click flips the menu item, whose `CheckedChanged` does the work, and
 `Sync-BulkBox` keeps the box ticked and amber while on.
 
+**Student emails as IDs** (`ConvertFrom-StudentEmail`, `04-Devices.ps1`).
+`id@domain`, `mailto:id@domain` or `<id@domain>` becomes `id` when it is on
+the roster, matches `Test-StudentShape`, or the domain is
+`StudentEmailDomain`; otherwise the text is unchanged. Used by `Find-Student`
+(every scan and typed ID), `Find-RosterStudents` (Student tab search) and
+`Set-Filter` (main Find).
+
 **Today's check-ins (live)** (Reports menu, Ctrl+Shift+H; `Show-LiveCheckIns`,
 `42-LiveCheckIns.ps1`). The check-in partner of the hand-outs window:
 modeless, TopMost, docked bottom-right (`$script:LiveInForm`), opened by
@@ -2087,6 +2094,14 @@ as `data\google-devices.csv` (its age is the file's time), not backed up, and
 used for reports and the list's Google columns. `Set-GoogleCacheDevice` keeps
 a row's `LastUser` when the device it writes came from a look-up without it.
 
+**Status...** (Manage > Device, `DoDevStatusMenu`): a ContextMenuStrip built
+on each click from `Get-DeviceStatusChoices` (the right-click menu's rules:
+Repair, Lost or stolen / Recovered, Broken, Decommission, Back in service;
+greyed when they don't fit, all greyed for an untagged device). A click runs
+`Invoke-DeviceStatusChoice` (`Start-RepairFlow`, `Start-StolenFlow` /
+`Start-RecoveredFlow`, `Request-DeviceCondition`) and refreshes the station
+panel; it returns whether the condition or hand-out changed.
+
 **Recent users** (Manage > Device, `DoDevRecent`): `Get-GoogleRecentUsers
 <deviceId>` reads one Chromebook (`projection=FULL`, `fields=deviceId,
 recentUsers`) and `ConvertTo-RecentUserList` turns `recentUsers` into
@@ -2194,6 +2209,10 @@ Three fleet reports built from the station's own records:
   `Skip` or `Needs`, add-only, last row wins, backed up) through
   `Set-NoDeviceMark`; **Show skipped** passes `-Marked`.
 - `Get-LeaverRows`: devices handed out to IDs no longer on the roster.
+- `Get-InUseNotOutRows -Days` (report `InUseNotOut`, 7 days): ACTIVE devices in the
+  saved copy whose `LastSync` or newest sign-in (`Read-SignInHistory`) is within
+  the window, with no `Issued` student and not in a cart; the issue says what the
+  station has (untagged, condition, spare, never handed out); User = `LastUser`.
 - `Get-NotUsedRows -Days`: devices handed out whose Google `LastSync`
   (active Chromebooks only) or Jamf `LastSeen` is older than `NotUsedDays`
   (14); devices handed out within the window are skipped. The sign-in history

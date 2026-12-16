@@ -1010,7 +1010,8 @@ function Update-MatchLabel {
 }
 
 function Set-Filter([string]$Text) {
-    $script:Filter = "$Text".Trim()
+    # A pasted student email finds the student's devices by ID.
+    $script:Filter = if (${function:ConvertFrom-StudentEmail}) { ConvertFrom-StudentEmail $Text } else { "$Text".Trim() }
     Build-PoolView -Reuse
     Update-MatchLabel
     if ($script:Filter -eq '') { Show-NextRow }

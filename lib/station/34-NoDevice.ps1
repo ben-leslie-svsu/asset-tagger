@@ -169,3 +169,64 @@ function Get-NotUsedRows {
     }
     return @($out | Sort-Object { $_.Seen }, { $_.AssetId })
 }
+
+# ---- Manage > Reports > In use, not handed out
+
+function Get-InUseNotOutRows {
+    <#
+        Active Chromebooks used in the last -Days days - synced with Google,
+        or signed in to (the sign-in history) - that have no student at the
+        station: spares, devices never handed out, ones marked broken or in
+        repair, and ones not tagged here at all. Devices in a cart are left
+        out (a cart is where the station has them). The saved copy only;
+        changes nothing. Filter by school or OU on the Reports tab.
+    #>
+    param($Cache = $null, [int]$Days = 7, [datetime]$Now = [DateTime]::UtcNow)
+    if (-not $Cache) { throw 'No copy of the Chromebook list yet: press Refresh from Google.' }
+    if ($Days -le 0) { $Days = 7 }
+    $cut = $Now.AddDays(-$Days)
+    $parse = {
+        param([string]$s)
+        $x = [datetime]::MinValue
+        if ([datetime]::TryParse($s, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal -bor [Globalization.DateTimeStyles]::AssumeUniversal, [ref]$x)) { return $x }
+        return $null
+    }
+    # The newest sign-in on each serial (32-SignIns.ps1), and who it was.
+    $signed = @{}
+    if (${function:Read-SignInHistory} -and ${function:ConvertFrom-SignInDay}) {
+        foreach ($e in @((Read-SignInHistory).Values)) {
+            if (-not @($e.Days).Count) { continue }
+            $dmax = [int](@($e.Days) | Measure-Object -Maximum).Maximum
+            $k = ConvertTo-SerialKey $e.Serial
+            if (-not $signed.ContainsKey($k) -or $signed[$k].Day -lt $dmax) { $signed[$k] = @{ Day = $dmax; Email = [string]$e.Email } }
+        }
+    }
+    $assetBySerial = @{}; foreach ($a in @($script:AssignedById.Keys)) { $assetBySerial[(ConvertTo-SerialKey $script:AssignedById[$a])] = [string]$a }
+    $out = New-Object System.Collections.ArrayList
+    foreach ($d in @($Cache.Devices)) {
+        if ("$($d.Status)" -ne 'ACTIVE' -or -not "$($d.Serial)") { continue }
+        $k = ConvertTo-SerialKey $d.Serial
+        $a = $assetBySerial[$k]
+        if ($a -and $script:IssuedByAsset.ContainsKey($a)) { continue }
+        if ($a -and $script:CartByAsset -and $script:CartByAsset.ContainsKey($a)) { continue }
+        $sync = & $parse "$($d.LastSync)"
+        $sig = if ($signed.ContainsKey($k)) { (ConvertFrom-SignInDay $signed[$k].Day).ToUniversalTime() } else { $null }
+        $used = $sync; $how = 'synced'
+        if ($sig -and (-not $used -or $sig -gt $used)) { $used = $sig; $how = 'signed in to' }
+        if (-not $used -or $used -lt $cut) { continue }
+        $here = if (-not $a) { 'Not tagged at this station.' }
+                else {
+                    $c = Get-DeviceCondition $a
+                    if ($c) { "$a is $((Get-ConditionLabel $c.Status).ToLowerInvariant()) at the station." }
+                    elseif (Test-SpareDevice $a) { "$a is a spare at the station." }
+                    else { "$a is tagged but has never been handed out." }
+                }
+        $who = if ("$($d.LastUser)") { [string]$d.LastUser } elseif ($signed.ContainsKey($k)) { $signed[$k].Email } else { '' }
+        $ago = [int][Math]::Floor(($Now - $used).TotalDays)
+        $text = "$here Last $how $(if ($ago -le 0) { 'today' } elseif ($ago -eq 1) { 'yesterday' } else { "$ago days ago" })."
+        [void]$out.Add(@{ AssetId = [string]$a; Serial = [string]$d.Serial; Status = [string]$d.Status; Model = [string]$d.Model; OU = [string]$d.OU
+                          Location = [string]$d.Location; User = $who; LastSync = $used.ToString('yyyy-MM-ddTHH:mm:ssZ'); UpdatesTo = [string]$d.AutoUpdateThrough
+                          Issue = $text; Seen = $used.ToString('o') })
+    }
+    return @($out | Sort-Object { $_.Seen } -Descending)
+}
