@@ -145,7 +145,7 @@ function Set-ReportsLayout {
     $u.CacheRefresh.Left = $W - 166
     $u.ReportList.SetBounds(10, 120, $W - 20, $H - 168)
     $u.ReportCount.Top = $H - 38
-    foreach ($b in @($u.ReportOpen, $u.ReportCopy, $u.Export, $u.ToBatch)) { $b.Top = $H - 42 }
+    foreach ($b in @($u.ReportOpen, $u.ReportCopy, $u.Export, $u.ToBatch, $u.ReportSkip)) { if ($b) { $b.Top = $H - 42 } }
 }
 
 function New-ManItem([string[]]$Cells, $Tag) {
@@ -482,6 +482,8 @@ function New-ManageWindow {
     $btnRec = New-ManButton $dlg 'btnRecycle' 'Recycle Chromebooks...' 576 12 156 30
     # Audit a pile (24-Audit.ps1): look each one up, flag what doesn't add up.
     $btnAud = New-ManButton $dlg 'btnAudit' 'Audit devices...' 440 12 128 30
+    # Collection day (35-Collection.ps1): get devices back from a group, with progress.
+    $btnCol = New-ManButton $dlg 'btnCollection' 'Collection day...' 296 12 136 30
 
     $tabs = New-Object System.Windows.Forms.TabControl
     $tabs.Name = 'tabsManage'
@@ -602,7 +604,10 @@ function New-ManageWindow {
     $cboR = New-Object System.Windows.Forms.ComboBox
     $cboR.Name = 'cboReport'; $cboR.DropDownStyle = 'DropDownList'
     $cboR.Location = New-Object System.Drawing.Point(10, 52); $cboR.Size = New-Object System.Drawing.Size(470, 24)
-    foreach ($k in @($script:FleetReports.Keys)) { [void]$cboR.Items.Add([string]$script:FleetReports[$k]) }
+    $cboR.DropDownWidth = 640
+    # Every report, by group (36-ReportsHub.ps1); the Chromebook ones alone before it loads.
+    if (${function:Get-ReportCatalog}) { $cboR.MaxDropDownItems = 30; foreach ($e in @(Get-ReportCatalog)) { [void]$cboR.Items.Add((Format-ReportChoice $e)) } }
+    else { foreach ($k in @($script:FleetReports.Keys)) { [void]$cboR.Items.Add([string]$script:FleetReports[$k]) } }
     $cboR.SelectedIndex = 0
     $pRep.Controls.Add($cboR)
     $lblNum = New-ManLabel $pRep 'Days' 490 56 56
@@ -610,6 +615,11 @@ function New-ManageWindow {
     $numR.Name = 'numReport'; $numR.Minimum = 1; $numR.Maximum = 999; $numR.Value = 30
     $numR.Location = New-Object System.Drawing.Point(548, 52); $numR.Size = New-Object System.Drawing.Size(64, 24)
     $pRep.Controls.Add($numR)
+    # Students without a device: also list the ones marked as not needing one.
+    $chkRm = New-Object System.Windows.Forms.CheckBox
+    $chkRm.Name = 'chkReportMarked'; $chkRm.Text = 'Show skipped'; $chkRm.Visible = $false
+    $chkRm.Location = New-Object System.Drawing.Point(490, 54); $chkRm.Size = New-Object System.Drawing.Size(124, 22)
+    $pRep.Controls.Add($chkRm)
     $bShow = New-ManButton $pRep 'btnReportShow' 'Show' 620 50 80
     # Needs reconciling: the hand-outs and check-ins Google wasn't told about, again.
     $bRetry = New-ManButton $pRep 'btnRetryGoogle' 'Retry Google updates' 706 50 150
@@ -632,18 +642,20 @@ function New-ManageWindow {
     $bOpen = New-ManButton $pRep 'btnReportOpen' 'Open' 316 478 60
     $bCopy = New-ManButton $pRep 'btnReportCopy' 'Copy rows' 382 478 90
     $bExp = New-ManButton $pRep 'btnReportExport' 'Export CSV' 478 478 110
-    $bTo = New-ManButton $pRep 'btnReportToBatch' 'Send to Batch list' 594 478 150
+    $bTo = New-ManButton $pRep 'btnReportToBatch' 'Send to Batch list' 594 478 126
     $bExp.Width = 110; $bTo.Left = 594
+    $bSkip = New-ManButton $pRep 'btnReportSkip' 'Doesn''t need one...' 726 478 130
+    $bSkip.Visible = $false
 
     $script:ManUi = @{
-        Form = $dlg; Who = $who; Google = $btnG; Recycle = $btnRec; AuditAll = $btnAud; Tabs = $tabs; Close = $close
+        Form = $dlg; Who = $who; Google = $btnG; Recycle = $btnRec; AuditAll = $btnAud; Collect = $btnCol; Tabs = $tabs; Close = $close
         Dev = $txtDev; Find = $btnFind; Station = $txtSt; DevStudent = $lnkStu; GoogleDev = $txtGd; GoogleHead = $lblGd; DevResult = $txtDr
         DevUpdate = $bUpd; DevCartIn = $bIn; DevCartOut = $bOut; DevDisable = $bDis; DevReenable = $bRe; DevDeprovision = $bDep; DevWipeUsers = $bWipe; DevReboot = $bBoot; DevMaint = $bMaint; DevTouches = $bTouch; DevRecent = $bRecent
         Carts = $lvC; CartNew = $bNew; CartEdit = $bEdit; CartDelete = $bDel; CartLabels = $bLab; Slots = $lvS; SlotOut = $bSOut
         CartScan = $txtCs; CartSlot = $numS; CartPut = $bPut; Audit = $txtAu; AuditRun = $bAud; AuditClear = $bAuC; CartResult = $txtCr
         List = $txtL; ListCount = $lblN; ListClear = $bClr; Action = $cboA; Run = $bRun; ParamLabel = $lblP; Ou = $txtOu; Cart = $cboC; BatchResult = $txtBr
         CacheLabel = $lblCache; CacheRefresh = $bRef; Report = $cboR; NumLabel = $lblNum; Number = $numR; Show = $bShow; Retry = $bRetry; ReportList = $lvR; ReportCount = $lblRc; Export = $bExp; ToBatch = $bTo
-        ReportFind = $txtRf; ReportPlace = $cboRp; ReportStatus = $cboRs; ReportModel = $cboRm; ReportClear = $bRclr; ReportCopy = $bCopy; ReportOpen = $bOpen
+        ReportMarked = $chkRm; ReportSkip = $bSkip; ReportFind = $txtRf; ReportPlace = $cboRp; ReportStatus = $cboRs; ReportModel = $cboRm; ReportClear = $bRclr; ReportCopy = $bCopy; ReportOpen = $bOpen
         Target = $null; Live = $null; ReportRows = @(); ReportKind = ''; LastExport = ''; ReportItems = @(); ReportSort = $null; ReportFilling = $false
         DevPage = $pDev; BatchPage = $pBat; ReportPage = $pRep; DoLabel = $lblDo; CartPage = $pCart; StuPage = $pStu
     }
@@ -1101,14 +1113,25 @@ function New-ManageWindow {
     $bRun.Add_Click({ & $script:ManUi.DoBatch })
 
     # ---------------- Reports
-    $script:ManUi.ReportKey = { return [string]@($script:FleetReports.Keys)[$script:ManUi.Report.SelectedIndex] }
+    $script:ManUi.ReportEntry = {
+        $i = $script:ManUi.Report.SelectedIndex
+        if (${function:Get-ReportCatalog}) { return @(Get-ReportCatalog)[$i] }
+        return @{ Key = [string]@($script:FleetReports.Keys)[$i]; Type = 'List' }
+    }
+    $script:ManUi.ReportKey = { return [string](& $script:ManUi.ReportEntry).Key }
     $script:ManUi.ShowNumber = {
         $u = $script:ManUi
         $k = & $u.ReportKey
-        $u.Number.Visible = $k -in 'NotSynced', 'EndOfUpdates', 'NeedsAttention'
+        $e = & $u.ReportEntry
+        $u.Number.Visible = $k -in 'NotSynced', 'EndOfUpdates', 'NeedsAttention', 'NotUsed'
         $u.NumLabel.Visible = $u.Number.Visible
         if ($k -in 'NotSynced', 'NeedsAttention') { $u.NumLabel.Text = 'Days'; $u.Number.Value = 30 }
         if ($k -eq 'EndOfUpdates') { $u.NumLabel.Text = 'Months'; $u.Number.Value = 6 }
+        if ($k -eq 'NotUsed') { $u.NumLabel.Text = 'Days'; $u.Number.Value = [Math]::Max(1, [Math]::Min(999, [int]$cfg.NotUsedDays)) }
+        $u.ReportMarked.Visible = ($k -eq 'NoDevice')
+        $u.ReportSkip.Visible = ($k -eq 'NoDevice')
+        # A page, window or export opens; a list shows below.
+        $u.Show.Text = if ($e.Type -eq 'Open') { 'Open' } else { 'Show' }
         $u.Retry.Visible = ($k -eq 'Reconcile')
     }
     $script:ManUi.DoRetry = {
@@ -1142,7 +1165,10 @@ function New-ManageWindow {
         $k = & $u.ReportKey
         $items = [System.Collections.Generic.List[object]]::new()
         try {
+            $e = & $u.ReportEntry
+            if ($e.Type -eq 'Open') { & $e.Run; $u.ReportCount.Text = "Opened: $($e.Title)."; return }
             $opt = $null
+            if ($k -eq 'NoDevice') { $opt = @{ Marked = [bool]$u.ReportMarked.Checked } }
             if ($k -eq 'OtherDevices') {
                 # Asked first: how far back, and how much counts.
                 $opt = Read-OtherDevicesOptions -Owner $u.Form
@@ -1151,6 +1177,7 @@ function New-ManageWindow {
             }
             $rows = @(Get-FleetReport -Kind $k -Cache (Read-GoogleDeviceCache) -Number ([int]$u.Number.Value) -Options $opt)
             $u.ReportRows = $rows; $u.ReportKind = $k
+            if (${function:Set-ReportHeads}) { Set-ReportHeads $u.ReportList $k }
             foreach ($r in $rows) {
                 $sync = if ($r.LastSync -and "$($r.LastSync)".Length -ge 10) { "$($r.LastSync)".Substring(0, 10) } else { '' }
                 $it = New-ManItem @($r.AssetId, $r.Serial, $r.Status, $r.OU, $r.Location, $r.User, $sync, $r.UpdatesTo, $r.Issue, $r.Model) $r
@@ -1194,7 +1221,7 @@ function New-ManageWindow {
             if ($u.ReportSort -and ('AssetTagger.ListSorter' -as [type])) { [void][AssetTagger.ListSorter]::Apply($u.ReportList, $u.ReportSort.Column, $u.ReportSort.Desc) }
         } finally { $u.ReportList.EndUpdate() }
         $all = @($u.ReportItems).Count
-        $what = if ($u.ReportKind -eq 'OtherDevices') { 'student' } else { 'device' }
+        $what = if ($u.ReportKind -in 'OtherDevices', 'NoDevice') { 'student' } else { 'device' }
         $u.ReportCount.Text = if ($show.Count -ne $all) { "Showing $($show.Count) of $all $what$(if ($all -ne 1) { 's' })." } else { "$all $what$(if ($all -ne 1) { 's' })." }
         # How far back the sign-in history goes (32-SignIns.ps1).
         if ($u.ReportKind -eq 'OtherDevices' -and ${function:Get-SignInHistoryNote}) { $u.ReportCount.Text += ' ' + (Get-SignInHistoryNote) }
@@ -1258,6 +1285,33 @@ function New-ManageWindow {
         $u.Tabs.SelectedTab = $u.BatchPage
         $u.BatchResult.Text = "$($lines.Count) devices from the report. Pick an action, then Run on the list."
     }
+    # Students without a device: mark the picked ones as not needing one, or
+    # (all picked already marked) as needing one again (34-NoDevice.ps1).
+    $script:ManUi.DoReportSkip = {
+        $u = $script:ManUi
+        $sel = @($u.ReportList.SelectedItems | ForEach-Object { $_.Tag })
+        if (-not $sel.Count) { $u.ReportCount.Text = 'Pick the students first (Ctrl+click or Shift+click for several).'; return }
+        $ids = @($sel | ForEach-Object { [string]$_.User })
+        if (@($sel | Where-Object { $_.Status -eq "Doesn't need one" }).Count -eq $sel.Count) {
+            $n = Set-NoDeviceMark -StudentId $ids -Clear
+            $msg = "$n marked as needing a device again."
+        } else {
+            $why = Read-NoDeviceReason -Count $ids.Count -Owner $u.Form
+            if (-not $why) { return }
+            $n = Set-NoDeviceMark -StudentId $ids -Reason $why
+            $msg = "$n marked as not needing a device."
+        }
+        & $u.DoReport
+        $u.ReportCount.Text += " $msg"
+    }
+    $script:ManUi.SkipText = {
+        $u = $script:ManUi
+        $sel = @($u.ReportList.SelectedItems | ForEach-Object { $_.Tag })
+        $u.ReportSkip.Text = if ($sel.Count -and @($sel | Where-Object { $_.Status -eq "Doesn't need one" }).Count -eq $sel.Count) { 'Needs one again' } else { "Doesn't need one..." }
+    }
+    $bSkip.Add_Click({ & $script:ManUi.DoReportSkip })
+    $lvR.Add_SelectedIndexChanged({ if ($script:ManUi.ReportKind -eq 'NoDevice') { & $script:ManUi.SkipText } })
+    $chkRm.Add_CheckedChanged({ if ($script:ManUi.ReportKind -eq 'NoDevice' -and (& $script:ManUi.ReportKey) -eq 'NoDevice') { & $script:ManUi.DoReport } })
     $cboR.Add_SelectedIndexChanged({ & $script:ManUi.ShowNumber })
     $bRef.Add_Click({ & $script:ManUi.DoRefreshCache })
     $bShow.Add_Click({ & $script:ManUi.DoReport })
@@ -1285,6 +1339,10 @@ function New-ManageWindow {
     })
     $btnAud.Add_Click({
         Show-AuditWindow -Owner $script:ManUi.Form
+        & $script:ManUi.Refresh
+    })
+    $btnCol.Add_Click({
+        $null = Show-CollectionWindow -Owner $script:ManUi.Form
         & $script:ManUi.Refresh
     })
 
@@ -1364,13 +1422,15 @@ function Initialize-ManageHost {
     # starts here rather than in the top row; Hand out or Check in leaves it.
     $u.TagNew = New-ManButton $pnlManage 'btnTagNew' 'Tag new devices' 0 12 144 30
     $u.TagNew.Add_Click({ Start-TagNewDevices })
-    foreach ($c in @($u.Who, $u.Google, $u.Recycle, $u.AuditAll, $u.Tabs)) { $pnlManage.Controls.Add($c) }
+    foreach ($c in @($u.Who, $u.Google, $u.Recycle, $u.AuditAll, $u.Collect, $u.Tabs)) { $pnlManage.Controls.Add($c) }
     $tip = New-Object System.Windows.Forms.ToolTip
     $tip.SetToolTip($u.Recycle, 'Recycle Chromebooks: disable or deprovision a scanned pile in Google.')
     $tip.SetToolTip($u.AuditAll, 'Audit devices: scan a pile, look each one up and flag what doesn''t add up.')
+    $tip.SetToolTip($u.Collect, 'Collection day: get devices back from grades or homerooms, with live progress and a still-out list.')
     $tip.SetToolTip($u.TagNew, 'Tag new devices: print asset labels for new boxes. Hand out (F2) or Check in (F3) goes back.')
     $u.Recycle.Text = 'Recycle...'; $u.Recycle.Width = 108
     $u.AuditAll.Text = 'Audit...'; $u.AuditAll.Width = 96
+    $u.Collect.Text = 'Collection...'; $u.Collect.Width = 112
     $w = $pnlManage.ClientSize.Width; $h = $pnlManage.ClientSize.Height
     $u.Google.Location = New-Object System.Drawing.Point(($w - 12 - $u.Google.Width), 12)
     $u.Google.Anchor = 'Top,Right'
@@ -1378,7 +1438,9 @@ function Initialize-ManageHost {
     $u.Recycle.Anchor = 'Top,Right'
     $u.AuditAll.Location = New-Object System.Drawing.Point(($u.Recycle.Left - 8 - $u.AuditAll.Width), 12)
     $u.AuditAll.Anchor = 'Top,Right'
-    $u.TagNew.Location = New-Object System.Drawing.Point(($u.AuditAll.Left - 8 - $u.TagNew.Width), 12)
+    $u.Collect.Location = New-Object System.Drawing.Point(($u.AuditAll.Left - 8 - $u.Collect.Width), 12)
+    $u.Collect.Anchor = 'Top,Right'
+    $u.TagNew.Location = New-Object System.Drawing.Point(($u.Collect.Left - 8 - $u.TagNew.Width), 12)
     $u.TagNew.Anchor = 'Top,Right'
     $u.Who.Location = New-Object System.Drawing.Point(12, 12)
     $u.Who.Width = $u.TagNew.Left - 24
@@ -1399,10 +1461,10 @@ function Initialize-ManageHost {
             [AssetTagger.Skin]::List($u.ReportList, 28, 2, 0, $script:FontId)
             # A flat tab bar in place of Windows' raised tabs (08b-Theme.ps1).
             $u.TabStrip = [AssetTagger.Skin]::FlatTabs($u.Tabs)
-            # Audit..., Recycle... and Tag new devices sit at the right of the
+            # Collection..., Audit..., Recycle... and Tag new devices sit at the right of the
             # tab bar, in line with the tabs; the sign-in line gets the top row.
             $x = $u.TabStrip.ClientSize.Width - 8
-            foreach ($b in @($u.TagNew, $u.Recycle, $u.AuditAll)) {
+            foreach ($b in @($u.TagNew, $u.Recycle, $u.AuditAll, $u.Collect)) {
                 $u.TabStrip.Controls.Add($b)
                 $x -= $b.Width
                 $b.SetBounds($x, 5, $b.Width, 30)
@@ -1529,7 +1591,7 @@ function Show-ManagePopup {
     $keep = $script:ManUi
     $u = New-ManageWindow
     $u.Popup = $true
-    $u.Recycle.Visible = $false; $u.AuditAll.Visible = $false
+    $u.Recycle.Visible = $false; $u.AuditAll.Visible = $false; $u.Collect.Visible = $false
     if ($script:ThemeReady) { try { $u.TabStrip = [AssetTagger.Skin]::FlatTabs($u.Tabs) } catch { } }
     & $u.Refresh
     Show-ManageTarget $u $Kind $Value

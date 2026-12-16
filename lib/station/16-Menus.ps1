@@ -151,6 +151,16 @@ $miRepair.Add_Click({
     Reset-Input
 })
 [void]$cmPool.Items.Add($miRepair)
+# Mark stolen / Recovered (33-Stolen.ps1, loaded later: looked up when clicked).
+$miStolen = New-Object System.Windows.Forms.ToolStripMenuItem 'Mark stolen...'
+$miStolen.Add_Click({
+    $id = Get-SelectedTaggedId
+    if (-not $id) { Set-Status 'MARK STOLEN' 'Select a tagged device in the list first.' 'info'; return }
+    $c = Get-DeviceCondition $id
+    if ($c -and $c.Status -eq 'Stolen') { $null = Start-RecoveredFlow -AssetId $id -Owner $form } else { $null = Start-StolenFlow -AssetId $id -Owner $form }
+    Reset-Input
+})
+[void]$cmPool.Items.Add($miStolen)
 [void]$cmPool.Items.Add($miRetire)
 [void]$cmPool.Items.Add($miService)
 $miVoidReturn = New-Object System.Windows.Forms.ToolStripMenuItem 'Void its last check-in...'
@@ -199,7 +209,9 @@ $cmPool.Add_Opening({
     $free = [bool]$tid -and -not $held
     $miBroken.Enabled = $free -and -not $cond
     $miRetire.Enabled = $free -and -not ($cond -and $cond.Status -eq 'Decommissioned')
-    $miService.Enabled = $free -and [bool]$cond
+    $miService.Enabled = $free -and [bool]$cond -and $cond.Status -ne 'Stolen'
+    $miStolen.Enabled = [bool]$tid
+    $miStolen.Text = if ($cond -and $cond.Status -eq 'Stolen') { 'Recovered (was stolen)...' } elseif ($held) { 'Mark stolen... (checks it in first)' } else { 'Mark stolen...' }
     $miBroken.Text = if ($held) { 'Mark broken... (check it in first)' } else { 'Mark broken...' }
     $miRetire.Text = if ($held) { 'Decommission... (check it in first)' } else { 'Decommission...' }
     $vu = if ($tid -and -not $held) { Get-ReturnUndo $tid } else { $null }
@@ -367,51 +379,131 @@ function Show-RestoreDialog {
     return $safety
 }
 
+function Get-SettingsLines($Value) {
+    # A list setting as the lines of a box (one per line).
+    return (@($Value | ForEach-Object { "$_".Trim() } | Where-Object { $_ }) -join "`r`n")
+}
+
+function ConvertFrom-SettingsLines([string]$Text) {
+    return @("$Text" -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+}
+
 function Show-StationSettings {
-    # Setup > Station settings...: the station-wide settings that used to need
-    # config.json edited by hand. Label and printer settings are in Labels....
-    # -Test (self-test) gets the built window, never shown; its result is used.
+    # Setup > Station settings...: every station-wide setting, in tabs, so
+    # config.json needn't be edited by hand. Label and printer settings are
+    # in Labels.... -Test (self-test) gets the built window, never shown; its
+    # result is used. Find a control with $dlg.Controls.Find(name, $true).
     param($Owner = $form, [scriptblock]$Test = $null)
-    $dlg = New-SmallDialog 'Station settings' 520 340
-    $chkDry = Add-DialogControl $dlg 'CheckBox' 'chkDryRun' 'Practice mode (dry run): nothing prints and nothing is recorded' 14 14 492 24
-    $chkDry.Checked = [bool]$cfg.DryRun
-    $l1 = Add-DialogControl $dlg 'Label' '' 'Off-PC backup folder: a Google Drive or OneDrive folder, or a share. Empty: copies stay on this PC only.' 14 52 492 34
-    $txtBk = Add-DialogControl $dlg 'TextBox' 'txtBackupFolder' '' 14 90 400 24
+    $dlg = New-SmallDialog 'Station settings' 580 500
+    $tabs = Add-DialogControl $dlg 'TabControl' 'tabSettings' '' 10 10 560 430
+    $pGen = New-Object System.Windows.Forms.TabPage 'General'; $pHand = New-Object System.Windows.Forms.TabPage 'Hand out and check in'
+    $pGoo = New-Object System.Windows.Forms.TabPage 'Google'; $pRep = New-Object System.Windows.Forms.TabPage 'Reports'
+    foreach ($p in @($pGen, $pHand, $pGoo, $pRep)) { $p.UseVisualStyleBackColor = $true; [void]$tabs.TabPages.Add($p) }
+    $num = {
+        param($Page, [string]$Name, [string]$Text, [int]$Y, [int]$Min, [int]$Max, $Value)
+        $null = Add-DialogControl $Page 'Label' '' $Text 12 ($Y + 3) 410 22
+        $n = Add-DialogControl $Page 'NumericUpDown' $Name '' 430 $Y 96 24
+        $n.Minimum = $Min; $n.Maximum = $Max
+        $v = 0; [void][int]::TryParse("$Value", [ref]$v)
+        $n.Value = [Math]::Max($Min, [Math]::Min($Max, $v))
+        return $n
+    }
+    $chk = {
+        param($Page, [string]$Name, [string]$Text, [int]$Y, $Value)
+        $c = Add-DialogControl $Page 'CheckBox' $Name $Text 12 $Y 516 24
+        $c.Checked = [bool]$Value
+        return $c
+    }
+
+    # ---- General
+    $chkDry = & $chk $pGen 'chkDryRun' 'Practice mode (dry run): nothing prints and nothing is recorded' 12 $cfg.DryRun
+    $null = Add-DialogControl $pGen 'Label' '' 'Off-PC backup folder: a Google Drive or OneDrive folder, or a share. Empty: copies stay on this PC only.' 12 46 516 34
+    $txtBk = Add-DialogControl $pGen 'TextBox' 'txtBackupFolder' '' 12 82 420 24
     $txtBk.Text = [string]$cfg.BackupFolder
-    $btnBrowse = Add-DialogControl $dlg 'Button' 'btnBrowse' 'Browse...' 420 88 86 28
+    $btnBrowse = Add-DialogControl $pGen 'Button' 'btnBrowse' 'Browse...' 440 80 86 28
+    $btnBrowse.Tag = $txtBk
     $btnBrowse.Add_Click({
+        $box = $this.Tag
         $fb = New-Object System.Windows.Forms.FolderBrowserDialog
         $fb.Description = 'Folder for the off-PC backups (a folder for this PC is made inside it)'
-        if ($txtBk.Text -and (Test-Path -LiteralPath ([Environment]::ExpandEnvironmentVariables($txtBk.Text)))) { $fb.SelectedPath = [Environment]::ExpandEnvironmentVariables($txtBk.Text) }
-        if ($fb.ShowDialog($dlg) -eq [System.Windows.Forms.DialogResult]::OK) { $txtBk.Text = $fb.SelectedPath }
+        if ($box.Text -and (Test-Path -LiteralPath ([Environment]::ExpandEnvironmentVariables($box.Text)))) { $fb.SelectedPath = [Environment]::ExpandEnvironmentVariables($box.Text) }
+        if ($fb.ShowDialog($this.FindForm()) -eq [System.Windows.Forms.DialogResult]::OK) { $box.Text = $fb.SelectedPath }
         $fb.Dispose()
     })
-    $null = Add-DialogControl $dlg 'Label' '' 'Warn when this many asset IDs or fewer are left:' 14 136 340 22
-    $numLow = Add-DialogControl $dlg 'NumericUpDown' 'numLowStock' '' 420 134 86 24
-    $numLow.Minimum = 0; $numLow.Maximum = 100000
-    $numLow.Value = [Math]::Max(0, [Math]::Min(100000, [int]$cfg.LowStockWarning))
-    $null = Add-DialogControl $dlg 'Label' '' 'Retry devices Google could not update every (minutes, 0 = off):' 14 172 400 22
-    $numRetry = Add-DialogControl $dlg 'NumericUpDown' 'numGoogleRetry' '' 420 170 86 24
-    $numRetry.Minimum = 0; $numRetry.Maximum = 1440
-    $numRetry.Value = [Math]::Max(0, [Math]::Min(1440, [int]$cfg.GoogleRetryMinutes))
-    $null = Add-DialogControl $dlg 'Label' '' 'Saved in config.json and used straight away.' 14 220 492 22
-    $ok = Add-DialogControl $dlg 'Button' 'btnSave' 'Save' 298 294 100 32
+    $numEvery = & $num $pGen 'numBackupEvery' 'Back up every (minutes, when something changed):' 124 1 1440 $cfg.BackupEveryMinutes
+    $numKeep = & $num $pGen 'numBackupKeep' 'Copies kept on this PC:' 158 1 1000 $cfg.BackupKeep
+    $numKeepDays = & $num $pGen 'numBackupKeepDays' 'Also keep the last copy of each day for (days, 0 = off):' 192 0 3650 $cfg.BackupKeepDays
+    $numLow = & $num $pGen 'numLowStock' 'Warn when this many asset IDs or fewer are left:' 226 0 100000 $cfg.LowStockWarning
+
+    # ---- Hand out and check in
+    $numHold = & $num $pHand 'numStudentHold' 'A scanned student waits for their device (seconds):' 12 10 3600 $cfg.StudentHoldSeconds
+    $chkLabel = & $chk $pHand 'chkPrintStudentLabel' 'Print a student label with every hand-out' 46 $cfg.PrintStudentLabel
+    $chkAsk = & $chk $pHand 'chkAskReason' 'Check in: ask why each device came back' 74 $cfg.AskCheckInReason
+    $null = Add-DialogControl $pHand 'Label' '' 'Reasons offered at check-in (one per line; any other can be typed):' 12 106 516 20
+    $txtReasons = Add-DialogControl $pHand 'TextBox' 'txtCheckInReasons' '' 12 128 516 104
+    $txtReasons.Multiline = $true; $txtReasons.ScrollBars = 'Vertical'; $txtReasons.Text = Get-SettingsLines $cfg.CheckInReasons
+    $null = Add-DialogControl $pHand 'Label' '' 'A reason with one of these words offers Send for repair (one per line):' 12 240 516 20
+    $txtWords = Add-DialogControl $pHand 'TextBox' 'txtRepairWords' '' 12 262 516 64
+    $txtWords.Multiline = $true; $txtWords.ScrollBars = 'Vertical'; $txtWords.Text = Get-SettingsLines $cfg.MaintenanceReasonWords
+    $null = Add-DialogControl $pHand 'Label' '' 'Helpdesk ticket link, with {ticket} for the number (empty: no link):' 12 334 516 20
+    $txtUrl = Add-DialogControl $pHand 'TextBox' 'txtTicketUrl' '' 12 356 516 24
+    $txtUrl.Text = if ($cfg.Contains('HelpdeskTicketUrl')) { [string]$cfg.HelpdeskTicketUrl } else { [string]$script:DefaultTicketUrl }
+
+    # ---- Google
+    $chkUpd = & $chk $pGoo 'chkUpdateGoogle' 'Update Google with each hand-out and check-in' 12 $cfg.UpdateGoogleOnHandOut
+    $numRetry = & $num $pGoo 'numGoogleRetry' 'Retry devices Google could not update every (minutes, 0 = off):' 44 0 1440 $cfg.GoogleRetryMinutes
+    $numAuto = & $num $pGoo 'numAutoRefresh' 'Read the Chromebook list again once it is this old (hours, 0 = off):' 78 0 168 $cfg.AutoRefreshHours
+    $numRecycle = & $num $pGoo 'numRecycleDays' 'Recycle: hold Chromebooks used in the last (days, 0 = off):' 112 0 365 $cfg.RecycleRecentDays
+    $null = Add-DialogControl $pGoo 'Label' '' 'Students'' Google accounts are <student ID>@ this domain (empty: the domain of the Google Admin sign-in):' 12 148 516 34
+    $txtDom = Add-DialogControl $pGoo 'TextBox' 'txtStudentDomain' '' 12 184 300 24
+    $txtDom.Text = [string]$cfg.StudentEmailDomain
+
+    # ---- Reports
+    $numHist = & $num $pRep 'numHistoryDays' 'Keep sign-in history for (days):' 12 7 365 $cfg.SignInHistoryDays
+    $numUnused = & $num $pRep 'numNotUsedDays' 'Not used: handed-out devices not used in (days, to start):' 46 1 365 $cfg.NotUsedDays
+    $null = Add-DialogControl $pRep 'Label' '' 'Sign-in history is kept on this PC only. Shorter keeps less; days already older are dropped at the next refresh.' 12 84 516 40
+
+    $null = Add-DialogControl $dlg 'Label' '' 'Saved in config.json and used straight away.' 12 452 300 22
+    $ok = Add-DialogControl $dlg 'Button' 'btnSave' 'Save' 362 452 100 32
     $ok.DialogResult = [System.Windows.Forms.DialogResult]::OK
-    $cancel = Add-DialogControl $dlg 'Button' 'btnCancel' 'Cancel' 406 294 100 32
+    $cancel = Add-DialogControl $dlg 'Button' 'btnCancel' 'Cancel' 470 452 100 32
     $cancel.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
-    $dlg.AcceptButton = $ok; $dlg.CancelButton = $cancel
+    $dlg.AcceptButton = $null; $dlg.CancelButton = $cancel
     try {
         if ($Test) { $null = $dlg.Handle; $res = & $Test $dlg }
         else { $res = $dlg.ShowDialog($Owner) }
         if ($res -ne [System.Windows.Forms.DialogResult]::OK) { return $false }
+        $dom = "$($txtDom.Text)".Trim().TrimStart('@')
+        if ($dom -and $dom -notmatch '^[A-Za-z0-9.-]+\.[A-Za-z]{2,}$') { Set-Status 'SETTINGS NOT SAVED' "'$dom' isn't a domain (like school.org). Nothing was changed." 'error'; return $false }
+        $url = "$($txtUrl.Text)".Trim()
+        if ($url -and ($url -notmatch '^https?://' -or $url -notlike '*{ticket}*')) { Set-Status 'SETTINGS NOT SAVED' 'The helpdesk ticket link must start with http:// or https:// and have {ticket} in it. Nothing was changed.' 'error'; return $false }
+        $reasons = ConvertFrom-SettingsLines $txtReasons.Text
         $wasDry = [bool]$cfg.DryRun
         $cfg['DryRun'] = [bool]$chkDry.Checked
         $cfg['BackupFolder'] = "$($txtBk.Text)".Trim()
+        $cfg['BackupEveryMinutes'] = [int]$numEvery.Value
+        $cfg['BackupKeep'] = [int]$numKeep.Value
+        $cfg['BackupKeepDays'] = [int]$numKeepDays.Value
         $cfg['LowStockWarning'] = [int]$numLow.Value
+        $cfg['StudentHoldSeconds'] = [int]$numHold.Value
+        $cfg['AskCheckInReason'] = [bool]$chkAsk.Checked
+        if ($reasons.Count) { $cfg['CheckInReasons'] = $reasons }
+        $cfg['MaintenanceReasonWords'] = @(ConvertFrom-SettingsLines $txtWords.Text)
+        $cfg['HelpdeskTicketUrl'] = $url
         $cfg['GoogleRetryMinutes'] = [int]$numRetry.Value
+        $cfg['AutoRefreshHours'] = [int]$numAuto.Value
+        $cfg['RecycleRecentDays'] = [int]$numRecycle.Value
+        $cfg['StudentEmailDomain'] = $dom
+        $cfg['SignInHistoryDays'] = [int]$numHist.Value
+        $cfg['NotUsedDays'] = [int]$numUnused.Value
+        $label = [bool]$chkLabel.Checked; $upd = [bool]$chkUpd.Checked
     } finally { $dlg.Dispose() }
     try { Save-Config }
     catch { Set-Status 'SETTINGS NOT SAVED' "$($_.Exception.Message)" 'error'; return $false }
+    # The two with their own boxes on the main window go through their setters.
+    if (${function:Set-StudentLabelPrinting}) { Set-StudentLabelPrinting $label }
+    if ($miUpdateGoogle -and [bool]$miUpdateGoogle.Checked -ne $upd) { $miUpdateGoogle.Checked = $upd }
+    elseif (-not $miUpdateGoogle -and ${function:Set-GoogleUpdating}) { Set-GoogleUpdating $upd }
     # Off-PC copy owed to a newly set folder: the next timed check sends it.
     $script:Backup.LastRemote = $null; $script:Backup.RemoteError = ''
     if (${function:Update-BackupLabel}) { Update-BackupLabel }
@@ -421,7 +513,6 @@ function Show-StationSettings {
     else { Set-Status 'SETTINGS SAVED' 'Station settings saved.' 'ok' }
     return $true
 }
-
 function Show-KeyboardShortcuts {
     $text = @(
         'Ctrl+I    Import asset IDs'

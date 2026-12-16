@@ -91,12 +91,11 @@ closing the window, or a power cut, loses nothing.</p>
       Import student roster..., <a href="#syncstudents">Sync students from Google...</a>, <a href="#sheets">Student barcode sheets...</a>,
       Import existing devices..., <a href="#adddevice">Add an existing device...</a>, Back up now,
       <a href="#restore">Restore from a backup...</a>, Open the station folder, Exit</td></tr>
-    <tr><td><strong>Reports</strong></td><td><a href="#audit">Audit devices (scan a pile)...</a>, Assignment report (<kbd>Ctrl</kbd>+<kbd>P</kbd>), Check-up report...
-      (<kbd>Ctrl</kbd>+<kbd>K</kbd>), Check the records..., <a href="#livelist">Today's hand-outs (live)</a> (<kbd>Ctrl</kbd>+<kbd>H</kbd>),
-      <a href="#gradereport">Grade report...</a>, <a href="#studenthistory">Student device history...</a>,
-      <a href="#touches">Maintenance and touches...</a>,
-      <a href="#manage-reports">Chromebook reports (Manage)...</a>, <a href="#manage">Manage Chromebooks</a> (<kbd>Ctrl</kbd>+<kbd>M</kbd>),
-      Export for the asset system (serial, asset ID) (<kbd>Ctrl</kbd>+<kbd>E</kbd>), Export the list as shown</td></tr>
+    <tr><td><strong>Reports</strong></td><td><a href="#manage-reports">All reports (Manage &gt; Reports)...</a> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd>),
+      then the ones with shortcuts: Assignment report (<kbd>Ctrl</kbd>+<kbd>P</kbd>), Check-up report... (<kbd>Ctrl</kbd>+<kbd>K</kbd>),
+      <a href="#livelist">Today's hand-outs (live)</a> (<kbd>Ctrl</kbd>+<kbd>H</kbd>),
+      Export for the asset system (serial, asset ID) (<kbd>Ctrl</kbd>+<kbd>E</kbd>), and <a href="#manage">Manage Chromebooks</a> (<kbd>Ctrl</kbd>+<kbd>M</kbd>).
+      Every other report is in the one list on Manage's Reports tab.</td></tr>
     <tr><td><strong>Fix</strong></td><td>Reprint a label... (<kbd>Ctrl</kbd>+<kbd>R</kbd>), Void last,
       <a href="#mistakes">Undo last hand-out, Undo last check-in, Void a check-in...</a>, <a href="#undoimport">Undo last import...</a>, Reassign or untag an asset ID... (asset IDs shouldn't be reused, so this one is only in the menu)</td></tr>
     <tr><td><strong>Setup</strong></td><td>Labels... (<kbd>Ctrl</kbd>+<kbd>L</kbd>), Students... (<kbd>Ctrl</kbd>+<kbd>T</kbd>),
@@ -126,13 +125,23 @@ Student tab, and <kbd>Enter</kbd> looks a device up. A button with a shortcut sh
 right. <strong>Help &rarr; Keyboard shortcuts</strong> shows the same list.</p>
 <h4 id="settings">Station settings</h4>
 <p><strong>Setup &rarr; Station settings...</strong> holds the settings that used to need <code>config.json</code>
-edited by hand. They are saved and used straight away, with no restart:</p>
+edited by hand, in four tabs. They are saved and used straight away, with no restart. (Label and printer settings
+are in <strong>Labels...</strong>.)</p>
 <ul>
-  <li><strong>Practice mode (dry run)</strong>: nothing prints and nothing is recorded, so scanning to try things uses
-      no asset IDs. The banner says <strong>DRY RUN MODE</strong> while it's on. Untick it to tag for real.</li>
-  <li><strong>Off-PC backup folder</strong>: see <a href="#backups">Backups</a>. <span class="btn">Browse...</span> picks it.</li>
-  <li><strong>Warn when this many asset IDs or fewer are left</strong>: the counters turn red at this number.</li>
-  <li><strong>Retry devices Google could not update every ... minutes</strong>: see <a href="#updategoogle">Update Google</a>; 0 turns it off.</li>
+  <li><strong>General</strong>: <em>Practice mode (dry run)</em> - nothing prints and nothing is recorded, so scanning to
+      try things uses no asset IDs (the banner says <strong>DRY RUN MODE</strong> while it's on); the
+      <em>off-PC backup folder</em> (see <a href="#backups">Backups</a>; <span class="btn">Browse...</span> picks it), how
+      often to back up and how many backups to keep; and <em>warn when this many asset IDs or fewer are left</em> (the
+      counters turn red at this number).</li>
+  <li><strong>Hand out and check in</strong>: how long a scanned student is held, printing a
+      <a href="#studentlabel">student label</a> with every hand-out, asking for a reason at check-in, the check-in
+      reasons to pick from (one a line), the words in a reason that mean it needs repair (one a line), and the helpdesk
+      ticket link (it must contain <code>{ticket}</code>).</li>
+  <li><strong>Google</strong>: <a href="#updategoogle">Update Google</a> with each hand-out and check-in, how often to
+      retry devices Google could not update (0 turns it off), how old the <a href="#manage-reports">Chromebook copy</a>
+      gets before the daily refresh (0 turns it off), the Recycle days, and the students' email domain.</li>
+  <li><strong>Reports</strong>: how many days of sign-in history to keep, and how many days without use count for
+      <a href="#manage-reports">Not used</a> (14).</li>
 </ul>
 <p>From the top down: <span class="btn">Hand out</span>, <span class="btn">Check in</span> and
 <a href="#manage"><span class="btn">Manage</span></a> (Manage swaps everything below the top row for its tabs).
@@ -688,7 +697,16 @@ picked as the next free device. Its records and history are kept.</p>
 <p>You can do the same later, for any device nobody has: right-click its row and choose <strong>Mark broken...</strong> or
 <strong>Decommission...</strong>, or use the buttons at the bottom of the device window. When a broken device has been
 repaired (or something was marked by mistake), right-click it and choose <strong>Back in service as a spare...</strong>.</p>
-<p>A device a student still has can't be marked: check it in first. Type <code>broken</code>,
+<p id="stolen"><strong>Stolen.</strong> Right-click a device &rarr; <strong>Mark stolen...</strong>. Say what happened
+(pick one or type it), add a police report number if there is one, and for a Chromebook tick <em>Disable it in
+Google</em> if you want it locked. If a student has it, it is checked in from them first (the reason is
+<em>Stolen: ...</em>, so it shows in their history). The row turns <strong>red</strong>, it can't be handed out, and
+<strong>whenever it is scanned again, in any mode, the banner says REPORTED STOLEN</strong> with when and who marked
+it - nothing else happens. If it turns up, press <span class="btn">Recovered...</span> on that banner (or right-click
+&rarr; <strong>Recovered (was stolen)...</strong>): it becomes a spare again and, if it was disabled in Google, it is
+turned back on. Each step is a <a href="#touches">touch</a>. Stolen doesn't send any command to the device (no Jamf
+Lost Mode).</p>
+<p>A device a student still has can't be marked broken: check it in first. Type <code>broken</code>,
 <code>decommissioned</code>, <code>spare</code> or <code>not collected</code> in Find to list them. The counts are along
 the bottom (<strong>Spares</strong>, <strong>Not collected</strong>, <strong>Out of service</strong>) and in the
 assignment report.</p>
@@ -1032,14 +1050,19 @@ are waiting.</p>
       Print it or save it as a PDF.</li>
   <li><strong>Reports &rarr; Export for the asset system (serial, asset ID)</strong> saves a two-column file (serial, asset number) for importing into the
       asset system.</li>
-  <li><strong>Reports &rarr; Export the list as shown</strong> saves the main list as it is on screen - the rows the search
+  <li><strong>Export the list as shown</strong> (Manage &rarr; Reports, under Exports) saves the main list as it is on screen - the rows the search
       box shows, in the order you sorted, with the columns that are open (Issued to and the Google columns too) - in
       <code>data\exports\</code> and opens it. For example: search a school's name in Check in, sort by Issued to, then
       export. It holds students' names, so it stays on this PC.</li>
 </ul>
 <p>Both make a new dated file each time and never overwrite an old one. Both reflect what is current: a voided
 device is left out of the export and listed separately in the report.</p>
-<p>The <strong>Reports</strong> menu also has:</p>
+<p><strong>Every report is in one place:</strong> <strong>Reports &rarr; All reports (Manage &gt; Reports)...</strong>
+(<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd>) opens Manage's <a href="#manage-reports">Reports</a> tab, where the picker
+lists them all by group: Students, Devices, Chromebooks in Google, Work log and Exports. Reports that are a list show
+there; the others (a page or a window, such as the Grade report or Audit devices) say <em>Open</em> and open as before.
+The Reports menu keeps only the ones with keyboard shortcuts.</p>
+<p>These are worth knowing:</p>
 <ul>
   <li><strong>Check-up report...</strong> - run it whenever you want. Pick the dates (today by default) and it opens a
       page showing every device that is out now (with how many days), open exceptions (red rows), devices that were
@@ -1049,7 +1072,6 @@ device is left out of the export and listed separately in the report.</p>
       reprints, voids and untags, and exceptions, each with its reason.</li>
   <li><strong>Check the records...</strong> - see the record check below.</li>
   <li><strong>Today's hand-outs (live)</strong> - see <a href="#livelist">Today's hand-outs (live list)</a>.</li>
-  <li><strong>Chromebook reports (Manage)...</strong> - opens Manage on its <a href="#manage-reports">Reports</a> tab.</li>
 </ul>
 <h3 id="gradereport">Grade report</h3>
 <p><strong>Reports &rarr; Grade report...</strong> lists each grade with how many students it has, how many have a device
@@ -1121,6 +1143,28 @@ takes two scans: its <strong>asset tag</strong>, then the <strong>serial number 
 <p>The saved audit has a <em>LabelCheck</em> column (OK, or WRONG and the tag), Look up again keeps the wrong-label
 flag, and the printable page counts the labels checked and how many were wrong. Untick the box to go back to one scan
 per device.</p>
+<h3 id="collection">Collection day</h3>
+<p>For getting devices back from a group - the end of the year, or old devices after a new hand-out. Open it from
+Manage (<span class="btn">Collection...</span> on the tab bar) or Manage &rarr; Reports &rarr; <em>Work log: Collection
+day</em>.</p>
+<ol>
+  <li>Pick who is expected: <strong>Grades</strong> or <strong>Homerooms</strong> (tick them), <strong>Old devices still
+      out</strong> (the older device of every student who has two, and every device a <a href="#bulkswap">bulk swap</a>
+      left Not collected), or <strong>Everyone with a device</strong>. Give it a name and pick the check-in reason
+      (<em>End of the school year</em> to start), then <span class="btn">Start</span>. The list of who is expected is fixed
+      now.</li>
+  <li>Scan each device as it comes in - no student card. A device handed out is checked in with that reason (and
+      Google is told, as for any check-in); a Not collected device becomes a spare. The big line counts them:
+      <em>142 of 310 back (45%), 168 still out</em>, and the list below shows Expected, Back and Still out for each grade
+      and homeroom.</li>
+  <li>A device that's damaged: scan it, then <span class="btn">Damaged...</span> marks it broken. Scanned the wrong one?
+      <span class="btn">Undo last</span>.</li>
+  <li><span class="btn">Still out (page)</span> opens a page of who hasn't returned theirs, by grade and homeroom, to give
+      teachers. It holds names, so it stays on this PC (<code>data\reports\</code>).</li>
+</ol>
+<p>A device not on the list is still checked in (the banner says so); one already in changes nothing; a stolen one
+says <em>REPORTED STOLEN</em>. Progress comes from the records, so a device checked in some other way counts too. Close
+the window whenever you like and pick <em>Carry on: ...</em> next time to pick up where you left off.</p>
 <h3 id="touches">Maintenance and touches</h3>
 <p><strong>Log maintenance...</strong> records work done on a device: pick what was done (cleaned, inspected, screen,
 keyboard or battery replaced, charging port, hinge or case, powerwashed, sent for or back from repair, other), type the
@@ -1164,7 +1208,7 @@ tagging and printing labels. It works like a fourth mode. The Manage button turn
 the banner, scan box and list. To go back, click <span class="btn">Hand out</span> or <span class="btn">Check in</span>
 (or press <kbd>F2</kbd> or <kbd>F3</kbd>), or <span class="btn">Manage</span> again. The tabs keep what they showed,
 so a list or report is still there next time. <kbd>Ctrl</kbd>+<kbd>1</kbd> to <kbd>Ctrl</kbd>+<kbd>6</kbd> open the
-tabs. At the right of the tab bar are <span class="btn">Audit...</span>, <span class="btn">Recycle...</span> and
+tabs. At the right of the tab bar are <a href="#collection"><span class="btn">Collection...</span></a>, <span class="btn">Audit...</span>, <span class="btn">Recycle...</span> and
 <span class="btn">Tag new devices</span>; the Google sign-in line and button keep the row above.</p>
 <p>The tabs are along the top (Device, Student, Carts, Batch, Reports, Repairs); the open one is dark with a blue line under it.
 In the lists, statuses show as coloured labels (green: has it, active; amber: someone else has it; red: disabled or
@@ -1414,6 +1458,20 @@ scanning and Manage is closed, a little at a time, so a scan never waits long. W
       enrolled, or in an OU outside your schools).</li>
   <li><strong>Disabled or deprovisioned</strong>, and devices decommissioned here that are still active in Google.</li>
   <li><strong>Every device in a cart</strong>, by cart and slot.</li>
+  <li><strong>Students without a device</strong> (under Students): everyone on the student list with nothing handed out,
+      by grade and homeroom, with the last device they had. Select one or more and press
+      <span class="btn">Doesn't need one...</span> for students who don't need or want a device (they use their own,
+      they're online only, a parent declined): pick or type why, and they come off the list. Tick
+      <em>Show skipped</em> to list them again; select skipped ones and the button says <span class="btn">Needs one again</span>. It doesn't
+      stop a hand-out. The roster comes from <a href="#syncstudents">Sync students from Google</a> (or a roster import),
+      so no extra list is needed.</li>
+  <li><strong>Devices of students who left</strong>: devices handed out to students who are no longer on the student list.
+      Collect them, or check the roster.</li>
+  <li><strong>Not used</strong> (under Devices): devices handed out that haven't been used in N days (14, or
+      <a href="#settings">Station settings</a> &rarr; Reports): a Chromebook that hasn't synced with Google, an iPad or Mac
+      Jamf hasn't heard from. A device handed out within those days is left out, and a disabled Chromebook too. When the
+      sign-in history knows, the <em>Issue</em> column says which device the student signs in on instead. Refresh from
+      Google (and Jamf) first.</li>
   <li><strong>Using other devices</strong>: students who keep signing in to Chromebooks that aren't theirs. One row per
       student; the <em>User</em> column is their ID (click it for the Student tab) and the asset ID is their own device.
       <span class="btn">Show</span> asks first: how many days to look back (30), how many days on other devices count
@@ -1776,6 +1834,8 @@ to take them away. It only changes your own Start menu, and doesn't need admin r
     <tr><th scope="row"><code>data\carts.csv</code></th><td>The <a href="#carts">carts</a>: ID, school, name, OU, slots.</td></tr>
     <tr><th scope="row"><code>data\cart-log.csv</code></th><td>Every device put in or taken out of a cart, with the slot and who. Add-only.</td></tr>
     <tr><th scope="row"><code>data\maintenance.csv</code></th><td>Every <a href="#touches">maintenance entry</a> and audit scan: the device, what was done, when, who and the note. Add-only.</td></tr>
+    <tr><th scope="row"><code>data\no-device.csv</code></th><td>Students marked <a href="#manage-reports">Doesn't need a device</a>, and marked as needing one again: the student ID, the reason, when and who. Add-only; backed up.</td></tr>
+    <tr><th scope="row"><code>data\collections\</code></th><td>One file per <a href="#collection">collection day</a> (the name, the reason and who was expected, with student IDs and names) and one of its scans. On this PC only, not backed up (the check-ins themselves are in <code>issues.csv</code>).</td></tr>
     <tr><th scope="row"><code>data\audits\</code></th><td>One file per <a href="#audit">audit</a>, a line per device scanned, with what the station and Google said and the flags.</td></tr>
     <tr><th scope="row"><code>data\google-devices.csv</code></th><td>The copy of the Chromebook list for <a href="#manage-reports">Manage &rarr; Reports</a> and <a href="#workspace">the OUs in Hand out</a>. Not backed up.</td></tr>
     <tr><th scope="row"><code>data\google-pending.csv</code></th><td>Hand-outs and check-ins <a href="#updategoogle">Google wasn't told about</a> yet, and when each was sent later. Add-only.</td></tr>

@@ -627,7 +627,7 @@ if ($script:ThemeReady) {
     # Decommissioned black, Not collected (a student hasn't returned it) red.
     $sc['Assigned'] = $script:Theme.Green; $sc['Not tagged'] = $script:Theme.Rule
     $sc['Broken'] = $script:Theme.Ink; $sc['Decommissioned'] = $script:Theme.Ink
-    $sc['Not collected'] = $script:Theme.Red
+    $sc['Not collected'] = $script:Theme.Red; $sc['Stolen'] = $script:Theme.Red
     # Manage > Repairs (and In repair in the main list).
     $sc['In repair'] = $script:Theme.Amber; $sc['Ready'] = $script:Theme.Green; $sc['Repaired'] = $script:Theme.Teal
     $sc['Swapped back'] = $script:Theme.Green; $sc['Back to student'] = $script:Theme.Green

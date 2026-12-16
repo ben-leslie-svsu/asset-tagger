@@ -836,9 +836,11 @@ every row, which makes reconciling against a purchase order easy later.
 
 ## Reports and export
 
-The **Reports** menu has **Assignment report**, **Check-up report...**,
-**Check the records...** (see [Safeguards](#safeguards)) and **Export CSV for
-the asset system**. The assignment report is a printable HTML report written next to `assignments.csv` (in
+Every report is listed in one place: Manage > Reports (`36-ReportsHub.ps1`,
+see [Reports in one place](#reports-in-one-place-36-reportshubps1)). The
+**Reports** menu keeps **All reports (Manage > Reports)...** (Ctrl+Shift+R) and
+the ones with shortcuts: **Assignment report**, **Check-up report...**,
+**Today's hand-outs (live)** and **Export CSV for the asset system**. The assignment report is a printable HTML report written next to `assignments.csv` (in
 `reports\`) and opened. It carries a summary — tagged, pool size, remaining,
 voided — then every current pairing with its timestamp, operator and batch/PO,
 and a separate section listing anything voided. Print it or save it as PDF from
@@ -2120,6 +2122,75 @@ is dropped. Errors go to errors.log. The `SignIns` suite covers it.
 **Export the list as shown** (Reports menu, `Export-PoolList` in 10-MainWindow.ps1):
 the main list's shown rows and open columns (width above 0) to
 `data\exports\list-<mode>[-<search>]-<stamp>.csv`, then opens it.
+
+### Stolen (`33-Stolen.ps1`)
+
+`Stolen` is a device condition (in `$script:ConditionStatuses` and
+`$script:OutOfService`; the row is red). Right-click > **Mark stolen...**
+(`Start-StolenFlow` → `Read-StolenReport` → `Invoke-StolenReport`): a device a
+student has is checked in first (`Invoke-Return`, reason `Stolen: <note>`), the
+condition note holds the note, the police report number and who had it, a
+`Reported stolen` touch is logged, and a Chromebook can be disabled in Google
+(`Invoke-GoogleStatusChange -Action Disable`). `Invoke-Scan` calls
+`Test-StolenScan` on every scan, in every mode: a stolen device stops there
+with **REPORTED STOLEN** and a **Recovered...** banner button
+(`Invoke-StolenRecovered`: a spare again, a `Recovered` touch, re-enabled in
+Google). No MDM command is sent (no Jamf Lost Mode).
+
+### Students without a device, leavers, not used (`34-NoDevice.ps1`)
+
+Three fleet reports built from the station's own records:
+
+- `Get-NoDeviceRows`: roster students with nothing handed out, by grade and
+  homeroom, with their last device. **Doesn't need one...** writes
+  `data\no-device.csv` (`StudentID,Action,Reason,TimestampUtc,Operator`;
+  `Skip` or `Needs`, add-only, last row wins, backed up) through
+  `Set-NoDeviceMark`; **Show skipped** passes `-Marked`.
+- `Get-LeaverRows`: devices handed out to IDs no longer on the roster.
+- `Get-NotUsedRows -Days`: devices handed out whose Google `LastSync`
+  (active Chromebooks only) or Jamf `LastSeen` is older than `NotUsedDays`
+  (14); devices handed out within the window are skipped. The sign-in history
+  adds "signs in on X instead".
+
+The roster comes from Sync students from Google (each school's top OU) or a
+roster import; no separate list is needed.
+
+### Collection day (`35-Collection.ps1`)
+
+`Show-CollectionWindow` (Manage's **Collection...** button, or the hub's Work
+log entry). `New-Collection -Kind Grade|Homeroom|Old|All -Values -Reason`
+fixes the expected list (`Get-CollectionExpected`: the group's handed-out
+devices plus Not collected devices whose last holder in `issues.csv` is in the
+group; `Old` is every student's devices but the newest, plus every Not
+collected device) in `data\collections\collection-<stamp>.json`.
+`Invoke-CollectionScan` checks a device in (`Invoke-Return`, then
+`Set-ReturnReason` with the collection's reason, then
+`Invoke-GoogleAfterScan`), makes a Not collected device a spare, and logs each
+scan in `...-scans.csv`. `Get-CollectionProgress` works from the live records
+(back = no longer out to that student / no longer Not collected), so check-ins
+made elsewhere count. `Export-CollectionPage` writes the still-out page, by
+group, to `data\reports\`. The collection files hold names and IDs and stay on
+the PC (not backed up).
+
+### Reports in one place (`36-ReportsHub.ps1`)
+
+`$script:ReportCatalog` lists every report as `@{ Key; Group; Type; Title;
+Run }`; Manage > Reports' picker is filled from it (`Get-ReportIndex` gives a
+key's position). `List` entries are fleet reports shown in the tab; `Open`
+entries run `Run` (a page or a window) and the count line says what opened.
+`Set-ReportHeads` renames the columns for student reports. The file rebuilds
+the Reports menu last, keeping only All reports and the items with shortcuts.
+
+### Station settings (`16-Menus.ps1`)
+
+**Setup > Station settings...** is a tabbed dialog (General; Hand out and
+check in; Google; Reports) over the `config.json` keys that need no label
+knowledge: `DryRun`, the backup keys, `LowStockWarning`, `StudentHoldSeconds`,
+`PrintStudentLabel`, `AskCheckInReason`, `CheckInReasons`, the repair words,
+the ticket URL (must contain `{ticket}`), `UpdateGoogleOnHandOut`,
+`GoogleRetryMinutes`, `AutoRefreshHours`, the Recycle days,
+`StudentEmailDomain`, `SignInHistoryDays` and `NotUsedDays`. Saved and used
+straight away.
 
 ## Existing devices (old list)
 

@@ -100,8 +100,8 @@ XCheck '  (No building): the Jamf device with none, not the one Jamf lacks' ($nb
 XCheck '  (No room) too' (@(Select-JamfInventoryRows -Rows $rows -Room $script:JamfNoRoom).Count -eq 1)
 
 # ---- the window
-$mi = @($mnuReports.DropDownItems | ForEach-Object { $_.Text })
-XCheck 'Reports > iPads and Macs in Jamf... after the Chromebook reports' ($mi[[Array]::IndexOf($mi, 'Chromebook reports (Manage)...') + 1] -eq 'iPads and Macs in Jamf...') ($mi -join ' | ')
+$ji = Get-ReportIndex 'Jamf'
+XCheck 'Manage > Reports: iPads and Macs in Jamf under Devices' ($ji -ge 0 -and (Get-ReportCatalog)[$ji].Group -eq 'Devices' -and (Get-ReportCatalog)[$ji].Type -eq 'Open')
 Show-JamfDevicesWindow -Test {
     param($u)
     XCheck 'window: every row listed, the age shown' ($u.List.Items.Count -eq $rows.Count -and $u.Age.Text -match '^8 devices, read from Jamf') "$($u.List.Items.Count) | $($u.Age.Text)"

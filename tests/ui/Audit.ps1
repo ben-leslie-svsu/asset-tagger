@@ -222,8 +222,8 @@ XCheck '  dates with nothing: says so' ($old.Touches -eq 0 -and (Get-Content -Li
 Remove-Item -LiteralPath $old.Path
 
 Write-Host "`n--- where they open"
-$items = @($mnuReports.DropDownItems | ForEach-Object { $_.Text })
-XCheck 'Reports: Audit devices first; Maintenance and touches after Student device history' ($items[0] -eq 'Audit devices (scan a pile)...' -and $items[[array]::IndexOf($items, 'Student device history...') + 1] -eq 'Maintenance and touches...') ($items -join '|')
+$items = @(Get-ReportCatalog | ForEach-Object { $_.Key })
+XCheck 'Manage > Reports: Audit devices and Maintenance and touches under Work log' ((Get-ReportCatalog)[(Get-ReportIndex 'Audits')].Group -eq 'Work log' -and (Get-ReportCatalog)[(Get-ReportIndex 'Touches')].Group -eq 'Work log') ($items -join '|')
 $cm = @($cmPool.Items | ForEach-Object { $_.Text })
 XCheck 'right-click a device: Log maintenance..., Touch history' ($cm -contains 'Log maintenance...' -and $cm -contains 'Touch history')
 XCheck 'maintenance.csv is backed up' (@(Get-BackupFiles) -contains $script:MaintenancePath)

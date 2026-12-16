@@ -95,9 +95,8 @@ XCheck '  page: both devices, the current one marked' ($res.Count -eq 2 -and $re
 if ($res) { Remove-Item -LiteralPath $res.Path }
 XCheck 'reports never write the records' ((Get-Content -LiteralPath $script:IssuePath -Raw) -eq $before)
 
-$items = @($mnuReports.DropDownItems | ForEach-Object { $_.Text })
-$i = [array]::IndexOf($items, 'Grade report...')
-XCheck 'Reports menu: Grade report..., then Student device history..., after Today''s hand-outs' ($i -gt 0 -and $items[$i - 1] -like "Today's hand-outs*" -and $items[$i + 1] -eq 'Student device history...') ($items -join '|')
+$i = Get-ReportIndex 'GradeReport'
+XCheck 'Manage > Reports: Grade report, then Student device history, under Students' ($i -ge 0 -and (Get-ReportCatalog)[$i].Group -eq 'Students' -and (Get-ReportIndex 'StudentHistory') -eq $i + 1)
 
 $cfg['StudentEmailDomain'] = $cfgDom
 Remove-Item -LiteralPath $script:GoogleDevicesPath

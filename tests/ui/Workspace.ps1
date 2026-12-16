@@ -260,10 +260,10 @@ XCheck 'a mismatch is listed' (@($rows | Where-Object { $_.AssetId -eq $s2 -and 
 $nc = @(Get-FleetReport -Kind 'Reconcile' -Cache $null)
 XCheck 'the report works with no copy: what was refused at a scan' ($nc.Count -ge 1 -and @($nc | Where-Object { $_.Serial -eq 'WSDEV0002' -and $_.Issue -like '*refused at a scan*' }).Count -eq 1) "$($nc.Count)"
 $u = New-ManageWindow
-$u.Report.SelectedIndex = [array]::IndexOf(@($script:FleetReports.Keys), 'Reconcile')
+$u.Report.SelectedIndex = Get-ReportIndex 'Reconcile'
 & $u.ShowNumber
 XCheck 'Manage: Retry Google updates shows with this report only' ((XIsOn $u.Retry) -and -not (XIsOn $u.Number))
-$u.Report.SelectedIndex = [array]::IndexOf(@($script:FleetReports.Keys), 'NotSynced')
+$u.Report.SelectedIndex = Get-ReportIndex 'NotSynced'
 & $u.ShowNumber
 XCheck '  hidden for the others' (-not (XIsOn $u.Retry))
 $script:FakeDevs['g2'].annotatedAssetId = $s2

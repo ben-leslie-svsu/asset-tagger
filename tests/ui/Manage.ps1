@@ -342,6 +342,8 @@ foreach ($pg in @($u.Tabs.TabPages)) {
     $cs = @($pg.Controls)
     for ($i = 0; $i -lt $cs.Count; $i++) { for ($j = $i + 1; $j -lt $cs.Count; $j++) {
         if ($cs[$i] -eq $u.Ou -and $cs[$j] -eq $u.Cart) { continue }
+        # Show skipped (Students without a device) and the Days box are never shown together.
+        if ($cs[$j] -eq $u.ReportMarked -and ($cs[$i] -eq $u.NumLabel -or $cs[$i] -eq $u.Number)) { continue }
         if ($cs[$i].Bounds.IntersectsWith($cs[$j].Bounds)) { $overl += "$($pg.Text): $($cs[$i].Name)$($cs[$i].Text) x $($cs[$j].Name)$($cs[$j].Text)" }
     } }
     $dr = $u.Tabs.DisplayRectangle
@@ -520,7 +522,7 @@ XCheck 'batch: empty list' ($u.BatchResult.Text -like 'The list is empty*')
 # Reports tab.
 & $u.DoRefreshCache
 XCheck 'reports: refreshed' ($u.CacheLabel.Text -like '5 Chromebooks, read from Google just now*' -and $u.ReportCount.Text -like 'Read 5 Chromebooks from 2 OU(s).') "$($u.CacheLabel.Text) | $($u.ReportCount.Text)"
-$u.Report.SelectedIndex = [array]::IndexOf(@($script:FleetReports.Keys), 'EndOfUpdates')
+$u.Report.SelectedIndex = Get-ReportIndex 'EndOfUpdates'
 XCheck 'reports: months for end of updates' ($u.NumLabel.Text -eq 'Months' -and $u.Number.Value -eq 6)
 & $u.DoReport
 XCheck 'reports: shown' ($u.ReportList.Items.Count -eq 1 -and $u.ReportList.Items[0].Text -eq $a4 -and $u.Export.Enabled) "$($u.ReportList.Items.Count)"
@@ -638,9 +640,9 @@ XCheck 'back in Manage: the same tabs, what it showed last' ($script:ManageOn -a
 XMouse $btnManage
 XCheck '  top-row boxes back (Check in: batch and bulk return, no school)' ((XIsOn $txtBatch) -and (XIsOn $chkBulkReturn) -and -not (XIsOn $txtQual) -and -not (XIsOn $cboSchool) -and -not (XIsOn $chkStudentLabel))
 XCheck 'Manage again: back to the mode it left' (-not $script:ManageOn -and $script:ScanMode -eq 'CheckIn' -and $script:ModeButtons[2].BackColor.ToArgb() -eq $script:ModeColours.CheckIn.Button.ToArgb())
-$miRep = @($mnuReports.DropDownItems | Where-Object { $_.Text -eq 'Chromebook reports (Manage)...' })[0]
+$miRep = @($mnuReports.DropDownItems | Where-Object { $_.Text -eq 'All reports (Manage > Reports)...' })[0]
 $miRep.PerformClick()
-XCheck 'Reports > Chromebook reports (Manage)...: Manage on its Reports tab' ($script:ManageOn -and $h.Tabs.SelectedTab.Text -eq 'Reports') "$($h.Tabs.SelectedTab.Text)"
+XCheck 'Reports > All reports (Manage > Reports)...: Manage on its Reports tab' ($script:ManageOn -and $h.Tabs.SelectedTab.Text -eq 'Reports') "$($h.Tabs.SelectedTab.Text)"
 $h.Tabs.SelectedIndex = 0
 $miM = @($mnuReports.DropDownItems | Where-Object { $_.Text -eq 'Manage Chromebooks' })[0]
 $miM.PerformClick()

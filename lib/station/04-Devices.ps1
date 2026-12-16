@@ -1041,6 +1041,7 @@ function Get-IssuePlan {
         $why = if ("$($cond.Note)".Trim()) { " ($("$($cond.Note)".Trim()))" } else { '' }
         $plan.Message = if ($cond.Status -eq 'Decommissioned') { "$($d.AssetId) is decommissioned$why. It can't be handed out." }
                         elseif ($cond.Status -eq 'InRepair') { $(if (${function:Get-RepairPlanText}) { Get-RepairPlanText $d.AssetId } else { "$($d.AssetId) is in repair$why. It can't be handed out until it comes back." }) }
+                        elseif ($cond.Status -eq 'Stolen') { "$($d.AssetId) was reported stolen$why. It can't be handed out. Recovered... (right-click it in the list) puts it back in service." }
                         elseif ($cond.Status -eq 'NotCollected') { "$($d.AssetId) is not collected yet$why. Scan it in Bulk return (Setup menu) when it comes back, then it can be handed out." }
                         else { "$($d.AssetId) is marked broken$why. It can't be handed out until it is put back in service (right-click it in the list)." }
         if ("$StudentId".Trim()) { $plan.Student = Find-Student "$StudentId".Trim() }
@@ -1314,8 +1315,8 @@ function Read-ReturnReason {
 # NotCollected: checked in on the record by a bulk swap, but still with the
 # student until it is scanned in Bulk return. Not a spare, not handed out.
 
-$script:OutOfService = @('Broken', 'Decommissioned', 'InRepair')
-$script:ConditionStatuses = @('Broken', 'Decommissioned', 'NotCollected', 'InRepair')
+$script:OutOfService = @('Broken', 'Decommissioned', 'InRepair', 'Stolen')
+$script:ConditionStatuses = @('Broken', 'Decommissioned', 'NotCollected', 'InRepair', 'Stolen')
 
 function Initialize-Conditions {
     $script:ConditionByAsset = @{}
@@ -1377,7 +1378,7 @@ function Set-DeviceCondition {
     # Workspace) is made a spare though it was never out of service.
     param([string]$AssetId, [string]$Status, [string]$Note = '', [switch]$Added)
     $a = "$AssetId".Trim()
-    if ($Status -notin @('Broken', 'Decommissioned', 'NotCollected', 'InRepair', 'Spare')) { throw "Unknown device status '$Status'." }
+    if ($Status -notin @('Broken', 'Decommissioned', 'NotCollected', 'InRepair', 'Stolen', 'Spare')) { throw "Unknown device status '$Status'." }
     if (-not $script:AssignedById.ContainsKey($a)) { throw "$a is not on a tagged device." }
     if ($script:IssuedByAsset.ContainsKey($a)) {
         $h = $script:IssuedByAsset[$a]
@@ -1408,6 +1409,7 @@ function Set-DeviceCondition {
     switch ($Status) {
         'Broken'         { return @{ Main = "BROKEN $a"; Sub = "$a (serial $sn) is marked broken$why. It won't be handed out until it is put back in service."; Kind = 'warn' } }
         'Decommissioned' { return @{ Main = "DECOMMISSIONED $a"; Sub = "$a (serial $sn) is decommissioned$why. It won't be handed out again. Its records are kept."; Kind = 'warn' } }
+        'Stolen'         { return @{ Main = "STOLEN $a"; Sub = "$a (serial $sn) is marked stolen$why. It won't be handed out, and the station says so if it is scanned."; Kind = 'warn' } }
         'InRepair'       { return @{ Main = "IN REPAIR $a"; Sub = "$a (serial $sn) is in repair$why. It won't be handed out until it comes back."; Kind = 'warn' } }
         'NotCollected'   { return @{ Main = "NOT COLLECTED $a"; Sub = "$a (serial $sn) is checked in on the record but not collected yet$why. Scan it in Bulk return when it comes back."; Kind = 'warn' } }
         default {
@@ -1424,6 +1426,8 @@ function Request-DeviceCondition {
     if (-not $Owner) { $Owner = $form }
     $sn = [string]$script:AssignedById[$AssetId]
     $cur = Get-DeviceCondition $AssetId
+    # Back in service from stolen: Recovered (33-Stolen.ps1), which turns it back on in Google too.
+    if ($Status -eq 'Spare' -and $cur -and $cur.Status -eq 'Stolen' -and ${function:Start-RecoveredFlow}) { return (Start-RecoveredFlow -AssetId $AssetId -Owner $Owner) }
     switch ($Status) {
         'Broken' {
             $title = 'Mark as broken'; $btn = 'Mark broken'

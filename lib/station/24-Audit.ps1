@@ -441,6 +441,7 @@ function Get-AuditFlags($Row) {
     $st = "$($d.Status)"
     $cond = if ($t.Tagged) { Get-DeviceCondition $t.AssetId } else { $null }
     if ($Row.StudentId -and $st -ne 'ACTIVE') { [void]$f.Add("Handed out here, but $st in Google") }
+    if ($cond -and $cond.Status -eq 'Stolen') { [void]$f.Add('REPORTED STOLEN') }
     if ($cond -and $cond.Status -eq 'Decommissioned' -and $st -eq 'ACTIVE') { [void]$f.Add('Decommissioned here, still active in Google') }
     if ($t.Tagged -and "$($d.AssetId)" -and "$($d.AssetId)" -ne $t.AssetId) { [void]$f.Add("Google has asset ID $($d.AssetId)") }
     if ($t.Tagged -and -not "$($d.AssetId)") { [void]$f.Add('No asset ID in Google') }
