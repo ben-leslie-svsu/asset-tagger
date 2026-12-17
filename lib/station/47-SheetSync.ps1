@@ -90,6 +90,8 @@ function Update-OfficeView {
     foreach ($b in @($script:ModeButtons)) { if ([string]$b.Tag -in 'HandOut', 'CheckIn') { $b.Visible = -not $office } }
     if ($btnManage) { $btnManage.Visible = -not $office }
     foreach ($b in @($script:OfficeButtons)) { $b.Visible = $office }
+    # The list: loaners and repairs only in Office (Build-PoolView).
+    if ($lvPool -and ${function:Build-PoolView} -and $script:DeskListWas -ne $office) { $script:DeskListWas = $office; try { Build-PoolView } catch { } }
 }
 
 function Get-OfficeDeskText {
@@ -127,6 +129,7 @@ function Complete-OfficeLoan {
         $pre = if ($RepairId) { "$RepairId is In repair. " } else { 'No device turned in (noted on the loan). ' }
         Set-Status $r.Main "$pre$($r.Sub)" $r.Kind
     } catch { Set-Status 'LOANER NOT LENT' "$($_.Exception.Message)" 'error' }
+    if ($RepairId -and $lvPool) { try { Build-PoolView } catch { } }
 }
 
 function Invoke-OfficeDeviceScan([string]$Value) {
@@ -164,6 +167,7 @@ function Invoke-OfficeDeviceScan([string]$Value) {
     $r = Start-RepairFlow -AssetId $a -StudentId $sid -Owner $form
     if (${function:Clear-PendingStudent}) { Clear-PendingStudent }
     if ($r -and -not $r.Ok -and $r.Kind -eq 'info') { Set-Status 'NOT SENT FOR REPAIR' "$($r.Text) Only loaners are lent at the loaner desk." 'info' }
+    if ($r -and $r.Ok -and $lvPool) { try { Build-PoolView } catch { } }
     return $true
 }
 

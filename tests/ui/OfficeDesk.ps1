@@ -23,6 +23,8 @@ $hb = @($script:ModeButtons | Where-Object { [string]$_.Tag -in 'HandOut', 'Chec
 XCheck 'Hand out and Check in hidden' (@($hb | Where-Object { Shown $_ }).Count -eq 0)
 XCheck 'Manage hidden' (-not (Shown $btnManage))
 XCheck 'Loaner desk, Repairs and Loaners shown' (@($script:OfficeButtons | Where-Object { Shown $_ }).Count -eq 3 -and (@($script:OfficeButtons | ForEach-Object { $_.Text }) -join ',') -eq 'Loaner desk,Repairs,Loaners') "n=$(@($script:OfficeButtons).Count) vis=$(@($script:OfficeButtons | ForEach-Object { "$($_.Visible)/$(Shown $_)" }) -join ',') made=$($script:OfficeButtonsMade) form=$([bool]$form)"
+$deskIds = @(foreach ($it in $lvPool.Items) { $it.SubItems[1].Text })
+XCheck 'the list: loaners and repairs only' (@($deskIds | Where-Object { -not (Test-DeskRow $_) }).Count -eq 0 -and $deskIds.Count -lt $script:ListCount) "$($deskIds.Count) of $($script:ListCount)"
 XCheck 'the banner explains the desk' ((Main) -eq 'LOANER DESK' -and $lblStatusSub.Text -like '*then a loaner*') (Main)
 
 $one = @($script:IssuedByAsset.Keys | Sort-Object | Select-Object -First 2)
@@ -65,5 +67,7 @@ if ($free.Count) {
 } else { XCheck 'a loaner to test with (none free)' $true }
 
 $cfg['StationMode'] = 'Full'; Update-OfficeView; Set-ScanMode 'HandOut' -Quiet
+XCheck 'Full mode: the whole list again' ($lvPool.Items.Count -eq $script:ListCount -or $script:Filter) "$($lvPool.Items.Count) of $($script:ListCount)"
+
 XCheck 'Full mode: Hand out, Check in and Manage back, desk buttons gone' (@($hb | Where-Object { Shown $_ }).Count -eq 2 -and (Shown $btnManage) -and -not @($script:OfficeButtons | Where-Object { Shown $_ }).Count)
 Write-Host "OfficeDesk: $script:XPass passed, $script:XFail failed"
