@@ -22,7 +22,7 @@ $cfg['StationMode'] = 'Office'; Update-OfficeView; Set-ScanMode 'HandOut'
 $hb = @($script:ModeButtons | Where-Object { [string]$_.Tag -in 'HandOut', 'CheckIn' })
 XCheck 'Hand out and Check in hidden' (@($hb | Where-Object { Shown $_ }).Count -eq 0)
 XCheck 'Manage hidden' (-not (Shown $btnManage))
-XCheck 'Loaner desk, Repairs and Loaners shown' (@($script:OfficeButtons | Where-Object { Shown $_ }).Count -eq 3 -and (@($script:OfficeButtons | ForEach-Object { $_.Text }) -join ',') -eq 'Loaner desk,Repairs,Loaners') "n=$(@($script:OfficeButtons).Count) vis=$(@($script:OfficeButtons | ForEach-Object { "$($_.Visible)/$(Shown $_)" }) -join ',') made=$($script:OfficeButtonsMade) form=$([bool]$form)"
+XCheck 'Loaners and Repairs shown' (@($script:OfficeButtons | Where-Object { Shown $_ }).Count -eq 2 -and (@($script:OfficeButtons | ForEach-Object { $_.Text }) -join ',') -eq 'Loaners,Repairs') "n=$(@($script:OfficeButtons).Count) vis=$(@($script:OfficeButtons | ForEach-Object { "$($_.Visible)/$(Shown $_)" }) -join ',') made=$($script:OfficeButtonsMade) form=$([bool]$form)"
 $deskIds = @(foreach ($it in $lvPool.Items) { $it.SubItems[1].Text })
 XCheck 'the list: loaners and repairs only' (@($deskIds | Where-Object { -not (Test-DeskRow $_) }).Count -eq 0 -and $deskIds.Count -lt $script:ListCount) "$($deskIds.Count) of $($script:ListCount)"
 XCheck 'the banner explains the desk' ((Main) -eq 'LOANER DESK' -and $lblStatusSub.Text -like '*then a loaner*') (Main)
@@ -45,7 +45,9 @@ XCheck 'no hand-out or check-in written' (@(Get-Content -LiteralPath $script:Iss
 $free = @($script:AssignedById.Keys | Where-Object { -not $script:IssuedByAsset.ContainsKey($_) -and -not (Get-DeviceCondition $_) } | Sort-Object | Select-Object -First 1)
 if ($free.Count) {
     $L = [string]$free[0]
-    $null = Add-LoanerToPool -AssetId $L
+    $threw = $false; try { $null = Add-LoanerToPool -AssetId $L } catch { $threw = $_.Exception.Message -like "*Only IT*" }
+    XCheck 'Office: making a loaner is refused (IT''s station does it)' $threw
+    $cfg['StationMode'] = 'Full'; $null = Add-LoanerToPool -AssetId $L; $cfg['StationMode'] = 'Office'
     # Student, loaner: held until their broken device is scanned (In repair) or Skip.
     Invoke-Scan $A; Invoke-Scan $L
     XCheck 'student then loaner: held, asks for their device' (-not (Get-DeviceLoan $L) -and $script:OfficeLoanHold -and $script:OfficeLoanHold.Loaner -eq $L -and (@($script:BannerButtons | Where-Object { $_.Text -eq 'Skip (no device)' }).Count -eq 1)) (Main)
@@ -64,6 +66,26 @@ if ($free.Count) {
     Invoke-Scan $L
     Invoke-Scan $A; Invoke-Scan $L; Clear-PendingStudent
     XCheck 'Esc cancels the hold' (-not $script:OfficeLoanHold -and -not (Get-DeviceLoan $L))
+    # The Loaners window asks the same way.
+    $null = Show-LoanerWindow -Test {
+        param($u)
+        XCheck 'window: Pool controls hidden in Office' (-not (Shown $u.Pool) -and -not (Shown $u.Add) -and -not (Shown $u.Remove))
+        & $u.DoScan $u $A; & $u.DoScan $u $L
+        XCheck 'window: student then loaner held, Skip shown' ($script:OfficeLoanHold -and -not (Get-DeviceLoan $L) -and (Shown $u.Skip)) $u.Say.Text
+        & $u.DoSkip $u
+        $ln = Get-DeviceLoan $L
+        XCheck 'window: Skip lends, noted missing' ($ln -and $ln.Note -like '*missing*' -and -not (Shown $u.Skip)) $u.Say.Text
+        & $u.DoScan $u $L
+        XCheck 'window: the loaner scanned again: back' (-not (Get-DeviceLoan $L)) $u.Say.Text
+        & $u.DoScan $u $A; & $u.DoScan $u $L
+        $own2 = @($script:IssuedByAsset.Keys | Where-Object { $script:IssuedByAsset[$_].StudentId -eq $A -and -not (Get-OpenRepair $_) } | Select-Object -First 1)
+        if ($own2.Count) {
+            & $u.DoScan $u $own2[0]
+            $ln = Get-DeviceLoan $L
+            XCheck 'window: their device scanned: In repair, lent' ($ln -and $ln.Note -like "*$($own2[0])*" -and (Get-OpenRepair $own2[0])) $u.Say.Text
+        } else { Complete-OfficeLoan -NoDevice; XCheck 'window: a device of theirs to test with (none left)' $true }
+        & $u.DoScan $u $L
+    }
 } else { XCheck 'a loaner to test with (none free)' $true }
 
 $cfg['StationMode'] = 'Full'; Update-OfficeView; Set-ScanMode 'HandOut' -Quiet
