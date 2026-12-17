@@ -594,7 +594,9 @@ $script:GoogleRetryTimer.Interval = 60000
 $script:GoogleRetryTimer.Add_Tick({
     $script:GoogleRetryTimer.Stop()
     $script:GoogleRetryTimer.Interval = 60000
-    try { Invoke-GoogleRetryTick } catch { } finally { $script:GoogleRetryTimer.Start() }
+    try { Invoke-GoogleRetryTick } catch { }
+    # Audited devices for SolarWinds (45-SolarWindsSync.ps1).
+    try { if (${function:Invoke-SolarWindsQueueTick}) { $null = Invoke-SolarWindsQueueTick } } catch { } finally { $script:GoogleRetryTimer.Start() }
 })
 
 # ---------------------------------------------------------------- print status

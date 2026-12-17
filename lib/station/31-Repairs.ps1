@@ -427,8 +427,8 @@ function Complete-RepairFlow($Repair, $Owner = $null) {
     if (-not $ans) { return @{ Ok = $false; Text = 'Nothing changed.'; Kind = 'info' } }
     try { $x = Complete-Repair -RepairId $Repair.Id -Outcome $ans.Outcome -Then $ans.Then -Note $ans.Note }
     catch { Update-RepairsTab; return @{ Ok = $false; Text = "NOT DONE: $($_.Exception.Message)"; Kind = 'error' } }
-    # A warranty repair back: SolarWinds hears where it is now.
-    if ($Repair.Warranty -and ${function:Request-SolarWindsSync}) { $x.Text += (Request-SolarWindsSync @($Repair.AssetId)) }
+    # Back from repair: SolarWinds hears its status, site and service date.
+    if (${function:Request-SolarWindsSync}) { $x.Text += (Request-SolarWindsSync @($Repair.AssetId)) }
     return (Show-RepairResult $Repair.AssetId $x)
 }
 
@@ -436,7 +436,8 @@ function Invoke-RepairSwapBackFlow([string]$RepairId) {
     $r = Get-RepairById $RepairId
     try { $x = Invoke-RepairSwapBack -RepairId $RepairId }
     catch { Set-Status 'NOT SWAPPED BACK' "$($_.Exception.Message)" 'error'; return @{ Ok = $false; Text = "NOT SWAPPED BACK: $($_.Exception.Message)"; Kind = 'error' } }
-    if ($r -and $r.Warranty -and ${function:Request-SolarWindsSync}) { $x.Text += (Request-SolarWindsSync @($r.AssetId)) }
+    # The repaired device back to its student, and the loaner back: both handled.
+    if ($r -and ${function:Request-SolarWindsSync}) { $x.Text += (Request-SolarWindsSync @($r.AssetId, $r.Loaner)) }
     return (Show-RepairResult $(if ($r) { $r.AssetId } else { '' }) $x)
 }
 

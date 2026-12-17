@@ -25,6 +25,8 @@ function Save-CartAudit($Audit) {
     foreach ($p in @($Audit.Present) + @($Audit.Wrong) + @($Audit.Loose)) {
         try { $null = Add-MaintenanceRow -AssetId $p.AssetId -Serial ([string]$script:AssignedById[$p.AssetId]) -Type 'Audited' -Notes "cart $($c.Id)" } catch { }
     }
+    # SolarWinds' service date: queued, sent while idle (45-SolarWindsSync.ps1).
+    if (${function:Add-SolarWindsAuditQueue}) { try { $null = Add-SolarWindsAuditQueue @(@($Audit.Present) + @($Audit.Wrong) + @($Audit.Loose) | ForEach-Object { [string]$_.AssetId }) } catch { } }
 }
 
 function Get-CartAuditLog {

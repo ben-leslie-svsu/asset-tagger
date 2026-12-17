@@ -208,7 +208,8 @@ function Show-MaintenanceDialog {
     $n = 0
     foreach ($t in $ts) { $null = Add-MaintenanceRow -AssetId ([string]$t.AssetId) -Serial ([string]$t.Serial) -Type $type -Notes $notes -Ticket $ticket; $n++ }
     $tn = ConvertTo-TicketNumber $ticket
-    Set-Status 'MAINTENANCE LOGGED' "$type logged for $what$(if ($tn) { " (ticket #$tn)" })." 'ok'
+    $sw = if (${function:Request-SolarWindsSync}) { Request-SolarWindsSync @($ts | ForEach-Object { [string]$_.AssetId } | Where-Object { $_ }) } else { '' }
+    Set-Status 'MAINTENANCE LOGGED' "$type logged for $what$(if ($tn) { " (ticket #$tn)" }).$sw" 'ok'
     return $n
 }
 
@@ -489,6 +490,8 @@ function Add-AuditFileRow([string]$Path, $Row) {
            $(if ($d) { $d.Status } elseif ($Row.NotInJamf) { 'NOT IN JAMF' } elseif ($Row.StationOnly) { "$($Row.Type): station only" } else { 'NOT FOUND' }), $(if ($d) { $d.Model } else { '' }), $(if ($d) { $d.OsVersion } else { '' }), $Row.LastUsed, $Row.LastUser, $(if ($d) { $d.LastSync } else { '' }), $(if ($d) { $d.OU } else { '' }), (@($Row.Flags) -join '; '), "$($Row.LabelCheck)")
     Add-LogLines $Path @((($f | ForEach-Object { ConvertTo-CsvField "$_" }) -join ','))
     try { $null = Add-MaintenanceRow -AssetId ([string]$t.AssetId) -Serial $(if ($t.Serial) { [string]$t.Serial } else { [string]$t.Input }) -Type 'Audited' -Notes ([IO.Path]::GetFileNameWithoutExtension($Path)) } catch { }
+    # SolarWinds' service date: queued, sent while idle (45-SolarWindsSync.ps1).
+    if ($t.AssetId -and ${function:Add-SolarWindsAuditQueue}) { try { $null = Add-SolarWindsAuditQueue @([string]$t.AssetId) } catch { } }
 }
 
 # ---------------------------------------------------------------- Check labels

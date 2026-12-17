@@ -190,6 +190,8 @@ function Invoke-TagScan([string]$serial) {
     } else {
         Set-Status $assetId "Printed and paired to $serial$which$mode.$typeNote$staged$oldNote" 'ok'
     }
+    # 45-SolarWindsSync.ps1: a new device's status, site and service date.
+    if (${function:Request-SolarWindsSync}) { Add-SolarWindsBannerText (Request-SolarWindsSync @($assetId)) }
     Update-Counters
 }
 
