@@ -10,7 +10,7 @@
 #                                   encrypted for this Windows user on this
 #                                   PC (DPAPI), never in config.json.
 #
-# Only device fields ever go to SolarWinds (asset ID, serial, model, status):
+# Only device fields ever go to SolarWinds (status, site, service date):
 # never a student's name, ID or email.
 
 $script:SolarWindsSignInPath = Join-Path (Split-Path -Parent $script:AssignPath) 'solarwinds-signin.dat'
@@ -50,6 +50,18 @@ function Remove-SolarWindsSignIn {
 
 function Test-SolarWindsReady { return [bool](Read-SolarWindsSignIn) }
 
+function Test-SolarWindsCallAllowed([string]$Method, [string]$Path) {
+    # The station only reads, updates one asset, or (later) creates one. It
+    # never deletes anything in SolarWinds. Throws for anything else, before
+    # anything is sent.
+    $m = "$Method".Trim().ToUpperInvariant(); $q = "$Path".Trim()
+    if ($m -eq 'GET') { return }
+    if ($m -eq 'PUT' -and $q -match '^/other_assets/\d+\.json$') { return }
+    if ($m -eq 'POST' -and $q -match '^/other_assets\.json$') { return }
+    if ($m -eq 'DELETE') { throw "Refused: the station never deletes anything in SolarWinds ($m $q)." }
+    throw "Refused: the station doesn't make this call to SolarWinds ($m $q)."
+}
+
 function Invoke-SolarWindsRequest {
     <#
         Every call to SolarWinds goes through here (the tests replace it).
@@ -58,6 +70,7 @@ function Invoke-SolarWindsRequest {
         -Token / -Api: try these instead of the saved sign-in (Test and save).
     #>
     param([string]$Method = 'Get', [string]$Path, $Body = $null, [string]$Token = '', [string]$Api = '')
+    Test-SolarWindsCallAllowed $Method $Path
     if (-not $Token) {
         $s = Read-SolarWindsSignIn
         if (-not $s) { throw 'Not signed in to SolarWinds (Setup > SolarWinds sign-in...).' }
@@ -103,7 +116,7 @@ function Show-SolarWindsDialog {
     # -Test (self-test) gets the built window, never shown, with its parts.
     param($Owner = $form, [scriptblock]$Test = $null)
     $dlg = New-SmallDialog 'SolarWinds sign-in' 580 420
-    $null = Add-DialogControl $dlg 'Label' '' 'SolarWinds Service Desk API token: in Service Desk, Setup > Users & Groups > Users, open a user (not the profile card), then Actions > Generate JSON Web Token. The token can do what that user''s role can, so a user that may only view and edit assets is best. The station sends SolarWinds only device fields (asset ID, serial, model, status), never student data.' 14 12 552 82
+    $null = Add-DialogControl $dlg 'Label' '' 'SolarWinds Service Desk API token: in Service Desk, Setup > Users & Groups > Users, open a user (not the profile card), then Actions > Generate JSON Web Token. The token can do what that user''s role can, so a user that may only view and edit assets is best. The station sends SolarWinds only device fields (status, site, service date), never student data.' 14 12 552 82
     $null = Add-DialogControl $dlg 'Label' '' 'Region' 14 106 160 20
     $cbo = Add-DialogControl $dlg 'ComboBox' 'cboSolarWindsRegion' '' 180 104 386 24
     $cbo.DropDownStyle = 'DropDownList'
@@ -114,15 +127,16 @@ function Show-SolarWindsDialog {
     $txt.UseSystemPasswordChar = $true
     $lblState = Add-DialogControl $dlg 'Label' 'lblSolarWindsState' '' 14 174 552 104
     # 45-SolarWindsSync.ps1: tell SolarWinds each device's status after a change here.
-    $chkUpd = Add-DialogControl $dlg 'CheckBox' 'chkUpdateSolarWinds' 'Update SolarWinds with each hand-out, check-in and status change' 14 284 552 22
+    $chkUpd = Add-DialogControl $dlg 'CheckBox' 'chkUpdateSolarWinds' 'Update SolarWinds (status, site, service date) whenever a device is handled' 14 284 552 22
     $chkUpd.Checked = [bool]$cfg.UpdateSolarWinds
     $btnWait = Add-DialogControl $dlg 'Button' 'btnSolarWindsWaiting' 'Send waiting' 14 312 150 28
+    $btnSites = Add-DialogControl $dlg 'Button' 'btnSolarWindsSites' 'Sites...' 172 312 110 28
     $btnSave = Add-DialogControl $dlg 'Button' 'btnSolarWindsSave' 'Test and save' 234 374 116 32
     $btnOut = Add-DialogControl $dlg 'Button' 'btnSolarWindsSignOut' 'Sign out' 356 374 100 32
     $btnClose = Add-DialogControl $dlg 'Button' 'btnSolarWindsClose' 'Close' 466 374 100 32
     $btnClose.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
     $dlg.CancelButton = $btnClose; $dlg.AcceptButton = $btnSave
-    $script:SolarWindsUi = @{ Dialog = $dlg; Region = $cbo; Token = $txt; State = $lblState; Save = $btnSave; SignOut = $btnOut; Close = $btnClose; Update = $chkUpd; Waiting = $btnWait }
+    $script:SolarWindsUi = @{ Dialog = $dlg; Region = $cbo; Token = $txt; State = $lblState; Save = $btnSave; SignOut = $btnOut; Close = $btnClose; Update = $chkUpd; Waiting = $btnWait; Sites = $btnSites }
     $script:SolarWindsUi.Show = {
         $ui = $script:SolarWindsUi
         $s = Read-SolarWindsSignIn
@@ -174,6 +188,7 @@ function Show-SolarWindsDialog {
     $btnOut.Add_Click({ & $script:SolarWindsUi.DoSignOut })
     $chkUpd.Add_CheckedChanged({ & $script:SolarWindsUi.DoUpdate })
     $btnWait.Add_Click({ & $script:SolarWindsUi.DoWaiting })
+    $btnSites.Add_Click({ if (${function:Show-SolarWindsSitesDialog}) { Show-SolarWindsSitesDialog -Owner $script:SolarWindsUi.Dialog } })
     & $script:SolarWindsUi.Show
     try {
         if ($Test) { $null = $dlg.Handle; & $Test $script:SolarWindsUi }

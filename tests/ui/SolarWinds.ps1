@@ -8,6 +8,18 @@ function XCheck([string]$n, [bool]$ok, [string]$d = '') {
 }
 Write-Host "`n=== SolarWinds sign-in ==="
 $script:SwCalls = New-Object System.Collections.ArrayList
+# The real request function, before it is replaced: the guard comes first.
+$script:XRealSw = ${function:Invoke-SolarWindsRequest}
+$script:XWebCalls = 0
+$script:XRealWeb = ${function:Invoke-WebCall}
+function Invoke-WebCall { $script:XWebCalls++; return @{ Ok = $false; Code = 0; Details = 'test: no network' } }
+function XRefused([string]$M, [string]$P) { try { & $script:XRealSw -Method $M -Path $P -Token 'x' -Api 'https://api.samanage.com'; return '' } catch { return "$($_.Exception.Message)" } }
+XCheck 'never deletes: DELETE of an asset refused, nothing sent' ((XRefused 'Delete' '/other_assets/123.json') -like 'Refused: the station never deletes*' -and $script:XWebCalls -eq 0)
+XCheck '  any DELETE refused' ((XRefused 'DELETE' '/sites/1.json') -like 'Refused: the station never deletes*' -and $script:XWebCalls -eq 0)
+XCheck '  a PUT to anything but one asset refused' ((XRefused 'Put' '/users/5.json') -like 'Refused:*' -and (XRefused 'Put' '/other_assets.json') -like 'Refused:*' -and $script:XWebCalls -eq 0)
+XCheck '  a POST to anything but a new asset refused' ((XRefused 'Post' '/incidents.json') -like 'Refused:*' -and $script:XWebCalls -eq 0)
+XCheck '  reads, one-asset updates and new assets allowed through' ((XRefused 'Get' '/other_assets.json') -notlike 'Refused*' -and (XRefused 'Put' '/other_assets/9.json') -notlike 'Refused*' -and (XRefused 'Post' '/other_assets.json') -notlike 'Refused*' -and $script:XWebCalls -eq 3) "$script:XWebCalls"
+Set-Item -Path function:Invoke-WebCall -Value $script:XRealWeb
 function Invoke-SolarWindsRequest {
     param([string]$Method = 'Get', [string]$Path, $Body = $null, [string]$Token = '', [string]$Api = '')
     if (-not $Token) { $s = Read-SolarWindsSignIn; $Token = $s.Token; $Api = $s.Api }

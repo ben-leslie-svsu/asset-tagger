@@ -1932,31 +1932,57 @@ with `Protect-JamfText` (`Save-` / `Read-` / `Remove-SolarWindsSignIn`).
 only). Every call goes through `Invoke-SolarWindsRequest` (header
 `X-Samanage-Authorization: Bearer <token>`, Accept
 `application/vnd.samanage.v2.1+json`); the tests replace it. Only device
-fields are ever sent, never student data.
-### SolarWinds asset status (`45-SolarWindsSync.ps1`)
+fields are ever sent, never student data. `Test-SolarWindsCallAllowed`, first in
+`Invoke-SolarWindsRequest`, refuses before sending anything but a GET, a PUT to
+`/other_assets/<id>.json` or a POST to `/other_assets.json` (for creating assets
+later; nothing calls it yet): the station never deletes anything in SolarWinds.
+### SolarWinds asset status, site and service date (`45-SolarWindsSync.ps1`)
 
 `Get-SolarWindsStatus` maps the station to a SolarWinds status: Issued, in a
 cart or a loaner on loan = Operational; spare / available / loaner in the
 pool = Spare; Decommissioned = Disposed; Stolen with a `Lost:` note = Lost,
 else Stolen; InRepair = In Repair only for an open repair with a `Warranty`
-row in repairs.csv (Send for repair's box), else ''; Broken and
-NotCollected = '' (not told). `Find-SolarWindsAsset` looks up
-`/other_assets.json?serial_number=`, then `?asset_id=`, filtering the reply
-itself; none or more than one = left alone. `Set-SolarWindsAssetStatus`
-PUTs `{ other_asset: { status: { name } } }` to `/other_assets/<id>.json` and
-checks the reply. Statuses in `$script:SolarWindsProtected` (Duplicate,
-Hold, Replacement) are never changed.
+row in repairs.csv (Send for repair's box), else ''; Broken = '' (status not
+changed); NotCollected = `Skip` (nothing at all is sent). `Find-SolarWindsAsset`
+looks up `/other_assets.json?serial_number=`, then `?asset_id=`, filtering the
+reply itself; none or more than one = left alone.
+
+Each sync is a touch (`Get-SolarWindsPlanRow -Touch`): with the status go the
+site and the `Service Date` custom field. `Get-SolarWindsSite` maps
+`Get-DeviceSchool` through `Get-SolarWindsSiteMap` (`data\solarwinds-sites.csv`,
+`School,SolarWindsSite`, else `$script:SolarWindsSiteDefaults`); no school or
+no match = site not sent. The date is today, always, in
+`$script:SolarWindsDateFormat` (`MMM dd, yyyy`, as SolarWinds shows it;
+`ConvertFrom-SolarWindsDate` reads it back). Only fields that differ are sent
+(`SetStatus`, `SetSite`, `SetDate`; `Format-SolarWindsWill`), in one PUT
+(`Set-SolarWindsAsset`): `{ other_asset: { status: { name }, site: { name },
+custom_fields_values: { custom_fields_value: [ { name: 'Service Date', value } ] } } }`
+to `/other_assets/<id>.json`, and the reply is checked field by field.
+Statuses in `$script:SolarWindsProtected` (Duplicate, Hold, Replacement) are
+never changed, nor their site or date. `Show-SolarWindsSitesDialog` (SolarWinds
+sign-in > Sites...) lists `Get-SolarWindsSchoolList` (schools.csv, carts, the
+saved map) against `Get-SolarWindsSiteNames` (`/sites.json`).
 
 `Request-SolarWindsSync` (when `UpdateSolarWinds` is on, signed in, and
 `$script:SolarWindsQuiet` is 0) runs from `Invoke-Issue`, `Invoke-Return`
-(not during a bulk swap), `Set-DeviceCondition` and the loaner functions; the
-text goes on the banner. The repair functions raise `SolarWindsQuiet` around
-their check-ins, hand-outs and back-in-service; `Start-RepairFlow` and the
-completion flows tell SolarWinds for a warranty repair. Failures go to
-`solarwinds-pending.csv` (`Invoke-SolarWindsPendingRetry`, Send waiting);
-every send to `solarwinds-changes.csv`. `Show-SolarWindsWindow` (Fix >
+(not during a bulk swap), `Set-DeviceCondition`, the loaner functions,
+`Invoke-TagScan` (a new tag), `Add-DeviceToCart`, `Remove-DeviceFromCart` (not
+when deprovisioning, which `Set-DeviceCondition` covers), the maintenance
+dialog (`Show-MaintenanceDialog`), `Complete-RepairFlow` and
+`Invoke-RepairSwapBackFlow` (the device and its loaner); the text goes on the
+banner. The repair functions raise `SolarWindsQuiet` around their check-ins,
+hand-outs and back-in-service; `Start-RepairFlow` tells SolarWinds only for a
+warranty repair. Audits (`Add-AuditFileRow`, `Save-CartAudit`) call
+`Add-SolarWindsAuditQueue`: a `pending` row noted `audited`, which the minute timer
+(16-Menus.ps1) sends with `Invoke-SolarWindsQueueTick` (5 at a time, idle only,
+not under UiTest without `-Force`) with `-DateOnly`: only the service date, the queued day
+(`-On`), never the status or site. Send waiting does the same for rows noted `audited...`. Failures go to `solarwinds-pending.csv`
+(`Invoke-SolarWindsPendingRetry`, Send waiting); every send to
+`solarwinds-changes.csv` (`...,Operator,Site,ServiceDate`; an older file gets
+the two columns added on the next write). `Show-SolarWindsWindow` (Fix >
 SolarWinds: check and update...; Recycle's SolarWinds: disposed... with
-`-Disposed`) plans rows with `Get-SolarWindsPlanRow` and sends ticked ones.
+`-Disposed`; *Service date today* = `-Touch`) plans rows with
+`Get-SolarWindsPlanRow` and sends ticked ones.
 ### Repairs and loaners (`31-Repairs.ps1`)
 
 A device in repair has the condition `InRepair` (device-status.csv; in
@@ -2381,7 +2407,7 @@ the Reports menu last, keeping only All reports and the items with shortcuts.
 ### Station settings (`16-Menus.ps1`)
 
 **Setup > Station settings...** is a tabbed dialog (General; Hand out and
-check in; Google; Reports) over the `config.json` keys that need no label
+check in; Google; Reports; Loaners) over the `config.json` keys that need no label
 knowledge: `DryRun`, the backup keys, `LowStockWarning`, `StudentHoldSeconds`,
 `PrintStudentLabel`, `AskCheckInReason`, `CheckInReasons`, the repair words,
 the ticket URL (must contain `{ticket}`), `UpdateGoogleOnHandOut`,

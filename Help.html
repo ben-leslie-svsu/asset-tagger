@@ -1953,7 +1953,7 @@ Jamf's location fields, never the username, name or email.</p>
 
 <h3 id="solarwinds">SolarWinds sign-in</h3>
 <p><strong>Setup &rarr; SolarWinds sign-in...</strong> saves the API token for SolarWinds Service Desk, so the station can
-keep each asset's status there in step with the station (see <a href="#solarwindsstatus">SolarWinds asset status</a>).</p>
+keep each asset's status, site and service date there in step with the station (see <a href="#solarwindsstatus">SolarWinds asset status</a>).</p>
 <ul>
   <li><strong>Make the token</strong> in Service Desk: <strong>Setup &rarr; Users &amp; Groups &rarr; Users</strong>, open the
     user's page (not the small profile card), then <strong>Actions &rarr; Generate JSON Web Token</strong>. The token can do
@@ -1963,13 +1963,26 @@ keep each asset's status there in step with the station (see <a href="#solarwind
     <span class="btn">Test and save</span>. The station reads one asset to check the token (nothing is changed), then saves
     it in <code>data\solarwinds-signin.dat</code>, encrypted for your Windows account on this PC - another account or PC
     can't read it. <span class="btn">Sign out</span> deletes it from this PC.</li>
-  <li>Only device fields ever go to SolarWinds - asset ID, serial, model and status - never a student's name, ID or
-    email.</li>
+  <li>Only device fields ever go to SolarWinds - status, site and service date - never a student's name, ID or
+    email. <span class="btn">Sites...</span> picks which SolarWinds site each school is.</li>
+  <li>The station <strong>never deletes</strong> anything in SolarWinds: it only reads, and updates one asset at a time.</li>
 </ul>
-<h3 id="solarwindsstatus">SolarWinds asset status</h3>
-<p>Once you're signed in, and with <em>Update SolarWinds with each hand-out, check-in and status change</em> ticked in
-<strong>Setup &rarr; SolarWinds sign-in...</strong> (on to start with), each change at the station sets the asset's
-<strong>Status</strong> in SolarWinds. The banner ends with what SolarWinds was told.</p>
+<h3 id="solarwindsstatus">SolarWinds asset status, site and service date</h3>
+<p>Once you're signed in, and with <em>Update SolarWinds (status, site, service date) whenever a device is handled</em>
+ticked in <strong>Setup &rarr; SolarWinds sign-in...</strong> (on to start with), each time a tech handles a device the
+asset in SolarWinds gets three things, in one change. The banner ends with what SolarWinds was told.</p>
+<ul>
+  <li><strong>Status</strong>, from the table below.</li>
+  <li><strong>Site</strong>: the SolarWinds site of the device's school (see <em>Sites</em> below). A device with no school
+    at the station, or a school with no site picked, keeps whatever site SolarWinds has.</li>
+  <li><strong>Service Date</strong>: today, every time, replacing the date SolarWinds had.</li>
+</ul>
+<p>"Handled" means: tagging a new device, a hand-out, a check-in (with a student, bulk return or collection day), putting a
+device in a cart or taking it out, a status change (broken, lost, stolen, decommissioned, back in service, loaner),
+logging maintenance, back from repair (and swap back, with its loaner), and lending or taking back a day loaner. Audits (Audit a pile, Check cart) count too: so as not to slow the scanning,
+each device found is queued and sent a few at a time while the station sits idle. An audit only sets the
+service date (the audit's day): it never changes the status or site in SolarWinds. A device left <em>Not collected</em> in a bulk swap wasn't in your hands, so nothing is sent for
+it.</p>
 <table>
   <tr><th>At the station</th><th>SolarWinds status</th></tr>
   <tr><td>Handed out, in a cart, or a loaner out on loan</td><td>Operational</td></tr>
@@ -1978,27 +1991,36 @@ keep each asset's status there in step with the station (see <a href="#solarwind
   <tr><td>Marked lost (Mark lost or stolen..., Lost)</td><td>Lost</td></tr>
   <tr><td>Marked stolen</td><td>Stolen</td></tr>
   <tr><td>Sent for repair as a <em>warranty repair, shipped to a repair facility</em></td><td>In Repair</td></tr>
-  <tr><td>Any other repair, broken, not collected</td><td>not changed</td></tr>
+  <tr><td>Any other repair, broken</td><td>status not changed (site and service date still are)</td></tr>
 </table>
 <ul>
-  <li><strong>Repairs</strong>: the check-ins and hand-outs that are part of a repair - sending it, its loaner, swap back,
-    back from repair - don't change SolarWinds. Tick <em>Warranty repair, shipped to a repair facility</em> in
-    <strong>Send for repair</strong> when it's shipped out: SolarWinds then shows <em>In Repair</em>, and when it comes back
-    it's set to where it is then (Operational or Spare). One that can't be repaired becomes <em>Disposed</em>.</li>
+  <li><strong>Sites</strong>: <span class="btn">Sites...</span> in SolarWinds sign-in lists each school the station knows,
+    with a drop-down of the sites SolarWinds has. Pick the matching site for each school, or <em>(leave the site
+    alone)</em>, then <span class="btn">Save</span> (kept in <code>data\solarwinds-sites.csv</code>). Until you save, the
+    station uses its own matches: each school by the same name, Molly Stark School as Molly Stark Elementary and
+    Woodford Elementary as Woodford Hollow.</li>
+  <li><strong>Repairs</strong>: sending a device for repair, its repair loaner going out, and the device going in repair
+    don't change SolarWinds. Tick <em>Warranty repair, shipped to a repair facility</em> in <strong>Send for repair</strong>
+    when it's shipped out: SolarWinds then shows <em>In Repair</em>. When any repair comes back (or is swapped back), SolarWinds
+    is told where the device is then, with today's service date. One that can't be repaired becomes <em>Disposed</em>.</li>
   <li><strong>Finding the asset</strong>: by serial number, else by Asset ID. One SolarWinds doesn't have, or has more than
     once, is left alone and the banner says so. An asset SolarWinds has as <em>Duplicate</em>, <em>Hold</em> or
-    <em>Replacement</em> is never changed by the station.</li>
+    <em>Replacement</em> is never changed by the station - not its status, site or date.</li>
   <li><strong>When SolarWinds can't be reached</strong> the device goes on a waiting list; <span class="btn">Send waiting</span>
-    in SolarWinds sign-in sends them. Every status sent is in <code>data\solarwinds-changes.csv</code>.</li>
+    in SolarWinds sign-in sends them (the service date is then the day it's sent). Every change sent is in
+    <code>data\solarwinds-changes.csv</code>, with the status, site and date it set.</li>
   <li><strong>Fix &rarr; SolarWinds: check and update...</strong> checks a list against SolarWinds and updates the ticked ones:
     scan or paste asset tags or serials (any mix), or <span class="btn">Every station device</span>, then
-    <span class="btn">Check SolarWinds</span> (it only reads: each row shows SolarWinds' status now and what it will be) and
-    <span class="btn">Update ticked</span>. <em>Set them to</em> picks what the station says, or <em>Disposed (recycled)</em>.</li>
+    <span class="btn">Check SolarWinds</span> (it only reads: each row shows what SolarWinds has now and what will change) and
+    <span class="btn">Update ticked</span>. <em>Set them to</em> picks what the station says, or <em>Disposed (recycled)</em>;
+    <em>Service date today</em> (ticked to start with) also sets today's service date - untick it when the devices aren't
+    in front of you.</li>
   <li><strong>Recycled devices from the old domain</strong> (not in Google Workspace, maybe not tagged here): scan them in
     <a href="#recycle">Recycle Chromebooks</a> as usual, then <span class="btn">SolarWinds: disposed...</span> opens that window with
     the ticked ones (or all) set to Disposed.</li>
-  <li>Only the status is changed - never a student's name, ID or email.</li>
-</ul><h3 id="shortcut">A Start menu shortcut</h3>
+  <li>Only device fields are changed - never a student's name, ID or email.</li>
+</ul>
+<h3 id="shortcut">A Start menu shortcut</h3>
 <p>To start the station from the Start menu or the taskbar, run this once in PowerShell from the station folder:</p>
 <pre><code>powershell -NoProfile -ExecutionPolicy Bypass -File tools\Install-Shortcut.ps1</code></pre>
 <p><strong>Asset Tagging Station</strong> then appears in the Start menu with the station's blue tag icon. Right-click it and choose

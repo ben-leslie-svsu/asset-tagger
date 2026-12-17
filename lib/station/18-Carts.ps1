@@ -200,6 +200,7 @@ function Add-DeviceToCart {
     $t = "$a is in $(Format-SlotLabel $c $Slot)."
     if ($moved) { $t += " It was in $moved." }
     if ($script:IssuedByAsset -and $script:IssuedByAsset.ContainsKey($a)) { $h = $script:IssuedByAsset[$a]; $t += " It is still handed out to $($h.Name) ($($h.StudentId))." }
+    if (${function:Request-SolarWindsSync}) { $t += (Request-SolarWindsSync @($a)) }
     return @{ AssetId = $a; Cart = $c; Slot = $Slot; Text = $t; Moved = $moved }
 }
 
@@ -212,7 +213,9 @@ function Remove-DeviceFromCart {
     if (-not $dc) { throw "$($d.AssetId) is not in a cart." }
     Add-CartLogRow -AssetId $d.AssetId -CartId $dc.Cart.Id -Slot $dc.Slot -Action 'Out' -Notes $Notes
     if (${function:Update-RowContent}) { try { Update-RowContent $d.AssetId } catch { } }
-    return "$($d.AssetId) is out of $(Format-SlotLabel $dc.Cart $dc.Slot)."
+    # Deprovisioning tells SolarWinds itself (Set-DeviceCondition).
+    $sw = if (${function:Request-SolarWindsSync} -and $Notes -ne 'deprovisioned') { Request-SolarWindsSync @($d.AssetId) } else { '' }
+    return "$($d.AssetId) is out of $(Format-SlotLabel $dc.Cart $dc.Slot).$sw"
 }
 
 function Get-CartAudit {
