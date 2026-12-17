@@ -102,7 +102,7 @@ function Get-OfficeDeskText {
 # needs repair is scanned (it goes In repair) or Skip says they have none.
 $script:OfficeLoanHold = $null
 
-function Start-OfficeLoanHold([string]$AssetId, [string]$StudentId) {
+function Start-OfficeLoanHold([string]$AssetId, [string]$StudentId, $Due = $null) {
     $s = Find-Student $StudentId
     $why = ''
     if (-not $s) { $why = "'$StudentId' is not a student in the roster." }
@@ -110,7 +110,7 @@ function Start-OfficeLoanHold([string]$AssetId, [string]$StudentId) {
     elseif (Get-DeviceCondition $AssetId) { $why = "$AssetId is $(Format-DeviceCondition (Get-DeviceCondition $AssetId)): it can't be lent." }
     Clear-PendingStudent
     if ($why) { Set-Status 'LOANER NOT LENT' $why 'error'; return }
-    $script:OfficeLoanHold = @{ Loaner = $AssetId; StudentId = $s.Id; Name = $s.Name; At = Get-Date }
+    $script:OfficeLoanHold = @{ Loaner = $AssetId; StudentId = $s.Id; Name = $s.Name; At = Get-Date; Due = $Due }
     $own = @(Get-StudentDevices $s.Id)
     $hint = if ($own.Count) { " (theirs: $($own -join ', '))" } else { '' }
     Set-Status "LOANER $AssetId FOR $($s.Name)" "Now scan $($s.Name)'s device that needs repair$hint - it is marked In repair. No device with them (lost, at home)? Click Skip (no device). Esc cancels." 'info'
@@ -125,7 +125,7 @@ function Complete-OfficeLoan {
     $script:OfficeLoanHold = $null
     $note = if ($RepairId) { "for $RepairId in repair" } else { 'no device turned in (missing)' }
     try {
-        $r = Invoke-Lend -AssetId $h.Loaner -StudentId $h.StudentId -Note $note
+        $r = Invoke-Lend -AssetId $h.Loaner -StudentId $h.StudentId -Note $note -Due $h.Due
         $pre = if ($RepairId) { "$RepairId is In repair. " } else { 'No device turned in (noted on the loan). ' }
         Set-Status $r.Main "$pre$($r.Sub)" $r.Kind
     } catch { Set-Status 'LOANER NOT LENT' "$($_.Exception.Message)" 'error' }
@@ -175,7 +175,7 @@ function Invoke-OfficeDeviceScan([string]$Value) {
 $script:OfficeButtons = @()
 if ($form -and -not $script:OfficeButtonsMade) {
     $script:OfficeButtonsMade = $true
-    foreach ($m in @(@('Loaner desk', 'desk', 20, 112), @('Repairs', 'repairs', 138, 92), @('Loaners', 'loaners', 236, 92))) {
+    foreach ($m in @(@('Loaners', 'loaners', 20, 112), @('Repairs', 'repairs', 138, 92))) {
         $b = New-Object System.Windows.Forms.Button
         $b.Name = "btnOffice$($m[1])"; $b.Text = $m[0]; $b.Tag = $m[1]
         # Level with Hand out (moved down under the menu bar by then).
@@ -185,9 +185,9 @@ if ($form -and -not $script:OfficeButtonsMade) {
         if ($script:FontSemibold) { $b.Font = $script:FontSemibold }
         $b.Add_Click({
             switch ([string]$this.Tag) {
-                'desk' { if ($script:ManageOn -and ${function:Exit-ManageMode}) { Exit-ManageMode }; Set-ScanMode 'HandOut' }
                 'repairs' { Enter-ManageMode -Tab 'Repairs' }
-                'loaners' { Show-LoanerWindow -Owner $form }
+                # One loaner window: the pool, who has each and since when; lend and return there.
+                'loaners' { if ($script:ManageOn -and ${function:Exit-ManageMode}) { Exit-ManageMode }; Set-ScanMode 'HandOut' -Quiet; $null = Show-LoanerWindow -Owner $form }
             }
             Reset-Input
         })

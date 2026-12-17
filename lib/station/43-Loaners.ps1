@@ -128,6 +128,7 @@ function Add-LoanerToPool {
     # Makes a device a loaner. Only a device nobody has, in service, not in a cart.
     param([string]$AssetId, [string]$Note = '', [switch]$NoGoogle)
     $a = "$AssetId".Trim()
+    if (${function:Test-OfficeMode} -and (Test-OfficeMode)) { throw "Only IT's station adds loaners to the pool; the front office gets them through the shared Sheet." }
     if (-not $script:AssignedById.ContainsKey($a)) { throw "$a is not on a tagged device." }
     if (Test-LoanerDevice $a) { throw "$a is already a loaner." }
     if ($script:IssuedByAsset.ContainsKey($a)) { $h = $script:IssuedByAsset[$a]; throw "$a is with $($h.Name) ($($h.StudentId)). Check it in first." }
@@ -151,6 +152,7 @@ function Remove-LoanerFromPool {
     # Takes a device out of the pool: it becomes a spare.
     param([string]$AssetId, [string]$Note = '', [switch]$NoGoogle)
     $a = "$AssetId".Trim()
+    if (${function:Test-OfficeMode} -and (Test-OfficeMode)) { throw "Only IT's station takes loaners out of the pool." }
     if (-not (Test-LoanerDevice $a)) { throw "$a is not a loaner." }
     $l = Get-DeviceLoan $a
     if ($l) { throw "$a is on loan to $($l.Name) ($($l.StudentId)). Check the loaner in first." }
@@ -382,6 +384,12 @@ function Show-LoanerWindow {
     foreach ($c in @(@('Asset ID', 90), @('Serial', 120), @('School', 160), @('State', 90), @('Student', 200), @('Out', 130), @('Due', 160))) { [void]$u.List.Columns.Add($c[0], $c[1]) }
     $u.Back = Add-DialogControl $dlg 'Button' 'btnLoanBack' 'Check in selected' 12 580 130 30
     $u.Export = Add-DialogControl $dlg 'Button' 'btnLoanExport' 'Export (CSV)' 148 580 110 30
+    $u.Skip = Add-DialogControl $dlg 'Button' 'btnLoanSkip' 'Skip (no device)' 264 580 130 30
+    $u.Skip.Visible = $false
+    # Office: the pool is IT's (its station adds and removes loaners); a lend
+    # waits for the student's broken device (In repair) or Skip.
+    $u.Office = [bool](${function:Test-OfficeMode} -and (Test-OfficeMode))
+    if ($u.Office) { foreach ($c in @($dlg.Controls)) { if ($c -in $u.Pool, $u.Add, $u.Remove -or ($c -is [System.Windows.Forms.Label] -and $c.Text -eq 'Pool:')) { $c.Visible = $false } } }
     $u.Close = Add-DialogControl $dlg 'Button' 'btnLoanClose' 'Close' 868 580 100 30
     $u.Close.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
     $dlg.CancelButton = $u.Close
@@ -440,9 +448,22 @@ function Show-LoanerWindow {
         }
         $d = Resolve-Device $v
         if ($d.State -ne 'tagged') { & $u.Tell $u "'$v' is not a student in the roster or a device tagged here." 'error'; return }
-        if (-not (Test-LoanerDevice $d.AssetId)) { & $u.Tell $u "$($d.AssetId) is not a loaner. Type or scan it in Pool and click Make a loaner to add it." 'error'; return }
+        # A loaner is held: this is the student's device that needs repair.
+        if ($u.Office -and $script:OfficeLoanHold -and -not (Test-LoanerDevice $d.AssetId)) {
+            $null = Invoke-OfficeDeviceScan $d.AssetId
+            & $u.Tell $u "$($lblStatus.Text): $($lblStatusSub.Text)" $(if ($script:OfficeLoanHold) { 'warn' } else { 'ok' })
+            $u.Skip.Visible = [bool]$script:OfficeLoanHold
+            & $u.Refresh $u; return
+        }
+        if (-not (Test-LoanerDevice $d.AssetId)) { & $u.Tell $u $(if ($u.Office) { "$($d.AssetId) is not a loaner. IT's station adds loaners to the pool." } else { "$($d.AssetId) is not a loaner. Type or scan it in Pool and click Make a loaner to add it." }) 'error'; return }
         try {
             if (Get-DeviceLoan $d.AssetId) { $r = Invoke-LoanReturn -AssetId $d.AssetId }
+            elseif ($u.Student -and $u.Office) {
+                Start-OfficeLoanHold -AssetId $d.AssetId -StudentId $u.Student.Id -Due $u.Due.Value; $u.Student = $null
+                $u.Skip.Visible = [bool]$script:OfficeLoanHold
+                & $u.Tell $u $(if ($script:OfficeLoanHold) { "$($d.AssetId) is held for $($script:OfficeLoanHold.Name). Now scan their device that needs repair (it goes In repair), or click Skip (no device) if they don't have it." } else { "$($lblStatus.Text): $($lblStatusSub.Text)" }) $(if ($script:OfficeLoanHold) { 'ok' } else { 'error' })
+                return
+            }
             elseif ($u.Student) { $r = Invoke-Lend -AssetId $d.AssetId -StudentId $u.Student.Id -Due $u.Due.Value; $u.Student = $null }
             else { & $u.Tell $u "$($d.AssetId) is in the pool. Scan the student first, then the loaner." 'warn'; return }
             & $u.Tell $u "$($r.Main): $($r.Sub)" $r.Kind
@@ -476,6 +497,14 @@ function Show-LoanerWindow {
         & $u.Tell $u "Saved $([IO.Path]::GetFileName($u.LastExport)) in data\reports." 'ok'
         if (-not $script:UiTest) { Start-Process $u.LastExport }
     }
+    $u.DoSkip = {
+        param($u)
+        Complete-OfficeLoan -NoDevice
+        $u.Skip.Visible = $false
+        & $u.Tell $u "$($lblStatus.Text): $($lblStatusSub.Text)" 'ok'
+        & $u.Refresh $u
+    }
+    $u.Skip.Add_Click({ $x = $this.FindForm().Tag; & $x.DoSkip $x; $x.Scan.Focus() | Out-Null })
     $u.Scan.Add_KeyDown({ param($s, $e) if ($e.KeyCode -eq 'Enter') { $e.SuppressKeyPress = $true; $x = $s.FindForm().Tag; $v = $s.Text; $s.Clear(); & $x.DoScan $x $v } })
     $u.Pool.Add_KeyDown({ param($s, $e) if ($e.KeyCode -eq 'Enter') { $e.SuppressKeyPress = $true; $x = $s.FindForm().Tag; & $x.DoPool $x $true } })
     $u.Add.Add_Click({ $x = $this.FindForm().Tag; & $x.DoPool $x $true })
