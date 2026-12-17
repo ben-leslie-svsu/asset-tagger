@@ -24,6 +24,8 @@
 #                 sign-in > Sites...). No school, or no match: left alone.
 #   Service Date  today, always (the custom date field 'Service Date').
 # A device not collected yet (bulk swap) wasn't handled: nothing is sent.
+# Marking one lost or stolen sends the status only: the service date stays the
+# last day it was in hand, and the site stays. Recovering it is a handling.
 #
 # The asset is found by serial number, else by Asset ID; one with more than
 # one record, or none, is left alone. A record SolarWinds has as Duplicate,
@@ -128,8 +130,9 @@ function Get-SolarWindsStatus([string]$AssetId) {
         switch ($c.Status) {
             'Decommissioned' { return @{ Status = 'Disposed'; Why = 'Decommissioned at the station.' } }
             'Stolen' {
-                if ("$($c.Note)" -like 'Lost:*') { return @{ Status = 'Lost'; Why = 'Marked lost at the station.' } }
-                return @{ Status = 'Stolen'; Why = 'Marked stolen at the station.' }
+                # Not in anyone's hands: the status only, the service date and site stay.
+                if ("$($c.Note)" -like 'Lost:*') { return @{ Status = 'Lost'; Why = 'Marked lost at the station.'; StatusOnly = $true } }
+                return @{ Status = 'Stolen'; Why = 'Marked stolen at the station.'; StatusOnly = $true }
             }
             'InRepair' {
                 $r = if (${function:Get-OpenRepair}) { Get-OpenRepair $a } else { $null }
@@ -237,9 +240,9 @@ function Get-SolarWindsPlanRow {
     $t = Resolve-ManageTarget $v
     $row = @{ Input = $v; AssetId = [string]$t.AssetId; Serial = [string]$t.Serial; Tagged = [bool]$t.Tagged; Asset = $null; Now = ''; New = ''; Why = ''
               NewSite = ''; NewDate = $null; SetStatus = $false; SetSite = $false; SetDate = $false; Will = ''; Send = $false; Note = '' }
-    $skip = $false
+    $skip = $false; $statusOnly = $false
     if ($Status) { $row.New = $Status; $row.Why = $(if ($Status -eq 'Disposed') { 'Recycled.' } else { "Set to $Status." }) }
-    elseif ($t.Tagged) { $s = Get-SolarWindsStatus $t.AssetId; $row.New = $s.Status; $row.Why = $s.Why; $skip = [bool]$s.Skip }
+    elseif ($t.Tagged) { $s = Get-SolarWindsStatus $t.AssetId; $row.New = $s.Status; $row.Why = $s.Why; $skip = [bool]$s.Skip; $statusOnly = [bool]$s.StatusOnly }
     elseif (-not $Touch) { $row.Why = 'Not tagged at this station: pick Disposed (recycled) to change it.' }
     else { $row.Why = 'Not tagged at this station: only the service date.' }
     if (-not $skip) {
@@ -250,6 +253,8 @@ function Get-SolarWindsPlanRow {
         }
         if ($Touch) { $row.NewDate = $(if ($null -ne $On) { ([DateTime]$On).Date } else { [DateTime]::Today }) }
     }
+    # Lost or stolen: only the status (the service date stays the last day it was in hand).
+    if ($statusOnly -and -not $DateOnly) { $row.NewSite = ''; $row.NewDate = $null }
     # An audit: only the service date (its status and site stay as SolarWinds has them).
     if ($DateOnly) { $row.New = ''; $row.NewSite = ''; $row.Why = 'Audited: service date only.' }
     # Not tagged here: the scan is a serial, or an asset ID SolarWinds may know.
