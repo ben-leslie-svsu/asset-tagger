@@ -1983,7 +1983,9 @@ logging maintenance, back from repair (and swap back, with its loaner), and lend
 each device found is queued and sent a few at a time while the station sits idle. An audit only sets the
 service date (the audit's day): it never changes the status or site in SolarWinds. A device left <em>Not collected</em> in a bulk swap wasn't in your hands, so nothing is sent for
 it. Marking a device <strong>lost or stolen</strong> changes only its status: the service date stays the last day it
-was in hand, and the site stays. When it's recovered it's in your hands again, so the date updates then.</p>
+was in hand, and the site stays. It also gets a tag with the day it was marked, for example <em>Lost 2026-12-17</em> or
+<em>Stolen 2026-12-17</em>, so you can see in SolarWinds when it went missing. When it's recovered it's in your hands again:
+the tag comes off and the service date becomes the day it was recovered. Any other tags on the asset are left as they are.</p>
 <table>
   <tr><th>At the station</th><th>SolarWinds status</th></tr>
   <tr><td>Handed out, in a cart, or a loaner out on loan</td><td>Operational</td></tr>

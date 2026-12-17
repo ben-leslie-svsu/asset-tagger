@@ -25,7 +25,10 @@
 #   Service Date  today, always (the custom date field 'Service Date').
 # A device not collected yet (bulk swap) wasn't handled: nothing is sent.
 # Marking one lost or stolen sends the status only: the service date stays the
-# last day it was in hand, and the site stays. Recovering it is a handling.
+# last day it was in hand, and the site stays. It also gets a tag 'Lost <date>'
+# (or 'Stolen <date>', yyyy-MM-dd). Recovering it is a handling: the tag comes
+# off, and the service date becomes that day. Other tags are never touched: only
+# the station's own tag is added (add_to_tag_list) or taken off (remove_from_tag_list).
 #
 # The asset is found by serial number, else by Asset ID; one with more than
 # one record, or none, is left alone. A record SolarWinds has as Duplicate,
@@ -46,6 +49,8 @@ $script:SolarWindsServiceDateField = 'Service Date'
 # How SolarWinds shows the date ('Dec 03, 2026'), so it is sent the same way.
 $script:SolarWindsDateFormat = 'MMM dd, yyyy'
 $script:SolarWindsQuiet = 0
+# The station's own tags: 'Lost 2026-12-17', 'Stolen 2026-12-17'.
+$script:SolarWindsLostTagPattern = '^(Lost|Stolen) \d{4}-\d{2}-\d{2}$'
 # Until the sites are saved: the station's schools.csv names against the
 # SolarWinds site names (Dec 2026).
 $script:SolarWindsSiteDefaults = [ordered]@{
@@ -158,7 +163,8 @@ function ConvertTo-SolarWindsAsset($Rec) {
     foreach ($c in @($Rec.custom_fields_values)) { if ($c -and "$($c.name)" -eq $script:SolarWindsServiceDateField) { $sd = [string]$c.value } }
     return @{ Id = [string]$Rec.id; Name = [string]$Rec.name; AssetId = [string]$Rec.asset_id; Serial = [string]$Rec.serial_number
               Status = [string]$Rec.status.name; Type = [string]$Rec.asset_type.name; Model = [string]$Rec.model
-              Site = [string]$Rec.site.name; ServiceDate = $sd }
+              Site = [string]$Rec.site.name; ServiceDate = $sd
+              Tags = @(@($Rec.tags) | Where-Object { $_ } | ForEach-Object { if ($_.name) { [string]$_.name } else { [string]$_ } } | Where-Object { $_.Trim() }) }
 }
 
 function Find-SolarWindsAsset {
@@ -203,11 +209,15 @@ function Set-SolarWindsAsset {
     # Sends the fields given ('' / $null = not sent): -Status, -Site (a site
     # name), -ServiceDate (a date). Returns the asset as SolarWinds has it
     # afterwards; throws when SolarWinds refuses or doesn't take one.
-    param($Asset, [string]$Status = '', [string]$Site = '', $ServiceDate = $null)
+    param($Asset, [string]$Status = '', [string]$Site = '', $ServiceDate = $null, [string[]]$AddTags = @(), [string[]]$RemoveTags = @())
     $o = @{}
     if ($Status) { $o.status = @{ name = $Status } }
     if ($Site) { $o.site = @{ name = $Site } }
     if ($null -ne $ServiceDate) { $o.custom_fields_values = @{ custom_fields_value = @(@{ name = $script:SolarWindsServiceDateField; value = (Format-SolarWindsDate $ServiceDate) }) } }
+    # Tags: only the station's own, one by one (tag_list would replace the whole list).
+    $AddTags = @($AddTags | Where-Object { "$_".Trim() }); $RemoveTags = @($RemoveTags | Where-Object { "$_".Trim() })
+    if ($AddTags.Count) { $o.add_to_tag_list = ($AddTags -join ', ') }
+    if ($RemoveTags.Count) { $o.remove_from_tag_list = ($RemoveTags -join ', ') }
     if (-not $o.Count) { return $Asset }
     $r = Invoke-SolarWindsRequest -Method 'Put' -Path "/other_assets/$($Asset.Id).json" -Body @{ other_asset = $o }
     $after = ConvertTo-SolarWindsAsset $r
@@ -219,6 +229,9 @@ function Set-SolarWindsAsset {
         $got = ConvertFrom-SolarWindsDate $after.ServiceDate
         if ($null -eq $got -or $got -ne ([DateTime]$ServiceDate).Date) { $bad += "its $script:SolarWindsServiceDateField is $(if ($after.ServiceDate) { "'$($after.ServiceDate)'" } else { 'not shown' }), not '$(Format-SolarWindsDate $ServiceDate)'" }
     }
+    $got = @($after.Tags | ForEach-Object { "$_".Trim() })
+    foreach ($g in $AddTags) { if ($got -notcontains $g.Trim()) { $bad += "the tag '$g' isn't on it" } }
+    foreach ($g in $RemoveTags) { if ($got -contains $g.Trim()) { $bad += "the tag '$g' is still on it" } }
     if ($bad.Count) { throw "SolarWinds answered, but $($bad -join '; ')." }
     return $after
 }
@@ -239,7 +252,8 @@ function Get-SolarWindsPlanRow {
     $v = "$Value".Trim()
     $t = Resolve-ManageTarget $v
     $row = @{ Input = $v; AssetId = [string]$t.AssetId; Serial = [string]$t.Serial; Tagged = [bool]$t.Tagged; Asset = $null; Now = ''; New = ''; Why = ''
-              NewSite = ''; NewDate = $null; SetStatus = $false; SetSite = $false; SetDate = $false; Will = ''; Send = $false; Note = '' }
+              NewSite = ''; NewDate = $null; SetStatus = $false; SetSite = $false; SetDate = $false; Will = ''; Send = $false; Note = ''
+              AddTags = @(); RemoveTags = @(); SetTags = $false; TagText = '' }
     $skip = $false; $statusOnly = $false
     if ($Status) { $row.New = $Status; $row.Why = $(if ($Status -eq 'Disposed') { 'Recycled.' } else { "Set to $Status." }) }
     elseif ($t.Tagged) { $s = Get-SolarWindsStatus $t.AssetId; $row.New = $s.Status; $row.Why = $s.Why; $skip = [bool]$s.Skip; $statusOnly = [bool]$s.StatusOnly }
@@ -268,10 +282,28 @@ function Get-SolarWindsPlanRow {
     $row.SetStatus = [bool]($row.New -and $row.Now -ne $row.New)
     $row.SetSite = [bool]($row.NewSite -and $f.Asset.Site -ne $row.NewSite)
     $row.SetDate = [bool]($null -ne $row.NewDate -and (ConvertFrom-SolarWindsDate $f.Asset.ServiceDate) -ne $row.NewDate)
+    # The lost / stolen tag: on while the station has it lost or stolen, off otherwise.
+    if ($t.Tagged -and -not $skip -and -not $DateOnly) {
+        $cur = @($f.Asset.Tags)
+        $keep = @($cur | Where-Object { $_ -notmatch $script:SolarWindsLostTagPattern })
+        $mine = @($cur | Where-Object { $_ -match $script:SolarWindsLostTagPattern })
+        $want = @()
+        if ($row.New -in @('Lost', 'Stolen')) {
+            $have = @($mine | Where-Object { $_ -like "$($row.New) *" })
+            $day = if ($null -ne $On) { [DateTime]$On } else { [DateTime]::Today }
+            $want = if ($have.Count) { @($have[0]) } else { @("$($row.New) $($day.ToString('yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture))") }
+        }
+        $desired = @($keep) + @($want)
+        if ((@($desired | Sort-Object) -join '|') -ne (@($cur | Sort-Object) -join '|')) {
+            $add = @($want | Where-Object { $_ -notin $cur }); $off = @($mine | Where-Object { $_ -notin $want })
+            $row.AddTags = $add; $row.RemoveTags = $off; $row.SetTags = $true
+            $row.TagText = ((@($add | ForEach-Object { "tag $_" }) + @($off | ForEach-Object { "tag $_ removed" })) -join ', ')
+        }
+    }
     $row.Will = Format-SolarWindsWill $row
-    if (-not $row.New -and -not $row.NewSite -and $null -eq $row.NewDate) { $row.Note = $row.Why }
+    if (-not $row.New -and -not $row.NewSite -and $null -eq $row.NewDate -and -not $row.SetTags) { $row.Note = $row.Why }
     elseif (-not $row.Will) { $row.Note = 'Already the same in SolarWinds.' }
-    elseif ($row.Now -in $script:SolarWindsProtected) { $row.Note = "SolarWinds has it as $($row.Now): the station doesn't change that."; $row.Will = '' ; $row.SetStatus = $false; $row.SetSite = $false; $row.SetDate = $false }
+    elseif ($row.Now -in $script:SolarWindsProtected) { $row.Note = "SolarWinds has it as $($row.Now): the station doesn't change that."; $row.Will = '' ; $row.SetStatus = $false; $row.SetSite = $false; $row.SetDate = $false; $row.SetTags = $false }
     else { $row.Send = $true; $row.Note = "Found by $($f.By)." }
     return $row
 }
@@ -282,6 +314,7 @@ function Format-SolarWindsWill($Row) {
     if ($Row.SetStatus) { $p += $Row.New }
     if ($Row.SetSite) { $p += "site $($Row.NewSite)" }
     if ($Row.SetDate) { $p += "service date $(Format-SolarWindsDate $Row.NewDate)" }
+    if ($Row.SetTags -and $Row.TagText) { $p += $Row.TagText }
     return ($p -join ', ')
 }
 
@@ -295,13 +328,16 @@ function Invoke-SolarWindsPlanRow($Row) {
     $to = if ($Row.SetStatus) { $Row.New } else { '' }
     $site = if ($Row.SetSite) { $Row.NewSite } else { '' }
     $date = if ($Row.SetDate) { $Row.NewDate } else { $null }
+    $addT = if ($Row.SetTags) { [string[]]@($Row.AddTags) } else { [string[]]@() }
+    $offT = if ($Row.SetTags) { [string[]]@($Row.RemoveTags) } else { [string[]]@() }
+    $why = if ($Row.SetTags -and $Row.TagText) { "$($Row.Why) ($($Row.TagText))" } else { $Row.Why }
     try {
-        $after = Set-SolarWindsAsset -Asset $Row.Asset -Status $to -Site $site -ServiceDate $date
-        Write-SolarWindsChange -AssetId $Row.AssetId -Serial $Row.Serial -Asset $Row.Asset -To $to -Result 'sent' -Why $Row.Why -Site $site -ServiceDate (Format-SolarWindsDate $date)
+        $after = Set-SolarWindsAsset -Asset $Row.Asset -Status $to -Site $site -ServiceDate $date -AddTags $addT -RemoveTags $offT
+        Write-SolarWindsChange -AssetId $Row.AssetId -Serial $Row.Serial -Asset $Row.Asset -To $to -Result 'sent' -Why $why -Site $site -ServiceDate (Format-SolarWindsDate $date)
         $Row.Now = $after.Status; $Row.Send = $false
         $Row.Note = "Updated: $($Row.Will)$(if ($to) { " (was $($Row.Asset.Status))" })."
         $Row.Asset = $after
-        $Row.SetStatus = $false; $Row.SetSite = $false; $Row.SetDate = $false
+        $Row.SetStatus = $false; $Row.SetSite = $false; $Row.SetDate = $false; $Row.SetTags = $false
         return @{ Ok = $true; Text = $Row.Note }
     } catch {
         $m = "$($_.Exception.Message)"
@@ -359,7 +395,7 @@ function Sync-SolarWindsDevice {
         $r = Invoke-SolarWindsPlanRow $row
         if (-not $r.Ok) { throw $r.Text }
         if ($was) { Add-SolarWindsPendingRow $a $sn 'done' }
-        return " SolarWinds: $($row.Will -replace 'service date .*$', 'service date')."
+        return " SolarWinds: $($row.Will -replace 'service date [A-Z][a-z]{2} \d{2}, \d{4}', 'service date')."
     } catch {
         $m = "$($_.Exception.Message)"
         # An audit's stays an audit's (service date only) when Send waiting tries again.

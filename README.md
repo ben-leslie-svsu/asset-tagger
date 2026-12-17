@@ -1959,6 +1959,17 @@ no match = site not sent. The date is today, always, in
 (`Set-SolarWindsAsset`): `{ other_asset: { status: { name }, site: { name },
 custom_fields_values: { custom_fields_value: [ { name: 'Service Date', value } ] } } }`
 to `/other_assets/<id>.json`, and the reply is checked field by field.
+
+Lost / stolen tag: for a device tagged here (not an audit, not skipped), the
+plan row works out `NewTags` / `SetTags`. Lost or Stolen adds
+`Lost yyyy-MM-dd` / `Stolen yyyy-MM-dd` (the day marked; one already there of
+the same kind is kept); any other status takes off tags matching
+`SolarWindsLostTagPattern` (`^(Lost|Stolen) \d{4}-\d{2}-\d{2}$`). Other tags
+are never touched: `tag_list` would replace the whole list, so it is never sent.
+`Set-SolarWindsAsset -AddTags -RemoveTags` sends `add_to_tag_list` /
+`remove_from_tag_list` (tested live: each changes only the named tags, both work in
+one PUT) and checks the reply's `tags`. The change text (`TagText`, e.g. `tag Lost 2026-12-17 removed`) goes
+in the Will text and the change log's Why.
 Statuses in `$script:SolarWindsProtected` (Duplicate, Hold, Replacement) are
 never changed, nor their site or date. `Show-SolarWindsSitesDialog` (SolarWinds
 sign-in > Sites...) lists `Get-SolarWindsSchoolList` (schools.csv, carts, the
