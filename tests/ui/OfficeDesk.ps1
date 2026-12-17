@@ -12,13 +12,21 @@ foreach ($n in 'students.csv','assignments.csv','asset_ids.csv','issues.csv') { 
 if (Test-Path -LiteralPath $script:ConditionPath) { Remove-Item -LiteralPath $script:ConditionPath }
 Initialize-Data; Initialize-Students; Build-PoolView
 $script:RepairCalls = New-Object System.Collections.ArrayList
-function Start-RepairFlow { param([string]$AssetId, [string]$StudentId = '', [string]$Problem = '', $Owner = $null); [void]$script:RepairCalls.Add("$AssetId|$StudentId"); return @{ Ok = $true; Text = 'test'; Kind = 'ok' } }
+# The desk marks In repair with one scan (no repair window): Start-Repair is
+# recorded and then run; the window (Start-RepairFlow) must never open.
+$script:DialogCalls = 0
+function Start-RepairFlow { $script:DialogCalls++; return @{ Ok = $false; Text = 'test'; Kind = 'info' } }
+$script:RealStartRepair = ${function:Start-Repair}
+function Start-Repair { param([string]$AssetId, [string]$Problem, [string]$Ticket = '', [string]$StudentId = '', [switch]$Warranty); [void]$script:RepairCalls.Add("$AssetId|$StudentId"); & $script:RealStartRepair -AssetId $AssetId -Problem $Problem -Ticket $Ticket -StudentId $StudentId }
 function Main { "$($lblStatus.Text)" }
 # Visible as set (the form isn't shown, so .Visible reads false): Control's STATE_VISIBLE.
 $script:GetState = [System.Windows.Forms.Control].GetMethod('GetState', [Reflection.BindingFlags]'NonPublic,Instance')
 function Shown($c) { [bool]$script:GetState.Invoke($c, @([int]2)) }
 
+$gt = @(Get-DeviceTypes | Where-Object { -not (Test-GoogleType $_) } | Select-Object -First 1)
+if ($gt.Count) { Set-WorkType $gt[0] -Quiet }
 $cfg['StationMode'] = 'Office'; Update-OfficeView; Set-ScanMode 'HandOut'
+XCheck 'Office: Chromebooks only' (Test-GoogleType $script:WorkType) $script:WorkType
 $hb = @($script:ModeButtons | Where-Object { [string]$_.Tag -in 'HandOut', 'CheckIn' })
 XCheck 'Hand out and Check in hidden' (@($hb | Where-Object { Shown $_ }).Count -eq 0)
 XCheck 'Manage hidden' (-not (Shown $btnManage))
@@ -37,7 +45,9 @@ Invoke-Scan $A; Invoke-Scan $one[1]
 XCheck 'someone else''s device: refused, no repair' ((Main) -eq 'NOT THEIR DEVICE' -and $script:RepairCalls.Count -eq 1) (Main)
 # A device on its own: repair started (the window asks first).
 Invoke-Scan $one[1]
-XCheck 'a device on its own: repair started' ($script:RepairCalls.Count -eq 2)
+XCheck 'a device on its own: In repair, one scan, no repair window' ($script:RepairCalls.Count -eq 2 -and (Get-OpenRepair $one[1]) -and $script:DialogCalls -eq 0 -and (Main) -eq "IN REPAIR $($one[1])") (Main)
+$hidden = @(Get-OfficeExtras | Where-Object { Shown $_ })
+XCheck 'tech-only controls and label printing hidden' (@(Get-OfficeExtras).Count -ge 15 -and $hidden.Count -eq 0) (@($hidden | ForEach-Object { $_.Name + ':' + $_.Text }) -join ', ')
 $rows0 = @(Get-Content -LiteralPath $script:IssuePath).Count
 XCheck 'no hand-out or check-in written' (@(Get-Content -LiteralPath $script:IssuePath).Count -eq $rows0)
 
@@ -51,18 +61,39 @@ if ($free.Count) {
     # Student, loaner: held until their broken device is scanned (In repair) or Skip.
     Invoke-Scan $A; Invoke-Scan $L
     XCheck 'student then loaner: held, asks for their device' (-not (Get-DeviceLoan $L) -and $script:OfficeLoanHold -and $script:OfficeLoanHold.Loaner -eq $L -and (@($script:BannerButtons | Where-Object { $_.Text -eq 'Skip (no device)' }).Count -eq 1)) (Main)
-    Invoke-Scan $one[1]
+    $theirs = @($script:IssuedByAsset.Keys | Where-Object { $script:IssuedByAsset[$_].StudentId -ne $A } | Sort-Object | Select-Object -First 1)
+    Invoke-Scan $theirs[0]
     XCheck 'someone else''s device during the hold: refused, still held' ((Main) -eq 'NOT THEIR DEVICE' -and $script:OfficeLoanHold -and -not (Get-DeviceLoan $L)) (Main)
     $rc = $script:RepairCalls.Count
     Invoke-Scan $one[0]
     $ln = Get-DeviceLoan $L
-    XCheck 'their device: In repair, loaner lent with a note' ($ln -and $ln.Note -like "*$($one[0])*" -and (Get-OpenRepair $one[0]) -and -not $script:OfficeLoanHold -and $script:RepairCalls.Count -eq $rc) "$(Main) / $($lblStatusSub.Text)"
+    XCheck 'their device: In repair, loaner lent with a note, no due date' ($ln -and -not "$($ln.DueUtc)" -and $ln.Note -like "*$($one[0])*" -and (Get-OpenRepair $one[0]) -and -not $script:OfficeLoanHold -and $script:RepairCalls.Count -eq $rc) "$(Main) / $($lblStatusSub.Text)"
+    # IT: repaired, kept for the student. The office hands it back: the loaner is due now.
+    $rep = Get-OpenRepair $one[0]
+    $null = Complete-Repair -RepairId $rep.Id -Outcome 'Repaired' -Then 'Hold'
+    Invoke-Scan $one[0]
+    $ln = Get-DeviceLoan $L
+    XCheck 'repaired device scanned: back with the student, loaner due now' ($script:IssuedByAsset.ContainsKey($one[0]) -and $script:IssuedByAsset[$one[0]].StudentId -eq $A -and -not (Get-OpenRepair $one[0]) -and $ln -and (Test-LoanOverdue $ln ((Get-Date).AddMinutes(1))) -and (Main) -eq "COLLECT LOANER $L") "$(Main) / $($lblStatusSub.Text)"
+    Initialize-Loaners
+    XCheck '  the due time is kept after a reload' ([bool]"$((Get-DeviceLoan $L).DueUtc)")
+    $wasOp = $script:OperatorName
+    $script:OverdueShown = $null; Start-Sleep -Milliseconds 1100; Show-OverdueAlert
+    XCheck 'overdue alert: the user who handed it back is told' ((Main) -eq '1 OVERDUE LOANER' -and $lblStatusSub.Text -like "*$L*") "$(Main) / $($lblStatusSub.Text)"
+    $script:OperatorName = 'someone-else@example.test'; $script:OverdueShown = $null; Set-Status 'X' 'y' 'info'; Show-OverdueAlert
+    XCheck '  another office user is not told' ((Main) -eq 'X')
+    $cfg['StationMode'] = 'Full'; $script:OverdueShown = $null; Show-OverdueAlert
+    XCheck '  IT''s station is told about every overdue loaner' ((Main) -eq '1 OVERDUE LOANER')
+    $cfg['StationMode'] = 'Office'; $script:OperatorName = $wasOp
+    $script:OverdueShown = 'x'; Set-Status 'X' 'y' 'info'; Show-OverdueAlert; Show-OverdueAlert
+    $k = $script:OverdueShown; Set-Status 'X' 'y' 'info'; Show-OverdueAlert
+    XCheck '  once a day, not on every tick' ((Main) -eq 'X' -and $script:OverdueShown -eq $k)
     Invoke-Scan $L
     XCheck 'the loaner on its own: back' (-not (Get-DeviceLoan $L)) (Main)
     Invoke-Scan $A; Invoke-Scan $L
     Invoke-LoanerBannerAction @{ Kind = 'officeskip'; AssetId = $L }
     $ln = Get-DeviceLoan $L
-    XCheck 'Skip: lent, noted missing' ($ln -and $ln.Note -like '*missing*' -and -not $script:OfficeLoanHold) (Main)
+    $dd = ConvertFrom-LoanerUtc $ln.DueUtc
+    XCheck 'Skip: lent, noted missing, due in 3 days' ($ln -and $ln.Note -like '*missing*' -and -not $script:OfficeLoanHold -and $dd -and [Math]::Abs(($dd - (Get-Date).AddDays(3)).TotalMinutes) -lt 5) "$(Main) $($ln.DueUtc)"
     Invoke-Scan $L
     Invoke-Scan $A; Invoke-Scan $L; Clear-PendingStudent
     XCheck 'Esc cancels the hold' (-not $script:OfficeLoanHold -and -not (Get-DeviceLoan $L))
@@ -88,7 +119,15 @@ if ($free.Count) {
     }
 } else { XCheck 'a loaner to test with (none free)' $true }
 
+Enter-ManageMode -Tab 'Repairs'
+$mu = $script:ManageHost
+XCheck 'Office Manage: only Repairs, no admin buttons' ((@($mu.Tabs.TabPages | ForEach-Object { $_.Text }) -join ',') -eq 'Repairs' -and -not (Shown $mu.Recycle) -and -not (Shown $mu.TagNew)) (@($mu.Tabs.TabPages | ForEach-Object { $_.Text }) -join ',')
+Exit-ManageMode
 $cfg['StationMode'] = 'Full'; Update-OfficeView; Set-ScanMode 'HandOut' -Quiet
+Enter-ManageMode
+XCheck 'Full Manage: every tab and button back' (@($mu.Tabs.TabPages).Count -ge 5 -and (Shown $mu.Recycle)) "$(@($mu.Tabs.TabPages).Count)"
+Exit-ManageMode
+XCheck 'Full mode: label printer and counts back' ((Shown $cmbPrinter) -and (Shown $lblCount) -and (Shown $btnReprint))
 XCheck 'Full mode: the whole list again' ($lvPool.Items.Count -eq $script:ListCount -or $script:Filter) "$($lvPool.Items.Count) of $($script:ListCount)"
 
 XCheck 'Full mode: Hand out, Check in and Manage back, desk buttons gone' (@($hb | Where-Object { Shown $_ }).Count -eq 2 -and (Shown $btnManage) -and -not @($script:OfficeButtons | Where-Object { Shown $_ }).Count)

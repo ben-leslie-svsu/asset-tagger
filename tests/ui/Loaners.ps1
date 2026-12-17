@@ -42,7 +42,7 @@ $loan = Get-DeviceLoan $l1
 XCheck 'Hand out: student, then loaner = lent' ($loan -and $loan.StudentId -eq $sidA -and $lblStatus.Text -eq "LOANED $l1") "$($lblStatus.Text) $($lblStatusSub.Text)"
 XCheck '  they keep their own device' ($script:IssuedByAsset.ContainsKey($own) -and $script:IssuedByAsset[$own].StudentId -eq $sidA -and $lblStatusSub.Text -like "*keep their own $own*") $lblStatusSub.Text
 XCheck '  no hand-out row for the loaner' (-not $script:IssuedByAsset.ContainsKey($l1))
-XCheck '  due at the end of the day (or the next weekday)' ((ConvertFrom-LoanerUtc $loan.DueUtc) -eq (Get-LoanerDefaultDue)) $loan.DueUtc
+XCheck '  no due date (open-ended), never overdue' (-not "$($loan.DueUtc)" -and -not (Test-LoanOverdue $loan ((Get-Date).AddDays(30))) -and (Format-LoanDue $loan) -eq 'no due date') $loan.DueUtc
 XCheck '  the list says On loan' ((XRowStatus $l1) -in 'On loan', '') (XRowStatus $l1)
 Invoke-Scan $sidA
 XCheck 'scanning the student again: says they have the loaner' ($lblStatusSub.Text -like "*They have loaner $l1*") $lblStatusSub.Text

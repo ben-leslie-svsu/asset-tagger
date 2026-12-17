@@ -90,12 +90,77 @@ function Update-OfficeView {
     foreach ($b in @($script:ModeButtons)) { if ([string]$b.Tag -in 'HandOut', 'CheckIn') { $b.Visible = -not $office } }
     if ($btnManage) { $btnManage.Visible = -not $office }
     foreach ($b in @($script:OfficeButtons)) { $b.Visible = $office }
+    # Tech-only controls and label printing: hidden in Office, back in Full.
+    if ($office) {
+        Hide-OfficeExtras
+        # Chromebooks only: the work type is fixed to the Google (Chromebook) type.
+        if (${function:Set-WorkType} -and ${function:Test-GoogleType} -and -not (Test-GoogleType $script:WorkType)) {
+            $cb = @(Get-DeviceTypes | Where-Object { Test-GoogleType $_ } | Select-Object -First 1)
+            if ($cb.Count) { Set-WorkType $cb[0] -Quiet }
+        }
+    }
+    elseif ($script:OfficeExtrasHidden) {
+        foreach ($c in @($lblWork, $cboWork, $lblCount, $lblProfile, $cmbProfile, $lblPrinter, $cmbPrinter, $lblPrintState) + @($script:ActionButtons)) { if ($c) { $c.Visible = $true } }
+        foreach ($fn in 'Update-TopRowBoxes', 'Update-AveryUi', 'Sync-MainPreviewVisible') { if (Get-Command $fn -ErrorAction SilentlyContinue) { try { & $fn } catch { } } }
+    }
+    $script:OfficeExtrasHidden = $office
     # The list: loaners and repairs only in Office (Build-PoolView).
     if ($lvPool -and ${function:Build-PoolView} -and $script:DeskListWas -ne $office) { $script:DeskListWas = $office; try { Build-PoolView } catch { } }
 }
 
+function Get-OfficeExtras {
+    # The main window's tech-only controls: tagging, hand-out options, and
+    # everything to do with printing labels. Hidden in Office mode.
+    return @(@($lblWork, $cboWork, $lblBatch, $txtBatch, $chkBulkSwap, $chkStudentLabel, $chkUpdateGoogle, $lblCount,
+        $lblProfile, $cmbProfile, $lblPrinter, $cmbPrinter, $lblTemplate, $btnStart, $btnSheet, $pvMain, $lblPrintState) + @($script:ActionButtons)) | Where-Object { $_ }
+}
+
+function Hide-OfficeExtras {
+    if (-not (Test-OfficeMode)) { return }
+    foreach ($c in (Get-OfficeExtras)) { $c.Visible = $false }
+}
+
+function Set-OfficeManage($u) {
+    # Office: Manage shows only Repairs (no device admin: reassign, disable,
+    # deprovision, recycle, collection, audit, tag new). Full: everything back.
+    if (-not $u -or -not $u.Tabs) { return }
+    $office = Test-OfficeMode
+    if ($null -eq $u.AllTabs) { $u.AllTabs = @($u.Tabs.TabPages) }
+    $want = @($u.AllTabs | Where-Object { -not $office -or $_.Text -eq 'Repairs' })
+    $have = @($u.Tabs.TabPages)
+    if ((@($want) -join '|') -ne (@($have) -join '|') -or $want.Count -ne $have.Count) {
+        $u.Tabs.TabPages.Clear()
+        foreach ($p in $want) { [void]$u.Tabs.TabPages.Add($p) }
+    }
+    foreach ($b in @($u.TagNew, $u.Recycle, $u.AuditAll, $u.Collect)) { if ($b) { $b.Visible = -not $office } }
+}
+
+function Get-OverdueAlertLoans {
+    # The overdue loaners this station is told about: at the front office, the
+    # ones the signed-in user lent or handed back; at IT's station, all of them.
+    $me = "$($script:OperatorName)"
+    $all = @($script:LoanByAsset.Values | Where-Object { Test-LoanOverdue $_ })
+    if (-not (Test-OfficeMode)) { return @($all) }
+    return @($all | Where-Object { "$($_.By)" -eq $me -or "$($_.DueBy)" -eq $me })
+}
+
+function Show-OverdueAlert {
+    # The banner says so once a day, and again when the count changes; not
+    # while a student or a loaner is held.
+    param([switch]$Force)
+    if ($script:PendingStudent -or $script:OfficeLoanHold -or $script:ManageOn) { return }
+    $o = @(Get-OverdueAlertLoans)
+    $key = "$((Get-Date).ToString('yyyy-MM-dd'))|$($o.Count)|$($script:OperatorName)"
+    if (-not $o.Count -or (-not $Force -and $script:OverdueShown -eq $key)) { return }
+    $script:OverdueShown = $key
+    $ids = @($o | ForEach-Object { $_.AssetId } | Sort-Object)
+    $who = if (Test-OfficeMode) { 'you lent' } else { 'in the building' }
+    Set-Status "$($o.Count) OVERDUE LOANER$(if ($o.Count -ne 1) { 'S' })" "Loaners $who that are overdue: $($ids -join ', '). Open Loaners to see who has them." 'error'
+    Set-BannerActions @(@{ Text = 'Loaners...'; Kind = 'loaners'; AssetId = $ids[0] })
+}
+
 function Get-OfficeDeskText {
-    return 'Lend: scan the student''s card, then a loaner. Return: scan the loaner on its own. Broken device: scan it (after the student''s card, if they''re here) to send it for repair, with a loaner if they need one.'
+    return 'Lend: scan the student''s card, then a loaner. Return: scan the loaner on its own. Broken device: scan it to mark it In repair.'
 }
 
 # A loaner scanned for a student at the desk is held until their device that
@@ -125,7 +190,11 @@ function Complete-OfficeLoan {
     $script:OfficeLoanHold = $null
     $note = if ($RepairId) { "for $RepairId in repair" } else { 'no device turned in (missing)' }
     try {
-        $r = Invoke-Lend -AssetId $h.Loaner -StudentId $h.StudentId -Note $note -Due $h.Due
+        # For a repair: open-ended (due once the repaired device is back with
+        # the student). No device turned in: due in 3 days. A due date picked
+        # in the Loaners window wins.
+        $due = if ($null -ne $h.Due) { $h.Due } elseif ($RepairId) { $null } else { (Get-Date).AddDays(3) }
+        $r = Invoke-Lend -AssetId $h.Loaner -StudentId $h.StudentId -Note $note -Due $due
         $pre = if ($RepairId) { "$RepairId is In repair. " } else { 'No device turned in (noted on the loan). ' }
         Set-Status $r.Main "$pre$($r.Sub)" $r.Kind
     } catch { Set-Status 'LOANER NOT LENT' "$($_.Exception.Message)" 'error' }
@@ -159,15 +228,34 @@ function Invoke-OfficeDeviceScan([string]$Value) {
         if (${function:Clear-PendingStudent}) { Clear-PendingStudent }
         return $true
     }
-    if (${function:Get-OpenRepair} -and (Get-OpenRepair $a)) {
-        Set-Status "IN REPAIR $a" "$a is already in repair. When it comes back, use Repairs, then Back from repair." 'info'
+    # Repaired and kept for its student (IT's Back from repair > Hold): handed
+    # back now. Their loaner is due from this moment: collect it.
+    $op = if (${function:Get-OpenRepair}) { Get-OpenRepair $a } else { $null }
+    if ($op -and $op.State -eq 'Ready' -and $op.StudentId) {
+        if (${function:Clear-PendingStudent}) { Clear-PendingStudent }
+        try { $x = Invoke-RepairSwapBack -RepairId $op.Id -Note 'handed back at the front office' }
+        catch { Set-Status 'NOT HANDED BACK' "$($_.Exception.Message)" 'error'; return $true }
+        $due = @(foreach ($l in @(Get-StudentLoans $op.StudentId)) { $null = Set-LoanDue -AssetId $l.AssetId -Note "$a handed back"; $l.AssetId })
+        if ($due.Count) {
+            Set-Status "COLLECT LOANER $($due -join ', ')" "$a is back with its student. Their loaner $($due -join ', ') is due now: scan it to check it in. Not scanned in, it shows as overdue." 'warn'
+            Set-BannerActions @(@{ Text = 'Loaners...'; Kind = 'loaners'; AssetId = $due[0] })
+        } else { Set-Status "BACK TO STUDENT $a" "$a is handed back to its student. They have no loaner to return." 'ok' }
+        if ($lvPool) { try { Build-PoolView } catch { } }
+        return $true
+    }
+    if ($op) {
+        Set-Status "IN REPAIR $a" "$a is already in repair. IT marks it repaired and brings it back to the office." 'info'
         if (${function:Clear-PendingStudent}) { Clear-PendingStudent }
         return $true
     }
-    $r = Start-RepairFlow -AssetId $a -StudentId $sid -Owner $form
+    # One scan: In repair. The problem itself goes in the teacher's ticket.
     if (${function:Clear-PendingStudent}) { Clear-PendingStudent }
-    if ($r -and -not $r.Ok -and $r.Kind -eq 'info') { Set-Status 'NOT SENT FOR REPAIR' "$($r.Text) Only loaners are lent at the loaner desk." 'info' }
-    if ($r -and $r.Ok -and $lvPool) { try { Build-PoolView } catch { } }
+    $who = if ($sid) { $sid } else { $held }
+    try {
+        $null = Start-Repair -AssetId $a -Problem 'Brought to the office (see the ticket)' -StudentId $who
+        Set-Status "IN REPAIR $a" "$a is marked In repair$(if ($who) { ', checked in from its student' }). The problem is reported through the ticket. To lend a loaner for it, scan the student's card, then a loaner, then this device." 'ok'
+        if ($lvPool) { try { Build-PoolView } catch { } }
+    } catch { Set-Status 'NOT SENT FOR REPAIR' "$($_.Exception.Message)" 'error' }
     return $true
 }
 
@@ -968,7 +1056,8 @@ $script:SheetTimer = New-Object System.Windows.Forms.Timer
 $script:SheetTimer.Interval = [Math]::Max(15, [int]$cfg.SheetSyncSeconds) * 1000
 $script:SheetTimer.Add_Tick({
     $script:SheetTimer.Stop()
-    try { Invoke-SheetSyncTick } catch { } finally { $script:SheetTimer.Start() }
+    try { Invoke-SheetSyncTick } catch { }
+    try { Show-OverdueAlert } catch { } finally { $script:SheetTimer.Start() }
 })
 if (-not $UiTest) { $script:SheetTimer.Start() }
 
