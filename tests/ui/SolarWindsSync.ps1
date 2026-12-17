@@ -14,12 +14,14 @@ Write-Host "`n=== SolarWinds asset status ==="
 $script:SwStore = @{}; $script:SwPuts = 0; $script:SwFailPut = $false; $script:SwNextId = 1000
 function XSwAdd([string]$AssetId, [string]$Serial, [string]$Status) {
     $script:SwNextId++
-    $script:SwStore["$script:SwNextId"] = [pscustomobject]@{ id = $script:SwNextId; name = $AssetId; asset_id = $AssetId; serial_number = $Serial; status = [pscustomobject]@{ name = $Status }; asset_type = [pscustomobject]@{ name = 'Chromebook' }; model = 'Test model'; site = [pscustomobject]@{ name = 'Old Site' }; custom_fields_values = @([pscustomobject]@{ name = 'Service Date'; value = 'Jan 05, 2024' }) }
+    $script:SwStore["$script:SwNextId"] = [pscustomobject]@{ id = $script:SwNextId; name = $AssetId; asset_id = $AssetId; serial_number = $Serial; status = [pscustomobject]@{ name = $Status }; asset_type = [pscustomobject]@{ name = 'Chromebook' }; model = 'Test model'; site = [pscustomobject]@{ name = 'Old Site' }; custom_fields_values = @([pscustomobject]@{ name = 'Service Date'; value = 'Jan 05, 2024' }); tags = @() }
     return "$script:SwNextId"
 }
 function XSwRec([string]$AssetId) { foreach ($r in $script:SwStore.Values) { if ($r.asset_id -eq $AssetId) { return $r } }; return $null }
 function XSwDate([string]$AssetId) { $r = XSwRec $AssetId; if ($r) { return [string]@($r.custom_fields_values)[0].value }; return '' }
 $script:XToday = [DateTime]::Today.ToString('MMM dd, yyyy', [System.Globalization.CultureInfo]::InvariantCulture)
+function XSwTags([string]$AssetId) { $r = XSwRec $AssetId; if ($r) { return (@(@($r.tags) | ForEach-Object { $_.name }) -join ', ') }; return '' }
+$script:XLostTag = [DateTime]::Today.ToString('yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture)
 function XSw([string]$AssetId) { foreach ($r in $script:SwStore.Values) { if ($r.asset_id -eq $AssetId) { return $r.status.name } }; return $null }
 function Invoke-SolarWindsRequest {
     param([string]$Method = 'Get', [string]$Path, $Body = $null, [string]$Token = '', [string]$Api = '')
@@ -35,6 +37,11 @@ function Invoke-SolarWindsRequest {
         if ($Body.other_asset.status) { $r.status = [pscustomobject]@{ name = [string]$Body.other_asset.status.name } }
         if ($Body.other_asset.site) { $r.site = [pscustomobject]@{ name = [string]$Body.other_asset.site.name } }
         if ($Body.other_asset.custom_fields_values) { foreach ($c in @($Body.other_asset.custom_fields_values.custom_fields_value)) { if ($c.name -eq 'Service Date') { $r.custom_fields_values = @([pscustomobject]@{ name = 'Service Date'; value = [string]$c.value }) } } }
+        if ($null -ne $Body.other_asset.tag_list) { throw 'tag_list would replace every tag: never sent' }
+        $tl = @(@($r.tags) | ForEach-Object { $_.name })
+        if ($Body.other_asset.add_to_tag_list) { foreach ($g in ("$($Body.other_asset.add_to_tag_list)" -split ',')) { if ($g.Trim() -and $tl -notcontains $g.Trim()) { $tl += $g.Trim() } } }
+        if ($Body.other_asset.remove_from_tag_list) { $rm = @("$($Body.other_asset.remove_from_tag_list)" -split ',' | ForEach-Object { $_.Trim() }); $tl = @($tl | Where-Object { $rm -notcontains $_ }) }
+        $r.tags = @($tl | ForEach-Object { [pscustomobject]@{ name = $_ } })
         return $r
     }
     throw "unexpected $Method $Path"
@@ -77,13 +84,22 @@ $null = Request-SolarWindsSync @($d1)
 XCheck 'already the same: nothing sent' ($script:SwPuts -eq $p0)
 
 Write-Host "`n--- status changes"
+$k2 = $script:SwStore.Keys | Where-Object { $script:SwStore[$_].asset_id -eq $d2 }; $script:SwStore[$k2].tags = @([pscustomobject]@{ name = 'Erate test' })
 $r = Set-DeviceCondition -AssetId $d2 -Status 'Stolen' -Note 'Lost: left on the bus'
 XCheck 'marked lost: Lost' ((XSw $d2) -eq 'Lost' -and $r.Sub -like '*SolarWinds: Lost*') $r.Sub
 XCheck '  status only: the service date stays (Jan 05, 2024) and the site too' ((XSwDate $d2) -eq 'Jan 05, 2024' -and (XSwRec $d2).site.name -eq 'Old Site' -and -not $script:SwLastBody.site -and -not $script:SwLastBody.custom_fields_values) (XSwDate $d2)
-$null = Set-DeviceCondition -AssetId $d2 -Status 'Spare' -Note 'found in the library'
+XCheck '  only its own tag sent (add_to_tag_list), never the whole list' ($script:SwLastBody.add_to_tag_list -eq "Lost $script:XLostTag" -and -not $script:SwLastBody.tag_list)
+XCheck '  tagged Lost <today>, the other tag kept' ((XSwTags $d2) -eq "Erate test, Lost $script:XLostTag" -and $r.Sub -like "*tag Lost $script:XLostTag*") "$(XSwTags $d2) | $($r.Sub)"
+$p0 = $script:SwPuts
+$null = Request-SolarWindsSync @($d2)
+XCheck '  synced again: the tag is already there, nothing sent' ($script:SwPuts -eq $p0 -and (XSwTags $d2) -eq "Erate test, Lost $script:XLostTag")
+$r = Set-DeviceCondition -AssetId $d2 -Status 'Spare' -Note 'found in the library'
 XCheck 'found (recovered): Spare, and today''s service date' ((XSw $d2) -eq 'Spare' -and (XSwDate $d2) -eq $script:XToday) "$(XSw $d2) $(XSwDate $d2)"
+XCheck '  the Lost tag removed, the other tag kept' ((XSwTags $d2) -eq 'Erate test' -and $r.Sub -like '*tag Lost*removed*') "$(XSwTags $d2) | $($r.Sub)"
+XCheck '  logged with the tag' (@(Import-Csv -LiteralPath $script:SolarWindsChangesPath | Where-Object { $_.AssetID -eq $d2 -and $_.Why -like '*removed*' }).Count -ge 1)
 $null = Set-DeviceCondition -AssetId $d2 -Status 'Stolen' -Note 'taken from a locker'
 XCheck 'marked stolen: Stolen, the service date left as it was' ((XSw $d2) -eq 'Stolen' -and -not $script:SwLastBody.custom_fields_values)
+XCheck '  tagged Stolen <today>' ((XSwTags $d2) -eq "Erate test, Stolen $script:XLostTag") (XSwTags $d2)
 $null = Set-DeviceCondition -AssetId $d3 -Status 'Decommissioned' -Note 'Beyond repair'
 XCheck 'decommissioned: Disposed' ((XSw $d3) -eq 'Disposed')
 $p0 = $script:SwPuts
