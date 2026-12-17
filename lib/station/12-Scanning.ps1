@@ -107,6 +107,8 @@ function Update-TopRowBoxes {
 function Set-ScanMode {
     param([string]$Mode, [switch]$Quiet)
     if ($Mode -notin 'Tag', 'HandOut', 'CheckIn') { $Mode = 'Tag' }
+    # Office mode never tags (47-SheetSync.ps1).
+    if ($Mode -eq 'Tag' -and ${function:Test-OfficeMode} -and (Test-OfficeMode)) { $Mode = 'HandOut' }
     $wasTag = ($script:ScanMode -eq 'Tag')
     $script:ScanMode = $Mode
     $script:PendingStudent = $null
@@ -646,6 +648,8 @@ function Invoke-Scan([string]$Raw) {
     $script:LastScanAt = Get-Date
     # A command barcode (38-CommandBarcodes.ps1): does what its button does.
     if (${function:Invoke-CommandScan} -and (Invoke-CommandScan $Raw)) { Reset-Input; return }
+    # Every scan mode changes something: a signed-in person first (47-SheetSync.ps1).
+    if (${function:Test-ScanAllowed} -and -not (Test-ScanAllowed)) { Reset-Input; return }
     if ($script:ScanMode -in 'HandOut', 'CheckIn') {
         # A name or ID typed (or picked from the suggestions) instead of scanned.
         $who = Resolve-StudentText $Raw

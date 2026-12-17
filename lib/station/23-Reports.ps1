@@ -94,7 +94,7 @@ function Export-GradeReport {
     [void]$sb.AppendLine('</style></head><body><h1>Devices by grade</h1>')
     $src = if ($script:RosterFromGoogle) { 'grades from the student list synced from Google' } else { 'grades from the imported roster' }
     $gc = if ($r.Cache) { "Google details from the saved copy of $($r.Cache.At.ToString('yyyy-MM-dd h:mm tt'))" } else { 'no saved copy of Google''s Chromebook list, so no Google details (Manage &gt; Reports &gt; Refresh)' }
-    [void]$sb.AppendLine(('<div class="sub">Made {0} by {1}; {2}; {3}.</div>' -f (& $h (Get-Date -Format 'yyyy-MM-dd h:mm tt')), (& $h $env:USERNAME), $src, $gc))
+    [void]$sb.AppendLine(('<div class="sub">Made {0} by {1}; {2}; {3}.</div>' -f (& $h (Get-Date -Format 'yyyy-MM-dd h:mm tt')), (& $h $script:OperatorName), $src, $gc))
 
     [void]$sb.AppendLine('<table><thead><tr><th>Grade</th><th class="n">Students</th><th class="n">With a device</th><th class="n">Without</th><th class="n">Covered</th><th class="n">Devices out</th></tr></thead><tbody>')
     $tot = 0; $totW = 0; $totD = 0
@@ -248,7 +248,7 @@ function Export-StudentHistory([string]$StudentId) {
     $bits = @()
     if ($i -and $i.Grade) { $bits += "Grade $(Format-GradeText $i.Grade)" }
     if ($i -and $i.Homeroom) { $bits += "Homeroom $($i.Homeroom)" }
-    $bits += "made $(Get-Date -Format 'yyyy-MM-dd h:mm tt') by $env:USERNAME"
+    $bits += "made $(Get-Date -Format 'yyyy-MM-dd h:mm tt') by $script:OperatorName"
     [void]$sb.AppendLine(('<div class="sub">{0}</div>' -f (& $h ($bits -join '; '))))
     if (-not $rows.Count) { [void]$sb.AppendLine('<p class="empty">No device has been handed out to this student at this station.</p>') }
     else {

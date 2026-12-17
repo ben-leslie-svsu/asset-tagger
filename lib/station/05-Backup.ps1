@@ -47,7 +47,7 @@ function Get-BackupFiles {
     # waiting. The copies stay on this PC and in the station's own backup folder.
     return @(@($script:AssignPath, $script:IssuePath, $script:AssetCsvPath, $script:StudentsPath,
                $script:OldListPath, $script:ConditionPath, $script:ImportLogPath, $script:ImportFollowUpPath,
-               $script:PlacesPath, $script:StagingPath, $script:SchoolsPath, $script:GoogleChangesPath, $script:GooglePendingPath, $script:GoogleExceptionsPath, $script:CartsPath, $script:CartLogPath, $script:MaintenancePath, $script:MaintenanceTicketsPath, $script:ReturnReasonsPath, $script:RepairsPath, $script:NoDevicePath, $script:CartAuditsPath, $script:DeviceTypesPath, $script:JamfChangesPath, $script:LoanerPoolPath, $script:LoansPath, $script:SolarWindsChangesPath, $script:SolarWindsPendingPath, $script:SolarWindsSitesPath, $script:StaffPath, $ConfigPath) | Where-Object { $_ })
+               $script:PlacesPath, $script:StagingPath, $script:SchoolsPath, $script:GoogleChangesPath, $script:GooglePendingPath, $script:GoogleExceptionsPath, $script:CartsPath, $script:CartLogPath, $script:MaintenancePath, $script:MaintenanceTicketsPath, $script:ReturnReasonsPath, $script:RepairsPath, $script:NoDevicePath, $script:CartAuditsPath, $script:DeviceTypesPath, $script:JamfChangesPath, $script:LoanerPoolPath, $script:LoansPath, $script:SolarWindsChangesPath, $script:SolarWindsPendingPath, $script:SolarWindsSitesPath, $script:StaffPath, $script:SheetOutboxPath, $script:SheetKeysPath, $script:SheetStatePath, $ConfigPath) | Where-Object { $_ })
 }
 
 function Get-ExpiredBackups {
@@ -379,7 +379,7 @@ h2 { font-size: 15px; margin: 28px 0 10px; }
     [void]$sb.AppendLine('</style></head><body>')
     [void]$sb.AppendLine('<h1>Asset Tagging Report</h1>')
     [void]$sb.AppendLine(('<div class="sub">Generated {0} by {1}</div>' -f `
-        (ConvertTo-HtmlText (Get-Date -Format 'yyyy-MM-dd HH:mm')), (ConvertTo-HtmlText $env:USERNAME)))
+        (ConvertTo-HtmlText (Get-Date -Format 'yyyy-MM-dd HH:mm')), (ConvertTo-HtmlText $script:OperatorName)))
 
     [void]$sb.AppendLine('<div class="cards">')
     foreach ($c in @(

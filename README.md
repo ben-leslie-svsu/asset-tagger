@@ -2096,6 +2096,7 @@ gives a device in a cart `Cart`, so the retry sends the cart place too.
 | `data\maintenance.csv` | `AssetID,Serial,Type,TimestampUtc,Operator,Notes`. Add-only. Maintenance entries, and `Type` `Audited` for each audit scan (notes: the audit file). Backed up. |
 | `data\repairs.csv` | `RepairID,Event,AssetID,Serial,StudentID,Problem,Ticket,LoanerAssetID,Outcome,TimestampUtc,Operator`. Add-only. One row per event of a repair (`Opened`, `Loaner`, `LoanerBack`, `Ticket`, `Ready`, `Closed` with `Outcome` Repaired / Swapped back / Back to student / Decommissioned), folded by `RepairID` (asset ID and the UTC time it opened) in `Get-Repairs`. Backed up. |
 | `data\signin-history.csv` | `Serial,Email,Days`. Who signed in to each Chromebook and on which days (`Update-SignInHistory`, 32-SignIns.ps1). Rewritten at each refresh; `SignInHistoryDays` kept. Not backed up. |
+| `data\sheet-outbox.csv`, `sheet-keys.txt`, `sheet-sync.json` | The shared Sheet's queue, the row keys this station has, and its place in each tab (47-SheetSync.ps1). Backed up. `data\sheet-key.dat` (the Sheet key, DPAPI) is not. |
 | `data\staff.csv` | `Email,Name,School,Role`. The staff list (46-Staff.ps1), apart from the student roster. Backed up. |
 | `data\recent-users.csv` | `Serial,LastSync,Users`. Each Chromebook's recent users as last read, to compare with at the next refresh. Not backed up. |
 | `data\return-reasons.csv` | `EntryUtc,AssetID,StudentID,Reason,TimestampUtc,Operator`. Add-only. Why a device came back, keyed by the check-in's `TimestampUtc` in issues.csv and the asset ID; the last line wins, an empty Reason clears it. Backed up. |
@@ -2457,6 +2458,22 @@ accounts (`Test-StudentEmail`: on the roster at `StudentEmailDomain`, or a
 roster email) and repeats are skipped. File > Add staff member...
 (`Show-AddStaffDialog`, `Add-StaffMember`) adds or updates one. The `Staff`
 suite checks it with a fake Google and made-up people.
+### Sign-in, Office mode and the shared Sheet (`47-SheetSync.ps1`)
+- **Sign-in gate.** `RequireSignIn` (on by default): `Add-LogLines` calls `Assert-CanChange`, and the scan box calls `Test-ScanAllowed`, so nothing is recorded until someone is signed in with Google. `Update-Operator` (17-Google.ps1) sets `$script:OperatorEmail`, and `$script:OperatorName`, which goes in every record's Operator column; with no sign-in it falls back to the Windows user. The menu bar item at the right shows who is signed in, the Sheet's state, Sync now and Sign out. `-UiTest` turns the gate off.
+- **Office mode.** `StationMode = 'Office'`: `Update-OfficeView` hides the items in `$script:OfficeHidden` (imports, restore, barcode sheets, Labels, Students, the Jamf and SolarWinds sign-ins) and the Fix menu, `Set-ScanMode` never picks Tag, and Station settings shows only Loaners and Office and sharing. `Get-GoogleScopes` asks only for `openid email spreadsheets`, so a standard account works. `OfficePinHash` is a SHA-256 of the PIN, needed to switch back to Full.
+- **Shared Sheet.** `SharedSheetId` plus `SharedSheetSync`, synced every `SheetSyncSeconds` when `Test-StationIdle`.
+  - Append-only logs (`Get-SheetLogFiles`) get one tab each. Row 1 is `Key, Station, Data` plus the encrypted column names, and each row after it is `Key, Station` plus the encrypted CSV line.
+  - New lines are queued by `Add-SheetOutbox`, which `Add-LogLines` calls, in `data\sheet-outbox.csv`.
+  - A tab seen for the first time is merged both ways. After that each sync sends the outbox and reads rows after the stored cursor (`data\sheet-sync.json`).
+  - Keys are an HMAC of the line, with a #N for repeats, and are kept in `data\sheet-keys.txt`, so a row is only added once. Rows from the other station are added through `Add-LogLines` with `$script:SheetApplying` set, so they are never queued back.
+  - Whole lists (`Get-SheetListFiles`: students, staff, carts) are stored as encrypted lines. Tab `_files` holds an HMAC of each list and its time, and the newer copy wins.
+- **Encryption.**
+  - PBKDF2 (150,000 rounds) turns the passphrase, salted with the Sheet ID, into 64 bytes: AES-256-CBC plus HMAC-SHA256 over IV+ciphertext (`v1:` + base64).
+  - The key is in `data\sheet-key.dat` (DPAPI, not backed up). The passphrase is never stored.
+  - Tab `_ats` holds a check value, so a station with another passphrase is refused.
+  - A row that fails its check is skipped and counted (`$script:SheetStatus.Bad`).
+- A plain-text `Read me` tab (`\`) is added first, once, when missing; it is never read or overwritten. Tab names stay descriptive.
+- Tests: `tests\ui\SheetSync.ps1` (a fake Sheet in memory).
 ### Reports in one place (`36-ReportsHub.ps1`)
 
 `$script:ReportCatalog` lists every report as `@{ Key; Group; Type; Title;

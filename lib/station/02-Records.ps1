@@ -122,6 +122,9 @@ function Add-LogLines {
         throws a plain-English error and nothing is written.
     #>
     param([string]$Path, [string[]]$Lines)
+    # Nothing is recorded until someone signs in, when the station asks for it
+    # (RequireSignIn, 47-SheetSync.ps1).
+    if (${function:Assert-CanChange}) { Assert-CanChange }
     $last = $null
     # A write that fails part-way (disk full, a sync client cutting in) can
     # leave some of the rows behind; they are cut off again before the retry,
@@ -135,6 +138,8 @@ function Add-LogLines {
                 try { $fs.SetLength($len0) } finally { $fs.Close() }
             }
             Add-Content -LiteralPath $Path -Value $Lines -Encoding UTF8 -ErrorAction Stop
+            # A shared record goes to the shared Google Sheet too (47-SheetSync.ps1).
+            if (${function:Add-SheetOutbox}) { try { Add-SheetOutbox $Path $Lines } catch { } }
             return
         } catch {
             $last = $_
@@ -228,7 +233,7 @@ function Format-AssignmentRow {
         (ConvertTo-CsvField $Serial),
         (ConvertTo-CsvField $Status),
         (ConvertTo-CsvField ([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture))),
-        (ConvertTo-CsvField $env:USERNAME),
+        (ConvertTo-CsvField $script:OperatorName),
         (ConvertTo-CsvField $Notes)
     ) -join ','
 }

@@ -20,7 +20,7 @@ function Save-CartAudit($Audit) {
     $c = $Audit.Cart
     if (-not [IO.File]::Exists($script:CartAuditsPath)) { Set-Content -LiteralPath $script:CartAuditsPath -Value $script:CartAuditsHeader -Encoding UTF8 }
     $now = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [Globalization.CultureInfo]::InvariantCulture)
-    $f = @($now, $c.Id, @($Audit.Present).Count, @($Audit.Missing).Count, @($Audit.Wrong).Count, @($Audit.Loose).Count, @($Audit.Unknown).Count, $env:USERNAME)
+    $f = @($now, $c.Id, @($Audit.Present).Count, @($Audit.Missing).Count, @($Audit.Wrong).Count, @($Audit.Loose).Count, @($Audit.Unknown).Count, $script:OperatorName)
     Add-LogLines $script:CartAuditsPath @((($f | ForEach-Object { ConvertTo-CsvField "$_" }) -join ','))
     foreach ($p in @($Audit.Present) + @($Audit.Wrong) + @($Audit.Loose)) {
         try { $null = Add-MaintenanceRow -AssetId $p.AssetId -Serial ([string]$script:AssignedById[$p.AssetId]) -Type 'Audited' -Notes "cart $($c.Id)" } catch { }

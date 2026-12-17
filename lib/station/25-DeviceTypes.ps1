@@ -103,7 +103,7 @@ function Set-DeviceType {
     $k = $s.ToUpperInvariant()
     if ((Get-SerialType $s) -eq $t) { return $false }
     if (-not (Test-Path -LiteralPath $script:DeviceTypesPath)) { Set-Content -LiteralPath $script:DeviceTypesPath -Value $script:DeviceTypesHeader -Encoding UTF8 }
-    $f = @($s, $t, [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture), $env:USERNAME, $AssetId)
+    $f = @($s, $t, [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture), $script:OperatorName, $AssetId)
     Add-LogLines $script:DeviceTypesPath @((($f | ForEach-Object { ConvertTo-CsvField "$_" }) -join ','))
     $script:TypeBySerial[$k] = $t
     return $true

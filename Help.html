@@ -125,7 +125,7 @@ Student tab, and <kbd>Enter</kbd> looks a device up. A button with a shortcut sh
 right. <strong>Help &rarr; Keyboard shortcuts</strong> shows the same list.</p>
 <h4 id="settings">Station settings</h4>
 <p><strong>Setup &rarr; Station settings...</strong> holds the settings that used to need <code>config.json</code>
-edited by hand, in five tabs. They are saved and used straight away, with no restart. (Label and printer settings
+edited by hand, in six tabs. They are saved and used straight away, with no restart. (Label and printer settings
 are in <strong>Labels...</strong>.)</p>
 <ul>
   <li><strong>General</strong>: <em>Practice mode (dry run)</em> - nothing prints and nothing is recorded, so scanning to
@@ -147,6 +147,40 @@ are in <strong>Labels...</strong>.)</p>
       <a href="#manage-reports">Not used</a> (14), how many repairs a year flag a device or student as
       <a href="#repeatrepairs">repeat repairs</a> (3), the month the school year starts (7, July), and the days for the <a href="#auditschedule">audit schedule</a> (90) and <a href="#auditschedule">suspected missing</a> (60).</li>
   <li><strong>Loaners</strong>: when a day loan is due back (15:30 to start with) and the Google OU loaners are filed in (empty: not moved). See <a href="#loaners">Loaners</a>.</li>
+  <li><strong>Office and sharing</strong>: the station mode (<em>Full</em> or <em>Office</em>) and a PIN to leave
+      Office mode, <em>Require a Google sign-in before anything is changed or recorded</em> (on), and the shared Google
+      Sheet: its link, <em>Share records with the other station</em>, and the shared passphrase. See
+      <a href="#signin">Signing in, Office mode and the shared Sheet</a>.</li>
+</ul>
+<h4 id="signin">Signing in, Office mode and the shared Sheet</h4>
+<p><strong>Sign in before changes.</strong> The right end of the menu bar says who is signed in, or
+<strong>Not signed in - sign in to make changes</strong>. Click it and sign in with your Google account. Until
+someone signs in, nothing is changed or recorded: a scan says <strong>SIGN IN FIRST</strong>, and Station settings
+won't save. Looking things up never needs a sign-in. Every record keeps the Google account that made it (the
+<em>Operator</em> column), so you can tell who did what. Under the same item: <strong>Sync with the shared Sheet
+now</strong>, <strong>Google sign-in...</strong> and <strong>Sign out</strong> (use it on a shared PC).</p>
+<p><strong>Office mode</strong> is the front office's view of the same app (Station settings &rarr; Office and
+sharing &rarr; <em>Office</em>). Tagging, the imports, restoring a backup, the Fix menu (reassigning asset IDs and
+the like), and the Jamf and SolarWinds sign-ins are hidden. The window title says <em>Office</em>. The Google
+sign-in asks only who you are and for the shared Sheet, so a standard Google account (no Admin access) works. With
+a PIN set, going back to <em>Full</em> needs it.</p>
+<p><strong>The shared Sheet</strong> lets two stations (yours and the front office's) keep one set of records with
+no network share. Paste the Sheet's link in Station settings &rarr; Office and sharing, tick <em>Share records</em>,
+and type the <strong>shared passphrase</strong> - the same one on every station. Then:</p>
+<ul>
+  <li>Every new record (hand-outs, check-ins, loans, repairs, statuses and the rest) goes to the Sheet within about a
+      minute, and the other station's records come back. The student list, the staff list and the carts go as a whole:
+      the newer copy wins.</li>
+  <li><strong>Everything in the Sheet is encrypted</strong> with the passphrase (AES-256, with a check that catches a
+      changed row). Opened in a browser it's unreadable, even to people it's shared with: the records can only be read
+      in ATS. The passphrase is never saved; the station keeps a key made from it, encrypted for your Windows account.
+      A station with another passphrase is refused.</li>
+  <li>Don't edit the Sheet by hand. A row changed there fails its check and is skipped (the menu says how many).
+      The first tab, <strong>Read me</strong>, is the one plain-text tab: ATS writes a short explanation there once, for
+      anyone who opens the Sheet, and never reads or overwrites it, so you can reword it.</li>
+  <li>Offline? Changes wait on this PC and go next time. The menu at the right says when it last synced and what's
+      waiting.</li>
+  <li>Nothing from Google Admin, Jamf or SolarWinds is shared, and sign-ins never leave the PC.</li>
 </ul>
 <p>From the top down: <span class="btn">Hand out</span>, <span class="btn">Check in</span> and
 <a href="#manage"><span class="btn">Manage</span></a> (Manage swaps everything below the top row for its tabs).

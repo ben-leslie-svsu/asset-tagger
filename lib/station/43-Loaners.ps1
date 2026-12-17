@@ -138,7 +138,7 @@ function Add-LoanerToPool {
     $school = Get-LoanerSchool $a
     if (-not (Test-Path -LiteralPath $script:LoanerPoolPath)) { Set-Content -LiteralPath $script:LoanerPoolPath -Value 'AssetID,Serial,Action,School,TimestampUtc,Operator,Notes' -Encoding UTF8 }
     $now = Get-LoanerNowText
-    Add-LogLines $script:LoanerPoolPath @(((@($a, $sn, 'Added', $school, $now, $env:USERNAME, "$Note".Trim()) | ForEach-Object { ConvertTo-CsvField "$_" }) -join ','))
+    Add-LogLines $script:LoanerPoolPath @(((@($a, $sn, 'Added', $school, $now, $script:OperatorName, "$Note".Trim()) | ForEach-Object { ConvertTo-CsvField "$_" }) -join ','))
     $script:LoanerPool[$a] = @{ Serial = $sn; School = $school; At = $now; Note = "$Note".Trim() }
     Update-LoanerViews $a
     $g = if ($NoGoogle) { '' } else { Send-LoanerGoogle $a }
@@ -156,7 +156,7 @@ function Remove-LoanerFromPool {
     if ($l) { throw "$a is on loan to $($l.Name) ($($l.StudentId)). Check the loaner in first." }
     $sn = [string]$script:AssignedById[$a]
     $now = Get-LoanerNowText
-    Add-LogLines $script:LoanerPoolPath @(((@($a, $sn, 'Removed', (Get-LoanerSchool $a), $now, $env:USERNAME, "$Note".Trim()) | ForEach-Object { ConvertTo-CsvField "$_" }) -join ','))
+    Add-LogLines $script:LoanerPoolPath @(((@($a, $sn, 'Removed', (Get-LoanerSchool $a), $now, $script:OperatorName, "$Note".Trim()) | ForEach-Object { ConvertTo-CsvField "$_" }) -join ','))
     $script:LoanerPool.Remove($a) | Out-Null
     if ($null -ne $script:ReturnedAssets) { $script:ReturnedAssets[$a] = $true }
     Update-LoanerViews $a
@@ -185,7 +185,7 @@ function Invoke-Lend {
     $now = Get-LoanerNowText
     $id = "$([DateTime]::UtcNow.ToString('yyyyMMddHHmmss'))-$a"
     if (-not (Test-Path -LiteralPath $script:LoansPath)) { Set-Content -LiteralPath $script:LoansPath -Value 'LoanId,Event,AssetID,Serial,StudentID,StudentName,DueUtc,TimestampUtc,Operator,Notes' -Encoding UTF8 }
-    Add-LogLines $script:LoansPath @(((@($id, 'Out', $a, $sn, $s.Id, $s.Name, $dueUtc, $now, $env:USERNAME, "$Note".Trim()) | ForEach-Object { ConvertTo-CsvField "$_" }) -join ','))
+    Add-LogLines $script:LoansPath @(((@($id, 'Out', $a, $sn, $s.Id, $s.Name, $dueUtc, $now, $script:OperatorName, "$Note".Trim()) | ForEach-Object { ConvertTo-CsvField "$_" }) -join ','))
     $loan = @{ LoanId = $id; AssetId = $a; Serial = $sn; StudentId = $s.Id; Name = $s.Name; DueUtc = $dueUtc; At = $now; Note = "$Note".Trim() }
     $script:LoanByAsset[$a] = $loan
     Update-LoanerViews $a
@@ -206,7 +206,7 @@ function Invoke-LoanReturn {
     $sn = [string]$script:AssignedById[$a]
     $n = "$Note".Trim()
     if ($late -and -not $n) { $n = 'late' }
-    Add-LogLines $script:LoansPath @(((@($l.LoanId, 'Back', $a, $sn, $l.StudentId, $l.Name, $l.DueUtc, (Get-LoanerNowText), $env:USERNAME, $n) | ForEach-Object { ConvertTo-CsvField "$_" }) -join ','))
+    Add-LogLines $script:LoansPath @(((@($l.LoanId, 'Back', $a, $sn, $l.StudentId, $l.Name, $l.DueUtc, (Get-LoanerNowText), $script:OperatorName, $n) | ForEach-Object { ConvertTo-CsvField "$_" }) -join ','))
     $script:LoanByAsset.Remove($a) | Out-Null
     Update-LoanerViews $a
     if (${function:Request-SolarWindsSync}) { $lateText += (Request-SolarWindsSync @($a)) }

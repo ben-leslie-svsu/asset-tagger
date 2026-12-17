@@ -98,6 +98,17 @@ $defaults = @{
     # this PC's clock), and loaners are filed in this Google OU ('' = not moved).
     LoanerDueTime            = '15:30'
     LoanerOu                 = ''
+    # Office mode and the shared Google Sheet (47-SheetSync.ps1). Office: the
+    # front office's view, admin features hidden; leaving it can need a PIN
+    # (its SHA-256 here, never the PIN). RequireSignIn: nothing is changed or
+    # recorded until someone signs in with Google; who it is goes in each
+    # record's Operator. SharedSheetId: the Google Sheet both stations share.
+    StationMode              = 'Full'
+    OfficePinHash            = ''
+    RequireSignIn            = $true
+    SharedSheetId            = ''
+    SharedSheetSync          = $false
+    SheetSyncSeconds         = 60
     # SolarWinds Service Desk (45-SolarWindsSync.ps1): tell it each device's status
     # after a change here, once signed in (Setup > SolarWinds sign-in...).
     UpdateSolarWinds         = $true
@@ -113,6 +124,12 @@ $defaults = @{
 }
 
 if (-not $ConfigPath) { $ConfigPath = Join-Path $script:AppRoot 'config.json' }
+
+# Who is making changes: the signed-in Google account once there is one
+# (17-Google.ps1, Update-Operator), else the Windows user. Goes in every
+# record's Operator column.
+$script:OperatorName = $script:OperatorName
+$script:OperatorEmail = ''
 
 $cfg = @{}
 foreach ($k in $defaults.Keys) { $cfg[$k] = $defaults[$k] }
@@ -221,6 +238,10 @@ if ($UiTest) {
     $cfg['QueueWhenGoogleOff'] = $false
     $cfg['AskSchoolMismatch'] = $false
     $cfg['DistributionOus'] = @()
+    # No sign-in, Office mode or shared Sheet behind a test's back (47-SheetSync.ps1).
+    $cfg['RequireSignIn'] = $false
+    $cfg['StationMode'] = 'Full'
+    $cfg['SharedSheetSync'] = $false
     $script:UiTestSandbox = $sandbox
     Write-Host "UiTest sandbox   : $sandbox (the station's own files are not touched)"
 }

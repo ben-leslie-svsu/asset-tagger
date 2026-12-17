@@ -51,7 +51,7 @@ function Add-MaintenanceRow {
     if (-not (Test-Path -LiteralPath $script:MaintenancePath)) { Set-Content -LiteralPath $script:MaintenancePath -Value $script:MaintenanceHeader -Encoding UTF8 }
     $n = ("$Notes".Trim() -replace '\s*\r?\n\s*', ' ')
     $when = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture)
-    $f = @($AssetId, $Serial, "$Type".Trim(), $when, $env:USERNAME, $n)
+    $f = @($AssetId, $Serial, "$Type".Trim(), $when, $script:OperatorName, $n)
     Add-LogLines $script:MaintenancePath @((($f | ForEach-Object { ConvertTo-CsvField $_ }) -join ','))
     $e = @{ When = $when; AssetId = "$AssetId"; Serial = "$Serial"; Type = "$Type".Trim() }
     if ($tk) { $null = Set-MaintenanceTicket -Entry $e -Ticket $tk }
@@ -72,7 +72,7 @@ function Set-MaintenanceTicket {
     $p = $script:MaintenanceTicketsPath
     if (-not (Test-Path -LiteralPath $p)) { Set-Content -LiteralPath $p -Value $script:MaintenanceTicketsHeader -Encoding UTF8 }
     $f = @("$($Entry.When)", "$($Entry.AssetId)", "$($Entry.Serial)", "$($Entry.Type)", $tk,
-           [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture), $env:USERNAME)
+           [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture), $script:OperatorName)
     Add-LogLines $p @((($f | ForEach-Object { ConvertTo-CsvField $_ }) -join ','))
     return $tk
 }
@@ -302,7 +302,7 @@ function Export-DeviceTouchHistory {
     [void]$sb.AppendLine(('<h1>Touch history: {0}</h1>' -f (& $h $name)))
     $m = @($rows | Where-Object { $_.Kind -eq 'Maintenance' }).Count
     $techs = @($rows | ForEach-Object { $_.By } | Where-Object { $_ } | Select-Object -Unique).Count
-    [void]$sb.AppendLine(('<div class="sub">{0} touches, {1} of them maintenance, by {2} people. Made {3} by {4}.</div>' -f $rows.Count, $m, $techs, (& $h (Get-Date -Format 'yyyy-MM-dd h:mm tt')), (& $h $env:USERNAME)))
+    [void]$sb.AppendLine(('<div class="sub">{0} touches, {1} of them maintenance, by {2} people. Made {3} by {4}.</div>' -f $rows.Count, $m, $techs, (& $h (Get-Date -Format 'yyyy-MM-dd h:mm tt')), (& $h $script:OperatorName)))
     if (-not $rows.Count) { [void]$sb.AppendLine('<p class="empty">Nothing recorded for this device at this station.</p>') }
     else {
         [void]$sb.AppendLine('<table><thead><tr><th>When</th><th>Kind</th><th>What</th><th>Ticket</th><th>By</th><th>Note</th></tr></thead><tbody>')
@@ -333,7 +333,7 @@ function Export-TouchReport {
     [void]$sb.AppendLine((Get-ReportCss))
     [void]$sb.AppendLine('</style></head><body><h1>Maintenance and touches</h1>')
     [void]$sb.AppendLine(('<div class="sub">{0} to {1}. {2} touches on {3} devices. Made {4} by {5}.</div>' -f $From.ToString('yyyy-MM-dd'), $To.ToString('yyyy-MM-dd'), $rows.Count,
-        @($rows | ForEach-Object { if ($_.AssetId) { $_.AssetId } else { $_.Serial } } | Select-Object -Unique).Count, (& $h (Get-Date -Format 'yyyy-MM-dd h:mm tt')), (& $h $env:USERNAME)))
+        @($rows | ForEach-Object { if ($_.AssetId) { $_.AssetId } else { $_.Serial } } | Select-Object -Unique).Count, (& $h (Get-Date -Format 'yyyy-MM-dd h:mm tt')), (& $h $script:OperatorName)))
 
     [void]$sb.AppendLine('<h2 class="first">By person</h2>')
     if (-not $rows.Count) { [void]$sb.AppendLine('<p class="empty">Nothing recorded in these dates.</p>') }
@@ -486,7 +486,7 @@ function Add-AuditFileRow([string]$Path, $Row) {
     if (-not (Test-Path -LiteralPath $Path)) { Set-Content -LiteralPath $Path -Value 'ScannedUtc,Operator,AssetID,Serial,StudentID,AtStation,GoogleStatus,Model,OsVersion,LastUsed,LastUser,LastSync,OU,Flags,LabelCheck' -Encoding UTF8 }
     $t = $Row.Target; $d = $Row.Device
     $at = if ($Row.StudentId) { 'Handed out' } else { [string]$Row.Assigned }
-    $f = @([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture), $env:USERNAME, $t.AssetId, $(if ($t.Serial) { $t.Serial } else { $t.Input }), $Row.StudentId, $at,
+    $f = @([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture), $script:OperatorName, $t.AssetId, $(if ($t.Serial) { $t.Serial } else { $t.Input }), $Row.StudentId, $at,
            $(if ($d) { $d.Status } elseif ($Row.NotInJamf) { 'NOT IN JAMF' } elseif ($Row.StationOnly) { "$($Row.Type): station only" } else { 'NOT FOUND' }), $(if ($d) { $d.Model } else { '' }), $(if ($d) { $d.OsVersion } else { '' }), $Row.LastUsed, $Row.LastUser, $(if ($d) { $d.LastSync } else { '' }), $(if ($d) { $d.OU } else { '' }), (@($Row.Flags) -join '; '), "$($Row.LabelCheck)")
     Add-LogLines $Path @((($f | ForEach-Object { ConvertTo-CsvField "$_" }) -join ','))
     try { $null = Add-MaintenanceRow -AssetId ([string]$t.AssetId) -Serial $(if ($t.Serial) { [string]$t.Serial } else { [string]$t.Input }) -Type 'Audited' -Notes ([IO.Path]::GetFileNameWithoutExtension($Path)) } catch { }
@@ -556,7 +556,7 @@ function Export-AuditPage($Rows, [string]$Title = 'Device audit', $Missing = @()
     $checked = @($rs | Where-Object { "$($_.LabelCheck)" }).Count
     $wrong = @($rs | Where-Object { "$($_.LabelCheck)" -like 'WRONG*' }).Count
     $labels = if ($checked) { " Labels checked: $checked, $wrong wrong." } else { '' }
-    [void]$sb.AppendLine(('<div class="sub">{0} devices scanned ({1}); {2} flagged.{5} Made {3} by {4}.</div>' -f $rs.Count, (& $h $byStatus), $flagged, (& $h (Get-Date -Format 'yyyy-MM-dd h:mm tt')), (& $h $env:USERNAME), (& $h $labels)))
+    [void]$sb.AppendLine(('<div class="sub">{0} devices scanned ({1}); {2} flagged.{5} Made {3} by {4}.</div>' -f $rs.Count, (& $h $byStatus), $flagged, (& $h (Get-Date -Format 'yyyy-MM-dd h:mm tt')), (& $h $script:OperatorName), (& $h $labels)))
     [void]$sb.AppendLine('<table><thead><tr><th>Asset ID</th><th>Serial</th><th>Assigned to</th><th>Status</th><th>OS</th><th>Last used</th><th>Last user</th><th>Last sync</th><th>OU</th><th>Flags</th></tr></thead><tbody>')
     foreach ($r in $rs) {
         $c = @(Get-AuditCells $r)

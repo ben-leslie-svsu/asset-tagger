@@ -712,7 +712,7 @@ function Add-IssueRow {
     if (-not (Test-Path -LiteralPath $script:IssuePath)) {
         Set-Content -LiteralPath $script:IssuePath -Value 'AssetID,Serial,StudentID,StudentName,Action,TimestampUtc,Operator,Notes' -Encoding UTF8
     }
-    $f = @($AssetId, $Serial, $StudentId, $Name, $Action, [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture), $env:USERNAME, $Notes)
+    $f = @($AssetId, $Serial, $StudentId, $Name, $Action, [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture), $script:OperatorName, $Notes)
     Add-LogLines $script:IssuePath @((($f | ForEach-Object { ConvertTo-CsvField $_ }) -join ','))
     # The row's time: a check-in's reason (return-reasons.csv) is keyed by it.
     $script:LastIssueRowAt = [string]$f[5]
@@ -940,7 +940,7 @@ function Add-PlaceRow {
         Set-Content -LiteralPath $script:PlacesPath -Value 'AssetID,Serial,StudentID,Action,School,Location,OU,TimestampUtc,Operator' -Encoding UTF8
     }
     $at = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture)
-    $f = @($AssetId, $Serial, $StudentId, $Action, $Place.School, $Place.Location, $Place.OU, $at, $env:USERNAME)
+    $f = @($AssetId, $Serial, $StudentId, $Action, $Place.School, $Place.Location, $Place.OU, $at, $script:OperatorName)
     Add-LogLines $script:PlacesPath @((($f | ForEach-Object { ConvertTo-CsvField ([string]$_) }) -join ','))
     $script:PlaceByAsset[[string]$AssetId] = @{ StudentId = $StudentId; Action = $Action; School = [string]$Place.School; Location = [string]$Place.Location; OU = [string]$Place.OU; At = $at }
 }
@@ -1045,7 +1045,7 @@ function Set-DeviceStaging {
     $at = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture)
     $lines = @(foreach ($a in $ids) {
         $sn = if ($script:AssignedById.ContainsKey($a)) { [string]$script:AssignedById[$a] } else { '' }
-        (@($a, $sn, $n, $at, $env:USERNAME) | ForEach-Object { ConvertTo-CsvField ([string]$_) }) -join ','
+        (@($a, $sn, $n, $at, $script:OperatorName) | ForEach-Object { ConvertTo-CsvField ([string]$_) }) -join ','
     })
     Add-LogLines $script:StagingPath $lines
     foreach ($a in $ids) {
@@ -1353,7 +1353,7 @@ function Set-ReturnReason {
         Set-Content -LiteralPath $script:ReturnReasonsPath -Value 'EntryUtc,AssetID,StudentID,Reason,TimestampUtc,Operator' -Encoding UTF8
     }
     $now = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture)
-    Add-LogLines $script:ReturnReasonsPath @(((@("$At".Trim(), "$AssetId".Trim(), "$StudentId".Trim(), $why, $now, $env:USERNAME) | ForEach-Object { ConvertTo-CsvField $_ }) -join ','))
+    Add-LogLines $script:ReturnReasonsPath @(((@("$At".Trim(), "$AssetId".Trim(), "$StudentId".Trim(), $why, $now, $script:OperatorName) | ForEach-Object { ConvertTo-CsvField $_ }) -join ','))
     $script:ReturnReasonCache = $null
     return $why
 }
@@ -1514,14 +1514,14 @@ function Set-DeviceCondition {
     if (-not (Test-Path -LiteralPath $script:ConditionPath)) {
         Set-Content -LiteralPath $script:ConditionPath -Value 'AssetID,Serial,Status,TimestampUtc,Operator,Notes' -Encoding UTF8
     }
-    $f = @($a, $sn, $Status, $now, $env:USERNAME, "$Note".Trim())
+    $f = @($a, $sn, $Status, $now, $script:OperatorName, "$Note".Trim())
     Add-LogLines $script:ConditionPath @((($f | ForEach-Object { ConvertTo-CsvField $_ }) -join ','))
     if ($Status -eq 'Spare') {
         $script:ConditionByAsset.Remove($a) | Out-Null
         # Back in service counts as a spare even if it never went to a student.
         $script:ReturnedAssets[$a] = $true
     } else {
-        $script:ConditionByAsset[$a] = @{ Status = $Status; Serial = $sn; Note = "$Note".Trim(); At = $now; By = $env:USERNAME }
+        $script:ConditionByAsset[$a] = @{ Status = $Status; Serial = $sn; Note = "$Note".Trim(); At = $now; By = $script:OperatorName }
     }
     Update-RowContent $a
     if (${function:Update-FreePointer}) { Update-FreePointer }

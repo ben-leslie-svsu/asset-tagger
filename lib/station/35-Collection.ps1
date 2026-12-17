@@ -106,7 +106,7 @@ function New-Collection {
     $c = [ordered]@{
         Name = $(if ("$Name".Trim()) { "$Name".Trim() } else { "Collection $(Get-Date -Format 'yyyy-MM-dd')" })
         Kind = $Kind; Values = @($Values); Reason = "$Reason".Trim(); Started = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [Globalization.CultureInfo]::InvariantCulture)
-        By = $env:USERNAME; Expected = @($exp | ForEach-Object { [ordered]@{ AssetId = $_.AssetId; Serial = $_.Serial; StudentId = $_.StudentId; Name = $_.Name; Group = $_.Group; Out = $_.Out } })
+        By = $script:OperatorName; Expected = @($exp | ForEach-Object { [ordered]@{ AssetId = $_.AssetId; Serial = $_.Serial; StudentId = $_.StudentId; Name = $_.Name; Group = $_.Group; Out = $_.Out } })
     }
     $path = Join-Path $script:CollectionsDir "collection-$stamp.json"
     Write-TextFileAtomic -Path $path -Lines @(($c | ConvertTo-Json -Depth 5))
@@ -157,7 +157,7 @@ function Add-CollectionScan($Collection, [string]$AssetId, [string]$Serial, [str
     $p = $Collection.ScansPath
     if (-not [IO.File]::Exists($p)) { Set-Content -LiteralPath $p -Value 'ScannedUtc,AssetID,Serial,StudentID,Result,Operator' -Encoding UTF8 }
     $now = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [Globalization.CultureInfo]::InvariantCulture)
-    Add-LogLines $p @(((@($now, $AssetId, $Serial, $StudentId, $Result, $env:USERNAME) | ForEach-Object { ConvertTo-CsvField $_ }) -join ','))
+    Add-LogLines $p @(((@($now, $AssetId, $Serial, $StudentId, $Result, $script:OperatorName) | ForEach-Object { ConvertTo-CsvField $_ }) -join ','))
 }
 
 function Invoke-CollectionScan {
