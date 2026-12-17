@@ -41,10 +41,10 @@
 # Windows user or another PC can't read it. It is not backed up. Sign out
 # deletes it and tells Google to cancel it.
 
-$script:GoogleScopes = @('openid', 'email', 'https://www.googleapis.com/auth/admin.directory.device.chromeos', 'https://www.googleapis.com/auth/admin.directory.user.readonly', 'https://www.googleapis.com/auth/admin.directory.orgunit', 'https://www.googleapis.com/auth/spreadsheets')
+$script:GoogleScopes = @('openid', 'email', 'https://www.googleapis.com/auth/admin.directory.device.chromeos', 'https://www.googleapis.com/auth/admin.directory.user.readonly', 'https://www.googleapis.com/auth/admin.directory.orgunit', 'https://www.googleapis.com/auth/spreadsheets', 'https://www.googleapis.com/auth/drive.file')
 # Office mode (47-SheetSync.ps1): a standard Google account with no Admin
-# access. It asks only who it is and the shared Sheet.
-$script:GoogleOfficeScopes = @('openid', 'email', 'https://www.googleapis.com/auth/spreadsheets')
+# access. It asks only who it is, the shared Sheet, and to read Drive (updates, 48-Updates.ps1).
+$script:GoogleOfficeScopes = @('openid', 'email', 'https://www.googleapis.com/auth/spreadsheets', 'https://www.googleapis.com/auth/drive.readonly')
 function Test-OfficeMode { return ("$($cfg.StationMode)" -eq 'Office') }
 function Get-GoogleScopes { if (Test-OfficeMode) { return $script:GoogleOfficeScopes }; return $script:GoogleScopes }
 $script:GoogleStudentCache = @{}  # student ID -> account (or $false: none), this session
@@ -486,9 +486,31 @@ function Get-StudentMailGuess([string]$StudentId) {
     return ''
 }
 
+function Get-RecentUserName([string]$Email) {
+    # The name the station's own lists give a Google account, or '': a student
+    # whose roster email it is, else whose ID is the part before @ (in the
+    # students' domain), else a staff member. Nothing is asked of Google.
+    $e = "$Email".Trim().ToLowerInvariant()
+    if (-not $e -or $e -notmatch '^([^@]+)@(.+)$') { return '' }
+    $local = $Matches[1]; $dom = $Matches[2]
+    if ($script:RosterInfo) {
+        foreach ($id in @($script:RosterInfo.Keys)) {
+            if ("$($script:RosterInfo[$id].Email)".Trim().ToLowerInvariant() -eq $e -and $script:Roster.ContainsKey($id)) { return [string]$script:Roster[$id] }
+        }
+    }
+    if ($script:Roster -and $script:Roster.ContainsKey($local)) {
+        $sd = ''; try { $sd = "$(Get-StudentEmailDomain)".Trim().TrimStart('@').ToLowerInvariant() } catch { }
+        $i = Get-StudentInfo $local
+        if ((-not $sd -or $sd -eq $dom) -and -not ($i -and "$($i.Email)" -and "$($i.Email)".Trim().ToLowerInvariant() -ne $e)) { return [string]$script:Roster[$local] }
+    }
+    if (${function:Find-StaffMember}) { $s = Find-StaffMember $e; if ($s -and $s.Name -and $s.Name -ne $s.Id) { return "$($s.Name) (staff)" } }
+    return ''
+}
+
 function Format-RecentUsers {
     # The Recent users text for Manage > Device. -StudentMail: the account of
     # the student the station has it handed out to, marked when it is listed.
+    # Each account shows the name the station's student or staff list has for it.
     param($Users, [string]$Name, [string]$StudentMail = '')
     # No users comes back from Google's look-up as $null: not a row.
     $list = @(@($Users) | Where-Object { $null -ne $_ })
@@ -496,9 +518,12 @@ function Format-RecentUsers {
     $lines = New-Object System.Collections.ArrayList
     [void]$lines.Add("Recent users of $Name, newest first (from Google; shown only, not saved):")
     $n = 0; $seen = $false
+    $width = 0; foreach ($x in $list) { if ($x.Email -and "$($x.Email)".Length -gt $width) { $width = "$($x.Email)".Length } }
     foreach ($x in $list) {
         $n++
         $who = if ($x.Email) { $x.Email } else { '(personal account)' }
+        $nm = if ($x.Email) { Get-RecentUserName $x.Email } else { '' }
+        if ($nm) { $who = "$who".PadRight($width) + "   $nm" }
         $mark = ''
         if ($StudentMail -and $x.Email -and $x.Email -eq $StudentMail) { $mark = '   <- handed out to this student'; $seen = $true }
         [void]$lines.Add(('{0,3}. {1}{2}' -f $n, $who, $mark))

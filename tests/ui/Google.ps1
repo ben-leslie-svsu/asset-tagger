@@ -8,7 +8,7 @@ function XCheck([string]$n, [bool]$ok, [string]$d = '') {
 Write-Host "`n=== Google Admin (offline) ==="
 
 XCheck 'sign-in file is in the sandbox' ($script:GoogleSignInPath -like "$($script:UiTestSandbox)*") $script:GoogleSignInPath
-XCheck 'scopes: Chrome devices, users read-only, making OUs, and the shared Sheet' ($script:GoogleScopes.Count -eq 6 -and ($script:GoogleScopes -contains 'https://www.googleapis.com/auth/spreadsheets') -and ($script:GoogleScopes -contains 'https://www.googleapis.com/auth/admin.directory.orgunit') -and ($script:GoogleScopes -contains 'https://www.googleapis.com/auth/admin.directory.device.chromeos') -and ($script:GoogleScopes -contains 'https://www.googleapis.com/auth/admin.directory.user.readonly') -and -not (@($script:GoogleScopes | Where-Object { $_ -match 'orgunit\.readonly|group|directory\.user$|device\.chromeos\.readonly' }).Count))
+XCheck 'scopes: Chrome devices, users read-only, making OUs, the shared Sheet and Drive files it made' ($script:GoogleScopes.Count -eq 7 -and ($script:GoogleScopes -contains 'https://www.googleapis.com/auth/drive.file') -and ($script:GoogleScopes -contains 'https://www.googleapis.com/auth/spreadsheets') -and ($script:GoogleScopes -contains 'https://www.googleapis.com/auth/admin.directory.orgunit') -and ($script:GoogleScopes -contains 'https://www.googleapis.com/auth/admin.directory.device.chromeos') -and ($script:GoogleScopes -contains 'https://www.googleapis.com/auth/admin.directory.user.readonly') -and -not (@($script:GoogleScopes | Where-Object { $_ -match 'orgunit\.readonly|group|directory\.user$|device\.chromeos\.readonly' }).Count))
 XCheck 'change log is in the sandbox and the backups' ($script:GoogleChangesPath -like "$($script:UiTestSandbox)*" -and (@(Get-BackupFiles) -contains $script:GoogleChangesPath)) $script:GoogleChangesPath
 XCheck 'not in the backups' (-not (@(Get-BackupFiles) -contains $script:GoogleSignInPath))
 
@@ -33,7 +33,7 @@ XCheck 'reads it' ($c.Id -eq '123-test.apps.googleusercontent.com' -and $c.Token
 XCheck 'client file found: not signed in' ((Get-GoogleSignInText) -eq 'Not signed in.') (Get-GoogleSignInText)
 
 $u = Get-GoogleAuthUrl -Client $c -RedirectUri 'http://127.0.0.1:5555' -Challenge 'CH' -State 'ST'
-XCheck 'auth URL' ($u -like 'https://accounts.google.com/o/oauth2/auth?client_id=123-test*' -and $u -like '*redirect_uri=http%3A%2F%2F127.0.0.1%3A5555*' -and $u -like '*code_challenge_method=S256*' -and $u -like '*access_type=offline*' -and $u -like '*admin.directory.device.chromeos%20*' -and $u -like '*admin.directory.user.readonly%20*' -and $u -like '*admin.directory.orgunit%20*' -and $u -like '*auth%2Fspreadsheets&*' -and $u -notlike '*test-secret*') $u
+XCheck 'auth URL' ($u -like 'https://accounts.google.com/o/oauth2/auth?client_id=123-test*' -and $u -like '*redirect_uri=http%3A%2F%2F127.0.0.1%3A5555*' -and $u -like '*code_challenge_method=S256*' -and $u -like '*access_type=offline*' -and $u -like '*admin.directory.device.chromeos%20*' -and $u -like '*admin.directory.user.readonly%20*' -and $u -like '*admin.directory.orgunit%20*' -and $u -like '*auth%2Fspreadsheets%20*' -and $u -like '*auth%2Fdrive.file&*' -and $u -notlike '*test-secret*') $u
 
 $q = ConvertFrom-QueryString '?code=4%2F0Ab_c&state=xyz&scope=email+openid'
 XCheck 'query string' ($q.code -eq '4/0Ab_c' -and $q.state -eq 'xyz' -and $q.scope -eq 'email openid')

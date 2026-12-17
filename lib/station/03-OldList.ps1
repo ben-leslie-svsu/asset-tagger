@@ -29,8 +29,8 @@ function Initialize-OldList {
     foreach ($r in @(Import-CsvFile $script:OldListPath)) {
         $e = @{ AssetId = "$($r.AssetID)".Trim(); Serial = "$($r.Serial)".Trim(); StudentId = "$($r.StudentID)".Trim()
                 StudentName = "$($r.StudentName)".Trim(); StudentText = "$($r.StudentText)".Trim(); Source = "$($r.Source)"; Row = "$($r.Row)" }
-        if ($e.Source -like 'undone:*') {
-            # Undo last import: this entry is no longer waiting.
+        if ($e.Source -like 'undone:*' -or $e.Source -like 'removed:*') {
+            # Undo last import, or one entry removed (Remove-OldListEntry): no longer waiting.
             if ($e.Serial -and -not $e.AssetId) { $script:OldBySerial.Remove($e.Serial) | Out-Null }
             elseif ($e.AssetId -and -not $e.Serial) { $script:OldByAsset.Remove($e.AssetId) | Out-Null }
             continue
@@ -74,6 +74,24 @@ function Get-OldAssetWaiting([string]$AssetId) {
     if (-not $AssetId -or -not $script:OldByAsset -or -not $script:OldByAsset.ContainsKey($AssetId)) { return $null }
     if ($script:AssignedById.ContainsKey($AssetId)) { return $null }
     return $script:OldByAsset[$AssetId]
+}
+
+function Remove-OldListEntry {
+    <#
+        Takes one waiting entry off the imported list (a typo on the sheet, say):
+        a 'removed:' row in old-list.csv, so nothing is rewritten. Its asset ID
+        goes back to being unknown, and its import follow-up drops off. Throws
+        when nothing by that asset ID or serial is waiting.
+    #>
+    param([string]$AssetId = '', [string]$Serial = '', [string]$Why = 'not a real device (typo on the list)')
+    $old = if ($AssetId) { Get-OldAssetWaiting $AssetId } elseif ($Serial) { Get-OldSerialWaiting $Serial } else { $null }
+    if (-not $old) { throw "$(if ($AssetId) { $AssetId } else { $Serial }) isn't waiting on the imported list." }
+    $now = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture)
+    $src = "removed: by $($script:OperatorName) - $Why"
+    $line = (@([string]$old.AssetId, [string]$old.Serial, '', '', '', $src, [string]$old.Row, $now) | ForEach-Object { ConvertTo-CsvField $_ }) -join ','
+    Add-LogLines $script:OldListPath @($line)
+    Initialize-OldList
+    return $old
 }
 
 function Get-OldListAssetIds {

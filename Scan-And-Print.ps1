@@ -331,6 +331,7 @@ try {
 . (Get-StationPart '45-SolarWindsSync.ps1')
 . (Get-StationPart '46-Staff.ps1')
 . (Get-StationPart '47-SheetSync.ps1')
+. (Get-StationPart '48-Updates.ps1')
 . (Get-StationPart '36-ReportsHub.ps1')
 
 if ($UiTest) {

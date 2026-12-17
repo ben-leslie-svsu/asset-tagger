@@ -109,6 +109,10 @@ $defaults = @{
     SharedSheetId            = ''
     SharedSheetSync          = $false
     SheetSyncSeconds         = 60
+    # Updates (48-Updates.ps1): the Google Drive folder IT publishes ATS
+    # updates to (UpdateFolderId), and whether this station installs them.
+    UpdateFolderId           = ''
+    GetUpdates               = $false
     # SolarWinds Service Desk (45-SolarWindsSync.ps1): tell it each device's status
     # after a change here, once signed in (Setup > SolarWinds sign-in...).
     UpdateSolarWinds         = $true
@@ -242,6 +246,7 @@ if ($UiTest) {
     $cfg['RequireSignIn'] = $false
     $cfg['StationMode'] = 'Full'
     $cfg['SharedSheetSync'] = $false
+    $cfg['GetUpdates'] = $false
     $script:UiTestSandbox = $sandbox
     Write-Host "UiTest sandbox   : $sandbox (the station's own files are not touched)"
 }

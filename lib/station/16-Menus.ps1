@@ -235,6 +235,32 @@ $miReassign.Add_Click({
     Show-ReassignDialog -Owner $form -AssetId (Get-SelectedTaggedId)
     Reset-Input
 })
+# A row an import left waiting for a scan that isn't a real device (a typo on
+# the sheet): take it off the imported list (03-OldList.ps1).
+$miOldRemove = New-Object System.Windows.Forms.ToolStripMenuItem 'Remove from the imported list...'
+[void]$cmPool.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
+[void]$cmPool.Items.Add($miOldRemove)
+$miOldRemove.Add_Click({
+    if ($lvPool.SelectedItems.Count -lt 1) { return }
+    $raw = [string]$lvPool.SelectedItems[0].SubItems[1].Text
+    $old = Get-OldAssetWaiting $raw
+    if (-not $old) { Reset-Input; return }
+    $a = [System.Windows.Forms.MessageBox]::Show("Take $raw off the imported list? Use this when it isn't a real device, such as a typo on the import sheet.`r`n`r`nIt stops waiting for a scan, its import follow-up goes away, and it isn't handed out to anyone. Nothing else changes, and the import's other rows stay as they are.", 'Remove from the imported list', 'OKCancel', 'Question')
+    if ($a -eq [System.Windows.Forms.DialogResult]::OK) {
+        try {
+            $null = Remove-OldListEntry -AssetId $raw
+            if (${function:Initialize-ImportFollowUps}) { Initialize-ImportFollowUps }
+            Set-Status 'REMOVED' "$raw is off the imported list." 'ok'
+            Build-PoolView; Update-MatchLabel; Update-NextPointer; Update-FreePointer; Update-Counters
+        } catch { Set-Status 'NOT REMOVED' "$($_.Exception.Message)" 'error' }
+    }
+    Reset-Input
+})
+$cmPool.Add_Opening({
+    $raw = if ($lvPool.SelectedItems.Count -ge 1) { [string]$lvPool.SelectedItems[0].SubItems[1].Text } else { '' }
+    $miOldRemove.Visible = [bool]($raw -and (Get-OldAssetWaiting $raw))
+    if ($miOldRemove.Visible) { $miOldRemove.Text = "Remove $raw from the imported list (not a real device)..." }
+})
 $lvPool.ContextMenuStrip = $cmPool
 # F1 raises HelpRequested on the focused control, and it bubbles up to the form
 # when nothing below handles it - so this covers the scan box, the list, all of it.
