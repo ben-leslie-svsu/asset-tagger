@@ -14,7 +14,7 @@ function Get-FunctionText([string]$Text, [string]$Name) {
         if ($d -le 0 -and $i -gt $start) { return ($lines[$start..$i] -join "`n") } }
 }
 foreach ($fn in 'Write-TextFileAtomic', 'ConvertTo-CsvField', 'Get-CleanSerial', 'Find-TaggedAssetId', 'Get-AssetIdMatch', 'Initialize-Students', 'Find-Student', 'Format-Student',
-                'Get-StudentDevices', 'Get-StudentSuggestions', 'Resolve-StudentText', 'Format-LocalTime', 'Get-DeviceHistory', 'Invoke-DeviceHandOut', 'Get-RosterSummary', 'Add-LogLines', 'Add-IssueRow', 'Resolve-Device', 'Find-TaggedAssetIdByDigits', 'Get-AssetIdDigits', 'Get-CleanText', 'Import-CsvFile', 'Find-CsvRows','Get-IssuePlan', 'Invoke-Issue', 'Invoke-Return',
+                'Get-StudentDevices', 'Get-PersonNames', 'Get-StudentSuggestions', 'Resolve-StudentText', 'Format-LocalTime', 'Get-DeviceHistory', 'Invoke-DeviceHandOut', 'Get-RosterSummary', 'Add-LogLines', 'Add-IssueRow', 'Resolve-Device', 'Find-TaggedAssetIdByDigits', 'Get-AssetIdDigits', 'Get-CleanText', 'Import-CsvFile', 'Find-CsvRows','Get-IssuePlan', 'Invoke-Issue', 'Invoke-Return',
                 'Find-StudentColumns', 'Get-RowText', 'Get-RosterImportPlan', 'Save-Roster', 'Get-BackupFiles', 'Get-RecordHash', 'Invoke-PrintStudentLabel', 'Resolve-AppPath',
                 'Initialize-Conditions', 'Get-DeviceCondition', 'Test-SpareDevice', 'Format-DeviceCondition',
                 'Get-StudentInfo', 'ConvertTo-GradeKey', 'Initialize-Schools', 'Find-School', 'Format-OuName', 'Get-HandOutPlace', 'Test-OuUnder', 'Get-ReturnPlace',

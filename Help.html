@@ -88,7 +88,7 @@ closing the window, or a power cut, loses nothing.</p>
   <thead><tr><th scope="col">Menu</th><th scope="col">What's in it</th></tr></thead>
   <tbody>
     <tr><td><strong>File</strong></td><td>Import asset IDs... (<kbd>Ctrl</kbd>+<kbd>I</kbd>), Generate asset IDs...,
-      Import student roster..., <a href="#syncstudents">Sync students from Google...</a>, <a href="#sheets">Student barcode sheets...</a>, <a href="#commands">Command barcode sheet</a>,
+      Import student roster..., <a href="#syncstudents">Sync students from Google...</a>, <a href="#staff">Import staff list..., Add staff member...</a>, <a href="#sheets">Student barcode sheets...</a>, <a href="#commands">Command barcode sheet</a>,
       Import existing devices..., <a href="#adddevice">Add an existing device...</a>, Back up now,
       <a href="#restore">Restore from a backup...</a>, Open the station folder, Exit</td></tr>
     <tr><td><strong>Reports</strong></td><td><a href="#manage-reports">All reports (Manage &gt; Reports)...</a> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd>),
@@ -647,7 +647,8 @@ one.</p>
 as a <strong>red row</strong> in the list, and the Issued to column says who returned it and who it was checked out to
 (the report shows the same). It stays red until it's handed out again, and Hand out doesn't offer it as the next free
 device. Type <code>exception</code> in Find to list them all.</p>
-<p>A device nobody had says <strong>NOT CHECKED OUT</strong> and nothing changes. If no student is scanned within two
+<p>A device nobody had says <strong>NOT CHECKED OUT</strong> and nothing changes; if it was handed out before, the banner says who to
+and when it was checked in. If no student is scanned within two
 minutes, the device is let go (<strong>CHECK-IN EXPIRED</strong>) and has to be scanned again.</p>
 <h3 id="mistakes">Fixing check-in and check-out mistakes</h3>
 <table>
@@ -888,7 +889,7 @@ column.</p>
       <span class="btn">Check in</span> and the scan box says <strong>BULK RETURN</strong>.</li>
   <li>Scan each device's asset tag (or serial). No student scan, no clicks:
     <ul>
-      <li>a <strong>Not collected</strong> device: green <strong>COLLECTED</strong> - it's a <strong>Spare</strong> now,
+      <li>a <strong>Not collected</strong> device: green <strong>COLLECTED</strong>, saying who it was collected from - it's a <strong>Spare</strong> now,
           and with <a href="#updategoogle">Update Google</a> on, the student comes off it in Google;</li>
       <li>a device still checked out to a student: <strong>CHECKED IN</strong> from that student, and the log notes the
           student wasn't scanned;</li>
@@ -897,7 +898,7 @@ column.</p>
       <li>a Chromebook in Google Workspace that the station doesn't have yet (one deployed before the station):
           <strong>ADDED AS A SPARE</strong>. It is added to the station and is a <strong>Spare</strong>, ready to hand
           out. Google is left as it is. The same checks as a hand-out apply: it must be active in Google and have an
-          asset ID there that no other device has; otherwise it is refused and goes on the reconciliation report.
+          asset ID there that no other device has; otherwise it is refused and goes on the <strong>Needs reconciling</strong> report (<a href="#manage-reports">Manage &gt; Reports</a>, under <em>Chromebooks in Google</em>).
           A Chromebook with no asset ID in Google needs one first (tag it, or fill in the asset ID in the Admin
           console);</li>
       <li>a spare, broken or decommissioned device, or one never handed out: nothing changes.</li>
@@ -990,6 +991,29 @@ student account under each school's top-level OU in <code>schools.csv</code> (ev
       this PC, like an imported roster.</li>
 </ul>
 <p>Sync again when students join or move. Importing a roster file still works, and replaces the list the same way.</p>
+
+<h3 id="staff">Staff (teachers, paras)</h3>
+<p>Staff can be handed devices too: Chromebooks now, and Windows laptops the same way. They are on their own
+<strong>staff list</strong>, kept apart from the student roster, so importing a roster or syncing students from Google never
+touches it. Each staff member is known by their <strong>school email</strong>.</p>
+<ul>
+  <li><strong>File &rarr; Import staff list...</strong>: pick a CSV or Excel file and check which columns hold the email, the
+      name (or first and last name), the school and the role or title. The window says how many are new or changed, and
+      skips rows that aren't email addresses, student accounts and repeats. People already on the list stay unless you tick
+      <em>Take staff who are not in this file off the list</em>; anyone who has a device always stays.</li>
+  <li><strong>File &rarr; Add staff member...</strong>: one person, typed in (email, name, school, role). An email already on
+      the list is updated.</li>
+  <li><strong>Handing out:</strong> in Hand out, scan or type their email, or start typing their name and pick them, then scan
+      the device, just as for a student. A staff member can have <strong>any number of devices</strong> (for example a
+      Chromebook and a Windows laptop), so there is no swap question. No student label prints.</li>
+  <li><strong>Google:</strong> with Update Google on, a staff Chromebook gets the staff member's <strong>email</strong> as its
+      user and moves to the OU of <strong>their own Google account</strong> (their existing staff OU), read from Google at
+      the hand-out. Nothing else about them goes to Google, and nothing about staff goes to SolarWinds. A Windows laptop is
+      recorded at the station only.</li>
+  <li><strong>Finding them:</strong> the Student tab finds staff by name or email; their grade shows as <em>Staff</em>.
+      Check-in, touch history and the check-in messages name them as they do students. Student reports (no device,
+      collection sheets and so on) leave staff out.</li>
+</ul>
 
 <h3 id="oldlist">Devices from an older list</h3>
 <p>Chromebooks that were tagged and handed out before this station can be brought in once, so the station knows
@@ -1392,6 +1416,14 @@ is headed <strong>In Jamf</strong> and shows Jamf's record instead. The buttons:
       <em>&larr; handed out to this student</em>, or a line says the student isn't among them. It is read from Google
       each time you press it, shown only, and never saved; it never changes who the station has the device issued to.
       Google can take a day or so to show a new sign-in.</li>
+  <li><span class="btn">Profiles, apps</span> (the same button, for an iPad or Mac found in Jamf): opens a window listing
+      what Jamf has on the device now: its <strong>configuration profiles</strong>, its <strong>apps</strong> with their
+      versions, the <strong>groups</strong> it is in, and for a Mac the <strong>policies</strong> scoped to it (with their
+      trigger) and whether an app is from the App Store or has an update. Type in <strong>Find</strong> to narrow the list, or
+      pick Profiles, Apps, Policies or Groups. The window can be resized. The box at the bottom gives the counts. It is read
+      from Jamf each time you press it, with the look-up client, shown only and never saved; it changes nothing in Jamf. If
+      Jamf's API role doesn't allow part of it (for example policies), the rest is still shown and the window says what
+      wasn't read.</li>
   <li><span class="btn">Disable</span>: for a lost or stolen Chromebook. It shows a "disabled" screen and can't be used
       until you press <span class="btn">Re-enable</span>. Nothing on it is wiped. The <strong>Notes</strong> box is for
       why (for example, <em>reported stolen, police report 1234</em>).</li>

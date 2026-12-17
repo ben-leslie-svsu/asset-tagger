@@ -290,6 +290,140 @@ function Format-JamfLookup([string]$Serial, $Device) {
     return ($l -join "`r`n")
 }
 
+# ---------------------------------------------------------------- profiles and apps (read only)
+
+function Get-JamfNameList($Value, [string]$Inner) {
+    # Jamf's classic lists come as a list, or as @{ size; <inner> = list }.
+    if ($null -eq $Value) { return @() }
+    if ($Inner -and $Value.PSObject.Properties[$Inner]) { $Value = $Value.$Inner }
+    return @(@($Value) | Where-Object { $null -ne $_ })
+}
+
+function Get-JamfDeviceSetup {
+    <#
+        Manage > Device > Profiles, apps: what Jamf has on one iPad or Mac, read
+        each time with the look-up client and never saved. Returns
+        @{ Rows = @(@{ What; Name; Detail }); Missed = @(parts not read) }.
+        What: Profile, Policy (Macs), App, Group. Only names, versions and dates
+        are read: the user fields Jamf keeps with a Mac's profiles are not.
+    #>
+    param($Device)
+    $s = Read-JamfSignIn
+    if (-not $s) { throw 'Not signed in to Jamf (Setup > Jamf sign-in...).' }
+    if (-not $Device -or -not "$($Device.Id)") { throw 'Jamf gave no ID for this device.' }
+    $tok = Get-JamfToken
+    $id = [Uri]::EscapeDataString("$($Device.Id)")
+    $rows = New-Object System.Collections.ArrayList
+    $missed = New-Object System.Collections.ArrayList
+    $add = { param($what, $name, $detail) $n = "$name".Trim(); if ($n) { [void]$rows.Add([pscustomobject]@{ What = $what; Name = $n; Detail = "$detail".Trim() }) } }
+    if ($Device.Kind -eq 'computer') {
+        $c = Invoke-JamfRequest -Method 'Get' -Uri "$($s.Url)/api/v1/computers-inventory/$($id)?section=CONFIGURATION_PROFILES&section=APPLICATIONS" -Token $tok
+        if (-not $c) { throw 'Jamf has no computer with that ID now.' }
+        foreach ($x in @($c.configurationProfiles)) {
+            if ($null -eq $x) { continue }
+            $when = "$(Get-JamfValue $x @('lastInstalled'))"
+            $d = ''; $dt = [DateTime]::MinValue
+            if ($when -and [DateTime]::TryParse($when, [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::AdjustToUniversal, [ref]$dt)) { $d = "installed $(Format-LocalTime ($dt.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture)))" }
+            & $add 'Profile' (Get-JamfValue $x @('displayName', 'name')) $d
+        }
+        foreach ($x in @($c.applications)) {
+            if ($null -eq $x) { continue }
+            $d = "$(Get-JamfValue $x @('version'))"
+            if ([bool](Get-JamfValue $x @('macAppStore'))) { $d = "$d (App Store)".Trim() }
+            if ([bool](Get-JamfValue $x @('updateAvailable'))) { $d = "$d, update available".Trim(', ') }
+            & $add 'App' (Get-JamfValue $x @('name')) $d
+        }
+        try {
+            $m = Invoke-JamfRequest -Method 'Get' -Uri "$($s.Url)/JSSResource/computermanagement/id/$id" -Token $tok
+            $cm = if ($m) { $m.computer_management } else { $null }
+            if ($cm) {
+                foreach ($x in (Get-JamfNameList $cm.policies 'policy')) { & $add 'Policy' (Get-JamfValue $x @('name')) "$(Get-JamfValue $x @('triggers', 'trigger'))" }
+                foreach ($x in (Get-JamfNameList $cm.static_groups 'group')) { & $add 'Group' $(if ($x -is [string]) { $x } else { Get-JamfValue $x @('name') }) 'static' }
+                foreach ($x in (Get-JamfNameList $cm.smart_groups 'group')) { & $add 'Group' $(if ($x -is [string]) { $x } else { Get-JamfValue $x @('name') }) 'smart' }
+            } else { [void]$missed.Add('policies and groups') }
+        } catch { [void]$missed.Add("policies and groups ($($_.Exception.Message))") }
+    } else {
+        $d = Invoke-JamfRequest -Method 'Get' -Uri "$($s.Url)/api/v2/mobile-devices/$id/detail" -Token $tok
+        if (-not $d) { throw 'Jamf has no mobile device with that ID now.' }
+        $ios = $d.ios
+        foreach ($x in @($ios.configurationProfiles)) { if ($null -ne $x) { $v = "$(Get-JamfValue $x @('version'))"; & $add 'Profile' (Get-JamfValue $x @('displayName', 'name')) $(if ($v) { "version $v" } else { '' }) } }
+        foreach ($x in @($ios.applications)) { if ($null -ne $x) { & $add 'App' (Get-JamfValue $x @('name')) (Get-JamfValue $x @('shortVersion', 'version')) } }
+        try {
+            $g = Invoke-JamfRequest -Method 'Get' -Uri "$($s.Url)/JSSResource/mobiledevices/id/$id/subset/MobileDeviceGroups" -Token $tok
+            $md = if ($g) { $g.mobile_device } else { $null }
+            if ($md) { foreach ($x in (Get-JamfNameList $md.mobile_device_groups 'mobile_device_group')) { & $add 'Group' (Get-JamfValue $x @('name')) '' } }
+            else { [void]$missed.Add('groups') }
+        } catch { [void]$missed.Add("groups ($($_.Exception.Message))") }
+    }
+    $order = @{ Profile = 1; Policy = 2; App = 3; Group = 4 }
+    $sorted = @($rows | Sort-Object @{ Expression = { $order[$_.What] } }, Name)
+    return @{ Rows = $sorted; Missed = @($missed) }
+}
+
+function Format-JamfSetupCount($Setup) {
+    # 'Jamf: 9 profiles, 47 apps, 3 groups.' (the Manage result box).
+    $c = [ordered]@{ Profile = 'profile'; Policy = 'polic'; App = 'app'; Group = 'group' }
+    $parts = @()
+    foreach ($k in $c.Keys) {
+        $n = @($Setup.Rows | Where-Object { $_.What -eq $k }).Count
+        if ($k -eq 'Policy') { if ($n) { $parts += "$n $(if ($n -eq 1) { 'policy' } else { 'policies' })" } }
+        elseif ($n -or $k -ne 'Group') { $parts += "$n $($c[$k])$(if ($n -ne 1) { 's' })" }
+    }
+    $txt = "Jamf: $($parts -join ', ')."
+    if (@($Setup.Missed).Count) { $txt += " Not read: $(@($Setup.Missed) -join '; ')." }
+    return $txt
+}
+
+function Show-JamfSetupWindow {
+    <#
+        The Profiles, apps window: one list (What, Name, Version / details) with
+        a filter box and a What picker. Read only. -Test: built, handed to the
+        script block, closed (never shown).
+    #>
+    param($Device, $Setup, [string]$Title = '', $Owner = $null, [scriptblock]$Test = $null)
+    $kind = if ($Device.Kind -eq 'computer') { 'Mac' } else { 'iPad' }
+    $dlg = New-SmallDialog "Profiles and apps: $(if ($Title) { $Title } else { $Device.Name })" 760 560
+    $dlg.FormBorderStyle = 'Sizable'; $dlg.MaximizeBox = $true; $dlg.MinimumSize = New-Object System.Drawing.Size(560, 360)
+    $head = Add-DialogControl $dlg 'Label' 'lblJamfSetupHead' "What Jamf has on this $kind now (read from Jamf, not saved). $(Format-JamfSetupCount $Setup)" 12 10 736 34
+    $null = Add-DialogControl $dlg 'Label' 'lblJamfSetupFind' 'Find' 12 50 34 20
+    $find = Add-DialogControl $dlg 'TextBox' 'txtJamfSetupFind' '' 48 47 300 24
+    $pick = Add-DialogControl $dlg 'ComboBox' 'cmbJamfSetupWhat' '' 360 47 150 24
+    $pick.DropDownStyle = 'DropDownList'
+    $whats = @('Everything') + @(@('Profile', 'Policy', 'App', 'Group') | Where-Object { $w = $_; @($Setup.Rows | Where-Object { $_.What -eq $w }).Count })
+    foreach ($x in $whats) { [void]$pick.Items.Add($(switch ($x) { 'Profile' { 'Profiles' } 'Policy' { 'Policies' } 'App' { 'Apps' } 'Group' { 'Groups' } default { $x } })) }
+    $pick.SelectedIndex = 0
+    $lv = Add-DialogControl $dlg 'ListView' 'lvJamfSetup' '' 12 80 736 432
+    $lv.View = 'Details'; $lv.FullRowSelect = $true; $lv.GridLines = $true; $lv.HideSelection = $false
+    [void]$lv.Columns.Add('What', 80); [void]$lv.Columns.Add('Name', 400); [void]$lv.Columns.Add('Version / details', 230)
+    $say = Add-DialogControl $dlg 'Label' 'lblJamfSetupSay' '' 12 524 600 24
+    $close = Add-DialogControl $dlg 'Button' 'btnJamfSetupClose' 'Close' 660 520 88 30
+    $close.DialogResult = [System.Windows.Forms.DialogResult]::Cancel; $dlg.CancelButton = $close
+    $head.Anchor = 'Top,Left,Right'; $lv.Anchor = 'Top,Bottom,Left,Right'; $say.Anchor = 'Bottom,Left,Right'; $close.Anchor = 'Bottom,Right'
+    $u = @{ Dialog = $dlg; List = $lv; Find = $find; What = $pick; Say = $say; Setup = $Setup; Whats = $whats }
+    $u.Fill = {
+        param($x)
+        $q = $x.Find.Text.Trim()
+        $wv = $x.Whats[[Math]::Max(0, $x.What.SelectedIndex)]
+        $x.List.BeginUpdate(); $x.List.Items.Clear()
+        $n = 0
+        foreach ($r in @($x.Setup.Rows)) {
+            if ($wv -ne 'Everything' -and $r.What -ne $wv) { continue }
+            if ($q -and "$($r.Name) $($r.Detail)" -notlike "*$q*") { continue }
+            $it = New-Object System.Windows.Forms.ListViewItem([string]$r.What)
+            [void]$it.SubItems.Add([string]$r.Name); [void]$it.SubItems.Add([string]$r.Detail)
+            [void]$x.List.Items.Add($it); $n++
+        }
+        $x.List.EndUpdate()
+        $x.Say.Text = "Showing $n of $(@($x.Setup.Rows).Count)."
+    }
+    $dlg.Tag = $u
+    $find.Add_TextChanged({ $x = $this.FindForm().Tag; & $x.Fill $x })
+    $pick.Add_SelectedIndexChanged({ $x = $this.FindForm().Tag; & $x.Fill $x })
+    & $u.Fill $u
+    if ($Test) { try { & $Test $u } finally { $dlg.Dispose() }; return }
+    if ($Owner) { [void]$dlg.ShowDialog($Owner) } else { [void]$dlg.ShowDialog() }
+    $dlg.Dispose()
+}
 function Get-JamfAuditFlags($Row) {
     # What doesn't add up for one audited iPad or Mac.
     $t = $Row.Target; $d = $Row.Device

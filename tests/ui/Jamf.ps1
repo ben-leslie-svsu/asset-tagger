@@ -82,6 +82,21 @@ function Invoke-JamfRequest {
         if ($script:JamfMacs.ContainsKey($s)) { return [pscustomobject]@{ computer = $script:JamfMacs[$s] } }
         return $null
     }
+    if ($Uri -match '/api/v2/mobile-devices/7/detail$') {
+        return [pscustomobject]@{ ios = [pscustomobject]@{
+            configurationProfiles = @([pscustomobject]@{ displayName = 'Wi-Fi Students'; version = '3'; uuid = 'U1'; identifier = 'org.example.wifi' }, [pscustomobject]@{ displayName = 'Restrictions'; version = '1'; uuid = 'U2'; identifier = 'org.example.r' })
+            applications = @([pscustomobject]@{ name = 'Zeta Notes'; identifier = 'z'; version = '200'; shortVersion = '2.0' }, [pscustomobject]@{ name = 'Alpha Reader'; identifier = 'a'; version = '9'; shortVersion = '' }) } }
+    }
+    if ($Uri -match '/JSSResource/mobiledevices/id/7/subset/MobileDeviceGroups$') { return [pscustomobject]@{ mobile_device = [pscustomobject]@{ mobile_device_groups = @([pscustomobject]@{ id = 4; name = 'Grade 3 iPads' }) } } }
+    if ($Uri -match '/api/v1/computers-inventory/31\?section=CONFIGURATION_PROFILES&section=APPLICATIONS$') {
+        return [pscustomobject]@{ id = '31'
+            configurationProfiles = @([pscustomobject]@{ id = 1; username = 'made-up-user-2'; lastInstalled = '2026-12-01T15:00:00Z'; removable = $false; displayName = 'FileVault Escrow'; profileIdentifier = 'p'; uuid = 'u' })
+            applications = @([pscustomobject]@{ name = 'Safari.app'; version = '18.2'; macAppStore = $false; updateAvailable = $false }, [pscustomobject]@{ name = 'Keynote.app'; version = '14.3'; macAppStore = $true; updateAvailable = $true }) }
+    }
+    if ($Uri -match '/JSSResource/computermanagement/id/31$') {
+        if ($script:JMgmtFail) { throw (New-Object System.Exception('This API client may not read that.')) }
+        return [pscustomobject]@{ computer_management = [pscustomobject]@{ policies = @([pscustomobject]@{ id = 9; name = 'Install Printers'; triggers = 'CHECKIN' }); static_groups = @([pscustomobject]@{ id = 2; name = 'Lab Macs' }); smart_groups = @([pscustomobject]@{ id = 3; name = 'macOS 15' }) } }
+    }
     throw "unexpected call $Method $Uri"
 }
 function Invoke-GoogleRequest { param([string]$Method, [string]$Uri, $Body = $null, [string]$Token = '', [switch]$Json) throw 'Google is not part of this test.' }
@@ -172,8 +187,35 @@ XCheck 'Manage text for a Mac: check-in, FileVault OFF, not ADE' ($mt -match 'Ch
 $ru = Get-AuditRow 'JAMFONLY01'
 XCheck 'an unknown serial is tried as an iPad, then as a Mac' ($ru.Device.Kind -eq 'mobile')
 
-# ---- Update Jamf: no update client yet
-XCheck 'no update client: Update Jamf is off' (-not (Test-JamfWriteReady))
+# ---- Profiles, apps (Manage > Device): read only, never saved
+$script:JCalls.Clear(); $script:JMgmtFail = $false
+$su = Get-JamfDeviceSetup (Find-JamfDevice -Serial $sn[$a1] -Kind 'mobile')
+$names = @($su.Rows | ForEach-Object { "$($_.What):$($_.Name):$($_.Detail)" })
+XCheck 'iPad: profiles, then apps, then groups, each by name' (($names -join '|') -eq 'Profile:Restrictions:version 1|Profile:Wi-Fi Students:version 3|App:Alpha Reader:9|App:Zeta Notes:2.0|Group:Grade 3 iPads:' -and -not @($su.Missed).Count) ($names -join '|')
+XCheck '  the result box count' ((Format-JamfSetupCount $su) -eq 'Jamf: 2 profiles, 2 apps, 1 group.') (Format-JamfSetupCount $su)
+XCheck '  read only, with the look-up client' (-not @($script:JCalls | Where-Object { $_.Method -ne 'Get' -and $_.Uri -notlike '*/api/oauth/token' }).Count -and -not @($script:JCalls | Where-Object { $_.Method -eq 'Get' -and $_.Token -ne 'JT-1' }).Count)
+$sm = Get-JamfDeviceSetup $m4
+$mn = @($sm.Rows | ForEach-Object { "$($_.What):$($_.Name)" })
+XCheck 'Mac: profile, policy, apps, static and smart groups' (($mn -join '|') -eq 'Profile:FileVault Escrow|Policy:Install Printers|App:Keynote.app|App:Safari.app|Group:Lab Macs|Group:macOS 15') ($mn -join '|')
+XCheck '  App Store and update shown; policy trigger; install date' ((@($sm.Rows | Where-Object { $_.Name -eq 'Keynote.app' })[0].Detail -eq '14.3 (App Store), update available') -and (@($sm.Rows | Where-Object { $_.What -eq 'Policy' })[0].Detail -eq 'CHECKIN') -and (@($sm.Rows | Where-Object { $_.What -eq 'Profile' })[0].Detail -like 'installed *')) (($sm.Rows | ForEach-Object { $_.Detail }) -join '|')
+XCheck '  the profile''s user field is not read' (-not @($sm.Rows | Where-Object { "$($_.Name) $($_.Detail)" -match 'made-up-user' }).Count)
+XCheck '  count with a policy' ((Format-JamfSetupCount $sm) -eq 'Jamf: 1 profile, 1 policy, 2 apps, 2 groups.') (Format-JamfSetupCount $sm)
+$script:JMgmtFail = $true
+$sf = Get-JamfDeviceSetup $m4
+XCheck 'Mac, policies not allowed: profiles and apps still shown, says what was not read' (@($sf.Rows).Count -eq 3 -and (Format-JamfSetupCount $sf) -like '*Not read: policies and groups (This API client may not read that.)*') (Format-JamfSetupCount $sf)
+$script:JMgmtFail = $false
+Show-JamfSetupWindow -Device $m4 -Setup $sm -Title 'TEST-MAC' -Test {
+    param($u)
+    XCheck 'window: every row, title, What picker has only what is there' ($u.List.Items.Count -eq 6 -and $u.Dialog.Text -eq 'Profiles and apps: TEST-MAC' -and (@($u.What.Items) -join ',') -eq 'Everything,Profiles,Policies,Apps,Groups' -and $u.Say.Text -eq 'Showing 6 of 6.') "$($u.List.Items.Count) | $(@($u.What.Items) -join ',') | $($u.Say.Text)"
+    $u.Find.Text = 'key'
+    XCheck '  Find narrows it' ($u.List.Items.Count -eq 1 -and $u.List.Items[0].SubItems[1].Text -eq 'Keynote.app' -and $u.Say.Text -eq 'Showing 1 of 6.')
+    $u.Find.Text = ''; $u.What.SelectedIndex = 3
+    XCheck '  Apps only' ($u.List.Items.Count -eq 2 -and @($u.List.Items | Where-Object { $_.Text -ne 'App' }).Count -eq 0)
+    XCheck '  it resizes with the window' ($u.Dialog.FormBorderStyle -eq 'Sizable' -and "$($u.List.Anchor)" -eq 'Top, Bottom, Left, Right')
+}
+XCheck 'nothing about profiles or apps was saved' (-not @(Get-ChildItem -LiteralPath (Split-Path -Parent $script:AssignPath) -File | Where-Object { $_.LastWriteTime -gt (Get-Date).AddMinutes(-1) -and (Get-Content -LiteralPath $_.FullName -Raw -ErrorAction SilentlyContinue) -match 'Keynote|Grade 3 iPads' }).Count)
+
+# ---- Update Jamf: no update client yetXCheck 'no update client: Update Jamf is off' (-not (Test-JamfWriteReady))
 $script:JCalls.Clear()
 $nr = Invoke-StationGoogleSync -AssetId $a1 -Kind 'HandOut'
 XCheck '  a hand-out of an iPad sends nothing, no retry' ($nr.Ok -and $nr.Text -eq '' -and -not @($script:JCalls | Where-Object { $_.Method -eq 'Put' }).Count -and -not (Get-GooglePending).ContainsKey($a1)) $nr.Text

@@ -465,6 +465,8 @@ function Initialize-Students {
             }
         }
     }
+    # Staff (46-Staff.ps1): their own list, staff.csv.
+    if (${function:Initialize-Staff}) { Initialize-Staff }
     Initialize-Conditions
     if (${function:Initialize-Loaners}) { Initialize-Loaners }
     if (${function:Initialize-Schools}) { Initialize-Schools; Initialize-Places; Initialize-Staging }
@@ -492,6 +494,8 @@ function ConvertFrom-StudentEmail([string]$Value) {
 function Find-Student([string]$Value) {
     # @{ Id; Name } for a student ID in the roster (spelled as the roster has
     # it), or $null. A pasted student email works too (ConvertFrom-StudentEmail).
+    # A staff member's email finds them (46-Staff.ps1): Id is their email.
+    if ("$Value".IndexOf('@') -ge 0 -and ${function:Find-StaffMember}) { $sm = Find-StaffMember $Value; if ($sm) { return $sm } }
     $v = if (${function:ConvertFrom-StudentEmail}) { ConvertFrom-StudentEmail $Value } else { "$Value".Trim() }
     if ($v -eq '' -or -not $script:Roster -or -not $script:Roster.ContainsKey($v)) { return $null }
     foreach ($k in $script:Roster.Keys) { if ($k -eq $v) { return @{ Id = [string]$k; Name = [string]$script:Roster[$k] } } }
@@ -509,6 +513,8 @@ function Get-StudentInfo([string]$Id) {
     # @{ Grade; Homeroom; Email; Ou } from the roster, or $null. Ou: the
     # student's Google account OU, when the list was synced from Google.
     if ($script:RosterInfo -and $script:RosterInfo.ContainsKey("$Id")) { return $script:RosterInfo["$Id"] }
+    # A staff member: Grade 'Staff', Homeroom their role (46-Staff.ps1).
+    if (${function:Get-StaffInfo}) { return (Get-StaffInfo $Id) }
     return $null
 }
 
@@ -532,6 +538,7 @@ function Get-GradeSortKey([string]$Grade) {
 
 function Format-StudentInfo([string]$Id) {
     # 'grade 5, homeroom Smith', or '' when the roster has neither.
+    if (${function:Test-StaffId} -and (Test-StaffId $Id)) { return (Format-StaffInfo $Id) }
     $i = Get-StudentInfo $Id
     if (-not $i) { return '' }
     $p = @()
@@ -580,6 +587,17 @@ function Get-DeviceHistory([string]$AssetId) {
     return @($list)
 }
 
+function Get-LastHolderText([string]$AssetId) {
+    # Who a device was last handed out to, for check-in messages: ' Last handed
+    # out to Jane Doe (100234), checked in 2026-12-10 8:15 AM.' ('' if never).
+    $h = @(Get-DeviceHistory $AssetId)
+    if (-not $h.Count) { return '' }
+    $x = $h[0]
+    $who = Format-Student @{ Id = $x.StudentId; Name = $x.Name }
+    $when = if ($x.In) { ", checked in $(Format-LocalTime $x.In)" } else { '' }
+    return " Last handed out to $who$when."
+}
+
 function Invoke-DeviceHandOut {
     # Hand one device to a student named by typed text: an ID, the start of a
     # name, or a picked suggestion. -WhatIf only says what would happen.
@@ -603,6 +621,15 @@ function Invoke-DeviceHandOut {
     return @{ Ok = $true; Message = $r.Sub; Student = $stu; Result = $r }
 }
 
+function Get-PersonNames {
+    # ID -> name for everyone a device can go to: the roster's students, then
+    # staff (46-Staff.ps1, keyed by email).
+    $o = @{}
+    foreach ($k in @($script:Roster.Keys)) { $o[[string]$k] = [string]$script:Roster[$k] }
+    if (${function:Get-StaffNames}) { $s = Get-StaffNames; foreach ($k in @($s.Keys)) { if (-not $o.ContainsKey($k)) { $o[$k] = $s[$k] } } }
+    return $o
+}
+
 function Get-StudentSuggestions {
     # What the scan box suggests as you type (Hand out and Check in).
     # Suggestions match from the start, so each student is listed by first
@@ -612,9 +639,10 @@ function Get-StudentSuggestions {
     $out = @{}
     if ($WithDevices) { foreach ($h in $script:IssuedByAsset.Values) { $out[[string]$h.StudentId] = $true } }
     $list = New-Object System.Collections.Generic.List[string]
-    foreach ($id in $script:Roster.Keys) {
+    $people = Get-PersonNames
+    foreach ($id in $people.Keys) {
         if ($WithDevices -and -not $out.ContainsKey([string]$id)) { continue }
-        $name = [string]$script:Roster[$id]
+        $name = [string]$people[$id]
         if ($name -eq '') { $list.Add("$id"); continue }
         $list.Add("$name ($id)")
         $w = @($name -split '\s+' | Where-Object { $_ })
@@ -637,7 +665,10 @@ function Resolve-StudentText([string]$Text) {
     # asset tag can't be mistaken for one.
     $r = @{ Student = $null; Matches = @() }
     $t = "$Text".Trim()
-    if ($t -eq '' -or -not $script:Roster -or $script:Roster.Count -eq 0) { return $r }
+    $people = Get-PersonNames
+    if ($t -eq '' -or $people.Count -eq 0) { return $r }
+    # A staff member's email typed or scanned.
+    if ($t.IndexOf('@') -ge 0 -and $t -notmatch '\s') { $r.Student = Find-Student $t; if ($r.Student) { return $r } }
     $m = [regex]::Match($t, '\(([^()\s]+)\)$')
     if ($m.Success) { $r.Student = Find-Student $m.Groups[1].Value; if ($r.Student) { return $r } }
     $m = [regex]::Match($t, '^(\S+)\s+\D')
@@ -645,8 +676,8 @@ function Resolve-StudentText([string]$Text) {
     if ($t -match '\d' -or $t.Length -lt 2) { return $r }
     $q = ($t -replace '\s+', ' ').ToLowerInvariant()
     $exact = @(); $hits = @()
-    foreach ($id in $script:Roster.Keys) {
-        $name = ([string]$script:Roster[$id] -replace '\s+', ' ').ToLowerInvariant()
+    foreach ($id in $people.Keys) {
+        $name = ([string]$people[$id] -replace '\s+', ' ').ToLowerInvariant()
         if ($name -eq '') { continue }
         $w = @($name -split ' ')
         $forms = @($name) + @(for ($k = 1; $k -lt $w.Count; $k++) { "$(($w[$k..($w.Count - 1)]) -join ' '), $(($w[0..($k - 1)]) -join ' ')"; "$(($w[$k..($w.Count - 1)]) -join ' ') $(($w[0..($k - 1)]) -join ' ')" })
@@ -655,7 +686,7 @@ function Resolve-StudentText([string]$Text) {
     }
     $pick = @(if ($exact.Count -eq 1) { $exact } else { $hits })
     if ($pick.Count -eq 1) { $r.Student = Find-Student $pick[0] }
-    elseif ($pick.Count -gt 1) { $r.Matches = @($pick | ForEach-Object { @{ Id = [string]$_; Name = [string]$script:Roster[$_] } } | Sort-Object { $_.Name }) }
+    elseif ($pick.Count -gt 1) { $r.Matches = @($pick | ForEach-Object { @{ Id = [string]$_; Name = [string]$people[$_] } } | Sort-Object { $_.Name }) }
     return $r
 }
 
@@ -790,6 +821,21 @@ function Get-HandOutPlace {
     param([string]$StudentId, [string]$School)
     $loc = "$School".Trim()
     $p = @{ School = ''; Location = $loc; OU = ''; Note = ''; Warn = $false }
+    # Staff (46-Staff.ps1): their own Google account's OU (their staff OU), read
+    # from Google; the location is the device's school, else theirs.
+    if (${function:Test-StaffId} -and (Test-StaffId $StudentId)) {
+        $p.Staff = $true
+        $si = Get-StaffInfo $StudentId
+        if (-not $loc -and $si.School -and (Find-School $si.School)) { $loc = [string](Find-School $si.School).Name; $p.Location = $loc }
+        $s = if ($loc) { Find-School $loc } else { $null }
+        if ($s) { $p.School = $s.Name }
+        $a = $null
+        if (${function:Get-StudentAccountOu}) { try { $a = Get-StudentAccountOu $StudentId } catch { $a = $null } }
+        if ($a -and $a.Ou) { $p.OU = [string]$a.Ou }
+        elseif ($a) { $p.Note = "Staff: the OU is their Google account's, and it wasn't read now ($($a.Note.TrimEnd('.'))). Update Google reads it again." }
+        if (-not $loc) { $p.Note = ("No school staged for this device or on the staff list, so no location was recorded. $($p.Note)").Trim() }
+        return $p
+    }
     $info = Get-StudentInfo $StudentId
     $acct = if ($info) { "$($info.Ou)".Trim() } else { '' }
     $fromAcct = $false
@@ -1121,7 +1167,7 @@ function Get-IssuePlan {
     }
     if (-not $plan.Student) {
         $plan.Action = 'unknown-student'
-        $plan.Message = "No student '$sid' in the roster. Check the number, or import a newer roster."
+        $plan.Message = if ("$sid".IndexOf('@') -ge 0) { "No staff member '$sid' on the staff list. Add them: File > Add staff member... (or Import staff list...)." } else { "No student '$sid' in the roster. Check the number, or import a newer roster." }
         return $plan
     }
     $who = Format-Student $plan.Student
@@ -1149,8 +1195,8 @@ function Get-IssuePlan {
         $plan.Message = "$who already has $($d.AssetId). Nothing to change."
         return $plan
     }
-    if ($has.Count) {
-        # One device per student. Checked before 'held', so a swap is only
+    if ($has.Count -and -not (${function:Test-StaffId} -and (Test-StaffId $plan.Student.Id))) {
+        # One device per student (staff can have any number: 46-Staff.ps1). Checked before 'held', so a swap is only
         # offered to a student who has nothing.
         $plan.Action = 'has-device'
         $plan.Message = "$who already has $($has -join ', '). One device per student: check that one in first."
@@ -1238,7 +1284,9 @@ function Invoke-Issue {
     $kind = 'ok'
     # No OU because no school was picked, or the school or grade isn't in
     # schools.csv: amber, so it is noticed. Only once schools.csv lists any.
-    if ($script:LastPlace -and ($script:LastPlace.Failed -or $script:LastPlace.Warn -or ($script:Schools.Count -and -not "$($script:LastPlace.OU)".Trim()))) { $kind = 'warn' }
+    if ($script:LastPlace -and ($script:LastPlace.Failed -or $script:LastPlace.Warn -or ($script:Schools.Count -and -not $script:LastPlace.Staff -and -not "$($script:LastPlace.OU)".Trim()))) { $kind = 'warn' }
+    # Staff: no student label.
+    if (${function:Test-StaffId} -and (Test-StaffId $s.Id)) { $PrintLabel = $false }
     if ($null -eq $script:LabelLog) { $script:LabelLog = @{} }
     if ($PrintLabel) {
         try {
@@ -1490,7 +1538,11 @@ function Set-DeviceCondition {
         'InRepair'       { return @{ Main = "IN REPAIR $a"; Sub = "$a (serial $sn) is in repair$why. It won't be handed out until it comes back.$sw"; Kind = 'warn' } }
         'NotCollected'   { return @{ Main = "NOT COLLECTED $a"; Sub = "$a (serial $sn) is checked in on the record but not collected yet$why. Scan it in Check in when it comes back.$sw"; Kind = 'warn' } }
         default {
-            if ($wasOut) { return @{ Main = "COLLECTED $a"; Sub = "$a (serial $sn) is collected and is a spare now, ready to hand out$why.$sw"; Kind = 'ok' } }
+            if ($wasOut) {
+        # Who had it: the last hand-out (the swap checked it in on the record).
+        $last = @(Get-DeviceHistory $a); $from = if ($last.Count) { " from $(Format-Student @{ Id = $last[0].StudentId; Name = $last[0].Name })" } else { '' }
+        return @{ Main = "COLLECTED $a"; Sub = "$a (serial $sn) is collected$from and is a spare now, ready to hand out$why.$sw"; Kind = 'ok' }
+    }
             return @{ Main = "BACK IN SERVICE $a"; Sub = "$a (serial $sn) is a spare again and can be handed out$why.$sw"; Kind = 'ok' }
         }
     }

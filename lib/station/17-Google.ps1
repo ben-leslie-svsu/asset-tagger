@@ -620,13 +620,16 @@ function Get-GoogleStudent {
     #>
     param([string]$StudentId)
     $id = "$StudentId".Trim()
-    if ($id -notmatch '^[A-Za-z0-9._-]+$') { throw "'$id' can't be part of an email address." }
+    # A staff member (46-Staff.ps1) is known by their whole email.
+    $staff = ($id -match '^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$')
+    if (-not $staff -and $id -notmatch '^[A-Za-z0-9._-]+$') { throw "'$id' can't be part of an email address." }
     if ($script:GoogleStudentCache.ContainsKey($id)) { $c = $script:GoogleStudentCache[$id]; if ($c) { return $c } else { return $null } }
     if (-not (Test-GoogleCanReadUsers)) { throw "This Google sign-in can't read students' accounts. Setup > Google sign-in..., Sign in again, and allow it." }
-    $dom = Get-StudentEmailDomain
-    if (-not $dom) { throw 'No student email domain: set StudentEmailDomain in config.json, or sign in to Google Admin.' }
+    $dom = if ($staff) { '' } else { Get-StudentEmailDomain }
+    if (-not $staff -and -not $dom) { throw 'No student email domain: set StudentEmailDomain in config.json, or sign in to Google Admin.' }
+    $mail = if ($staff) { $id } else { "$id@$dom" }
     $token = Get-GoogleAccessToken
-    $uri = "$script:GoogleApiRoot/users/$([Uri]::EscapeDataString("$id@$dom"))?projection=basic&viewType=admin_view&fields=$([Uri]::EscapeDataString('primaryEmail,name(fullName),orgUnitPath,suspended'))"
+    $uri = "$script:GoogleApiRoot/users/$([Uri]::EscapeDataString($mail))?projection=basic&viewType=admin_view&fields=$([Uri]::EscapeDataString('primaryEmail,name(fullName),orgUnitPath,suspended'))"
     try { $u = Invoke-GoogleRequest -Method Get -Uri $uri -Token $token }
     catch {
         if ("$($_.Exception.Data['Status'])" -eq '404') { $script:GoogleStudentCache[$id] = $false; return $null }
@@ -660,8 +663,9 @@ function Get-StudentAccountOu {
         if ($listOu) { return @{ Ou = $listOu; Note = "From the synced student list (Google couldn't be read: $($_.Exception.Message))" } }
         return @{ Ou = ''; Note = "Couldn't read the student's Google account: $($_.Exception.Message)" }
     }
-    if (-not $a) { return @{ Ou = ''; Note = "No Google account $StudentId@$(Get-StudentEmailDomain)." } }
-    $n = "The student's Google account OU."
+    $isStaff = (${function:Test-StaffId} -and (Test-StaffId $StudentId))
+    if (-not $a) { return @{ Ou = ''; Note = $(if ($isStaff) { "No Google account $StudentId." } else { "No Google account $StudentId@$(Get-StudentEmailDomain)." }) } }
+    $n = if ($isStaff) { "The staff member's Google account OU." } else { "The student's Google account OU." }
     if ($a.Suspended) { $n += ' The account is SUSPENDED.' }
     return @{ Ou = $a.Ou; Note = $n }
 }
@@ -829,7 +833,7 @@ function Get-GoogleUpdatePlan {
     }
 
     if ($holder) {
-        $n = "The student the station has it handed out to (since $(Format-LocalTime $holder.At))."
+        $n = if (${function:Test-StaffId} -and (Test-StaffId $holder.StudentId)) { "The staff member the station has it handed out to, by their email (since $(Format-LocalTime $holder.At))." } else { "The student the station has it handed out to (since $(Format-LocalTime $holder.At))." }
         if ("$($Device.User)".Trim()) { $n += " Replaces Google's user." }
         [void]$rows.Add((New-GooglePlanRow 'User' 'User' $Device.User $holder.StudentId $true $n))
     } elseif ($back) {
