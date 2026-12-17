@@ -561,7 +561,8 @@ function New-ManageWindow {
     $bStat = New-ManButton $pDev 'btnDevStatus' 'Status...' 136 352 72
     $bTouch = New-ManButton $pDev 'btnDevTouches' 'Touch history' 214 352 100
     # A Chromebook found in Google: every account recently signed in to it.
-    $bRecent = New-ManButton $pDev 'btnDevRecentUsers' 'Recent users' 320 352 90
+    # An iPad or Mac found in Jamf: Profiles, apps (wide enough for either).
+    $bRecent = New-ManButton $pDev 'btnDevRecentUsers' 'Recent users' 320 352 104
     # Each from the one before (the look may widen a button for its icon).
     $bStat.Left = $bMaint.Right + 6; $bTouch.Left = $bStat.Right + 6; $bRecent.Left = $bTouch.Right + 6
     # Recent users keeps its width; the panel above may be narrowed later.
@@ -739,7 +740,9 @@ function New-ManageWindow {
         $u.DevDeprovision.Enabled = $signed -and $one -and ($script:GoogleStatusActions.Deprovision.From -contains $st)
         $u.DevWipeUsers.Enabled = $signed -and $one -and $st -eq 'ACTIVE'
         $u.DevReboot.Enabled = $signed -and $one -and $st -eq 'ACTIVE'
-        $u.DevRecent.Enabled = $signed -and $one -and -not $u.JamfDev
+        # An iPad or Mac found in Jamf: the button is Profiles, apps (26-Jamf.ps1).
+        if ($u.JamfDev) { $u.DevRecent.Text = 'Profiles, apps'; $u.DevRecent.Enabled = $true }
+        else { $u.DevRecent.Text = 'Recent users'; $u.DevRecent.Enabled = $signed -and $one }
         $u.CacheRefresh.Enabled = $signed
         $u.CacheLabel.Text = Format-CacheAge (Read-GoogleDeviceCache)
         # Handed out: who to, as a link to them on the Student tab.
@@ -888,9 +891,19 @@ function New-ManageWindow {
     }
     $script:ManUi.DoDevRecent = {
         # Read from Google each time; shown in the result box, never saved.
+        # An iPad or Mac: its profiles, apps and groups from Jamf, in a window.
+        param([scriptblock]$Test = $null)
         $u = $script:ManUi
         if (-not $u.DevRecent.Enabled) { return }
         $t = $u.Target
+        if ($u.JamfDev) {
+            & $u.Say $u.DevResult 'Asking Jamf for its profiles and apps...'
+            try { $setup = Get-JamfDeviceSetup $u.JamfDev }
+            catch { $u.DevResult.Text = "PROFILES AND APPS NOT READ: $($_.Exception.Message)"; return }
+            $u.DevResult.Text = Format-JamfSetupCount $setup
+            Show-JamfSetupWindow -Device $u.JamfDev -Setup $setup -Title (Format-TargetName $t) -Owner $u.Form -Test $Test
+            return
+        }
         & $u.Say $u.DevResult 'Asking Google for the recent users...'
         try {
             $users = Get-GoogleRecentUsers ([string]$u.Live.Device.DeviceId)

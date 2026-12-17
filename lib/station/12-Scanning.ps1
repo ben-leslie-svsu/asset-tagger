@@ -706,7 +706,8 @@ function Invoke-HandOutScan([string]$Value) {
     $stu = Find-Student $Value
     if ($stu) {
         $owned = @(Get-StudentDevices $stu.Id)
-        if ($owned.Count) {
+        # Staff can have any number of devices (46-Staff.ps1): straight to the next scan.
+        if ($owned.Count -and -not (${function:Test-StaffId} -and (Test-StaffId $stu.Id))) {
             # One device per student - but this may be a swap. Held as usual:
             # scanning a different device next asks whether to check theirs
             # in first. The banner still offers the one they have.
@@ -729,7 +730,7 @@ function Invoke-HandOutScan([string]$Value) {
         Update-StudentPrompt
         $has = @(Get-StudentDevices $stu.Id)
         $hasText = if ($has.Count) { " They already have $($has -join ', ')." } else { '' }
-        $print = if ($cfg.PrintStudentLabel) { ' A student label prints too.' } else { '' }
+        $print = if ($cfg.PrintStudentLabel -and -not (${function:Test-StaffId} -and (Test-StaffId $stu.Id))) { ' A student label prints too.' } else { '' }
         $inf = Format-StudentInfo $stu.Id
         $inf = if ($inf) { " ($inf)" } else { '' }
         Set-Status "STUDENT: $($stu.Name)" "Now scan the asset tag (or serial) of the device for $($stu.Id)$inf.$hasText$print Scanning a loaner lends it instead. Esc cancels." 'info'
@@ -828,7 +829,7 @@ function Invoke-BulkReturnScan([string]$Value) {
         return
     }
     $what = if (Test-SpareDevice $a) { 'is already a spare' } else { 'was not handed out to anyone' }
-    Set-Status 'ALREADY IN' "$a (serial $($d.Serial)) $what. Nothing changed." 'warn'
+    Set-Status 'ALREADY IN' "$a (serial $($d.Serial)) $what.$(Get-LastHolderText $a) Nothing changed." 'warn'
     Show-ReturnActions $a
 }
 
@@ -886,7 +887,7 @@ function Invoke-CheckInScan([string]$Value) {
     }
     if (-not $script:IssuedByAsset.ContainsKey($d.AssetId)) {
         Clear-PendingDevice
-        Set-Status 'NOT CHECKED OUT' "$($d.AssetId) (serial $($d.Serial)) was not handed out to anyone. Nothing changed.$dropped" 'warn'
+        Set-Status 'NOT CHECKED OUT' "$($d.AssetId) (serial $($d.Serial)) was not handed out to anyone.$(Get-LastHolderText $d.AssetId) Nothing changed.$dropped" 'warn'
         Show-ReturnActions $d.AssetId
         return
     }

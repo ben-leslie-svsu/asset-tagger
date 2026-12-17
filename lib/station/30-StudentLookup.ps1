@@ -12,12 +12,16 @@ $script:StudentKeyCache = $null
 function Get-StudentSearchIndex {
     # Each roster student's name, normalised (Get-StudentNameKey), worked out
     # once per roster: typing searches thousands of names.
+    # Staff too (46-Staff.ps1), keyed by email.
     $r = $script:Roster
+    $st = $script:Staff
+    $sc = if ($st) { $st.Count } else { 0 }
     $c = $script:StudentKeyCache
-    if ($c -and [object]::ReferenceEquals($c.Roster, $r) -and $c.Count -eq $r.Count) { return $c.Keys }
+    if ($c -and [object]::ReferenceEquals($c.Roster, $r) -and $c.Count -eq $r.Count -and [object]::ReferenceEquals($c.Staff, $st) -and $c.StaffCount -eq $sc) { return $c.Keys }
     $keys = @{}
     foreach ($id in @($r.Keys)) { $keys[[string]$id] = " $(Get-StudentNameKey ([string]$r[$id])) " }
-    $script:StudentKeyCache = @{ Roster = $r; Count = $r.Count; Keys = $keys }
+    if ($st) { foreach ($id in @($st.Keys)) { if (-not $keys.ContainsKey($id)) { $keys[[string]$id] = " $(Get-StudentNameKey ([string]$st[$id].Name)) " } } }
+    $script:StudentKeyCache = @{ Roster = $r; Count = $r.Count; Staff = $st; StaffCount = $sc; Keys = $keys }
     return $keys
 }
 
@@ -31,8 +35,11 @@ function Find-RosterStudents {
     param([string]$Text, [int]$Max = 200)
     # A pasted student email searches by its ID.
     $t = if (${function:ConvertFrom-StudentEmail}) { ConvertFrom-StudentEmail $Text } else { "$Text".Trim() }
+    # A staff member's email searches by itself.
+    if ("$Text".IndexOf('@') -ge 0 -and ${function:Find-StaffMember} -and (Find-StaffMember $Text)) { $t = (Find-StaffMember $Text).Id }
     $none = [pscustomobject]@{ Students = @(); Total = 0 }
-    if (-not $t -or -not $script:Roster -or -not $script:Roster.Count) { return $none }
+    $staffN = if ($script:Staff) { $script:Staff.Count } else { 0 }
+    if (-not $t -or ((-not $script:Roster -or -not $script:Roster.Count) -and -not $staffN)) { return $none }
     $keys = Get-StudentSearchIndex
     $words = @((Get-StudentNameKey $t) -split ' ' | Where-Object { $_ })
     $hits = New-Object System.Collections.ArrayList
@@ -47,7 +54,7 @@ function Find-RosterStudents {
     $has = @{}
     foreach ($a in @($script:IssuedByAsset.Keys)) { $s = [string]$script:IssuedByAsset[$a].StudentId; if ($s) { $has[$s] = 1 + [int]$has[$s] } }
     $rows = foreach ($id in $hits) {
-        $name = [string]$script:Roster[$id]
+        $name = if ($script:Roster.ContainsKey($id)) { [string]$script:Roster[$id] } else { [string]$script:Staff[$id].Name }
         $w = @("$name".Trim() -split '\s+')
         [pscustomobject]@{ Id = $id; Name = $name; Has = [int]$has[$id]; Sort = ('{0}|{1}|{2}' -f $w[-1].ToLowerInvariant(), $name.ToLowerInvariant(), $id) }
     }

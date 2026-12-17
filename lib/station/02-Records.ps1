@@ -455,7 +455,8 @@ function Get-RosterImportPlan {
     $clash = @($seen.Keys | Where-Object { $assets.ContainsKey($_) } | Sort-Object)
     $dropped = @()
     if ($script:IssuedByAsset) {
-        $dropped = @($script:IssuedByAsset.Keys | Sort-Object | Where-Object { -not $seen.ContainsKey([string]$script:IssuedByAsset[$_].StudentId) } |
+        # Staff (46-Staff.ps1) aren't on a student list: never counted as missing.
+        $dropped = @($script:IssuedByAsset.Keys | Sort-Object | Where-Object { $hid = [string]$script:IssuedByAsset[$_].StudentId; -not $seen.ContainsKey($hid) -and -not (${function:Test-StaffId} -and (Test-StaffId $hid)) } |
                      ForEach-Object { "$($script:IssuedByAsset[$_].Name) ($($script:IssuedByAsset[$_].StudentId)) has $_" })
     }
     return @{ Lines = $lines; Count = $seen.Count; Duplicates = $dupes.Count; DuplicateList = @($dupes); Blank = $blank

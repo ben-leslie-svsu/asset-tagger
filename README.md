@@ -2096,6 +2096,7 @@ gives a device in a cart `Cart`, so the retry sends the cart place too.
 | `data\maintenance.csv` | `AssetID,Serial,Type,TimestampUtc,Operator,Notes`. Add-only. Maintenance entries, and `Type` `Audited` for each audit scan (notes: the audit file). Backed up. |
 | `data\repairs.csv` | `RepairID,Event,AssetID,Serial,StudentID,Problem,Ticket,LoanerAssetID,Outcome,TimestampUtc,Operator`. Add-only. One row per event of a repair (`Opened`, `Loaner`, `LoanerBack`, `Ticket`, `Ready`, `Closed` with `Outcome` Repaired / Swapped back / Back to student / Decommissioned), folded by `RepairID` (asset ID and the UTC time it opened) in `Get-Repairs`. Backed up. |
 | `data\signin-history.csv` | `Serial,Email,Days`. Who signed in to each Chromebook and on which days (`Update-SignInHistory`, 32-SignIns.ps1). Rewritten at each refresh; `SignInHistoryDays` kept. Not backed up. |
+| `data\staff.csv` | `Email,Name,School,Role`. The staff list (46-Staff.ps1), apart from the student roster. Backed up. |
 | `data\recent-users.csv` | `Serial,LastSync,Users`. Each Chromebook's recent users as last read, to compare with at the next refresh. Not backed up. |
 | `data\return-reasons.csv` | `EntryUtc,AssetID,StudentID,Reason,TimestampUtc,Operator`. Add-only. Why a device came back, keyed by the check-in's `TimestampUtc` in issues.csv and the asset ID; the last line wins, an empty Reason clears it. Backed up. |
 | `data\maintenance-tickets.csv` | `EntryUtc,AssetID,Serial,Type,Ticket,TimestampUtc,Operator`. Add-only. Helpdesk ticket numbers (digits, `ConvertTo-TicketNumber`) for maintenance entries, keyed by the entry's `TimestampUtc`, asset ID, serial and type (`Get-MaintenanceTicketKey`). Logging with a ticket and Save ticket (`Set-MaintenanceTicket`) each add a line; the last line for an entry wins, an empty `Ticket` clears it (`Get-MaintenanceTickets`). `Get-TouchRows` puts it in each maintenance touch's `Ticket` (and `Entry`). Pages show it with `Format-TicketHtml`: a link to `HelpdeskTicketUrl` (config.json, http(s), with `{ticket}`; when it isn't there, `$script:DefaultTicketUrl`, the district helpdesk's ticket page; `""` for no link). Backed up. |
@@ -2183,9 +2184,23 @@ recentUsers`) and `ConvertTo-RecentUserList` turns `recentUsers` into
 student the station has it handed out to (`Get-StudentMailGuess`: the
 roster's email, else ID@`StudentEmailDomain`). Read each time, shown only:
 nothing is written to a file or log, and the issued-to user is never changed
-from it. On for a Chromebook found in Google while signed in, not for Jamf
-devices. The `RecentUsers` suite checks it against a fake Google and that
+from it. On for a Chromebook found in Google while signed in. For an iPad or
+Mac found in Jamf the same button is **Profiles, apps** (below). The `RecentUsers` suite checks it against a fake Google and that
 the made-up accounts end up in no file.
+
+**Profiles, apps** (Manage > Device, `DoDevRecent` when `$u.JamfDev` is set;
+`26-Jamf.ps1`): `Get-JamfDeviceSetup -Device` reads, with the look-up client,
+`/api/v2/mobile-devices/<id>/detail` (`ios.configurationProfiles`,
+`ios.applications`) and `/JSSResource/mobiledevices/id/<id>/subset/MobileDeviceGroups`
+for an iPad; `/api/v1/computers-inventory/<id>?section=CONFIGURATION_PROFILES&section=APPLICATIONS`
+and `/JSSResource/computermanagement/id/<id>` (policies, static and smart
+groups) for a Mac. It returns `@{ Rows = @(@{ What; Name; Detail }); Missed }`
+(What: Profile, Policy, App, Group); a part the API role refuses goes in
+`Missed` and the rest is still shown. The `username` Jamf keeps with a Mac's
+profiles is never read. `Format-JamfSetupCount` writes the result box;
+`Show-JamfSetupWindow -Device -Setup -Title -Test` is the sizable list with a
+Find box and a What picker. Nothing is saved or logged, and only GETs are
+sent. The `Jamf` suite checks it against a fake Jamf.
 
 **Reports** (`Get-FleetReport`, `$script:FleetReports`): `NotSynced` (N days),
 `EndOfUpdates` (within N months), `NeedsUpdate` (what Update Google would
@@ -2407,6 +2422,41 @@ serial (`Test-LoanerDevice`). A loan writes no Issued row, so
   (`Get-DeviceLoanerChoice`).
 
 Repair swaps are not loans: they stay hand-outs (`31-Repairs.ps1`).
+### Staff (`46-Staff.ps1`)
+
+Teachers, paras and other staff who are handed devices. `data\staff.csv`
+(`Email,Name,School,Role`, rewritten whole by `Save-StaffList`, in the
+backups) is apart from `students.csv`, so `Save-Roster` and Sync students
+from Google never touch it. `Initialize-Staff` loads `$script:Staff`
+(email in lower case -> `@{ Email; Name; School; Role }`); it runs at load
+and from `Initialize-Students`.
+
+A staff member's ID is their email (`ConvertTo-StaffEmail`): it is what
+`issues.csv` (StudentID column), `$script:IssuedByAsset`, Google's user and
+Jamf's username get. The student code finds staff through the usual entry
+points: `Find-Student` (an email: `Find-StaffMember`), `Get-StudentInfo`
+(`Get-StaffInfo`: Grade `Staff`, Homeroom the role, plus `Staff` and
+`School`), `Format-StudentInfo`, `Get-PersonNames` (students then staff, for
+`Resolve-StudentText` and `Get-StudentSuggestions`) and the Student tab's
+search index. `Test-StaffId` tells them apart. `$script:Roster` stays
+students only, so student reports (no device, collection, sign-ins, audits)
+leave staff out.
+
+Differences from students: no one-device rule (`Get-IssuePlan`, and the Hand
+out scan holds them even with devices); no student label; `Get-HandOutPlace`
+takes the OU of their own Google account (`Get-StudentAccountOu`, which
+`Get-GoogleStudent` now reads by full email for staff) and the location from
+the device's school, else theirs, and a missing OU is not amber; roster
+imports never list staff holders as missing (`Get-RosterImportPlan`).
+
+Import: File > Import staff list... (`Invoke-ImportStaff` ->
+`Show-StaffImportDialog -Test` -> `Get-StaffImportPlan`, with
+`Find-StaffColumns` guesses). It merges by default; `-Replace` drops staff
+not in the file unless they hold a device. Rows that aren't emails, student
+accounts (`Test-StudentEmail`: on the roster at `StudentEmailDomain`, or a
+roster email) and repeats are skipped. File > Add staff member...
+(`Show-AddStaffDialog`, `Add-StaffMember`) adds or updates one. The `Staff`
+suite checks it with a fake Google and made-up people.
 ### Reports in one place (`36-ReportsHub.ps1`)
 
 `$script:ReportCatalog` lists every report as `@{ Key; Group; Type; Title;

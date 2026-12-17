@@ -1,4 +1,4 @@
-﻿# Dot-sourced at the end of Scan-And-Print.ps1 -UiTest (ASSET_TAGGER_UITEST_EXTRA).
+# Dot-sourced at the end of Scan-And-Print.ps1 -UiTest (ASSET_TAGGER_UITEST_EXTRA).
 # SANDBOX copy of the live records; the live files are only read.
 $script:XPass = 0; $script:XFail = 0
 function XCheck([string]$n, [bool]$ok, [string]$d = '') {
@@ -45,6 +45,7 @@ Invoke-Scan $X; Invoke-Scan $S
 Invoke-Scan $older[1]; Invoke-Scan $script:IssuedByAsset[$older[1]].StudentId
 Invoke-Scan $X
 XCheck 'rescan a returned device: NOT CHECKED OUT offers Void check-in...' ($lblStatus.Text -eq 'NOT CHECKED OUT' -and (Get-BannerActionText)[0] -eq 'Void check-in...') "$($lblStatus.Text) $((Get-BannerActionText) -join ',')"
+XCheck '  and says who it was last handed out to, and when it came back' ($lblStatusSub.Text -like "*Last handed out to *($S), checked in *")
 $script:DialogAnswers.Enqueue('')
 Invoke-BannerAction 0
 XCheck '  cancel the reason: nothing changes' (-not $script:IssuedByAsset.ContainsKey($X))
@@ -70,11 +71,13 @@ $miBulkSwap.Checked = $false
 $miBulkReturn.Checked = $true
 Invoke-Scan $O
 XCheck 'bulk return collects it, banner offers Undo' ($lblStatus.Text -eq "COLLECTED $O" -and (Get-BannerActionText)[0] -eq 'Undo' -and $script:BulkReturnCount -eq 1) "$($lblStatus.Text) $((Get-BannerActionText) -join ',')"
+XCheck '  and says who it was collected from' ($lblStatusSub.Text -like "*is collected from *($S2) and is a spare now*")
 Invoke-BannerAction 0
 XCheck '  Undo: Not collected again, count back to 0' ($lblStatus.Text -eq "UNDONE $O" -and (Test-NotCollected $O) -and -not (Test-SpareDevice $O) -and $script:BulkReturnCount -eq 0 -and $lblStatusSub.Text -match 'Checked in this session: 0') "$($lblStatus.Text) | $($lblStatusSub.Text)"
 XCheck '  the note naming the student is kept' ((Get-DeviceCondition $O).Note -like "from *($S2), replaced by $new0") (Get-DeviceCondition $O).Note
 Invoke-Scan $O; Invoke-Scan $O
 XCheck 'rescan in bulk return: ALREADY IN offers Void check-in...' ($lblStatus.Text -eq 'ALREADY IN' -and (Get-BannerActionText)[0] -eq 'Void check-in...') "$($lblStatus.Text) $((Get-BannerActionText) -join ',')"
+XCheck '  and says who it was last handed out to' ($lblStatusSub.Text -like "*Last handed out to *($S2)*")
 $script:DialogAnswers.Enqueue('Scanned by mistake')
 Invoke-BannerAction 0
 XCheck '  Void: Not collected again' ((Test-NotCollected $O) -and $lblStatus.Text -eq "UNDONE $O") $lblStatus.Text

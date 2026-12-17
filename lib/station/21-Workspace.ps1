@@ -575,7 +575,7 @@ function Get-WorkspaceCheck {
     $sn = "$($g.Serial)".Trim()
     $ou = "$($g.OU)".Trim()
     $name = if ($AssetId) { "$AssetId (serial $sn)" } elseif ($ga) { "$ga (serial $sn)" } else { "Serial $sn" }
-    $fix = 'Nothing was done. It is on the reconciliation report (Manage > Reports).'
+    $fix = 'Nothing was done. It is on the Needs reconciling report (Manage > Reports, under Chromebooks in Google).'
     $ix = Get-WorkspaceIndex
     $same = @()
     if ($ga) {
