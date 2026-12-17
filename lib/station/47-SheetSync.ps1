@@ -128,23 +128,36 @@ function Get-SheetListFiles {
     return $o
 }
 
-# The office school's Chromebooks (OfficeSchoolOu and the OUs under it), from
+# The office school's Chromebooks (OfficeSchoolOus and the OUs under them), from
 # IT's saved copy of Google's list, device fields only (no recent user). IT's
 # station writes data\office-devices.csv before each sync; the Sheet shares it
 # whole; an Office station uses it as its saved copy of Google's list.
 $script:OfficeDevicesPath = Join-Path (Split-Path -Parent $script:AssignPath) 'office-devices.csv'
 $script:OfficeDeviceColumns = @('DeviceId', 'Serial', 'AssetId', 'Location', 'User', 'OU', 'Status', 'Model', 'OsVersion', 'AutoUpdateThrough', 'LastSync', 'Enrolled', 'BootMode', 'UpdateState')
 
-function Test-OfficeOu([string]$Ou, [string]$Root = "$($cfg.OfficeSchoolOu)") {
-    # $Ou is the office school's OU or under it ('' root: no school set, nothing is).
-    $r = "$Root".Trim().TrimEnd('/'); $o = "$Ou".Trim()
-    if (-not $r) { return $false }
-    return ($o -ieq $r -or $o.StartsWith("$r/", [StringComparison]::OrdinalIgnoreCase))
+function Get-OfficeOus { return @(@($cfg.OfficeSchoolOus) | ForEach-Object { "$_".Trim().TrimEnd('/') } | Where-Object { $_ }) }
+
+function Test-OfficeOu([string]$Ou, $Roots = (Get-OfficeOus)) {
+    # $Ou is one of the office's OUs or under one (none picked: nothing is).
+    $o = "$Ou".Trim()
+    foreach ($r in @($Roots)) {
+        $r = "$r".Trim().TrimEnd('/'); if (-not $r) { continue }
+        if ($o -ieq $r -or $o.StartsWith("$r/", [StringComparison]::OrdinalIgnoreCase)) { return $true }
+    }
+    return $false
+}
+
+function Get-DeviceOuChoices {
+    # Every Chromebook OU in the saved copy of Google's list, plus the ones picked.
+    $set = New-Object 'System.Collections.Generic.SortedSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+    if ([IO.File]::Exists($script:GoogleDevicesPath)) { foreach ($r in @(Import-Csv -LiteralPath $script:GoogleDevicesPath)) { if ("$($r.OU)".Trim()) { [void]$set.Add("$($r.OU)".Trim()) } } }
+    foreach ($o in (Get-OfficeOus)) { [void]$set.Add($o) }
+    return @($set)
 }
 
 function Update-OfficeDevices {
     # IT's station: writes office-devices.csv when it would change. Returns the count.
-    if ((Test-OfficeMode) -or -not "$($cfg.OfficeSchoolOu)".Trim() -or -not [IO.File]::Exists($script:GoogleDevicesPath)) { return 0 }
+    if ((Test-OfficeMode) -or -not @(Get-OfficeOus).Count -or -not [IO.File]::Exists($script:GoogleDevicesPath)) { return 0 }
     $rows = @(Import-Csv -LiteralPath $script:GoogleDevicesPath | Where-Object { Test-OfficeOu $_.OU })
     $lines = New-Object System.Collections.ArrayList
     [void]$lines.Add(($script:OfficeDeviceColumns -join ','))
@@ -707,8 +720,12 @@ function Add-OfficeSettingsTab($Tabs) {
     $u.UpdFolder.Text = if ("$($cfg.UpdateFolderId)") { "https://drive.google.com/drive/folders/$($cfg.UpdateFolderId)" } else { '' }
     $u.GetUpd = Add-DialogControl $p 'CheckBox' 'chkGetUpdates' 'Get updates from this folder (only ones signed by IT''s station are installed)' 12 432 516 24
     $u.GetUpd.Checked = [bool]$cfg.GetUpdates
-    $null = Add-DialogControl $p 'Label' '' 'Office school OU (its Chromebooks are shared with the Office station; e.g. /Students/High School):' 12 466 516 22
-    $u.OfficeOu = Add-DialogControl $p 'TextBox' 'txtOfficeOu' "$($cfg.OfficeSchoolOu)" 12 490 516 24
+    $null = Add-DialogControl $p 'Label' '' 'Office school OUs: the Chromebooks in the OUs ticked (and the OUs under them) are shared with the Office station. From the saved copy of Google''s list.' 12 466 516 34
+    $u.OfficeOu = Add-DialogControl $p 'CheckedListBox' 'clbOfficeOus' '' 12 502 516 130
+    $u.OfficeOu.CheckOnClick = $true; $u.OfficeOu.IntegralHeight = $false
+    $picked = @(Get-OfficeOus)
+    foreach ($o in (Get-DeviceOuChoices)) { $i = $u.OfficeOu.Items.Add($o); if ($picked -contains $o) { $u.OfficeOu.SetItemChecked($i, $true) } }
+    $null = Add-DialogControl $p 'Label' '' '' 12 636 10 10
     return $u
 }
 
@@ -739,7 +756,7 @@ function Save-OfficeSettings($u) {
     $cfg['SharedSheetId'] = $sid
     $cfg['SharedSheetSync'] = [bool]$u.Sync.Checked
     if ($u.UpdFolder) { $cfg['UpdateFolderId'] = $ufid; $cfg['GetUpdates'] = [bool]$u.GetUpd.Checked }
-    if ($u.OfficeOu) { $o = "$($u.OfficeOu.Text)".Trim().TrimEnd('/'); if ($o -and -not $o.StartsWith('/')) { $o = "/$o" }; $cfg['OfficeSchoolOu'] = $o }
+    if ($u.OfficeOu) { $cfg['OfficeSchoolOus'] = @(@($u.OfficeOu.CheckedItems) | ForEach-Object { [string]$_ }) }
     return ''
 }
 
