@@ -129,6 +129,7 @@ function Set-ScanMode {
     if ($Quiet) { return }
     switch ($Mode) {
         'HandOut' {
+            if (${function:Test-OfficeMode} -and (Test-OfficeMode)) { Set-Status 'LOANER DESK' (Get-OfficeDeskText) 'info'; return }
             $print = if ($cfg.PrintStudentLabel) { ' A student label prints for each one.' } else { '' }
             $roster = if ($script:Roster.Count -eq 0) { ' There is no roster yet: import one in Students....' } else { '' }
             $school = ''
@@ -228,6 +229,7 @@ function Get-PendingDevice {
 
 function Clear-PendingStudent {
     $script:PendingStudent = $null
+    $script:OfficeLoanHold = $null
     Update-StudentPrompt
 }
 
@@ -342,7 +344,7 @@ function Invoke-BannerAction([int]$Index) {
         'oldlabel' { Invoke-OldLabelAction $a.Serial }
         'condition' { $null = Request-DeviceCondition -Owner $form -AssetId $a.AssetId -Status $a.Status }
         'recovered' { $null = Start-RecoveredFlow -AssetId $a.AssetId -Owner $form }
-        { $_ -in 'loanback', 'loaners' } { Invoke-LoanerBannerAction $a }
+        { $_ -in 'loanback', 'loaners', 'officeskip' } { Invoke-LoanerBannerAction $a }
         'repair' { $null = Start-RepairFlow -AssetId $a.AssetId -StudentId ([string]$a.StudentId) -Problem ([string]$a.Problem) -Owner $form }
         'swapback' { $null = Invoke-RepairSwapBackFlow ([string]$a.RepairId) }
         'maint' { $null = Show-MaintenanceDialog -Targets @(@{ AssetId = [string]$a.AssetId; Serial = [string]$script:AssignedById[[string]$a.AssetId] }) -Owner $form -Notes ([string]$a.Notes) }
@@ -702,6 +704,8 @@ function Invoke-Scan([string]$Raw) {
     if (${function:Test-StolenScan} -and (Test-StolenScan $serial)) { Reset-Input; return }
     # A loaner (43-Loaners.ps1): lent, taken back or shown, whatever the mode.
     if (${function:Test-LoanerScan} -and (Test-LoanerScan $serial)) { Reset-Input; return }
+    # Office mode's loaner desk (47-SheetSync.ps1): any other device goes for repair.
+    if (${function:Invoke-OfficeDeviceScan} -and (Invoke-OfficeDeviceScan $serial)) { Reset-Input; return }
     switch ($script:ScanMode) {
         'HandOut' { Invoke-HandOutScan $serial }
         'CheckIn' { Invoke-CheckInScan $serial }

@@ -271,9 +271,20 @@ function Test-LoanerScan([string]$Value) {
     if (${function:Select-DeviceRow}) { try { Select-DeviceRow $a } catch { } }
     $l = Get-DeviceLoan $a
     try {
-        if ($l -and $script:ScanMode -eq 'CheckIn') {
+        # Office mode's loaner desk: a loaner scanned on its own comes back.
+        $desk = (${function:Test-OfficeMode} -and (Test-OfficeMode) -and -not $script:PendingStudent)
+        if ($l -and ($script:ScanMode -eq 'CheckIn' -or $desk)) {
             $r = Invoke-LoanReturn -AssetId $a
             Set-Status $r.Main $r.Sub $r.Kind
+            return $true
+        }
+        # Office mode: hold the loaner and ask for the device it replaces first.
+        if (-not $l -and ${function:Start-OfficeLoanHold} -and (Test-OfficeMode) -and $script:PendingStudent -and (Get-PendingStudent)) {
+            Start-OfficeLoanHold -AssetId $a -StudentId ([string]$script:PendingStudent.Id)
+            return $true
+        }
+        if ($script:OfficeLoanHold -and -not $l) {
+            Set-Status "HOLDING LOANER $($script:OfficeLoanHold.Loaner)" 'Scan the student''s device that needs repair first, or click Skip (no device). Esc cancels.' 'warn'
             return $true
         }
         if (-not $l -and $script:ScanMode -eq 'HandOut' -and $script:PendingStudent -and (Get-PendingStudent)) {
@@ -307,6 +318,7 @@ function Invoke-LoanerBannerAction($Action) {
             catch { Set-Status 'LOANER NOT CHANGED' "$($_.Exception.Message)" 'error' }
         }
         'loaners' { $null = Show-LoanerWindow -Owner $form }
+        'officeskip' { if (${function:Complete-OfficeLoan}) { Complete-OfficeLoan -NoDevice } }
     }
 }
 

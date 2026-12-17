@@ -86,6 +86,108 @@ function Update-OfficeView {
     foreach ($b in @($script:ModeButtons)) { if ([string]$b.Tag -eq 'Tag' -and $office) { $b.Visible = $false } }
     if ($office -and $script:ScanMode -eq 'Tag' -and ${function:Set-ScanMode}) { Set-ScanMode 'HandOut' -Quiet }
     if ($form) { $form.Text = if ($office) { 'Asset Tagging Station - Office' } else { 'Asset Tagging Station' } }
+    # The loaner desk takes the place of Hand out, Check in and Manage.
+    foreach ($b in @($script:ModeButtons)) { if ([string]$b.Tag -in 'HandOut', 'CheckIn') { $b.Visible = -not $office } }
+    if ($btnManage) { $btnManage.Visible = -not $office }
+    foreach ($b in @($script:OfficeButtons)) { $b.Visible = $office }
+}
+
+function Get-OfficeDeskText {
+    return 'Lend: scan the student''s card, then a loaner. Return: scan the loaner on its own. Broken device: scan it (after the student''s card, if they''re here) to send it for repair, with a loaner if they need one.'
+}
+
+# A loaner scanned for a student at the desk is held until their device that
+# needs repair is scanned (it goes In repair) or Skip says they have none.
+$script:OfficeLoanHold = $null
+
+function Start-OfficeLoanHold([string]$AssetId, [string]$StudentId) {
+    $s = Find-Student $StudentId
+    $why = ''
+    if (-not $s) { $why = "'$StudentId' is not a student in the roster." }
+    elseif (@(Get-StudentLoans $s.Id).Count) { $why = "$(Format-Student $s) already has a loaner. Check it in first." }
+    elseif (Get-DeviceCondition $AssetId) { $why = "$AssetId is $(Format-DeviceCondition (Get-DeviceCondition $AssetId)): it can't be lent." }
+    Clear-PendingStudent
+    if ($why) { Set-Status 'LOANER NOT LENT' $why 'error'; return }
+    $script:OfficeLoanHold = @{ Loaner = $AssetId; StudentId = $s.Id; Name = $s.Name; At = Get-Date }
+    $own = @(Get-StudentDevices $s.Id)
+    $hint = if ($own.Count) { " (theirs: $($own -join ', '))" } else { '' }
+    Set-Status "LOANER $AssetId FOR $($s.Name)" "Now scan $($s.Name)'s device that needs repair$hint - it is marked In repair. No device with them (lost, at home)? Click Skip (no device). Esc cancels." 'info'
+    Set-BannerActions @(@{ Text = 'Skip (no device)'; Kind = 'officeskip'; AssetId = $AssetId })
+}
+
+function Complete-OfficeLoan {
+    # Lends the held loaner: -RepairId the device just sent for repair, or -NoDevice.
+    param([string]$RepairId = '', [switch]$NoDevice)
+    $h = $script:OfficeLoanHold
+    if (-not $h) { return }
+    $script:OfficeLoanHold = $null
+    $note = if ($RepairId) { "for $RepairId in repair" } else { 'no device turned in (missing)' }
+    try {
+        $r = Invoke-Lend -AssetId $h.Loaner -StudentId $h.StudentId -Note $note
+        $pre = if ($RepairId) { "$RepairId is In repair. " } else { 'No device turned in (noted on the loan). ' }
+        Set-Status $r.Main "$pre$($r.Sub)" $r.Kind
+    } catch { Set-Status 'LOANER NOT LENT' "$($_.Exception.Message)" 'error' }
+}
+
+function Invoke-OfficeDeviceScan([string]$Value) {
+    # Office mode: a device that isn't a loaner is sent for repair (the repair
+    # window asks first, and can lend a loaner). $true when it handled the scan.
+    if (-not (Test-OfficeMode)) { return $false }
+    $d = Resolve-Device $Value
+    if ($d.State -ne 'tagged') { return $false }
+    $a = $d.AssetId
+    if (${function:Select-DeviceRow}) { try { Select-DeviceRow $a } catch { } }
+    $sid = ''
+    if ($script:PendingStudent) { $sid = [string]$script:PendingStudent.Id }
+    $held = if ($script:IssuedByAsset.ContainsKey($a)) { [string]$script:IssuedByAsset[$a].StudentId } else { '' }
+    # A loaner is held: this is the device it replaces - In repair, then lent.
+    $h = $script:OfficeLoanHold
+    if ($h) {
+        if ($held -and $held -ne $h.StudentId) { Set-Status 'NOT THEIR DEVICE' "$a is handed out to someone else, not $($h.Name). Scan their own device, or click Skip (no device)." 'warn'; Set-BannerActions @(@{ Text = 'Skip (no device)'; Kind = 'officeskip'; AssetId = $h.Loaner }); return $true }
+        if (-not (Get-OpenRepair $a)) {
+            try { $null = Start-Repair -AssetId $a -Problem "Brought to the office; loaner $($h.Loaner) lent" -StudentId $h.StudentId }
+            catch { Set-Status 'NOT SENT FOR REPAIR' "$($_.Exception.Message) The loaner is still held: scan another device, or click Skip (no device)." 'error'; Set-BannerActions @(@{ Text = 'Skip (no device)'; Kind = 'officeskip'; AssetId = $h.Loaner }); return $true }
+        }
+        Complete-OfficeLoan -RepairId $a
+        return $true
+    }
+    if ($sid -and $held -and $held -ne $sid) {
+        Set-Status 'NOT THEIR DEVICE' "$a is handed out to someone else, not the student you scanned. Nothing was done. Scan the student's own device, or a loaner." 'warn'
+        if (${function:Clear-PendingStudent}) { Clear-PendingStudent }
+        return $true
+    }
+    if (${function:Get-OpenRepair} -and (Get-OpenRepair $a)) {
+        Set-Status "IN REPAIR $a" "$a is already in repair. When it comes back, use Repairs, then Back from repair." 'info'
+        if (${function:Clear-PendingStudent}) { Clear-PendingStudent }
+        return $true
+    }
+    $r = Start-RepairFlow -AssetId $a -StudentId $sid -Owner $form
+    if (${function:Clear-PendingStudent}) { Clear-PendingStudent }
+    if ($r -and -not $r.Ok -and $r.Kind -eq 'info') { Set-Status 'NOT SENT FOR REPAIR' "$($r.Text) Only loaners are lent at the loaner desk." 'info' }
+    return $true
+}
+
+# The loaner desk's buttons (Office mode), where Hand out and Check in were.
+$script:OfficeButtons = @()
+if ($form -and -not $script:OfficeButtonsMade) {
+    $script:OfficeButtonsMade = $true
+    foreach ($m in @(@('Loaner desk', 'desk', 20, 112), @('Repairs', 'repairs', 138, 92), @('Loaners', 'loaners', 236, 92))) {
+        $b = New-Object System.Windows.Forms.Button
+        $b.Name = "btnOffice$($m[1])"; $b.Text = $m[0]; $b.Tag = $m[1]
+        $b.Location = New-Object System.Drawing.Point($m[2], 10); $b.Size = New-Object System.Drawing.Size($m[3], 30)
+        $b.FlatStyle = 'Flat'; $b.TabStop = $false; $b.Visible = $false
+        if ($script:FontSemibold) { $b.Font = $script:FontSemibold }
+        $b.Add_Click({
+            switch ([string]$this.Tag) {
+                'desk' { if ($script:ManageOn -and ${function:Exit-ManageMode}) { Exit-ManageMode }; Set-ScanMode 'HandOut' }
+                'repairs' { Enter-ManageMode -Tab 'Repairs' }
+                'loaners' { Show-LoanerWindow -Owner $form }
+            }
+            Reset-Input
+        })
+        $form.Controls.Add($b); $b.BringToFront()
+        $script:OfficeButtons += $b
+    }
 }
 
 # ---------------------------------------------------------------- sign-in item

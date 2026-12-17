@@ -410,11 +410,27 @@ function Show-TouchReportDialog {
 
 # ---------------------------------------------------------------- audit
 
-function Get-AuditRow([string]$Value) {
+function Get-AuditRow([string]$Value, [switch]$AddFromGoogle) {
     # One scanned device, looked up at the station and in Google (the same
     # look-up as Recycle), with Assigned, StudentId and Flags added.
+    # -AddFromGoogle: a Chromebook Google has (asset ID and serial) that the
+    # station doesn't is added to the station (Available), as Check in does.
     $row = Get-RecycleRow $Value
     $row.NotInJamf = $false
+    $row.AddedFromGoogle = $false
+    $g = $row.Device
+    if ($AddFromGoogle -and -not $row.Target.Tagged -and $g -and "$($g.Source)" -ne 'Jamf' -and ${function:Add-WorkspaceDevice} -and -not (${function:Test-OfficeMode} -and (Test-OfficeMode))) {
+        $ga = "$($g.AssetId)".Trim(); $gs = Get-CleanSerial "$($g.Serial)"
+        # An asset ID the station already uses for another serial is left as it is (flagged).
+        if ($ga -and $gs -and -not $script:AssignedById.ContainsKey($ga)) {
+            try {
+                $null = Add-WorkspaceDevice $g 'found in an audit'
+                $row.Target = Resolve-ManageTarget $ga
+                $row.Station = Get-RecycleStationText $row.Target
+                $row.AddedFromGoogle = $true
+            } catch { $row.Problem = "Not added to the station: $($_.Exception.Message)" }
+        }
+    }
     # An iPad (or a serial Google doesn't know) looked up in Jamf (26-Jamf.ps1).
     if (${function:Add-JamfToAuditRow}) { Add-JamfToAuditRow $row }
     $t = $row.Target
@@ -434,6 +450,7 @@ function Get-AuditFlags($Row) {
     $t = $Row.Target; $d = $Row.Device
     if ($d -and "$($d.Source)" -eq 'Jamf') { return @(Get-JamfAuditFlags $Row) }
     $f = New-Object System.Collections.ArrayList
+    if ($Row.AddedFromGoogle) { [void]$f.Add('Added to the station from Google') }
     if (-not $t.Tagged) { [void]$f.Add('Not tagged here') }
     if (-not $d -and $Row.NotInJamf) { [void]$f.Add('Not in Jamf'); return @($f) }
     # An iPad, Windows device or other hardware: the station is all there is.
@@ -893,7 +910,7 @@ function Show-AuditWindow {
             $dup = @($u.Rows | Where-Object { $_.Target.Input -eq $tg.Input -or ($tg.Serial -and $_.Target.Serial -and $_.Target.Serial.ToUpperInvariant() -eq $tg.Serial.ToUpperInvariant()) -or ($_.Target.AssetId -and $_.Target.AssetId -eq $tg.Input) })
             if ($dup.Count) { [void]$again.Add($v); continue }
             & $u.Say "Looking up $v..."
-            $row = Get-AuditRow $v
+            $row = Get-AuditRow $v -AddFromGoogle
             [void]$u.Rows.Add($row)
             try { Add-AuditFileRow $u.File $row } catch { }
             $added++

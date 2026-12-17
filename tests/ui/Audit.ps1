@@ -280,5 +280,17 @@ Show-AuditWindow -Test {
     XCheck '  box off: one scan per device again' ($u.Rows.Count -eq 3 -and -not "$($u.Rows[2].LabelCheck)")
 }
 
+Write-Host "`n--- a Chromebook Google has, not at this station: added by the audit"
+$script:FakeDevs['d5'] = New-FakeDev 'd5' 'ZZGOOGLE5' 'ACTIVE' 'ZZG-5' $now '2030-06-01' @() @()
+$rq = Get-AuditRow 'ZZGOOGLE5'
+XCheck 'without -AddFromGoogle: only looked up' (-not $script:AssignedBySerial.ContainsKey('ZZGOOGLE5') -and -not $rq.AddedFromGoogle)
+$r5 = Get-AuditRow 'ZZGOOGLE5' -AddFromGoogle
+XCheck 'scanned by serial: added, Available, flagged' ($script:AssignedBySerial['ZZGOOGLE5'] -eq 'ZZG-5' -and $r5.Target.Tagged -and $r5.AddedFromGoogle -and @($r5.Flags) -contains 'Added to the station from Google' -and -not (@($r5.Flags) -contains 'Not tagged here') -and -not $script:IssuedByAsset.ContainsKey('ZZG-5')) "$(@($r5.Flags) -join '; ')"
+$r5b = Get-AuditRow 'ZZG-5' -AddFromGoogle
+XCheck 'scanned again: already here, not added twice' (-not $r5b.AddedFromGoogle -and @(Get-Content -LiteralPath $script:AssignPath | Where-Object { $_ -like '*ZZGOOGLE5*' }).Count -eq 1)
+$script:FakeDevs['d6'] = New-FakeDev 'd6' 'ZZGOOGLE6' 'ACTIVE' $a1 $now '2030-06-01' @() @()
+$r6 = Get-AuditRow 'ZZGOOGLE6' -AddFromGoogle
+XCheck 'an asset ID the station uses for another serial: not added' (-not $r6.AddedFromGoogle -and -not $script:AssignedBySerial.ContainsKey('ZZGOOGLE6'))
+
 Remove-Item -LiteralPath $cf -ErrorAction SilentlyContinue
 Write-Host "$script:XPass passed, $script:XFail failed"
