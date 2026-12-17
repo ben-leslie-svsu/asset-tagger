@@ -164,6 +164,14 @@ sharing &rarr; <em>Office</em>). Tagging, the imports, restoring a backup, the F
 the like), and the Jamf and SolarWinds sign-ins are hidden. The window title says <em>Office</em>. The Google
 sign-in asks only who you are and for the shared Sheet, so a standard Google account (no Admin access) works. With
 a PIN set, going back to <em>Full</em> needs it.</p>
+<p>In Office mode the main screen is the <strong>loaner desk</strong>: <em>Hand out</em>, <em>Check in</em> and
+<em>Manage</em> give way to <em>Loaner desk</em>, <em>Repairs</em> and <em>Loaners</em>. On the desk:</p>
+<ul><li><strong>Lend a loaner:</strong> scan the student's card, then the loaner. ATS then asks for the student's
+  own device: scan it and it is marked <em>In repair</em> and the loaner is lent. If they have no device with them
+  (lost, at home), click <em>Skip (no device)</em>: the loaner is lent and the loan notes it as missing. Esc cancels.</li>
+<li><strong>Return a loaner:</strong> scan the loaner on its own.</li>
+<li><strong>Repair without a loaner:</strong> scan the broken device (after the student's card, if they are
+  there) and fill in the repair window.</li></ul>
 <p><strong>The shared Sheet</strong> lets two stations (yours and the front office's) keep one set of records with
 no network share. Paste the Sheet's link in Station settings &rarr; Office and sharing, tick <em>Share records</em>,
 and type the <strong>shared passphrase</strong> - the same one on every station. Then:</p>
@@ -1297,8 +1305,11 @@ thing the other way round: every student a device has had.</p>
 <h3 id="audit">Audit devices (scan a pile)</h3>
 <p><strong>Reports &rarr; Audit devices (scan a pile)...</strong>, or <span class="btn">Audit...</span> on
 <a href="#manage">Manage</a>'s tab bar, is for checking a pile of Chromebooks: a storeroom shelf, a returned box, a classroom.
-Scan each one (asset tag or serial; a pasted list works too). Each is looked up at the station and in Google, and the
-list shows:</p>
+Scan each one (asset tag or serial; a pasted list works too). Each is looked up at the station and in Google. A
+Chromebook Google has (with an asset ID) that isn't at this station yet is <strong>added to the station</strong>,
+Available, and flagged <em>Added to the station from Google</em>, so the next scan of it no longer says it isn't
+here. Who has it is not taken from Google; hand it out as usual. An asset ID the station already uses for another
+serial is not added (it stays flagged). The list shows:</p>
 <ul>
   <li><strong>Assigned to</strong>: the student who has it here, or Spare, In a cart, Decommissioned, Not tagged here;</li>
   <li><strong>In Google</strong> (ACTIVE, DISABLED, DEPROVISIONED or NOT FOUND), <strong>OS</strong> version,
