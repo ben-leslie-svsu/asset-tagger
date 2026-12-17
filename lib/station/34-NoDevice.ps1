@@ -36,7 +36,7 @@ function Set-NoDeviceMark {
         if ($Clear -and -not $marks.ContainsKey($id)) { continue }
         if (-not $Clear -and $marks.ContainsKey($id) -and $marks[$id].Reason -eq "$Reason".Trim()) { continue }
         $act = if ($Clear) { 'Needs' } else { 'Skip' }
-        (@($id, $act, "$Reason".Trim(), $now, $env:USERNAME) | ForEach-Object { ConvertTo-CsvField $_ }) -join ','
+        (@($id, $act, "$Reason".Trim(), $now, $script:OperatorName) | ForEach-Object { ConvertTo-CsvField $_ }) -join ','
     }
     $lines = @($lines)
     if (-not $lines.Count) { return 0 }

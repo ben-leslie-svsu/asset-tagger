@@ -31,7 +31,7 @@ function Add-RecycleFileRow {
     $t = $Row.Target; $d = $Row.Device
     $st = if ($d) { [string]$d.Status } elseif ($Row.StationOnly) { 'station only' } else { 'NOT FOUND' }
     $n = if ($Notes) { $Notes } elseif ($Event -eq 'Scanned') { [string]$Row.Problem } else { '' }
-    $f = @([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture), $env:USERNAME, $Event,
+    $f = @([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture), $script:OperatorName, $Event,
            $t.AssetId, $(if ($t.Serial) { $t.Serial } else { $t.Input }), $st, $(if ($d) { $d.Model } else { '' }), $Row.LastUsed,
            $(if ($d) { $d.LastSync } else { '' }), $(if ($d) { $d.OU } else { '' }), $Row.Station, $Result, ($n -replace '\s*\r?\n\s*', ' '))
     Add-LogLines $Path @((($f | ForEach-Object { ConvertTo-CsvField "$_" }) -join ','))

@@ -582,7 +582,7 @@ function Write-JamfChange {
     if (-not (Test-Path -LiteralPath $script:JamfChangesPath)) {
         Set-Content -LiteralPath $script:JamfChangesPath -Value 'TimestampUtc,AssetID,Serial,DeviceID,Field,Before,After,Result,Operator' -Encoding UTF8
     }
-    $f = @([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture), $AssetId, $Device.Serial, "$($Device.Kind)/$($Device.Id)", $Row.Field, $Row.Now, $Row.New, $Result, $env:USERNAME)
+    $f = @([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture), $AssetId, $Device.Serial, "$($Device.Kind)/$($Device.Id)", $Row.Field, $Row.Now, $Row.New, $Result, $script:OperatorName)
     Add-LogLines $script:JamfChangesPath @((($f | ForEach-Object { ConvertTo-CsvField ([string]$_) }) -join ','))
 }
 

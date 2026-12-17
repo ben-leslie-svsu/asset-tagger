@@ -201,7 +201,7 @@ function Write-SolarWindsChange {
         }
     }
     $f = @([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture), $AssetId, $Serial,
-           $(if ($Asset) { $Asset.Id } else { '' }), $(if ($Asset -and $To) { $Asset.Status } else { '' }), $To, $Result, $Why, $env:USERNAME, $Site, $ServiceDate)
+           $(if ($Asset) { $Asset.Id } else { '' }), $(if ($Asset -and $To) { $Asset.Status } else { '' }), $To, $Result, $Why, $script:OperatorName, $Site, $ServiceDate)
     Add-LogLines $p @((($f | ForEach-Object { ConvertTo-CsvField "$_" }) -join ','))
 }
 

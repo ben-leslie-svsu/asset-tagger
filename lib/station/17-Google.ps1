@@ -41,7 +41,12 @@
 # Windows user or another PC can't read it. It is not backed up. Sign out
 # deletes it and tells Google to cancel it.
 
-$script:GoogleScopes = @('openid', 'email', 'https://www.googleapis.com/auth/admin.directory.device.chromeos', 'https://www.googleapis.com/auth/admin.directory.user.readonly', 'https://www.googleapis.com/auth/admin.directory.orgunit')
+$script:GoogleScopes = @('openid', 'email', 'https://www.googleapis.com/auth/admin.directory.device.chromeos', 'https://www.googleapis.com/auth/admin.directory.user.readonly', 'https://www.googleapis.com/auth/admin.directory.orgunit', 'https://www.googleapis.com/auth/spreadsheets')
+# Office mode (47-SheetSync.ps1): a standard Google account with no Admin
+# access. It asks only who it is and the shared Sheet.
+$script:GoogleOfficeScopes = @('openid', 'email', 'https://www.googleapis.com/auth/spreadsheets')
+function Test-OfficeMode { return ("$($cfg.StationMode)" -eq 'Office') }
+function Get-GoogleScopes { if (Test-OfficeMode) { return $script:GoogleOfficeScopes }; return $script:GoogleScopes }
 $script:GoogleStudentCache = @{}  # student ID -> account (or $false: none), this session
 $script:GoogleApiRoot = 'https://admin.googleapis.com/admin/directory/v1'
 $script:GoogleSignInPath = Join-Path (Split-Path -Parent $script:AssignPath) 'google-signin.dat'
@@ -110,7 +115,7 @@ function Get-GoogleAuthUrl {
         client_id             = $Client.Id
         redirect_uri          = $RedirectUri
         response_type         = 'code'
-        scope                 = ($script:GoogleScopes -join ' ')
+        scope                 = ((Get-GoogleScopes) -join ' ')
         code_challenge        = $Challenge
         code_challenge_method = 'S256'
         state                 = $State
@@ -301,6 +306,10 @@ function Get-GoogleSignInText {
     # One line for the window: who is signed in, or what is missing.
     if (-not (Find-GoogleClientFile)) { return 'Not set up: no client_secret...json from the Cloud project in the data folder.' }
     $s = Read-GoogleSignIn
+    if ($s -and (Test-OfficeMode)) {
+        $sh = if (" $($s.Scope) " -match '/auth/spreadsheets\s') { 'can share records through the Google Sheet' } else { 'sign in again to share records through the Google Sheet' }
+        return "Signed in as $(if ($s.Email) { $s.Email } else { '(unknown account)' }) - Office mode: $sh."
+    }
     if ($s) {
         $missing = @()
         if (-not (Test-GoogleScopeCanWrite $s.Scope)) { $missing += 'Update Google' }
@@ -342,14 +351,25 @@ function Invoke-GoogleSignIn {
         redirect_uri = $redirect; grant_type = 'authorization_code'; code_verifier = $verifier
     }
     $granted = " $($t.scope) "
-    if ($granted -notlike '*admin.directory.device.chromeos*') {
+    if (-not (Test-OfficeMode) -and $granted -notlike '*admin.directory.device.chromeos*') {
         throw 'Google did not grant access to Chrome devices. Sign in again and leave the Chrome device box ticked.'
     }
     if (-not "$($t.refresh_token)") { throw 'Google sent no saved sign-in (refresh token). Sign out, then sign in again.' }
     $email = Get-JwtEmail ([string]$t.id_token)
     Save-GoogleSignIn -RefreshToken ([string]$t.refresh_token) -Email $email -Scope ([string]$t.scope)
     $script:GoogleAccess = @{ Token = [string]$t.access_token; Expires = [DateTime]::UtcNow.AddSeconds([int]$t.expires_in - 60) }
+    Update-Operator
     return $email
+}
+
+function Update-Operator {
+    # Who is making changes: the saved Google sign-in's account, else the
+    # Windows user (no sign-in). Every record's Operator column, and the gate
+    # (Test-CanChange, 47-SheetSync.ps1), read it.
+    $s = Read-GoogleSignIn
+    $script:OperatorEmail = if ($s -and $s.Email) { [string]$s.Email } else { '' }
+    $script:OperatorName = if ($script:OperatorEmail) { $script:OperatorEmail } else { [string]$env:USERNAME }
+    if (${function:Update-SignInState}) { Update-SignInState }
 }
 
 function Get-GoogleAccessToken {
@@ -381,6 +401,7 @@ function Invoke-GoogleSignOut {
         try { $null = Invoke-GoogleRequest -Method Post -Uri 'https://oauth2.googleapis.com/revoke' -Body @{ token = $s.RefreshToken } } catch { }
     }
     Remove-Item -LiteralPath $script:GoogleSignInPath -ErrorAction SilentlyContinue
+    Update-Operator
 }
 
 function Get-GoogleLastUser($RecentUsers) {
@@ -912,7 +933,7 @@ function Write-GoogleChange {
     if (-not (Test-Path -LiteralPath $script:GoogleChangesPath)) {
         Set-Content -LiteralPath $script:GoogleChangesPath -Value 'TimestampUtc,AssetID,Serial,DeviceID,Field,Before,After,Result,Operator' -Encoding UTF8
     }
-    $f = @([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture), $AssetId, $Device.Serial, $Device.DeviceId, $Row.Field, $Row.Now, $Row.New, $Result, $env:USERNAME)
+    $f = @([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture), $AssetId, $Device.Serial, $Device.DeviceId, $Row.Field, $Row.Now, $Row.New, $Result, $script:OperatorName)
     Add-LogLines $script:GoogleChangesPath @((($f | ForEach-Object { ConvertTo-CsvField ([string]$_) }) -join ','))
     # The list's Google updated column (21-Workspace.ps1), kept up to date
     # without reading the whole file again.

@@ -400,6 +400,10 @@ function Show-StationSettings {
     $pGoo = New-Object System.Windows.Forms.TabPage 'Google'; $pRep = New-Object System.Windows.Forms.TabPage 'Reports'
     $pLoan = New-Object System.Windows.Forms.TabPage 'Loaners'
     foreach ($p in @($pGen, $pHand, $pGoo, $pRep, $pLoan)) { $p.UseVisualStyleBackColor = $true; [void]$tabs.TabPages.Add($p) }
+    # Office mode and the shared Sheet (47-SheetSync.ps1). In Office mode only
+    # it and Loaners show.
+    $office = if (${function:Add-OfficeSettingsTab}) { Add-OfficeSettingsTab $tabs } else { $null }
+    if ($office -and (Test-OfficeMode)) { foreach ($p in @($pGen, $pHand, $pGoo, $pRep)) { [void]$tabs.TabPages.Remove($p) }; $tabs.SelectedTab = $office.Page }
     $num = {
         param($Page, [string]$Name, [string]$Text, [int]$Y, [int]$Min, [int]$Max, $Value)
         $null = Add-DialogControl $Page 'Label' '' $Text 12 ($Y + 3) 410 22
@@ -489,6 +493,7 @@ function Show-StationSettings {
         if ($Test) { $null = $dlg.Handle; $res = & $Test $dlg }
         else { $res = $dlg.ShowDialog($Owner) }
         if ($res -ne [System.Windows.Forms.DialogResult]::OK) { return $false }
+        if (${function:Test-CanChange} -and -not (Test-CanChange)) { Set-Status 'SETTINGS NOT SAVED' 'Sign in first: this station records who changes its settings. Nothing was changed.' 'warn'; return $false }
         $dom = "$($txtDom.Text)".Trim().TrimStart('@')
         if ($dom -and $dom -notmatch '^[A-Za-z0-9.-]+\.[A-Za-z]{2,}$') { Set-Status 'SETTINGS NOT SAVED' "'$dom' isn't a domain (like school.org). Nothing was changed." 'error'; return $false }
         $url = "$($txtUrl.Text)".Trim()
@@ -497,6 +502,7 @@ function Show-StationSettings {
         if ($due -notmatch '^([01]?\d|2[0-3]):[0-5]\d$') { Set-Status 'SETTINGS NOT SAVED' "'$due' isn't a time like 15:30. Nothing was changed." 'error'; return $false }
         $lou = "$($txtLou.Text)".Trim()
         if ($lou -and $lou -notmatch '^/') { Set-Status 'SETTINGS NOT SAVED' "The loaner OU starts with /, like /Devices/Loaners. Nothing was changed." 'error'; return $false }
+        if ($office) { $why = Save-OfficeSettings $office; if ($why) { Set-Status 'SETTINGS NOT SAVED' "$why Nothing was changed." 'error'; return $false } }
         $reasons = ConvertFrom-SettingsLines $txtReasons.Text
         $wasDry = [bool]$cfg.DryRun
         $cfg['DryRun'] = [bool]$chkDry.Checked
@@ -537,6 +543,7 @@ function Show-StationSettings {
     $script:Backup.LastRemote = $null; $script:Backup.RemoteError = ''
     if (${function:Update-BackupLabel}) { Update-BackupLabel }
     if (${function:Update-Counters}) { Update-Counters }
+    if (${function:Update-AfterOfficeSettings}) { Update-AfterOfficeSettings }
     if ($cfg.DryRun -and -not $wasDry) { Set-Status 'PRACTICE MODE ON' 'Dry run: no labels print and nothing is recorded. Turn it off in Setup > Station settings... to tag for real.' 'warn' }
     elseif (-not $cfg.DryRun -and $wasDry) { Set-Status 'PRACTICE MODE OFF' 'Labels print and every tag is recorded.' 'ok' }
     else { Set-Status 'SETTINGS SAVED' 'Station settings saved.' 'ok' }

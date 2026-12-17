@@ -1,0 +1,731 @@
+#requires -Version 5.1
+# Sign-in for changes, Office mode, and the shared Google Sheet.
+#
+# Sign-in: with RequireSignIn on (the default), nothing is changed or recorded
+# until someone signs in with Google (Setup > Google sign-in..., or the
+# "Not signed in" item at the right of the menu bar). Their Google account goes
+# in every record's Operator column ($script:OperatorName, 17-Google.ps1).
+# Looking things up never needs a sign-in. Add-LogLines (02-Records.ps1) refuses
+# to write without one; the scan box says so before it does anything.
+#
+# Office mode (StationMode = 'Office', Setup > Station settings > Office and
+# sharing): the front office's view. Tagging, imports, restores, the Fix menu
+# and the Google / Jamf / SolarWinds set-up are hidden; the Google sign-in asks
+# only who it is and for the shared Sheet (a standard account, no Admin
+# access). Leaving Office mode can need a PIN (only its SHA-256 is saved).
+#
+# The shared Sheet (SharedSheetId, SharedSheetSync): one Google Sheet both
+# stations share, so they keep one set of records without a network share.
+#   - Shared records (Get-SheetLogFiles) are append-only logs. Each new row is
+#     queued (data\sheet-outbox.csv) and sent to the tab of the same name; rows
+#     the other station sent are added to the local file. A row is never edited
+#     or deleted in the Sheet, so two stations can't overwrite each other.
+#     Each row carries a Key (a hash of the row) so it is only ever added once.
+#   - Whole lists (Get-SheetListFiles: students, staff, carts) go as a whole:
+#     the tab is replaced by the newer copy; tab _files says which is newest.
+#   - Every SheetSyncSeconds, when the station is idle, it sends what's queued
+#     and reads what's new. Offline: rows wait in the outbox.
+#   - Nothing from Google, Jamf or SolarWinds is shared (each station's own),
+#     and sign-ins never leave the PC.
+
+$script:SheetApiRoot = 'https://sheets.googleapis.com/v4/spreadsheets'
+$script:SheetStatePath = Join-Path (Split-Path -Parent $script:AssignPath) 'sheet-sync.json'
+$script:SheetOutboxPath = Join-Path (Split-Path -Parent $script:AssignPath) 'sheet-outbox.csv'
+$script:SheetKeysPath = Join-Path (Split-Path -Parent $script:AssignPath) 'sheet-keys.txt'
+$script:SheetApplying = $false
+$script:SheetKeys = $null       # HashSet of row keys this station has (sent or added)
+$script:SheetReadMe = @(
+    'ATS shared log'
+    'This Google Sheet is the shared database for ATS (Asset Tagging Station), used by IT and the main office to track Chromebooks, loaners and repairs.'
+    'ATS writes to it automatically. Everything except this tab is encrypted and can only be read inside ATS.'
+    'Please don''t edit, sort, delete or move anything here: changed rows are rejected, and deleting them can lose records.'
+    'Questions or access requests: contact IT.'
+)
+$script:SheetStatus = @{ LastUtc = $null; Error = ''; In = 0; Out = 0; Busy = $false; Bad = 0 }
+$script:RequireSignIn = [bool]$cfg.RequireSignIn
+
+# ---------------------------------------------------------------- sign-in gate
+function Test-CanChange {
+    # Whether this station may change or record anything now.
+    return ((-not $script:RequireSignIn) -or [bool]$script:OperatorEmail)
+}
+
+function Assert-CanChange {
+    if (-not (Test-CanChange)) { throw 'Sign in first: this station records who makes each change. Click "Not signed in" at the top right (or Setup > Google sign-in...) and sign in with your Google account. Nothing was changed.' }
+}
+
+function Test-ScanAllowed {
+    # The scan box: every scan mode changes something.
+    if (Test-CanChange) { return $true }
+    Set-Status 'SIGN IN FIRST' 'This station records who makes each change. Click "Not signed in" at the top right and sign in with your Google account. Nothing was done.' 'warn'
+    return $false
+}
+
+# ---------------------------------------------------------------- Office mode
+$script:OfficeHidden = @{
+    File  = @('Import asset IDs...', 'Generate asset IDs...', 'Import student roster...', 'Sync students from Google...', 'Import staff list...',
+              'Import existing devices...', 'Add an existing device...', 'Restore from a backup...', 'Student barcode sheets...', 'Command barcode sheet')
+    Setup = @('Labels...', 'Students...', 'Jamf sign-in...', 'SolarWinds sign-in...')
+}
+
+function Get-PinHash([string]$Pin) {
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try { return ([BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes("ATS-office|$Pin")))).Replace('-', '').ToLowerInvariant() }
+    finally { $sha.Dispose() }
+}
+
+function Update-OfficeView {
+    # Shows or hides the admin features for the station mode.
+    $office = Test-OfficeMode
+    $menus = @{ File = $mnuFile; Setup = $mnuSetup }
+    foreach ($k in $menus.Keys) {
+        $m = $menus[$k]; if (-not $m) { continue }
+        foreach ($it in @($m.DropDownItems)) { if ($script:OfficeHidden[$k] -contains [string]$it.Text) { $it.Visible = -not $office } }
+    }
+    if ($mnuFix) { $mnuFix.Visible = -not $office }
+    foreach ($b in @($script:ModeButtons)) { if ([string]$b.Tag -eq 'Tag' -and $office) { $b.Visible = $false } }
+    if ($office -and $script:ScanMode -eq 'Tag' -and ${function:Set-ScanMode}) { Set-ScanMode 'HandOut' -Quiet }
+    if ($form) { $form.Text = if ($office) { 'Asset Tagging Station - Office' } else { 'Asset Tagging Station' } }
+}
+
+# ---------------------------------------------------------------- sign-in item
+function Update-SignInState {
+    # The item at the right of the menu bar: who is signed in, and the Sheet.
+    if (-not $script:miSignIn) { return }
+    if ($script:OperatorEmail) {
+        $script:miSignIn.Text = "Signed in: $script:OperatorEmail"
+        $script:miSignIn.ForeColor = [System.Drawing.Color]::Black
+    } else {
+        $script:miSignIn.Text = if ($script:RequireSignIn) { 'Not signed in - sign in to make changes' } else { 'Not signed in' }
+        $script:miSignIn.ForeColor = [System.Drawing.Color]::FromArgb(180, 60, 0)
+    }
+    if ($script:miSheetState) { $script:miSheetState.Text = Get-SheetStatusText }
+    if ($script:miSignOut) { $script:miSignOut.Enabled = [bool]$script:OperatorEmail }
+    if ($script:miSyncNow) { $script:miSyncNow.Enabled = (Test-SheetReady) }
+}
+
+# ---------------------------------------------------------------- shared Sheet
+function Get-SheetLogFiles {
+    # Tab name -> local file, for the shared append-only records.
+    $o = [ordered]@{}
+    $all = [ordered]@{
+        'assignments' = $script:AssignPath; 'issues' = $script:IssuePath; 'device-status' = $script:ConditionPath
+        'device-places' = $script:PlacesPath; 'device-staging' = $script:StagingPath; 'device-types' = $script:DeviceTypesPath
+        'repairs' = $script:RepairsPath; 'loans' = $script:LoansPath; 'loaner-pool' = $script:LoanerPoolPath
+        'no-device' = $script:NoDevicePath; 'maintenance' = $script:MaintenancePath; 'maintenance-tickets' = $script:MaintenanceTicketsPath
+        'return-reasons' = $script:ReturnReasonsPath; 'imports' = $script:ImportLogPath; 'cart-log' = $script:CartLogPath
+        'cart-audits' = $script:CartAuditsPath; 'old-list' = $script:OldListPath
+    }
+    foreach ($k in $all.Keys) { if ("$($all[$k])") { $o[$k] = [string]$all[$k] } }
+    return $o
+}
+
+function Get-SheetListFiles {
+    # Tab name -> local file, for lists shared whole (the newer copy wins).
+    $o = [ordered]@{}
+    $all = [ordered]@{ 'students' = $script:StudentsPath; 'staff' = $script:StaffPath; 'carts' = $script:CartsPath }
+    foreach ($k in $all.Keys) { if ("$($all[$k])") { $o[$k] = [string]$all[$k] } }
+    return $o
+}
+
+function Get-SheetTabForPath([string]$Path) {
+    if (-not $Path) { return '' }
+    try { $full = [IO.Path]::GetFullPath($Path) } catch { return '' }
+    $logs = Get-SheetLogFiles
+    foreach ($k in $logs.Keys) { try { if ([IO.Path]::GetFullPath($logs[$k]) -ieq $full) { return $k } } catch { } }
+    return ''
+}
+
+function ConvertTo-SheetId([string]$Text) {
+    # A Sheet's link or ID -> its ID ('' if neither).
+    $t = "$Text".Trim()
+    if ($t -match '/spreadsheets/d/([A-Za-z0-9_-]{20,})') { return $Matches[1] }
+    if ($t -match '^[A-Za-z0-9_-]{20,}$') { return $t }
+    return ''
+}
+
+function Test-SheetOn { return ([bool]$cfg.SharedSheetSync -and [bool]"$($cfg.SharedSheetId)") }
+
+function Test-SheetScope {
+    $s = Read-GoogleSignIn
+    return [bool]($s -and (" $($s.Scope) " -match '/auth/spreadsheets\s'))
+}
+
+function Test-SheetReady { return ((Test-SheetOn) -and [bool]$script:OperatorEmail -and (Test-SheetScope) -and [bool](Get-SheetCipherKey)) }
+
+function Get-SheetKey([string]$Line, [int]$N = 1) {
+    # -N: the Nth identical row in the same file (each still goes once).
+    # A keyed hash (HMAC) of the row, so the Key says nothing about the row
+    # to someone without the passphrase.
+    $k = Get-SheetCipherKey
+    if (-not $k) { return '' }
+    $h = New-Object System.Security.Cryptography.HMACSHA256 (, [byte[]]$k[32..63])
+    try { return ([BitConverter]::ToString($h.ComputeHash([Text.Encoding]::UTF8.GetBytes($(if ($N -gt 1) { "key|$Line|#$N" } else { "key|$Line" }))))).Replace('-', '').Substring(0, 24).ToLowerInvariant() }
+    finally { $h.Dispose() }
+}
+
+# ---- encryption: every row and list goes into the Sheet as AES-256 text with
+# an HMAC-SHA256 tamper check. The 64-byte key (32 to encrypt, 32 to check)
+# comes from the passphrase, salted with the Sheet's ID, and is saved in
+# data\sheet-key.dat encrypted for this Windows user (DPAPI). The passphrase
+# itself is never saved, and nothing that could open the rows is in the Sheet.
+$script:SheetKeyPath = Join-Path (Split-Path -Parent $script:AssignPath) 'sheet-key.dat'
+$script:SheetCipher = $null    # @{ SheetId; Key } in memory
+
+function New-SheetCipherKey([string]$Passphrase, [string]$SheetId) {
+    $salt = [Text.Encoding]::UTF8.GetBytes("ATS shared sheet|$SheetId")
+    $kdf = New-Object System.Security.Cryptography.Rfc2898DeriveBytes($Passphrase, $salt, 150000)
+    try { return , [byte[]]$kdf.GetBytes(64) } finally { $kdf.Dispose() }
+}
+
+function Save-SheetCipherKey([byte[]]$Key, [string]$SheetId) {
+    $sec = ConvertTo-SecureString -String ([Convert]::ToBase64String($Key)) -AsPlainText -Force
+    $o = [ordered]@{ SheetId = $SheetId; SavedUtc = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [Globalization.CultureInfo]::InvariantCulture); WindowsUser = "$env:USERDOMAIN\$env:USERNAME"; Key = (ConvertFrom-SecureString -SecureString $sec) }
+    Write-TextFileAtomic -Path $script:SheetKeyPath -Lines @(($o | ConvertTo-Json))
+    $script:SheetCipher = @{ SheetId = $SheetId; Key = $Key }
+}
+
+function Get-SheetCipherKey {
+    # The key for the Sheet now set, or $null (no passphrase here yet, or one
+    # for another Sheet, or saved by another Windows user).
+    $sid = [string]$cfg.SharedSheetId
+    if ($script:SheetCipher -and $script:SheetCipher.SheetId -eq $sid) { return , $script:SheetCipher.Key }
+    if (-not $sid -or -not [IO.File]::Exists($script:SheetKeyPath)) { return $null }
+    try {
+        $j = Get-Content -LiteralPath $script:SheetKeyPath -Raw | ConvertFrom-Json
+        if ([string]$j.SheetId -ne $sid) { return $null }
+        $b = [Runtime.InteropServices.Marshal]::SecureStringToBSTR((ConvertTo-SecureString -String ([string]$j.Key)))
+        try { $t = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($b) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($b) }
+        $k = [Convert]::FromBase64String($t)
+        if ($k.Length -ne 64) { return $null }
+        $script:SheetCipher = @{ SheetId = $sid; Key = $k }
+        return , $k
+    } catch { return $null }
+}
+
+function Protect-SheetText([string]$Text) {
+    $k = Get-SheetCipherKey
+    if (-not $k) { throw 'No passphrase for the shared Sheet on this station (Station settings > Office and sharing).' }
+    $aes = [System.Security.Cryptography.Aes]::Create()
+    try {
+        $aes.KeySize = 256; $aes.Mode = 'CBC'; $aes.Padding = 'PKCS7'
+        $aes.Key = [byte[]]$k[0..31]; $aes.GenerateIV()
+        $enc = $aes.CreateEncryptor()
+        $plain = [Text.Encoding]::UTF8.GetBytes($Text)
+        $ct = $enc.TransformFinalBlock($plain, 0, $plain.Length)
+        $body = [byte[]]($aes.IV + $ct)
+    } finally { $aes.Dispose() }
+    $h = New-Object System.Security.Cryptography.HMACSHA256 (, [byte[]]$k[32..63])
+    try { $mac = $h.ComputeHash($body) } finally { $h.Dispose() }
+    return 'v1:' + [Convert]::ToBase64String([byte[]]($body + $mac))
+}
+
+function Unprotect-SheetText([string]$Text) {
+    # Throws when the text was changed, or made with another passphrase.
+    $k = Get-SheetCipherKey
+    if (-not $k) { throw 'No passphrase for the shared Sheet on this station.' }
+    if ("$Text" -notlike 'v1:*') { throw 'A row in the shared Sheet is not ATS-encrypted (edited by hand?).' }
+    $all = [Convert]::FromBase64String($Text.Substring(3))
+    if ($all.Length -lt 64) { throw 'A row in the shared Sheet is damaged.' }
+    $body = [byte[]]$all[0..($all.Length - 33)]; $mac = [byte[]]$all[($all.Length - 32)..($all.Length - 1)]
+    $h = New-Object System.Security.Cryptography.HMACSHA256 (, [byte[]]$k[32..63])
+    try { $want = $h.ComputeHash($body) } finally { $h.Dispose() }
+    $diff = 0; for ($i = 0; $i -lt 32; $i++) { $diff = $diff -bor ($want[$i] -bxor $mac[$i]) }
+    if ($diff) { throw 'A row in the shared Sheet failed its check: it was changed by hand, or made with another passphrase.' }
+    $aes = [System.Security.Cryptography.Aes]::Create()
+    try {
+        $aes.KeySize = 256; $aes.Mode = 'CBC'; $aes.Padding = 'PKCS7'
+        $aes.Key = [byte[]]$k[0..31]; $aes.IV = [byte[]]$body[0..15]
+        $dec = $aes.CreateDecryptor()
+        $plain = $dec.TransformFinalBlock($body, 16, $body.Length - 16)
+        return [Text.Encoding]::UTF8.GetString($plain)
+    } finally { $aes.Dispose() }
+}
+
+function Get-SheetCheckValue {
+    # In tab _ats: proves a station's passphrase is the one the Sheet was made with.
+    $k = Get-SheetCipherKey
+    $h = New-Object System.Security.Cryptography.HMACSHA256 (, [byte[]]$k[32..63])
+    try { return ([BitConverter]::ToString($h.ComputeHash([Text.Encoding]::UTF8.GetBytes('ATS shared sheet check')))).Replace('-', '').ToLowerInvariant() }
+    finally { $h.Dispose() }
+}
+
+function ConvertFrom-HeaderLine([string]$Line) {
+    return @(("$Line".TrimStart([char]0xFEFF)) -split ',' | ForEach-Object { $_.Trim().Trim('"') })
+}
+
+function Get-SheetTextHash([string]$Path) {
+    if (-not $Path -or -not [IO.File]::Exists($Path)) { return '' }
+    return (Get-SheetKey ([IO.File]::ReadAllText($Path)))
+}
+
+function Read-SheetState {
+    $s = $null
+    if ([IO.File]::Exists($script:SheetStatePath)) { try { $s = Get-Content -LiteralPath $script:SheetStatePath -Raw | ConvertFrom-Json } catch { $s = $null } }
+    $o = @{ Station = ''; SheetId = ''; Tabs = @{}; Lists = @{} }
+    if ($s) {
+        $o.Station = [string]$s.Station; $o.SheetId = [string]$s.SheetId
+        if ($s.Tabs) { foreach ($p in $s.Tabs.PSObject.Properties) { $o.Tabs[$p.Name] = @{ Cursor = [int]$p.Value.Cursor; Header = @($p.Value.Header | ForEach-Object { [string]$_ }) } } }
+        if ($s.Lists) { foreach ($p in $s.Lists.PSObject.Properties) { $o.Lists[$p.Name] = @{ Local = [string]$p.Value.Local; Remote = [string]$p.Value.Remote } } }
+    }
+    if (-not $o.Station) { $o.Station = "$env:COMPUTERNAME-$([guid]::NewGuid().ToString('N').Substring(0, 4))" }
+    # Another Sheet: start again (the keys stay: a row this station has is kept).
+    if ($o.SheetId -ne [string]$cfg.SharedSheetId) { $o.SheetId = [string]$cfg.SharedSheetId; $o.Tabs = @{}; $o.Lists = @{} }
+    return $o
+}
+
+function Save-SheetState($State) {
+    Write-TextFileAtomic -Path $script:SheetStatePath -Lines @(($State | ConvertTo-Json -Depth 6))
+}
+
+function Get-SheetKeys {
+    # The set itself (a comma, or PowerShell would hand back its items).
+    if ($null -ne $script:SheetKeys) { return ,$script:SheetKeys }
+    $script:SheetKeys = New-Object 'System.Collections.Generic.HashSet[string]'
+    if ([IO.File]::Exists($script:SheetKeysPath)) { foreach ($k in [IO.File]::ReadAllLines($script:SheetKeysPath)) { if ($k) { [void]$script:SheetKeys.Add($k.Trim()) } } }
+    return ,$script:SheetKeys
+}
+
+function Add-SheetKeys([string[]]$Keys) {
+    $set = Get-SheetKeys; $new = @()
+    foreach ($k in $Keys) { if ($k -and $set.Add($k)) { $new += $k } }
+    if ($new.Count) { [IO.File]::AppendAllText($script:SheetKeysPath, (($new -join "`r`n") + "`r`n"), (New-Object Text.UTF8Encoding($false))) }
+}
+
+function Add-SheetOutbox([string]$Path, [string[]]$Lines) {
+    # A shared record just written: queued for the Sheet (Add-LogLines).
+    if (-not (Test-SheetOn) -or $script:SheetApplying) { return }
+    $tab = Get-SheetTabForPath $Path
+    if (-not $tab) { return }
+    $out = @(); $keys = @()
+    foreach ($l in $Lines) {
+        if (-not "$l".Trim()) { continue }
+        # No passphrase here yet: queued without its key, worked out when sent.
+        $k = Get-SheetKey $l
+        # The same row written again (a repeat): the next key, so it still goes.
+        $n = 1; while ($k -and ((Get-SheetKeys).Contains($k) -or $keys -contains $k)) { $n++; $k = Get-SheetKey $l $n }
+        if ($k) { $keys += $k }
+        $out += (@($tab, $k, $l) | ForEach-Object { ConvertTo-CsvField "$_" }) -join ','
+    }
+    if (-not $out.Count) { return }
+    if (-not [IO.File]::Exists($script:SheetOutboxPath)) { [IO.File]::WriteAllText($script:SheetOutboxPath, "Tab,Key,Line`r`n", (New-Object Text.UTF8Encoding($false))) }
+    [IO.File]::AppendAllText($script:SheetOutboxPath, (($out -join "`r`n") + "`r`n"), (New-Object Text.UTF8Encoding($false)))
+    Add-SheetKeys $keys
+}
+
+function Get-SheetOutbox {
+    if (-not [IO.File]::Exists($script:SheetOutboxPath)) { return @() }
+    return @(Import-CsvFile $script:SheetOutboxPath)
+}
+
+function Get-SheetStatusText {
+    if (-not "$($cfg.SharedSheetId)") { return 'Shared Sheet: not set up (Setup > Station settings > Office and sharing)' }
+    if (-not $cfg.SharedSheetSync) { return 'Shared Sheet: sharing is off (Station settings > Office and sharing)' }
+    if (-not $script:OperatorEmail) { return 'Shared Sheet: sign in to share records' }
+    if (-not (Test-SheetScope)) { return 'Shared Sheet: sign in again and allow Google Sheets' }
+    if (-not (Get-SheetCipherKey)) { return 'Shared Sheet: type the shared passphrase (Station settings > Office and sharing)' }
+    $q = @(Get-SheetOutbox).Count
+    $wait = if ($q) { "; $q waiting to send" } else { '' }
+    if ($script:SheetStatus.Bad) { $wait += "; $($script:SheetStatus.Bad) row(s) in the Sheet failed their check and were skipped (edited by hand?)" }
+    if ($script:SheetStatus.Error) { return "Shared Sheet: last try failed ($($script:SheetStatus.Error))$wait" }
+    if ($script:SheetStatus.LastUtc) { return "Shared Sheet: up to date at $($script:SheetStatus.LastUtc.ToLocalTime().ToString('h:mm tt'))$wait" }
+    return "Shared Sheet: not synced yet$wait"
+}
+
+# ---- talking to the Sheet (everything goes through Invoke-GoogleRequest)
+function Get-SheetRangeText([string]$Tab, [string]$Cells) { return [Uri]::EscapeDataString("'$Tab'!$Cells") }
+
+function Invoke-SheetCall([string]$Method, [string]$Path, $Body = $null) {
+    $token = Get-GoogleAccessToken
+    $uri = "$script:SheetApiRoot/$($cfg.SharedSheetId)$Path"
+    if ($null -ne $Body) { return (Invoke-GoogleRequest -Method $Method -Uri $uri -Body $Body -Json -Token $token) }
+    return (Invoke-GoogleRequest -Method $Method -Uri $uri -Token $token)
+}
+
+function ConvertTo-SheetRows($Rows) {
+    # A list of rows (each a string array) as JSON wants it: [[..],[..]].
+    $l = New-Object System.Collections.ArrayList
+    foreach ($r in $Rows) { [void]$l.Add([string[]]@($r | ForEach-Object { "$_" })) }
+    return ,$l
+}
+
+function Get-SheetTabNames {
+    $r = Invoke-SheetCall 'Get' '?fields=sheets.properties.title'
+    return @($r.sheets | ForEach-Object { [string]$_.properties.title })
+}
+
+function Add-SheetTabs([string[]]$Names) {
+    if (-not $Names.Count) { return }
+    $req = New-Object System.Collections.ArrayList
+    foreach ($n in $Names) { [void]$req.Add(@{ addSheet = @{ properties = @{ title = $n } } }) }
+    $null = Invoke-SheetCall 'Post' ':batchUpdate' @{ requests = $req }
+}
+
+function Get-SheetValues([string]$Tab, [string]$Cells) {
+    $r = Invoke-SheetCall 'Get' "/values/$(Get-SheetRangeText $Tab $Cells)"
+    if (-not $r -or -not $r.values) { return @() }
+    return @($r.values | ForEach-Object { , @($_ | ForEach-Object { [string]$_ }) })
+}
+
+function Set-SheetValues([string]$Tab, [string]$Cells, $Rows) {
+    $null = Invoke-SheetCall 'Put' "/values/$(Get-SheetRangeText $Tab $Cells)?valueInputOption=RAW" @{ values = (ConvertTo-SheetRows $Rows) }
+}
+
+function Add-SheetValues([string]$Tab, $Rows) {
+    $null = Invoke-SheetCall 'Post' "/values/$(Get-SheetRangeText $Tab 'A1'):append?valueInputOption=RAW&insertDataOption=INSERT_ROWS" @{ values = (ConvertTo-SheetRows $Rows) }
+}
+
+function Clear-SheetValues([string]$Tab) {
+    $null = Invoke-SheetCall 'Post' "/values/$(Get-SheetRangeText $Tab 'A1:ZZ'):clear" @{}
+}
+
+# ---- rows and lines
+function Get-FileHeader([string]$Path) {
+    if (-not [IO.File]::Exists($Path)) { return @() }
+    $first = @(Get-Content -LiteralPath $Path -TotalCount 1)
+    if (-not $first.Count -or -not "$($first[0])".Trim()) { return @() }
+    return @(("$($first[0])".TrimStart([char]0xFEFF)) -split ',' | ForEach-Object { $_.Trim('"') })
+}
+
+function Get-FileDataLines([string]$Path) {
+    if (-not [IO.File]::Exists($Path)) { return @() }
+    $all = @([IO.File]::ReadAllLines($Path, [Text.Encoding]::UTF8))
+    if ($all.Count -le 1) { return @() }
+    return @($all[1..($all.Count - 1)] | Where-Object { "$_".Trim() })
+}
+
+function ConvertFrom-LogLine([string[]]$Header, [string]$Line) {
+    $o = @($Line | ConvertFrom-Csv -Header $Header)
+    if (-not $o.Count) { return @('') * $Header.Count }
+    return @($Header | ForEach-Object { [string]$o[0].$_ })
+}
+
+function Get-SheetTabColumns($Top) {
+    # A log tab's first row is Key, Station, Data, then its columns (encrypted).
+    $t = @($Top)
+    if ($t.Count -lt 4 -or -not "$($t[3])") { return @() }
+    return @(ConvertFrom-HeaderLine (Unprotect-SheetText ([string]$t[3])))
+}
+
+function ConvertTo-LogLine([string[]]$Fields) { return ((@($Fields) | ForEach-Object { ConvertTo-CsvField "$_" }) -join ',') }
+
+# ---- one sync
+function Sync-SharedSheet {
+    <#
+        Sends what's queued and adds what's new from the other station.
+        Returns @{ In; Out; Lists }. Throws a plain-English error.
+    #>
+    if (-not (Test-SheetOn)) { throw 'The shared Sheet is not set up (Setup > Station settings > Office and sharing).' }
+    if (-not (Read-GoogleSignIn)) { throw 'Not signed in to Google.' }
+    if (-not (Test-SheetScope)) { throw 'This Google sign-in has no access to Google Sheets. Sign out, then sign in again and allow it.' }
+    if (-not (Get-SheetCipherKey)) { throw 'Type the shared passphrase first (Setup > Station settings > Office and sharing).' }
+    $state = Read-SheetState
+    $logs = Get-SheetLogFiles; $lists = Get-SheetListFiles
+    $have = @(Get-SheetTabNames)
+    $want = @(@($logs.Keys) + @($lists.Keys) + '_files', '_ats')
+    $missing = @($want | Where-Object { $have -notcontains $_ })
+    Add-SheetTabs $missing
+    # A plain-text Read me tab, first, for anyone who opens the Sheet. Written
+    # once when it's made, never read or overwritten (so it can be reworded).
+    if ($have -notcontains 'Read me') {
+        $null = Invoke-SheetCall 'Post' ':batchUpdate' @{ requests = @(@{ addSheet = @{ properties = @{ title = 'Read me'; index = 0 } } }) }
+        Set-SheetValues 'Read me' 'A1' @($script:SheetReadMe | ForEach-Object { , @($_) })
+    }
+    # The passphrase must be the one the Sheet was started with.
+    $chk = @(Get-SheetValues '_ats' 'A1:B1')
+    $mine = Get-SheetCheckValue
+    if (-not $chk.Count -or @($chk[0]).Count -lt 2 -or -not "$($chk[0][1])") { Set-SheetValues '_ats' 'A1' @(, @('Check', $mine)) }
+    elseif ([string]$chk[0][1] -ne $mine) { throw "This station's passphrase isn't the one the shared Sheet was started with. Type the same passphrase as on the other station (Station settings > Office and sharing)." }
+    $res = @{ In = 0; Out = 0; Lists = @() }
+    $changed = $false
+    $sent = @{}
+
+    # 1. Records new to the Sheet: a tab seen for the first time is merged
+    #    whole (each side gets the rows it lacks).
+    foreach ($tab in $logs.Keys) {
+        $path = $logs[$tab]
+        $hdr = @(Get-FileHeader $path)
+        if (-not $state.Tabs.ContainsKey($tab)) {
+            $rows = @(Get-SheetValues $tab 'A1:ZZ')
+            if (-not $rows.Count -and $hdr.Count) { $top = @('Key', 'Station', 'Data', (Protect-SheetText (ConvertTo-LogLine $hdr))); Set-SheetValues $tab 'A1' @(, $top); $rows = @(, $top) }
+            $sheetKeys = @{}
+            for ($i = 1; $i -lt $rows.Count; $i++) { if ($rows[$i].Count) { $sheetKeys[[string]$rows[$i][0]] = $true } }
+            $localKeys = @{}; $send = @()
+            $seen = @{}
+            foreach ($l in @(Get-FileDataLines $path)) {
+                $seen[$l] = 1 + [int]$seen[$l]
+                $k = Get-SheetKey $l $seen[$l]; $localKeys[$k] = $true
+                if (-not $sheetKeys.ContainsKey($k) -and -not $sent.ContainsKey($k)) { $send += , @($k, $state.Station, (Protect-SheetText $l)); $sent[$k] = $true }
+            }
+            for ($i = 0; $i -lt $send.Count; $i += 500) { Add-SheetValues $tab @($send[$i..([Math]::Min($i + 499, $send.Count - 1))]); $res.Out += [Math]::Min(500, $send.Count - $i) }
+            Add-SheetKeys @($localKeys.Keys)
+            $th = if ($rows.Count) { @(Get-SheetTabColumns $rows[0]) } else { @() }
+            $res.In += (Add-SheetRowsToFile $path $th @(if ($rows.Count -gt 1) { $rows[1..($rows.Count - 1)] }))
+            # Rows sent just now are read back below and skipped (their keys are
+            # known): rows the other station adds meanwhile are never missed.
+            $state.Tabs[$tab] = @{ Cursor = [Math]::Max(1, $rows.Count); Header = $th }
+            $changed = $true
+        }
+    }
+
+    # 2. Send what's queued (rows made since), tab by tab.
+    $q = @(Get-SheetOutbox)
+    if ($q.Count) {
+        $left = @()
+        foreach ($g in @($q | Group-Object Tab)) {
+            $tab = [string]$g.Name
+            if (-not $logs.Contains($tab)) { continue }
+            $hdr = @(Get-FileHeader $logs[$tab])
+            $rows = @($g.Group | ForEach-Object { $k = if ("$($_.Key)") { [string]$_.Key } else { Get-SheetKey ([string]$_.Line) }; if (-not $sent.ContainsKey($k)) { $sent[$k] = $true; , @($k, $state.Station, (Protect-SheetText ([string]$_.Line))) } })
+            Add-SheetKeys @($rows | ForEach-Object { $_[0] })
+            if (-not $rows.Count) { continue }
+            try {
+                # A tab that was empty when first seen gets its column names first.
+                $ts = $state.Tabs[$tab]
+                if ($ts -and -not @($ts.Header).Count -and $hdr.Count) {
+                    $top = @(Get-SheetValues $tab 'A1:D1' | Select-Object -First 1 | ForEach-Object { $_ })
+                    if (-not $top.Count) { $top = @('Key', 'Station', 'Data', (Protect-SheetText (ConvertTo-LogLine $hdr))); Set-SheetValues $tab 'A1' @(, $top) }
+                    $ts.Header = @(Get-SheetTabColumns $top)
+                }
+                Add-SheetValues $tab $rows; $res.Out += $rows.Count
+            }
+            catch { $left += @($g.Group); $script:SheetStatus.Error = "$($_.Exception.Message)" }
+        }
+        $lines = @('Tab,Key,Line') + @($left | ForEach-Object { (@($_.Tab, $_.Key, $_.Line) | ForEach-Object { ConvertTo-CsvField "$_" }) -join ',' })
+        Write-TextFileAtomic -Path $script:SheetOutboxPath -Lines $lines
+    }
+
+    # 3. Read what's new in every tab since last time.
+    foreach ($tab in $logs.Keys) {
+        $t = $state.Tabs[$tab]
+        $from = [int]$t.Cursor + 1
+        $rows = @(Get-SheetValues $tab "A$($from):ZZ")
+        if (-not $rows.Count) { continue }
+        if (-not @($t.Header).Count) { $t.Header = @(Get-SheetTabColumns @(Get-SheetValues $tab 'A1:D1' | Select-Object -First 1 | ForEach-Object { $_ })) }
+        $res.In += (Add-SheetRowsToFile $logs[$tab] @($t.Header) $rows)
+        $t.Cursor = [int]$t.Cursor + $rows.Count
+        $changed = $true
+    }
+
+    # 4. Whole lists: the newer copy wins.
+    $files = @(Get-SheetValues '_files' 'A1:E')
+    $index = @{}
+    for ($i = 1; $i -lt $files.Count; $i++) { if ($files[$i].Count) { $index[[string]$files[$i][0]] = @{ Row = $i + 1; Hash = [string]$files[$i][1]; Utc = [string]$(if ($files[$i].Count -gt 2) { $files[$i][2] }) } } }
+    if (-not $files.Count) { Set-SheetValues '_files' 'A1' @(, @('Name', 'Hash', 'UpdatedUtc', 'By', 'Station')) }
+    $nextRow = [Math]::Max(2, $files.Count + 1)
+    foreach ($name in $lists.Keys) {
+        $path = $lists[$name]
+        $local = Get-SheetTextHash $path
+        $st = $state.Lists[$name]
+        $r = $index[$name]
+        $up = $false; $down = $false
+        if (-not $r) { $up = [bool]$local }
+        elseif (-not $st) {
+            if (-not $local) { $down = $true }
+            elseif ($local -ne $r.Hash) {
+                $lt = [IO.File]::GetLastWriteTimeUtc($path); $rt = [DateTime]::MinValue
+                [void][DateTime]::TryParse($r.Utc, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]'AdjustToUniversal,AssumeUniversal', [ref]$rt)
+                if ($lt -gt $rt) { $up = $true } else { $down = $true }
+            } else { $state.Lists[$name] = @{ Local = $local; Remote = $r.Hash } }
+        } else {
+            $lc = ($local -ne $st.Local); $rc = ($r.Hash -ne $st.Remote)
+            if ($lc -and $rc) {
+                $lt = [IO.File]::GetLastWriteTimeUtc($path); $rt = [DateTime]::MinValue
+                [void][DateTime]::TryParse($r.Utc, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]'AdjustToUniversal,AssumeUniversal', [ref]$rt)
+                if ($lt -gt $rt) { $up = $true } else { $down = $true }
+            } elseif ($lc) { $up = [bool]$local } elseif ($rc) { $down = $true }
+        }
+        if ($up) {
+            $rows = @(, @('Data')) + @(@([IO.File]::ReadAllLines($path, [Text.Encoding]::UTF8)) | Where-Object { "$_".Trim() } | ForEach-Object { , @(Protect-SheetText ([string]$_).TrimStart([char]0xFEFF)) })
+            Clear-SheetValues $name
+            Set-SheetValues $name 'A1' $rows
+            $now = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [Globalization.CultureInfo]::InvariantCulture)
+            if ($r) { $row = $r.Row } else { $row = $nextRow; $nextRow++ }
+            Set-SheetValues '_files' "A$($row)" @(, @($name, $local, $now, (Protect-SheetText $script:OperatorName), $state.Station))
+            $state.Lists[$name] = @{ Local = $local; Remote = $local }
+            $res.Lists += "$name sent"; $changed = $true
+        } elseif ($down) {
+            $rows = @(Get-SheetValues $name 'A1:ZZ')
+            if ($rows.Count) {
+                $lines = @(if ($rows.Count -gt 1) { $rows[1..($rows.Count - 1)] | Where-Object { @($_).Count -and "$(@($_)[0])" } | ForEach-Object { Unprotect-SheetText ([string]@($_)[0]) } })
+                Write-TextFileAtomic -Path $path -Lines $lines
+                $state.Lists[$name] = @{ Local = (Get-SheetTextHash $path); Remote = $r.Hash }
+                $res.Lists += "$name read"; $res.In++; $changed = $true
+            }
+        }
+    }
+    Save-SheetState $state
+    return $res
+}
+
+function Add-SheetRowsToFile([string]$Path, [string[]]$TabHeader, $Rows) {
+    # Rows from the Sheet ([Key, Station, encrypted row]) not already here:
+    # opened and added to the local file, matched by column name (-TabHeader:
+    # the tab's columns, Get-SheetTabColumns). Returns how many were added.
+    if (-not @($Rows).Count -or -not @($TabHeader).Count) { return 0 }
+    $set = Get-SheetKeys
+    $hdr = @(Get-FileHeader $Path)
+    if (-not $hdr.Count) {
+        $hdr = @($TabHeader)
+        [IO.File]::WriteAllText($Path, ((ConvertTo-LogLine $hdr) + "`r`n"), (New-Object Text.UTF8Encoding($false)))
+    }
+    $same = (($hdr -join ',') -eq (@($TabHeader) -join ','))
+    $add = @(); $keys = @()
+    foreach ($r in @($Rows)) {
+        $r = @($r)
+        if ($r.Count -lt 3 -or -not "$($r[0])") { continue }
+        if ($set.Contains([string]$r[0])) { continue }
+        # A row changed by hand (or damaged) is skipped and counted, not fatal.
+        try { $line = Unprotect-SheetText ([string]$r[2]) } catch { $script:SheetStatus.Bad++; continue }
+        if (-not $same) {
+            $v = @(ConvertFrom-LogLine @($TabHeader) $line); $pos = @{}; for ($i = 0; $i -lt $TabHeader.Count; $i++) { $pos[[string]$TabHeader[$i]] = $i }
+            $line = ConvertTo-LogLine @($hdr | ForEach-Object { if ($pos.ContainsKey($_)) { [string]$v[$pos[$_]] } else { '' } })
+        }
+        $add += $line; $keys += [string]$r[0]
+    }
+    if (-not $add.Count) { return 0 }
+    $script:SheetApplying = $true
+    try {
+        $was = $script:RequireSignIn; $script:RequireSignIn = $false   # the other station's own records
+        try { Add-LogLines $Path $add } finally { $script:RequireSignIn = $was }
+    } finally { $script:SheetApplying = $false }
+    Add-SheetKeys $keys
+    return $add.Count
+}
+
+function Update-AfterSheetSync {
+    # Records came in: read them again, as at start-up.
+    foreach ($fn in 'Initialize-Data', 'Initialize-Students', 'Initialize-OldList', 'Initialize-Places', 'Initialize-Staging', 'Initialize-Conditions', 'Initialize-DeviceTypes', 'Initialize-Carts', 'Initialize-Loaners') {
+        if (Get-Command $fn -CommandType Function -ErrorAction SilentlyContinue) { try { & $fn } catch { } }
+    }
+    foreach ($fn in 'Build-PoolView', 'Update-MatchLabel', 'Update-Counters') {
+        if (Get-Command $fn -CommandType Function -ErrorAction SilentlyContinue) { try { & $fn } catch { } }
+    }
+}
+
+function Invoke-SheetSync([switch]$Quiet) {
+    # One sync with its result on the window. Returns the result or $null.
+    if ($script:SheetStatus.Busy) { return $null }
+    $script:SheetStatus.Busy = $true
+    try {
+        $script:SheetStatus.Error = ''
+        $r = Sync-SharedSheet
+        $script:SheetStatus.LastUtc = [DateTime]::UtcNow; $script:SheetStatus.In = $r.In; $script:SheetStatus.Out = $r.Out
+        if ($r.In) { Update-AfterSheetSync }
+        if (-not $Quiet) { Set-Status 'SHARED SHEET' "Up to date: $($r.In) record(s) in, $($r.Out) sent$(if ($r.Lists.Count) { "; $($r.Lists -join ', ')" })." 'ok' }
+        return $r
+    } catch {
+        $was = $script:SheetStatus.Error
+        $script:SheetStatus.Error = "$($_.Exception.Message)"
+        $script:SheetStatus.Where = "$($_.ScriptStackTrace)"
+        if (-not $Quiet -or -not $was) { Set-Status 'SHARED SHEET NOT SYNCED' "$($_.Exception.Message) Changes made here wait and go next time." 'warn' }
+        return $null
+    } finally {
+        $script:SheetStatus.Busy = $false
+        Update-SignInState
+    }
+}
+
+function Invoke-SheetSyncTick {
+    if ($UiTest -or -not (Test-SheetReady)) { return }
+    if (${function:Test-StationIdle} -and -not (Test-StationIdle)) { return }
+    $null = Invoke-SheetSync -Quiet
+}
+
+# ---------------------------------------------------------------- settings tab
+function Add-OfficeSettingsTab($Tabs) {
+    # Station settings > Office and sharing. Returns the controls by name.
+    $p = New-Object System.Windows.Forms.TabPage 'Office and sharing'
+    $p.UseVisualStyleBackColor = $true
+    [void]$Tabs.TabPages.Add($p)
+    $u = @{ Page = $p }
+    $null = Add-DialogControl $p 'Label' '' 'Station mode:' 12 14 100 22
+    $u.Full = Add-DialogControl $p 'RadioButton' 'rbModeFull' 'Full (IT)' 120 12 120 24
+    $u.Office = Add-DialogControl $p 'RadioButton' 'rbModeOffice' 'Office (admin features hidden)' 250 12 270 24
+    $u.Full.Checked = -not (Test-OfficeMode); $u.Office.Checked = (Test-OfficeMode)
+    $null = Add-DialogControl $p 'Label' '' 'New PIN to leave Office mode (empty: keep the current one):' 12 46 400 22
+    $u.Pin = Add-DialogControl $p 'TextBox' 'txtOfficePin' '' 420 43 106 24
+    $u.Pin.UseSystemPasswordChar = $true
+    $u.NoPin = Add-DialogControl $p 'CheckBox' 'chkNoPin' 'No PIN needed to leave Office mode' 12 72 516 24
+    $u.NoPin.Checked = -not "$($cfg.OfficePinHash)"
+    $null = Add-DialogControl $p 'Label' '' 'PIN (only to leave Office mode):' 12 104 400 22
+    $u.LeavePin = Add-DialogControl $p 'TextBox' 'txtLeavePin' '' 420 101 106 24
+    $u.LeavePin.UseSystemPasswordChar = $true
+    $u.Require = Add-DialogControl $p 'CheckBox' 'chkRequireSignIn' 'Require a Google sign-in before anything is changed or recorded' 12 140 516 24
+    $u.Require.Checked = [bool]$cfg.RequireSignIn
+    $null = Add-DialogControl $p 'Label' '' 'Shared Google Sheet (its link): both stations keep one set of records in it.' 12 176 516 22
+    $u.Sheet = Add-DialogControl $p 'TextBox' 'txtSharedSheet' '' 12 200 516 24
+    $u.Sheet.Text = if ("$($cfg.SharedSheetId)") { "https://docs.google.com/spreadsheets/d/$($cfg.SharedSheetId)" } else { '' }
+    $u.Sync = Add-DialogControl $p 'CheckBox' 'chkSheetSync' 'Share records with the other station through this Sheet' 12 230 516 24
+    $u.Sync.Checked = [bool]$cfg.SharedSheetSync
+    $null = Add-DialogControl $p 'Label' '' 'Shared passphrase (the same on every station; at least 12 characters). Everything in the Sheet is encrypted with it; it is never saved. Empty: keep the one set.' 12 262 516 34
+    $u.Pass = Add-DialogControl $p 'TextBox' 'txtSheetPass' '' 12 298 516 24
+    $u.Pass.UseSystemPasswordChar = $true
+    $null = Add-DialogControl $p 'Label' 'lblSheetState' (Get-SheetStatusText) 12 332 516 40
+    return $u
+}
+
+function Save-OfficeSettings($u) {
+    # Checks and applies the tab. Returns '' or why nothing was saved.
+    $toOffice = [bool]$u.Office.Checked
+    if ((Test-OfficeMode) -and -not $toOffice -and "$($cfg.OfficePinHash)" -and (Get-PinHash "$($u.LeavePin.Text)") -ne "$($cfg.OfficePinHash)") {
+        return 'Leaving Office mode needs its PIN: type it in "PIN (only to leave Office mode)".'
+    }
+    $sid = ''
+    if ("$($u.Sheet.Text)".Trim()) { $sid = ConvertTo-SheetId $u.Sheet.Text; if (-not $sid) { return "That isn't a Google Sheet link (it has /spreadsheets/d/ in it)." } }
+    if ($u.Sync.Checked -and -not $sid) { return 'Paste the shared Sheet''s link to share records through it.' }
+    $pin = "$($u.Pin.Text)"
+    if ($pin -and $pin.Length -lt 4) { return 'A PIN needs at least 4 characters.' }
+    $pass = "$($u.Pass.Text)"
+    if ($pass -and $pass.Length -lt 12) { return 'The shared passphrase needs at least 12 characters.' }
+    if ($pass -and -not $sid) { return 'Paste the shared Sheet''s link with the passphrase.' }
+    $hadKey = $false
+    if ($sid -and -not $pass) { $was = $cfg['SharedSheetId']; $cfg['SharedSheetId'] = $sid; $hadKey = [bool](Get-SheetCipherKey); $cfg['SharedSheetId'] = $was }
+    if ($u.Sync.Checked -and -not $pass -and -not $hadKey) { return 'Type the shared passphrase to share records (the same one on every station).' }
+    if ($pass) { Save-SheetCipherKey (New-SheetCipherKey $pass $sid) $sid }
+    $cfg['StationMode'] = if ($toOffice) { 'Office' } else { 'Full' }
+    if ($u.NoPin.Checked -and -not $pin) { $cfg['OfficePinHash'] = '' } elseif ($pin) { $cfg['OfficePinHash'] = Get-PinHash $pin }
+    $cfg['RequireSignIn'] = [bool]$u.Require.Checked
+    $cfg['SharedSheetId'] = $sid
+    $cfg['SharedSheetSync'] = [bool]$u.Sync.Checked
+    return ''
+}
+
+function Update-AfterOfficeSettings {
+    $script:RequireSignIn = [bool]$cfg.RequireSignIn
+    Update-OfficeView
+    Update-SignInState
+    if ($script:SheetTimer) { $script:SheetTimer.Interval = [Math]::Max(15, [int]$cfg.SheetSyncSeconds) * 1000 }
+}
+
+# ---------------------------------------------------------------- start-up
+if ($mnuMain) {
+    $script:miSignIn = New-Object System.Windows.Forms.ToolStripMenuItem 'Not signed in'
+    $script:miSignIn.Alignment = 'Right'
+    $script:miSignIn.Add_Click({ if (-not $script:OperatorEmail) { Show-GoogleDialog -Owner $form; Update-Operator; Reset-Input } })
+    $script:miSheetState = New-Object System.Windows.Forms.ToolStripMenuItem 'Shared Sheet'
+    $script:miSheetState.Enabled = $false
+    [void]$script:miSignIn.DropDownItems.Add($script:miSheetState)
+    $script:miSyncNow = New-MenuItem 'Sync with the shared Sheet now' { $null = Invoke-SheetSync; Reset-Input }
+    [void]$script:miSignIn.DropDownItems.Add($script:miSyncNow)
+    [void]$script:miSignIn.DropDownItems.Add((New-MenuItem 'Google sign-in...' { Show-GoogleDialog -Owner $form; Update-Operator; Reset-Input }))
+    $script:miSignOut = New-MenuItem 'Sign out' {
+        Invoke-GoogleSignOut
+        Set-Status 'SIGNED OUT' "Signed out. $(if ($script:RequireSignIn) { 'Sign in again to make changes.' } else { '' })" 'ok'
+        Reset-Input
+    }
+    [void]$script:miSignIn.DropDownItems.Add($script:miSignOut)
+    $script:miSignIn.Add_DropDownOpening({ Update-SignInState })
+    [void]$mnuMain.Items.Add($script:miSignIn)
+}
+
+$script:SheetTimer = New-Object System.Windows.Forms.Timer
+$script:SheetTimer.Interval = [Math]::Max(15, [int]$cfg.SheetSyncSeconds) * 1000
+$script:SheetTimer.Add_Tick({
+    $script:SheetTimer.Stop()
+    try { Invoke-SheetSyncTick } catch { } finally { $script:SheetTimer.Start() }
+})
+if (-not $UiTest) { $script:SheetTimer.Start() }
+
+Update-Operator
+Update-OfficeView

@@ -24,7 +24,7 @@ $script:RepairProblems = @('Cracked screen', 'Will not power on', 'Will not char
 function Add-RepairRow([string]$Id, [string]$Event, [hashtable]$F = @{}) {
     if (-not (Test-Path -LiteralPath $script:RepairsPath)) { Set-Content -LiteralPath $script:RepairsPath -Value $script:RepairColumns -Encoding UTF8 }
     $now = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture)
-    $v = @($Id, $Event, $F.AssetId, $F.Serial, $F.StudentId, (("$($F.Problem)" -replace '[\r\n]+', ' ').Trim()), $F.Ticket, $F.Loaner, $F.Outcome, $now, $env:USERNAME)
+    $v = @($Id, $Event, $F.AssetId, $F.Serial, $F.StudentId, (("$($F.Problem)" -replace '[\r\n]+', ' ').Trim()), $F.Ticket, $F.Loaner, $F.Outcome, $now, $script:OperatorName)
     Add-LogLines $script:RepairsPath @((($v | ForEach-Object { ConvertTo-CsvField "$_" }) -join ','))
     $script:RepairCache = $null
 }

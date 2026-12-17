@@ -121,7 +121,7 @@ function Export-DailyActivity {
     [void]$sb.AppendLine((Get-ReportCss))
     [void]$sb.AppendLine('.tiles { display: flex; gap: 12px; flex-wrap: wrap; margin: 0 0 20px; } .tile { border: 1px solid #d0d7de; border-radius: 6px; padding: 8px 14px; min-width: 110px; } .tile b { display: block; font-size: 22px; } tr.total td { font-weight: 600; border-top: 2px solid #999; } tr.day td { background: #f6f8fa; font-weight: 600; }</style></head><body>')
     [void]$sb.AppendLine(('<h1>Daily activity: {0}</h1>' -f (& $h $span)))
-    [void]$sb.AppendLine(('<div class="sub">Made {0} by {1}. The same rows as a spreadsheet: <a href="{2}">{2}</a>.</div>' -f (& $h (Get-Date -Format 'yyyy-MM-dd h:mm tt')), (& $h $env:USERNAME), (& $h ([IO.Path]::GetFileName($csv)))))
+    [void]$sb.AppendLine(('<div class="sub">Made {0} by {1}. The same rows as a spreadsheet: <a href="{2}">{2}</a>.</div>' -f (& $h (Get-Date -Format 'yyyy-MM-dd h:mm tt')), (& $h $script:OperatorName), (& $h ([IO.Path]::GetFileName($csv)))))
     [void]$sb.AppendLine('<div class="tiles">')
     foreach ($k in @('HandOut', 'CheckIn', 'Status', 'Maintenance')) {
         $sub = if ($k -eq 'CheckIn' -and $tot.Swap) { " <span class=`"note`">($($tot.Swap) swap$(if ($tot.Swap -ne 1) { 's' }))</span>" } else { '' }

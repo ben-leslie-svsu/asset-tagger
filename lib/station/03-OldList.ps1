@@ -339,7 +339,7 @@ function Invoke-OldListImport {
     $mark = "[import $importId]"
     $aLines = @(foreach ($e in @($Plan.Tag)) { Format-AssignmentRow $e.AssetId $e.Serial 'Assigned' "imported from $src (row $($e.Row)) $mark" })
     $iLines = @(foreach ($e in @($Plan.Tag | Where-Object { $_.HandOut })) {
-        (@($e.AssetId, $e.Serial, $e.Student.Id, $e.Student.Name, 'Issued', $now, $env:USERNAME, "imported from $src (row $($e.Row)) $mark") |
+        (@($e.AssetId, $e.Serial, $e.Student.Id, $e.Student.Name, 'Issued', $now, $script:OperatorName, "imported from $src (row $($e.Row)) $mark") |
             ForEach-Object { ConvertTo-CsvField $_ }) -join ','
     })
     $oLines = @(foreach ($e in @(@($Plan.WaitSerial) + @($Plan.WaitAsset))) {
@@ -383,7 +383,7 @@ function Add-ImportLogRow {
     if (-not (Test-Path -LiteralPath $script:ImportLogPath)) {
         Set-Content -LiteralPath $script:ImportLogPath -Value 'ImportId,Action,TimestampUtc,Operator,Source,Tagged,HandedOut,Waiting,Notes' -Encoding UTF8
     }
-    $f = @($ImportId, $Action, $At, $env:USERNAME, $Source, "$Tagged", "$HandedOut", "$Waiting", $Notes)
+    $f = @($ImportId, $Action, $At, $script:OperatorName, $Source, "$Tagged", "$HandedOut", "$Waiting", $Notes)
     Add-LogLines $script:ImportLogPath @((($f | ForEach-Object { ConvertTo-CsvField $_ }) -join ','))
 }
 
@@ -560,7 +560,7 @@ function Invoke-UndoImport($Plan) {
     $now = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture)
     $note = "import undone $mark"
     $iLines = @(foreach ($e in @($Plan.Return)) {
-        (@($e.AssetId, $e.Serial, $e.StudentId, $e.Name, 'Returned', $now, $env:USERNAME, $note) | ForEach-Object { ConvertTo-CsvField $_ }) -join ','
+        (@($e.AssetId, $e.Serial, $e.StudentId, $e.Name, 'Returned', $now, $script:OperatorName, $note) | ForEach-Object { ConvertTo-CsvField $_ }) -join ','
     })
     $aLines = @(foreach ($e in @($Plan.Void)) { Format-AssignmentRow $e.AssetId $e.Serial 'Void' $note })
     $oLines = @(foreach ($e in @($Plan.Waiting)) {
