@@ -98,6 +98,10 @@ Write-Host "`n--- the window"
 $w = Show-LoanerWindow -Test {
     param($u)
     XCheck 'counts at the top' ($u.Counts.Text -like 'All schools - * loaners: *') $u.Counts.Text
+    XCheck 'names suggested as you type' ($u.Scan.AutoCompleteMode -eq 'Suggest' -and $u.Scan.AutoCompleteCustomSource.Count -gt 0)
+    $u.Student = $null
+    & $u.DoScan $u "$((Find-Student $sidB).Name) ($sidB)"
+    XCheck 'a picked suggestion (name and ID) holds the student' ($u.Student -and $u.Student.Id -eq $sidB)
     & $u.DoScan $u $sidB
     & $u.DoScan $u $l2
     XCheck 'scan student, then loaner: lent' ((Get-DeviceLoan $l2).StudentId -eq $sidB -and $u.Say.Text -like "LOANED $l2*") $u.Say.Text

@@ -47,6 +47,22 @@ try {
     XCheck 'saved: only the ticked OU' (-not $why -and (@($cfg['OfficeSchoolOus']) -join ';') -eq '/Students/HS') "$why $(@($cfg['OfficeSchoolOus']) -join ';')"
     XCheck 'the label is not cut off (two lines)' (@($u.Page.Controls | Where-Object { $_ -is [System.Windows.Forms.Label] -and $_.Text -like 'Office school OUs*' })[0].Height -ge 30)
     $tc.Dispose()
+    # Loaner OUs in Google join the loaner pool (IT's station).
+    $fr = @($script:AssignedById.Keys | Where-Object { -not $script:IssuedByAsset.ContainsKey($_) -and -not (Get-DeviceCondition $_) -and -not (Test-LoanerDevice $_) -and -not ($script:CartByAsset -and $script:CartByAsset.ContainsKey($_)) } | Sort-Object | Select-Object -First 2)
+    $snA = [string]$script:AssignedById[$fr[0]]; $snB = [string]$script:AssignedById[$fr[1]]
+    $null = Add-LoanerToPool -AssetId $fr[1] -NoGoogle; $null = Remove-LoanerFromPool -AssetId $fr[1] -NoGoogle
+    [IO.File]::WriteAllLines($script:GoogleDevicesPath, @($h,
+        "l1,$snA,$($fr[0]),,,/Students/AMHS/Loaner Devices,ACTIVE,M,1,,,,,,",
+        'l2,ZZLOAN2,ZZL-2,,,/Students/AMHS/Loaner Devices,ACTIVE,M,1,,,,,,',
+        "l3,$snB,$($fr[1]),,,/Students/AMHS/Loaner Devices,ACTIVE,M,1,,,,,,",
+        'l4,ZZLOAN4,ZZL-4,,,/Students/AMHS,ACTIVE,M,1,,,,,,'))
+    $cfg['StationMode'] = 'Office'
+    XCheck 'Office station: loaner OUs not pooled there' (@(Sync-LoanerOuPool).Count -eq 0)
+    $cfg['StationMode'] = 'Full'
+    $got = @(Sync-LoanerOuPool)
+    XCheck 'loaner OU: tagged one pooled, untagged one added and pooled' ((Test-LoanerDevice $fr[0]) -and (Test-LoanerDevice 'ZZL-2') -and $got.Count -eq 2) ($got -join ',')
+    XCheck 'one taken out of the pool here, and one outside a loaner OU: left out' (-not (Test-LoanerDevice $fr[1]) -and -not $script:AssignedBySerial.ContainsKey('ZZLOAN4'))
+    XCheck 'run again: nothing more' (@(Sync-LoanerOuPool).Count -eq 0)
 } finally {
     $script:GoogleDevicesPath = $wasG; $script:OfficeDevicesPath = $wasO; $cfg['StationMode'] = $wasMode; $cfg['OfficeSchoolOus'] = $wasOu
     try { [IO.Directory]::Delete($t, $true) } catch { }
