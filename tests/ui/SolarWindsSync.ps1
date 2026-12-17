@@ -79,10 +79,11 @@ XCheck 'already the same: nothing sent' ($script:SwPuts -eq $p0)
 Write-Host "`n--- status changes"
 $r = Set-DeviceCondition -AssetId $d2 -Status 'Stolen' -Note 'Lost: left on the bus'
 XCheck 'marked lost: Lost' ((XSw $d2) -eq 'Lost' -and $r.Sub -like '*SolarWinds: Lost*') $r.Sub
-XCheck '  no school at the station: the site is left alone' ((XSwRec $d2).site.name -eq 'Old Site' -and -not $script:SwLastBody.site)
-$null = Set-DeviceCondition -AssetId $d2 -Status 'Spare' -Note 'found'
+XCheck '  status only: the service date stays (Jan 05, 2024) and the site too' ((XSwDate $d2) -eq 'Jan 05, 2024' -and (XSwRec $d2).site.name -eq 'Old Site' -and -not $script:SwLastBody.site -and -not $script:SwLastBody.custom_fields_values) (XSwDate $d2)
+$null = Set-DeviceCondition -AssetId $d2 -Status 'Spare' -Note 'found in the library'
+XCheck 'found (recovered): Spare, and today''s service date' ((XSw $d2) -eq 'Spare' -and (XSwDate $d2) -eq $script:XToday) "$(XSw $d2) $(XSwDate $d2)"
 $null = Set-DeviceCondition -AssetId $d2 -Status 'Stolen' -Note 'taken from a locker'
-XCheck 'marked stolen: Stolen' ((XSw $d2) -eq 'Stolen')
+XCheck 'marked stolen: Stolen, the service date left as it was' ((XSw $d2) -eq 'Stolen' -and -not $script:SwLastBody.custom_fields_values)
 $null = Set-DeviceCondition -AssetId $d3 -Status 'Decommissioned' -Note 'Beyond repair'
 XCheck 'decommissioned: Disposed' ((XSw $d3) -eq 'Disposed')
 $p0 = $script:SwPuts

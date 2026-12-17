@@ -1982,7 +1982,8 @@ device in a cart or taking it out, a status change (broken, lost, stolen, decomm
 logging maintenance, back from repair (and swap back, with its loaner), and lending or taking back a day loaner. Audits (Audit a pile, Check cart) count too: so as not to slow the scanning,
 each device found is queued and sent a few at a time while the station sits idle. An audit only sets the
 service date (the audit's day): it never changes the status or site in SolarWinds. A device left <em>Not collected</em> in a bulk swap wasn't in your hands, so nothing is sent for
-it.</p>
+it. Marking a device <strong>lost or stolen</strong> changes only its status: the service date stays the last day it
+was in hand, and the site stays. When it's recovered it's in your hands again, so the date updates then.</p>
 <table>
   <tr><th>At the station</th><th>SolarWinds status</th></tr>
   <tr><td>Handed out, in a cart, or a loaner out on loan</td><td>Operational</td></tr>

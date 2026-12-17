@@ -1943,7 +1943,8 @@ cart or a loaner on loan = Operational; spare / available / loaner in the
 pool = Spare; Decommissioned = Disposed; Stolen with a `Lost:` note = Lost,
 else Stolen; InRepair = In Repair only for an open repair with a `Warranty`
 row in repairs.csv (Send for repair's box), else ''; Broken = '' (status not
-changed); NotCollected = `Skip` (nothing at all is sent). `Find-SolarWindsAsset`
+changed); NotCollected = `Skip` (nothing at all is sent); Lost and Stolen carry
+`StatusOnly` (no site, no service date: the date stays the last day in hand). `Find-SolarWindsAsset`
 looks up `/other_assets.json?serial_number=`, then `?asset_id=`, filtering the
 reply itself; none or more than one = left alone.
 
