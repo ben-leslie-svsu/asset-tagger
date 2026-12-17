@@ -41,7 +41,7 @@ $script:SheetReadMe = @(
     'Please don''t edit, sort, delete or move anything here: changed rows are rejected, and deleting them can lose records.'
     'Questions or access requests: contact IT.'
 )
-$script:SheetStatus = @{ LastUtc = $null; Error = ''; In = 0; Out = 0; Busy = $false; Bad = 0 }
+$script:SheetStatus = @{ LastUtc = $null; Error = ''; In = 0; Out = 0; Busy = $false; Bad = 0; HoldUntil = $null; HoldMinutes = 0 }
 $script:RequireSignIn = [bool]$cfg.RequireSignIn
 
 # ---------------------------------------------------------------- sign-in gate
@@ -416,6 +416,25 @@ function Get-SheetValues([string]$Tab, [string]$Cells) {
     return @($r.values | ForEach-Object { , @($_ | ForEach-Object { [string]$_ }) })
 }
 
+function Get-SheetValuesBatch([string[]]$Ranges) {
+    # Several ranges ('Tab'!Cells, unescaped) in one read: an array of row
+    # lists, in the same order. Google allows 60 reads a minute per person.
+    $out = New-Object System.Collections.ArrayList
+    for ($i = 0; $i -lt $Ranges.Count; $i += 40) {
+        $part = @($Ranges[$i..([Math]::Min($i + 39, $Ranges.Count - 1))])
+        $q = ($part | ForEach-Object { 'ranges=' + [Uri]::EscapeDataString($_) }) -join '&'
+        $r = Invoke-SheetCall 'Get' "/values:batchGet?$q"
+        $vr = @($r.valueRanges)
+        for ($j = 0; $j -lt $part.Count; $j++) {
+            # Not an if-expression: that would unroll the rows (and make none $null).
+            $v = New-Object System.Collections.ArrayList
+            if ($j -lt $vr.Count -and $vr[$j] -and $vr[$j].values) { foreach ($row in @($vr[$j].values)) { [void]$v.Add([string[]]@($row | ForEach-Object { [string]$_ })) } }
+            [void]$out.Add($v.ToArray())
+        }
+    }
+    return ,$out
+}
+
 function Set-SheetValues([string]$Tab, [string]$Cells, $Rows) {
     $null = Invoke-SheetCall 'Put' "/values/$(Get-SheetRangeText $Tab $Cells)?valueInputOption=RAW" @{ values = (ConvertTo-SheetRows $Rows) }
 }
@@ -492,11 +511,13 @@ function Sync-SharedSheet {
 
     # 1. Records new to the Sheet: a tab seen for the first time is merged
     #    whole (each side gets the rows it lacks).
+    $newTabs = @($logs.Keys | Where-Object { -not $state.Tabs.ContainsKey($_) })
+    $newRows = @(); if ($newTabs.Count) { $newRows = Get-SheetValuesBatch @($newTabs | ForEach-Object { "'$_'!A1:ZZ" }) }
     foreach ($tab in $logs.Keys) {
         $path = $logs[$tab]
         $hdr = @(Get-FileHeader $path)
         if (-not $state.Tabs.ContainsKey($tab)) {
-            $rows = @(Get-SheetValues $tab 'A1:ZZ')
+            $rows = @($newRows[[array]::IndexOf($newTabs, $tab)])
             if (-not $rows.Count -and $hdr.Count) { $top = @('Key', 'Station', 'Data', (Protect-SheetText (ConvertTo-LogLine $hdr))); Set-SheetValues $tab 'A1' @(, $top); $rows = @(, $top) }
             $sheetKeys = @{}
             for ($i = 1; $i -lt $rows.Count; $i++) { if ($rows[$i].Count) { $sheetKeys[[string]$rows[$i][0]] = $true } }
@@ -546,10 +567,12 @@ function Sync-SharedSheet {
     }
 
     # 3. Read what's new in every tab since last time.
-    foreach ($tab in $logs.Keys) {
+    $tabs3 = @($logs.Keys)
+    $all3 = Get-SheetValuesBatch @($tabs3 | ForEach-Object { "'$_'!A$([int]$state.Tabs[$_].Cursor + 1):ZZ" })
+    for ($x = 0; $x -lt $tabs3.Count; $x++) {
+        $tab = $tabs3[$x]
         $t = $state.Tabs[$tab]
-        $from = [int]$t.Cursor + 1
-        $rows = @(Get-SheetValues $tab "A$($from):ZZ")
+        $rows = @($all3[$x])
         if (-not $rows.Count) { continue }
         if (-not @($t.Header).Count) { $t.Header = @(Get-SheetTabColumns @(Get-SheetValues $tab 'A1:D1' | Select-Object -First 1 | ForEach-Object { $_ })) }
         $res.In += (Add-SheetRowsToFile $logs[$tab] @($t.Header) $rows)
@@ -661,6 +684,7 @@ function Invoke-SheetSync([switch]$Quiet) {
     try {
         $script:SheetStatus.Error = ''
         $r = Sync-SharedSheet
+        $script:SheetStatus.HoldUntil = $null; $script:SheetStatus.HoldMinutes = 0
         $script:SheetStatus.LastUtc = [DateTime]::UtcNow; $script:SheetStatus.In = $r.In; $script:SheetStatus.Out = $r.Out
         if ($r.In) { Update-AfterSheetSync }
         if (-not $Quiet) { Set-Status 'SHARED SHEET' "Up to date: $($r.In) record(s) in, $($r.Out) sent$(if ($r.Lists.Count) { "; $($r.Lists -join ', ')" })." 'ok' }
@@ -669,7 +693,15 @@ function Invoke-SheetSync([switch]$Quiet) {
         $was = $script:SheetStatus.Error
         $script:SheetStatus.Error = "$($_.Exception.Message)"
         $script:SheetStatus.Where = "$($_.ScriptStackTrace)"
-        if (-not $Quiet -or -not $was) { Set-Status 'SHARED SHEET NOT SYNCED' "$($_.Exception.Message) Changes made here wait and go next time." 'warn' }
+        $more = ''
+        if ("$($_.Exception.Message)" -match '\(429\)|Too Many Requests|RATE_LIMIT|Quota exceeded') {
+            # Google asked to slow down: wait 2 minutes, then 4, 8, up to 15.
+            $m = [Math]::Min(15, [Math]::Max(2, 2 * [int]$script:SheetStatus.HoldMinutes))
+            $script:SheetStatus.HoldMinutes = $m; $script:SheetStatus.HoldUntil = [DateTime]::UtcNow.AddMinutes($m)
+            $script:SheetStatus.Error = "Google asked ATS to slow down (too many requests). It tries again in $m minutes."
+            $more = " Google asked ATS to slow down; it tries again by itself in $m minutes."
+        }
+        if (-not $Quiet -or -not $was) { Set-Status 'SHARED SHEET NOT SYNCED' "$($script:SheetStatus.Error) Changes made here wait and go next time." 'warn' }
         return $null
     } finally {
         $script:SheetStatus.Busy = $false
@@ -679,6 +711,7 @@ function Invoke-SheetSync([switch]$Quiet) {
 
 function Invoke-SheetSyncTick {
     if ($UiTest -or -not (Test-SheetReady)) { return }
+    if ($script:SheetStatus.HoldUntil -and [DateTime]::UtcNow -lt $script:SheetStatus.HoldUntil) { return }
     if (${function:Test-StationIdle} -and -not (Test-StationIdle)) { return }
     $null = Invoke-SheetSync -Quiet
 }

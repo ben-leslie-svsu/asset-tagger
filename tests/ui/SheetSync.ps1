@@ -34,6 +34,13 @@ function Invoke-GoogleRequest {
         foreach ($q in $Body.requests) { $script:Tabs[[string]$q.addSheet.properties.title] = New-Object System.Collections.ArrayList }
         return [pscustomobject]@{}
     }
+    if ($Method -eq 'Get' -and $Uri -like '*/values:batchGet?*') {
+        $vrs = @(foreach ($m in [regex]::Matches($Uri, 'ranges=([^&]+)')) {
+            $one = Invoke-GoogleRequest -Method Get -Uri ("https://sheets.googleapis.com/v4/spreadsheets/SHEET-TEST-0123456789abcdef/values/" + $m.Groups[1].Value)
+            [pscustomobject]@{ values = $one.values }
+        })
+        return [pscustomobject]@{ valueRanges = $vrs }
+    }
     $g = Get-FakeRange $Uri
     $rows = $script:Tabs[$g.Tab]
     if ($null -eq $rows) { throw "no tab $($g.Tab)" }
@@ -218,6 +225,23 @@ Set-FakeSignIn 'tech.person@staff.example.test'
 $cfg['SharedSheetSync'] = $false
 Add-LogLines $script:LoansPath @('L-T4,Out,ZZ-9004,SN-ZZ9004,S-ZED1,Zed Newperson,,2026-12-20T15:00:00Z,x,')
 XCheck 'sharing off: nothing is queued' (@(Get-SheetOutbox).Count -eq 0 -and (Get-SheetStatusText) -like '*sharing is off*')
+
+# Reads are batched: one read for every tab's new rows.
+$cfg['SharedSheetSync'] = $true; $cfg['SharedSheetId'] = 'SHEET-TEST-0123456789abcdef'
+$script:SheetCalls.Clear(); $script:SheetStatus.HoldUntil = $null; $script:SheetStatus.HoldMinutes = 0
+$r9 = Invoke-SheetSync -Quiet
+$gets = @($script:SheetCalls | Where-Object { $_ -like 'Get *' })
+# The fake answers a batched read range by range; those inner calls aren't requests.
+$inner = 0; foreach ($c in $gets) { if ($c -like '*values:batchGet*') { $inner += ([regex]::Matches($c, 'ranges=')).Count } }
+XCheck 'a quiet sync reads in a few calls, not one per tab' ($r9 -and ($gets.Count - $inner) -le 4) "$($gets.Count - $inner) $($script:SheetStatus.Error)"
+# Google says too many requests: wait, longer each time.
+$script:Throw429 = $true
+function Invoke-GoogleRequest { param([string]$Method, [string]$Uri, $Body = $null, [string]$Token = '', [switch]$Json); throw 'Google said (429): The remote server returned an error: (429) Too Many Requests.' }
+$null = Invoke-SheetSync -Quiet
+XCheck 'too many requests: waits 2 minutes, says so' ($script:SheetStatus.HoldMinutes -eq 2 -and $script:SheetStatus.HoldUntil -gt [DateTime]::UtcNow.AddMinutes(1) -and $script:SheetStatus.Error -like '*slow down*') $script:SheetStatus.Error
+$null = Invoke-SheetSync -Quiet
+XCheck '  then 4 minutes' ($script:SheetStatus.HoldMinutes -eq 4)
+$script:SheetStatus.HoldUntil = $null; $script:SheetStatus.HoldMinutes = 0
 
 $cfg['SharedSheetSync'] = $false; $cfg['SharedSheetId'] = ''; $cfg['StationMode'] = 'Full'; $cfg['OfficePinHash'] = ''
 $script:RequireSignIn = $false
