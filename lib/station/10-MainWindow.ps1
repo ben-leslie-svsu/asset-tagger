@@ -745,6 +745,13 @@ function Update-NextPointer {
 # The text Find searches for each row, kept until the row changes
 # (Update-RowContent) or the list is built afresh.
 $script:HayCache = @{}
+function Test-DeskRow([string]$Id) {
+    # A row the loaner desk lists: a loaner, or a device in repair.
+    if ($script:LoanerPool -and $script:LoanerPool.ContainsKey($Id)) { return $true }
+    if ($script:ConditionByAsset -and $script:ConditionByAsset.ContainsKey($Id) -and "$($script:ConditionByAsset[$Id].Status)" -eq 'InRepair') { return $true }
+    return $false
+}
+
 function Test-RowMatch([string]$Id) {
     if ($script:Filter -eq '') { return $true }
     $hay = $script:HayCache[$Id]
@@ -927,10 +934,13 @@ function Build-PoolView {
         $script:ListCount = $all.Count
         $new = [System.Collections.Generic.List[string]]::new()
         $rows = [System.Collections.Generic.List[System.Windows.Forms.ListViewItem]]::new()
+        # Office mode (the loaner desk): only loaners and devices in repair.
+        $desk = [bool](${function:Test-OfficeMode} -and (Test-OfficeMode))
         foreach ($id in $all) {
             # The # column keeps the position in the full pool, so it stays
             # meaningful while a filter is applied.
             $n++
+            if ($desk -and -not (Test-DeskRow $id)) { continue }
             if (-not (Test-RowMatch $id)) { continue }
             $item = $cache[$id]
             if (-not $item) {
