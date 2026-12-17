@@ -123,9 +123,45 @@ function Get-SheetLogFiles {
 function Get-SheetListFiles {
     # Tab name -> local file, for lists shared whole (the newer copy wins).
     $o = [ordered]@{}
-    $all = [ordered]@{ 'students' = $script:StudentsPath; 'staff' = $script:StaffPath; 'carts' = $script:CartsPath }
+    $all = [ordered]@{ 'students' = $script:StudentsPath; 'staff' = $script:StaffPath; 'carts' = $script:CartsPath; 'office-chromebooks' = $script:OfficeDevicesPath }
     foreach ($k in $all.Keys) { if ("$($all[$k])") { $o[$k] = [string]$all[$k] } }
     return $o
+}
+
+# The office school's Chromebooks (OfficeSchoolOu and the OUs under it), from
+# IT's saved copy of Google's list, device fields only (no recent user). IT's
+# station writes data\office-devices.csv before each sync; the Sheet shares it
+# whole; an Office station uses it as its saved copy of Google's list.
+$script:OfficeDevicesPath = Join-Path (Split-Path -Parent $script:AssignPath) 'office-devices.csv'
+$script:OfficeDeviceColumns = @('DeviceId', 'Serial', 'AssetId', 'Location', 'User', 'OU', 'Status', 'Model', 'OsVersion', 'AutoUpdateThrough', 'LastSync', 'Enrolled', 'BootMode', 'UpdateState')
+
+function Test-OfficeOu([string]$Ou, [string]$Root = "$($cfg.OfficeSchoolOu)") {
+    # $Ou is the office school's OU or under it ('' root: no school set, nothing is).
+    $r = "$Root".Trim().TrimEnd('/'); $o = "$Ou".Trim()
+    if (-not $r) { return $false }
+    return ($o -ieq $r -or $o.StartsWith("$r/", [StringComparison]::OrdinalIgnoreCase))
+}
+
+function Update-OfficeDevices {
+    # IT's station: writes office-devices.csv when it would change. Returns the count.
+    if ((Test-OfficeMode) -or -not "$($cfg.OfficeSchoolOu)".Trim() -or -not [IO.File]::Exists($script:GoogleDevicesPath)) { return 0 }
+    $rows = @(Import-Csv -LiteralPath $script:GoogleDevicesPath | Where-Object { Test-OfficeOu $_.OU })
+    $lines = New-Object System.Collections.ArrayList
+    [void]$lines.Add(($script:OfficeDeviceColumns -join ','))
+    foreach ($r in ($rows | Sort-Object Serial)) { [void]$lines.Add((@(foreach ($c in $script:OfficeDeviceColumns) { ConvertTo-CsvField "$($r.$c)" }) -join ',')) }
+    $new = ($lines -join "`r`n")
+    $old = if ([IO.File]::Exists($script:OfficeDevicesPath)) { ([IO.File]::ReadAllText($script:OfficeDevicesPath)).TrimEnd("`r", "`n").TrimStart([char]0xFEFF) } else { '' }
+    if ($new -ne $old) { Write-TextFileAtomic -Path $script:OfficeDevicesPath -Lines @($lines) }
+    return $rows.Count
+}
+
+function Use-OfficeDevices {
+    # Office station: the shared list becomes its saved copy of Google's list.
+    if (-not (Test-OfficeMode) -or -not [IO.File]::Exists($script:OfficeDevicesPath)) { return }
+    $a = [IO.File]::ReadAllBytes($script:OfficeDevicesPath)
+    $b = if ([IO.File]::Exists($script:GoogleDevicesPath)) { [IO.File]::ReadAllBytes($script:GoogleDevicesPath) } else { $null }
+    if ($b -and [Convert]::ToBase64String($a) -eq [Convert]::ToBase64String($b)) { return }
+    [IO.File]::Copy($script:OfficeDevicesPath, $script:GoogleDevicesPath, $true)
 }
 
 function Get-SheetTabForPath([string]$Path) {
@@ -420,6 +456,7 @@ function Sync-SharedSheet {
     if (-not (Test-SheetScope)) { throw 'This Google sign-in has no access to Google Sheets. Sign out, then sign in again and allow it.' }
     if (-not (Get-SheetCipherKey)) { throw 'Type the shared passphrase first (Setup > Station settings > Office and sharing).' }
     $state = Read-SheetState
+    try { $null = Update-OfficeDevices } catch { }
     $logs = Get-SheetLogFiles; $lists = Get-SheetListFiles
     $have = @(Get-SheetTabNames)
     $want = @(@($logs.Keys) + @($lists.Keys) + '_files', '_ats')
@@ -595,6 +632,7 @@ function Add-SheetRowsToFile([string]$Path, [string[]]$TabHeader, $Rows) {
 
 function Update-AfterSheetSync {
     # Records came in: read them again, as at start-up.
+    try { Use-OfficeDevices } catch { }
     foreach ($fn in 'Initialize-Data', 'Initialize-Students', 'Initialize-OldList', 'Initialize-Places', 'Initialize-Staging', 'Initialize-Conditions', 'Initialize-DeviceTypes', 'Initialize-Carts', 'Initialize-Loaners') {
         if (Get-Command $fn -CommandType Function -ErrorAction SilentlyContinue) { try { & $fn } catch { } }
     }
@@ -669,6 +707,8 @@ function Add-OfficeSettingsTab($Tabs) {
     $u.UpdFolder.Text = if ("$($cfg.UpdateFolderId)") { "https://drive.google.com/drive/folders/$($cfg.UpdateFolderId)" } else { '' }
     $u.GetUpd = Add-DialogControl $p 'CheckBox' 'chkGetUpdates' 'Get updates from this folder (only ones signed by IT''s station are installed)' 12 432 516 24
     $u.GetUpd.Checked = [bool]$cfg.GetUpdates
+    $null = Add-DialogControl $p 'Label' '' 'Office school OU (its Chromebooks are shared with the Office station; e.g. /Students/High School):' 12 466 516 22
+    $u.OfficeOu = Add-DialogControl $p 'TextBox' 'txtOfficeOu' "$($cfg.OfficeSchoolOu)" 12 490 516 24
     return $u
 }
 
@@ -699,6 +739,7 @@ function Save-OfficeSettings($u) {
     $cfg['SharedSheetId'] = $sid
     $cfg['SharedSheetSync'] = [bool]$u.Sync.Checked
     if ($u.UpdFolder) { $cfg['UpdateFolderId'] = $ufid; $cfg['GetUpdates'] = [bool]$u.GetUpd.Checked }
+    if ($u.OfficeOu) { $o = "$($u.OfficeOu.Text)".Trim().TrimEnd('/'); if ($o -and -not $o.StartsWith('/')) { $o = "/$o" }; $cfg['OfficeSchoolOu'] = $o }
     return ''
 }
 
