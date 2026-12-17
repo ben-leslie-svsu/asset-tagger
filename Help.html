@@ -182,6 +182,27 @@ and type the <strong>shared passphrase</strong> - the same one on every station.
       waiting.</li>
   <li>Nothing from Google Admin, Jamf or SolarWinds is shared, and sign-ins never leave the PC.</li>
 </ul>
+<h4 id="updates">Updates for the front office station</h4>
+<p>The office station gets new versions of ATS from a Google Drive folder, so nobody has to copy files by hand.
+Use a shared drive (for example "ATS updates") where only IT can edit and the office account is a Viewer.</p>
+<ul>
+  <li><strong>On your station:</strong> paste the folder's link in Station settings &rarr; Office and sharing &rarr;
+      <em>ATS updates folder</em>, then <strong>Help &rarr; Publish update...</strong>. It sends the program files only,
+      never the data folder, config.json or sign-ins. The first time, Google asks to let ATS make files in Drive
+      (it can only see the files it made), and ATS makes a <strong>signing key</strong>: the private half stays on your
+      PC, encrypted for your Windows account; the public half is <code>update-key.xml</code> in the ATS folder.</li>
+  <li><strong>On the office station (once):</strong> copy ATS on by hand, including <code>update-key.xml</code>, paste
+      the same folder link and tick <em>Get updates from this folder</em>. Its Google sign-in asks to read Drive.</li>
+  <li>The office station looks for an update a minute after it starts and every 4 hours, or straight away from
+      <strong>Help &rarr; Check for updates</strong>. A newer one shows as <strong>Update ready</strong> at the top
+      right: click it to install and restart. Records and settings aren't touched.</li>
+  <li>An update is installed only if it is signed by your station's key and every file matches the signed list.
+      Anything else, even a file changed in the folder, is refused and nothing changes.</li>
+  <li><strong>Help &rarr; Undo the last update...</strong> puts the previous version back (it is kept in the
+      <code>previous</code> folder).</li>
+  <li>Publish from the same PC and Windows account each time. On another PC, copy that PC's new
+      <code>update-key.xml</code> to the office station by hand once.</li>
+</ul>
 <p>From the top down: <span class="btn">Hand out</span>, <span class="btn">Check in</span> and
 <a href="#manage"><span class="btn">Manage</span></a> (Manage swaps everything below the top row for its tabs).
 <span class="btn">Tag new devices</span>, for new boxes, isn't daily work, so it starts from Manage's tab bar; while
@@ -697,7 +718,8 @@ minutes, the device is let go (<strong>CHECK-IN EXPIRED</strong>) and has to be 
     <tr><td>An older check-in was wrong</td><td>Scan it again in Check in and press <span class="btn">Void
       check-in...</span>, or right-click its row, <strong>Void its last check-in...</strong></td></tr>
     <tr><td>A device should go back to a student who had it before (a swap or bulk swap by mistake, a student keeping
-      their old one)</td><td>Open the device, right-click that student in its history, <strong>Hand back to...</strong></td></tr>
+      their old one)</td><td>Open the device, right-click that student in its history, <strong>Hand back to...</strong>
+      For an old device a bulk swap left Not collected: in Hand out, scan the student, then that old device.</td></tr>
   </tbody>
 </table>
 <h4 id="undohandout">Undo a hand-out</h4>
@@ -721,6 +743,10 @@ and choose <strong>Hand back to <em>name</em>...</strong>. The station asks firs
 in first), it's broken or decommissioned, it's Not collected from a different student, or the student isn't on the
 roster. Right-clicking the student who has the device <strong>now</strong> offers
 <strong>Undo this hand-out...</strong> instead.</p>
+<p><strong>Quicker, for a student keeping their old device after a <a href="#bulkswap">bulk swap</a>:</strong> in
+<span class="btn">Hand out</span>, scan the student's card, then their old (Not collected) device. It's handed back to
+them straight away and stops being Not collected. If they still have the new device, the station asks first and checks
+the new one in as a spare. A Not collected device scanned for a different student is still refused.</p>
 <h3 id="undoreturn">Undo or void a check-in</h3>
 <p>Checked in the wrong device, or one that isn't really back? Every check-in can be reversed - a normal one, an
 exception, one in <a href="#bulkreturn">Bulk return</a>, and a <strong>Not collected</strong> device collected there:</p>
@@ -1144,6 +1170,9 @@ in the list (the counter under it says how many), and is listed in the
 <strong>Check-up report</strong> (Reports menu) under <strong>Partly imported - still to sort out</strong>, with the
 student on the list, why, and what to do. A device drops off that list by itself once it is handed out, linked by
 scanning (when that is all it needed), marked broken or decommissioned, or untagged - or if the import is undone.</p>
+<p>An asset ID that isn't a real device (a typo on the import sheet, say): right-click its row and choose
+<strong>Remove ... from the imported list (not a real device)</strong>. It stops waiting for a scan, its Check import
+row goes away, and nobody is handed it. The rest of the import stays. Then hand the student the right device as usual.</p>
 <p>The counter under the list (first line) shows <strong>Old list: 271 (+12 waiting)</strong>: devices loaded, and those still waiting
 for a scan. <strong>Export CSV for the asset system</strong> leaves out devices imported as they were, because the
 asset system has them already. Devices linked or tagged later are included.</p>
@@ -1446,7 +1475,8 @@ is headed <strong>In Jamf</strong> and shows Jamf's record instead. The buttons:
       records; Disable and Deprovision below change Google.</li>
   <li><span class="btn">Recent users</span> (under the station's side, for a Chromebook found in Google): every account
       Google lists as recently signed in to it, newest first, in the box at the bottom. A sign-in that isn't a school
-      account shows as <em>(personal account)</em>. When the station has it handed out, that student's account is marked
+      account shows as <em>(personal account)</em>. Beside each account is the name the station's student or staff list
+      has for it, when it has one (looked up on this PC, never asked of Google). When the station has it handed out, that student's account is marked
       <em>&larr; handed out to this student</em>, or a line says the student isn't among them. It is read from Google
       each time you press it, shown only, and never saved; it never changes who the station has the device issued to.
       Google can take a day or so to show a new sign-in.</li>

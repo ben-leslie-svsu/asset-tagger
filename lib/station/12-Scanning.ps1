@@ -518,6 +518,28 @@ function Invoke-HandOutDevice([string]$AssetId, [string]$Prefix = '') {
     $prefix = $Prefix
     $heldAsked = $false
     $done = @()
+    # Their own old device, Not collected after a bulk swap (they're keeping it
+    # after all): handed back to them. Anyone else's Not collected device stays
+    # refused below.
+    if ($plan.Action -eq 'out-of-service' -and (Test-NotCollected $AssetId)) {
+        $hb = Get-HandBackPlan $AssetId $s.Id $s.Name
+        if ($hb.Ok) {
+            if ($hb.Owned.Count -and -not (Read-SwapAnswer "$AssetId is $(Format-Student $s)'s old device, not collected yet.`r`n`r`nThey have $($hb.Owned -join ', ') now. Check $($hb.Owned -join ', ') in (it becomes a spare) and give $AssetId back to them?" 'Hand back their old device')) {
+                Clear-PendingStudent
+                Set-Status 'NOT HANDED BACK' "$(Format-Student $s) keeps $($hb.Owned -join ', '). $AssetId is still Not collected." 'warn'
+                return
+            }
+            try { $r = Invoke-HandBack -AssetId $AssetId -StudentId $s.Id -PrintLabel ([bool]$cfg.PrintStudentLabel) -Batch $txtBatch.Text }
+            catch { Set-Status 'NOT HANDED BACK' "$($_.Exception.Message) Still holding $(Format-Student $s)." 'error'; return }
+            Clear-PendingStudent
+            Select-FreeDevice
+            $g = Invoke-GoogleAfterScan -HandedOut $AssetId
+            $kind = if ($g.Warn -and $r.Kind -eq 'ok') { 'warn' } else { $r.Kind }
+            Set-Status $r.Main "$Prefix$($r.Sub) It was Not collected from them; it no longer is.$($g.Text)$(Get-FreeDeviceText)" $kind
+            Show-HandOutActions $AssetId
+            return
+        }
+    }
     if ($plan.Action -eq 'has-device') {
         # The student has another device: a swap, if the operator says so.
         $owned = @(Get-StudentDevices $s.Id)
@@ -758,6 +780,7 @@ function Invoke-HandOutScan([string]$Value) {
     if (-not $script:PendingStudent) {
         $cond = Get-DeviceCondition $d.AssetId
         $with = if ($script:IssuedByAsset.ContainsKey($d.AssetId)) { "It is with $($script:IssuedByAsset[$d.AssetId].Name) ($($script:IssuedByAsset[$d.AssetId].StudentId))." }
+                elseif ($cond -and $cond.Status -eq 'NotCollected') { "It is $(Format-DeviceCondition $cond). To give it back to the student it was swapped from, scan their card, then this device." }
                 elseif ($cond) { "It is $(Format-DeviceCondition $cond) - it can't be handed out." }
                 elseif (Test-SpareDevice $d.AssetId) { 'Nobody has it: it is a spare.' } elseif (${function:Format-DeviceCart} -and (Format-DeviceCart $d.AssetId)) { "Nobody has it: it is in $(Format-DeviceCart $d.AssetId)." } else { 'Nobody has it.' }
         Set-Status 'SCAN THE STUDENT FIRST' "$($d.AssetId) (serial $($d.Serial)). $with Scan the student's card first, then the device." 'warn'

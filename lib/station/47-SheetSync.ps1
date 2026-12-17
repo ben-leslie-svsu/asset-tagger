@@ -662,6 +662,13 @@ function Add-OfficeSettingsTab($Tabs) {
     $u.Pass = Add-DialogControl $p 'TextBox' 'txtSheetPass' '' 12 298 516 24
     $u.Pass.UseSystemPasswordChar = $true
     $null = Add-DialogControl $p 'Label' 'lblSheetState' (Get-SheetStatusText) 12 332 516 40
+    # Updates (48-Updates.ps1)
+    $p.AutoScroll = $true
+    $null = Add-DialogControl $p 'Label' '' 'ATS updates folder (a Google Drive folder link). IT publishes updates there (Help > Publish update...).' 12 378 516 22
+    $u.UpdFolder = Add-DialogControl $p 'TextBox' 'txtUpdateFolder' '' 12 402 516 24
+    $u.UpdFolder.Text = if ("$($cfg.UpdateFolderId)") { "https://drive.google.com/drive/folders/$($cfg.UpdateFolderId)" } else { '' }
+    $u.GetUpd = Add-DialogControl $p 'CheckBox' 'chkGetUpdates' 'Get updates from this folder (only ones signed by IT''s station are installed)' 12 432 516 24
+    $u.GetUpd.Checked = [bool]$cfg.GetUpdates
     return $u
 }
 
@@ -679,6 +686,9 @@ function Save-OfficeSettings($u) {
     $pass = "$($u.Pass.Text)"
     if ($pass -and $pass.Length -lt 12) { return 'The shared passphrase needs at least 12 characters.' }
     if ($pass -and -not $sid) { return 'Paste the shared Sheet''s link with the passphrase.' }
+    $ufid = ''
+    if ($u.UpdFolder -and "$($u.UpdFolder.Text)".Trim()) { $ufid = ConvertTo-DriveFolderId $u.UpdFolder.Text; if (-not $ufid) { return "That isn't a Google Drive folder link (it has /folders/ in it)." } }
+    if ($u.GetUpd -and $u.GetUpd.Checked -and -not $ufid) { return 'Paste the ATS updates folder''s link to get updates from it.' }
     $hadKey = $false
     if ($sid -and -not $pass) { $was = $cfg['SharedSheetId']; $cfg['SharedSheetId'] = $sid; $hadKey = [bool](Get-SheetCipherKey); $cfg['SharedSheetId'] = $was }
     if ($u.Sync.Checked -and -not $pass -and -not $hadKey) { return 'Type the shared passphrase to share records (the same one on every station).' }
@@ -688,6 +698,7 @@ function Save-OfficeSettings($u) {
     $cfg['RequireSignIn'] = [bool]$u.Require.Checked
     $cfg['SharedSheetId'] = $sid
     $cfg['SharedSheetSync'] = [bool]$u.Sync.Checked
+    if ($u.UpdFolder) { $cfg['UpdateFolderId'] = $ufid; $cfg['GetUpdates'] = [bool]$u.GetUpd.Checked }
     return ''
 }
 

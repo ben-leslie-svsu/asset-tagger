@@ -93,7 +93,7 @@ XCheck 'Office mode: Fix menu and Import student roster... hidden, Back up now k
 XCheck '  Jamf and SolarWinds sign-ins hidden; Station settings kept' (-not @($mnuSetup.DropDownItems | Where-Object { $_.Text -eq 'Jamf sign-in...' })[0].Available -and @($mnuSetup.DropDownItems | Where-Object { $_.Text -eq 'Station settings...' })[0].Available)
 Set-ScanMode 'Tag' -Quiet
 XCheck '  never tags: Tag mode becomes Hand out' ($script:ScanMode -eq 'HandOut') $script:ScanMode
-XCheck '  Google sign-in asks only who it is and Sheets (no Admin access)' ((@(Get-GoogleScopes) -join ' ') -eq 'openid email https://www.googleapis.com/auth/spreadsheets')
+XCheck '  Google sign-in asks only who it is, Sheets and reading Drive (no Admin access)' ((@(Get-GoogleScopes) -join ' ') -eq 'openid email https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.readonly')
 XCheck '  window title says Office' ($form.Text -eq 'Asset Tagging Station - Office') $form.Text
 
 # ---- Station settings > Office and sharing

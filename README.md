@@ -1510,6 +1510,10 @@ whatever the student has now (`returned: <asset> handed back instead`), clears
 NotCollected with a Spare row `handed back to <name> (<id>)` when it is from
 that student, then `Invoke-Issue` noted `handed back` (student label per
 `PrintStudentLabel`). Asks first (`Read-SwapAnswer`).
+In Hand out, `Invoke-HandOutDevice` also hands back a Not collected device
+scanned for the student it was swapped from (`Get-HandBackPlan` OK): no
+question, unless they have another device now, which it asks about before
+checking it in. Any other student is still refused (`out-of-service`).
 
 **Undo / void a check-in** (`Get-ReturnUndo`, `Invoke-UndoReturn` in
 `04-Devices.ps1`; `Invoke-ReturnUndoAction`, `Request-VoidReturn`,
@@ -2097,6 +2101,7 @@ gives a device in a cart `Cart`, so the retry sends the cart place too.
 | `data\repairs.csv` | `RepairID,Event,AssetID,Serial,StudentID,Problem,Ticket,LoanerAssetID,Outcome,TimestampUtc,Operator`. Add-only. One row per event of a repair (`Opened`, `Loaner`, `LoanerBack`, `Ticket`, `Ready`, `Closed` with `Outcome` Repaired / Swapped back / Back to student / Decommissioned), folded by `RepairID` (asset ID and the UTC time it opened) in `Get-Repairs`. Backed up. |
 | `data\signin-history.csv` | `Serial,Email,Days`. Who signed in to each Chromebook and on which days (`Update-SignInHistory`, 32-SignIns.ps1). Rewritten at each refresh; `SignInHistoryDays` kept. Not backed up. |
 | `data\sheet-outbox.csv`, `sheet-keys.txt`, `sheet-sync.json` | The shared Sheet's queue, the row keys this station has, and its place in each tab (47-SheetSync.ps1). Backed up. `data\sheet-key.dat` (the Sheet key, DPAPI) is not. |
+| `data\update-signing.dat` | The private key that signs published updates (DPAPI; 48-Updates.ps1). Not backed up and never published; its public half is `update-key.xml` in the station folder. |
 | `data\staff.csv` | `Email,Name,School,Role`. The staff list (46-Staff.ps1), apart from the student roster. Backed up. |
 | `data\recent-users.csv` | `Serial,LastSync,Users`. Each Chromebook's recent users as last read, to compare with at the next refresh. Not backed up. |
 | `data\return-reasons.csv` | `EntryUtc,AssetID,StudentID,Reason,TimestampUtc,Operator`. Add-only. Why a device came back, keyed by the check-in's `TimestampUtc` in issues.csv and the asset ID; the last line wins, an empty Reason clears it. Backed up. |
@@ -2181,7 +2186,9 @@ panel; it returns whether the condition or hand-out changed.
 <deviceId>` reads one Chromebook (`projection=FULL`, `fields=deviceId,
 recentUsers`) and `ConvertTo-RecentUserList` turns `recentUsers` into
 `@{ Email; Managed }`, newest first (a personal account has no email).
-`Format-RecentUsers` writes the result box, marking the account of the
+`Format-RecentUsers` writes the result box: each account with the name
+`Get-RecentUserName` finds on this PC (a roster email, else an ID before @ in
+the students' domain, else a staff email), marking the account of the
 student the station has it handed out to (`Get-StudentMailGuess`: the
 roster's email, else ID@`StudentEmailDomain`). Read each time, shown only:
 nothing is written to a file or log, and the issued-to user is never changed
@@ -2474,6 +2481,17 @@ suite checks it with a fake Google and made-up people.
   - A row that fails its check is skipped and counted (`$script:SheetStatus.Bad`).
 - A plain-text `Read me` tab (`\`) is added first, once, when missing; it is never read or overwritten. Tab names stay descriptive.
 - Tests: `tests\ui\SheetSync.ps1` (a fake Sheet in memory).
+### Updates from a Drive folder (`48-Updates.ps1`)
+- **Publish (IT, Help > Publish update...):** `Get-UpdateFiles` lists the program files: `Scan-And-Print.ps1`, `Help.html`, `README.md`, `schools.csv`, `station.ico`, the `Run` launchers, `update-key.xml`, `lib\` and `templates\`. Never `data\`, `config.json`, `tests\` or `tools\`.
+  - `New-UpdatePackage` zips them and writes `ats-update.json`: `Manifest` (Version `yyyy.MM.dd.HHmm` UTC plus the git commit, each file's SHA-256, the zip's SHA-256, By), `Signature` (RSA-3072 SHA-256 over the manifest text) and `Zip` (base64). The text is escaped to plain ASCII.
+  - The signing key is made on the first publish. The private half is in `data\update-signing.dat` (DPAPI, not published). The public half is in `update-key.xml` in the app root, which ships with every update.
+  - It is uploaded to `UpdateFolderId` (Drive API v3, `supportsAllDrives`). The file is made once and replaced after that. Scope: `drive.file`.
+- **Get (office, `GetUpdates`):** a timer runs a minute after start, then every 4 hours, when idle and signed in. Help > Check for updates runs it now. Scope: `drive.readonly` (office scopes only).
+  - `Read-UpdatePackage` checks the signature against the installed `update-key.xml`, then the zip hash.
+  - `Install-UpdatePackage` refuses entries outside the folder, under `data`, `archive`, `backups` or `previous`, `config.json`, or off the list, and any entry whose hash doesn't match. Only then does it save the files it replaces to `previous\`, write the new ones and write `version.json`. `Restart-Station` starts a new copy 3 seconds later and closes this one.
+  - `Undo-LastUpdate` copies `previous\` back.
+- Settings: Station settings > Office and sharing > ATS updates folder, and Get updates.
+- Tests: `tests\ui\Updates.ps1` (two temp station folders and a fake Drive).
 ### Reports in one place (`36-ReportsHub.ps1`)
 
 `$script:ReportCatalog` lists every report as `@{ Key; Group; Type; Title;
@@ -2576,7 +2594,11 @@ for its serial shows the student the old list has it with first
 roster)`), and the search box matches that student. The student is looked up on
 the roster again when the device is linked (`Get-OldStudent`), so one added to
 the roster after the import is still handed the device. They are skipped as the next
-free device and counted as **Check import** in the counters.
+free device and counted as **Check import** in the counters. An asset ID or
+serial waiting on the old list can be taken off it one at a time
+(`Remove-OldListEntry`, right-click > Remove from the imported list): a
+`removed: by <operator> - <why>` row in `old-list.csv`, read like an
+`undone:` row by `Initialize-OldList`.
 
 The list shows the pool, then outside IDs sorted (`Get-ListIds`): status
 **Old list** (imported pairing), **Needs serial**, or **Check import** for an
