@@ -180,7 +180,11 @@ and type the <strong>shared passphrase</strong> - the same one on every station.
       anyone who opens the Sheet, and never reads or overwrites it, so you can reword it.</li>
   <li>Offline? Changes wait on this PC and go next time. The menu at the right says when it last synced and what's
       waiting.</li>
-  <li>Nothing from Google Admin, Jamf or SolarWinds is shared, and sign-ins never leave the PC.</li>
+  <li>Nothing from Google Admin, Jamf or SolarWinds is shared, and sign-ins never leave the PC - except one list: with an
+      <strong>Office school OU</strong> set on IT's station (Office and sharing), the Chromebooks in that OU and the OUs
+      under it, from IT's saved copy of Google's list, device fields only (no recent users). The Office station uses
+      it as its own copy of Google's list, since it can't read Google Admin. Refresh it on IT's station
+      (Manage &rarr; Reports, <span class="btn">Refresh from Google</span>); it goes with the next sync.</li>
 </ul>
 <h4 id="updates">Updates for the front office station</h4>
 <p>The office station gets new versions of ATS from a Google Drive folder, so nobody has to copy files by hand.

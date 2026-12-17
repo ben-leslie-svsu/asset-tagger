@@ -113,6 +113,8 @@ $defaults = @{
     # updates to (UpdateFolderId), and whether this station installs them.
     UpdateFolderId           = ''
     GetUpdates               = $false
+    # The office's school OU: IT's station shares its Chromebooks through the Sheet.
+    OfficeSchoolOu           = ''
     # SolarWinds Service Desk (45-SolarWindsSync.ps1): tell it each device's status
     # after a change here, once signed in (Setup > SolarWinds sign-in...).
     UpdateSolarWinds         = $true

@@ -2481,6 +2481,7 @@ suite checks it with a fake Google and made-up people.
   - A row that fails its check is skipped and counted (`$script:SheetStatus.Bad`).
 - A plain-text `Read me` tab (`\`) is added first, once, when missing; it is never read or overwritten. Tab names stay descriptive.
 - Tests: `tests\ui\SheetSync.ps1` (a fake Sheet in memory).
+- Office Chromebooks: with `OfficeSchoolOu` set, `Update-OfficeDevices` (IT's station, before each sync) writes `data\office-devices.csv`: the rows of `google-devices.csv` in that OU or under it, without `LastUser`, only when it changes. It syncs whole as the `office-chromebooks` list. On an Office station `Use-OfficeDevices` copies it over `google-devices.csv` after each sync. Tests: `tests\ui\OfficeDevices.ps1`.
 ### Updates from a Drive folder (`48-Updates.ps1`)
 - **Publish (IT, Help > Publish update...):** `Get-UpdateFiles` lists the program files: `Scan-And-Print.ps1`, `Help.html`, `README.md`, `schools.csv`, `station.ico`, the `Run` launchers, `update-key.xml`, `lib\` and `templates\`. Never `data\`, `config.json`, `tests\` or `tools\`.
   - `New-UpdatePackage` zips them and writes `ats-update.json`: `Manifest` (Version `yyyy.MM.dd.HHmm` UTC plus the git commit, each file's SHA-256, the zip's SHA-256, By), `Signature` (RSA-3072 SHA-256 over the manifest text) and `Zip` (base64). The text is escaped to plain ASCII.
