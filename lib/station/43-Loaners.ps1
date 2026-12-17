@@ -353,6 +353,15 @@ function Show-LoanerWindow {
     $null = Add-DialogControl $dlg 'Label' '' 'Scan a student, then a loaner, to lend it. Scan a loaner that is out to take it back.' 12 42 600 20
     $u.Scan = Add-DialogControl $dlg 'TextBox' 'txtLoanScan' '' 12 66 300 28
     $u.Scan.Font = New-Object System.Drawing.Font('Segoe UI', 12)
+    # Names (and IDs) drop down as you type, as in Hand out. Suggest, never Append.
+    if ($script:Roster.Count -gt 0 -and ${function:Get-StudentSuggestions}) {
+        $src = New-Object System.Windows.Forms.AutoCompleteStringCollection
+        $names = Get-StudentSuggestions
+        if ($names) { $src.AddRange([string[]]$names) }
+        $u.Scan.AutoCompleteCustomSource = $src
+        $u.Scan.AutoCompleteSource = [System.Windows.Forms.AutoCompleteSource]::CustomSource
+        $u.Scan.AutoCompleteMode = [System.Windows.Forms.AutoCompleteMode]::Suggest
+    }
     $null = Add-DialogControl $dlg 'Label' '' 'Due back' 324 72 60 20
     $u.Due = Add-DialogControl $dlg 'DateTimePicker' 'dtLoanDue' '' 388 68 210 26
     $u.Due.Format = 'Custom'; $u.Due.CustomFormat = 'ddd yyyy-MM-dd h:mm tt'
@@ -416,6 +425,12 @@ function Show-LoanerWindow {
         $v = "$Value".Trim()
         if (-not $v) { return }
         $s = Find-Student $v
+        # A picked suggestion ("Name (ID)") or the start of one student's name.
+        if (-not $s -and ${function:Resolve-StudentText}) {
+            $rs = Resolve-StudentText $v
+            $s = $rs.Student
+            if (-not $s -and @($rs.Matches).Count) { & $u.Tell $u "$(@($rs.Matches).Count) students match '$v'. Pick one from the list as you type, or scan their card." 'warn'; return }
+        }
         if ($s) {
             $u.Student = $s
             $has = Get-LoanerStudentText $s.Id

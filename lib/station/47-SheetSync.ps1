@@ -174,7 +174,9 @@ if ($form -and -not $script:OfficeButtonsMade) {
     foreach ($m in @(@('Loaner desk', 'desk', 20, 112), @('Repairs', 'repairs', 138, 92), @('Loaners', 'loaners', 236, 92))) {
         $b = New-Object System.Windows.Forms.Button
         $b.Name = "btnOffice$($m[1])"; $b.Text = $m[0]; $b.Tag = $m[1]
-        $b.Location = New-Object System.Drawing.Point($m[2], 10); $b.Size = New-Object System.Drawing.Size($m[3], 30)
+        # Level with Hand out (moved down under the menu bar by then).
+        $top = if (@($script:ModeButtons).Count) { @($script:ModeButtons | Where-Object { [string]$_.Tag -eq 'HandOut' })[0].Top } else { 10 }
+        $b.Location = New-Object System.Drawing.Point($m[2], $top); $b.Size = New-Object System.Drawing.Size($m[3], 30)
         $b.FlatStyle = 'Flat'; $b.TabStop = $false; $b.Visible = $false
         if ($script:FontSemibold) { $b.Font = $script:FontSemibold }
         $b.Add_Click({
@@ -268,6 +270,40 @@ function Update-OfficeDevices {
     $old = if ([IO.File]::Exists($script:OfficeDevicesPath)) { ([IO.File]::ReadAllText($script:OfficeDevicesPath)).TrimEnd("`r", "`n").TrimStart([char]0xFEFF) } else { '' }
     if ($new -ne $old) { Write-TextFileAtomic -Path $script:OfficeDevicesPath -Lines @($lines) }
     return $rows.Count
+}
+
+function Test-LoanerOuPath([string]$Ou) {
+    # A Google OU that holds loaners: under Loaner OU (Station settings), or
+    # any OU with "loaner" in its name (e.g. /Students/AMHS/Loaner Devices).
+    $o = "$Ou".Trim().TrimEnd('/')
+    if (-not $o) { return $false }
+    $l = "$($cfg.LoanerOu)".Trim().TrimEnd('/')
+    if ($l -and ($o -eq $l -or $o.StartsWith("$l/", [StringComparison]::OrdinalIgnoreCase))) { return $true }
+    return [bool](@($o -split '/' | Where-Object { $_ -match 'loaner' }).Count)
+}
+
+function Sync-LoanerOuPool {
+    # IT's station: Chromebooks in a loaner OU in Google join the loaner pool
+    # (added to the station first if need be). Only free, in-service devices;
+    # one taken out of the pool here is left out. Returns the asset IDs added.
+    $added = New-Object System.Collections.ArrayList
+    if ((Test-OfficeMode) -or -not [IO.File]::Exists($script:GoogleDevicesPath) -or -not ${function:Add-LoanerToPool}) { return @() }
+    $removed = @{}
+    if ([IO.File]::Exists($script:LoanerPoolPath)) { foreach ($r in @(Import-CsvFile $script:LoanerPoolPath)) { if ("$($r.Action)" -eq 'Removed') { $removed["$($r.AssetID)"] = $true } } }
+    foreach ($g in @(Import-Csv -LiteralPath $script:GoogleDevicesPath | Where-Object { Test-LoanerOuPath $_.OU })) {
+        $sn = Get-CleanSerial "$($g.Serial)"
+        if (-not $sn) { continue }
+        $a = if ($script:AssignedBySerial.ContainsKey($sn)) { [string]$script:AssignedBySerial[$sn] } else { '' }
+        if (-not $a) {
+            $ga = "$($g.AssetId)".Trim()
+            if (-not $ga -or $script:AssignedById.ContainsKey($ga)) { continue }
+            try { $a = Add-WorkspaceDevice $g 'in a loaner OU' } catch { continue }
+        }
+        if ($removed.ContainsKey($a) -or (Test-LoanerDevice $a) -or $script:IssuedByAsset.ContainsKey($a) -or (Get-DeviceCondition $a)) { continue }
+        if ($script:CartByAsset -and $script:CartByAsset.ContainsKey($a)) { continue }
+        try { $null = Add-LoanerToPool -AssetId $a -Note "in $("$($g.OU)".Trim()) in Google" -NoGoogle; [void]$added.Add($a) } catch { }
+    }
+    return @($added)
 }
 
 function Use-OfficeDevices {
@@ -591,6 +627,7 @@ function Sync-SharedSheet {
     if (-not (Get-SheetCipherKey)) { throw 'Type the shared passphrase first (Setup > Station settings > Office and sharing).' }
     $state = Read-SheetState
     try { $null = Update-OfficeDevices } catch { }
+    try { $null = Sync-LoanerOuPool } catch { }
     $logs = Get-SheetLogFiles; $lists = Get-SheetListFiles
     $have = @(Get-SheetTabNames)
     $want = @(@($logs.Keys) + @($lists.Keys) + '_files', '_ats')
