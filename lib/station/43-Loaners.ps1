@@ -32,8 +32,9 @@ function Initialize-Loaners {
             $a = "$($r.AssetID)".Trim()
             if (-not $a) { continue }
             if ("$($r.Event)" -eq 'Out') {
-                $script:LoanByAsset[$a] = @{ LoanId = "$($r.LoanId)"; AssetId = $a; Serial = "$($r.Serial)"; StudentId = "$($r.StudentID)"; Name = "$($r.StudentName)"; DueUtc = "$($r.DueUtc)"; At = "$($r.TimestampUtc)"; Note = "$($r.Notes)" }
+                $script:LoanByAsset[$a] = @{ LoanId = "$($r.LoanId)"; AssetId = $a; Serial = "$($r.Serial)"; StudentId = "$($r.StudentID)"; Name = "$($r.StudentName)"; DueUtc = "$($r.DueUtc)"; At = "$($r.TimestampUtc)"; Note = "$($r.Notes)"; By = "$($r.Operator)"; DueBy = '' }
             } elseif ("$($r.Event)" -eq 'Back') { $script:LoanByAsset.Remove($a) | Out-Null }
+            elseif ("$($r.Event)" -eq 'Due' -and $script:LoanByAsset.ContainsKey($a) -and $script:LoanByAsset[$a].LoanId -eq "$($r.LoanId)") { $script:LoanByAsset[$a].DueUtc = "$($r.DueUtc)"; $script:LoanByAsset[$a].DueBy = "$($r.Operator)" }
         }
     }
 }
@@ -97,7 +98,7 @@ function Test-LoanOverdue($Loan, [DateTime]$Now = (Get-Date)) {
 function Format-LoanDue($Loan, [DateTime]$Now = (Get-Date)) {
     # 'due today 3:30 PM', 'due Thu 12/17 3:30 PM', 'OVERDUE since today 3:30 PM'.
     $due = ConvertFrom-LoanerUtc $Loan.DueUtc
-    if ($null -eq $due) { return 'no due time' }
+    if ($null -eq $due) { return 'no due date' }
     $day = if ($due.Date -eq $Now.Date) { 'today' } elseif ($due.Date -eq $Now.Date.AddDays(1)) { 'tomorrow' } elseif ($due.Date -eq $Now.Date.AddDays(-1)) { 'yesterday' } else { $due.ToString('ddd M/d') }
     $t = "$day $($due.ToString('h:mm tt'))"
     if ($due -lt $Now) { return "OVERDUE since $t" }
@@ -168,7 +169,7 @@ function Remove-LoanerFromPool {
 }
 
 function Invoke-Lend {
-    # Lends a loaner to a student until -Due (local; default Get-LoanerDefaultDue).
+    # Lends a loaner to a student until -Due (local). No -Due: open-ended (no due date).
     param([string]$AssetId, [string]$StudentId, $Due = $null, [string]$Note = '')
     $a = "$AssetId".Trim()
     if (-not (Test-LoanerDevice $a)) { throw "$a is not a loaner. Make it one first (Manage > Device > Status..., or the Loaners window)." }
@@ -180,21 +181,38 @@ function Invoke-Lend {
     if (-not $s) { throw "'$StudentId' is not a student in the roster." }
     $has = @(Get-StudentLoans $s.Id)
     if ($has.Count) { throw "$(Format-Student $s) already has loaner $($has[0].AssetId), $(Format-LoanDue $has[0]). Check it in first." }
-    $d = if ($null -ne $Due) { [DateTime]$Due } else { Get-LoanerDefaultDue }
-    if ($d -le (Get-Date)) { throw "The due time ($($d.ToString('yyyy-MM-dd h:mm tt'))) has already passed." }
-    $dueUtc = $d.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture)
+    $dueUtc = ''
+    if ($null -ne $Due) {
+        $d = [DateTime]$Due
+        if ($d -le (Get-Date)) { throw "The due time ($($d.ToString('yyyy-MM-dd h:mm tt'))) has already passed." }
+        $dueUtc = $d.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture)
+    }
     $sn = [string]$script:AssignedById[$a]
     $now = Get-LoanerNowText
     $id = "$([DateTime]::UtcNow.ToString('yyyyMMddHHmmss'))-$a"
     if (-not (Test-Path -LiteralPath $script:LoansPath)) { Set-Content -LiteralPath $script:LoansPath -Value 'LoanId,Event,AssetID,Serial,StudentID,StudentName,DueUtc,TimestampUtc,Operator,Notes' -Encoding UTF8 }
     Add-LogLines $script:LoansPath @(((@($id, 'Out', $a, $sn, $s.Id, $s.Name, $dueUtc, $now, $script:OperatorName, "$Note".Trim()) | ForEach-Object { ConvertTo-CsvField "$_" }) -join ','))
-    $loan = @{ LoanId = $id; AssetId = $a; Serial = $sn; StudentId = $s.Id; Name = $s.Name; DueUtc = $dueUtc; At = $now; Note = "$Note".Trim() }
+    $loan = @{ LoanId = $id; AssetId = $a; Serial = $sn; StudentId = $s.Id; Name = $s.Name; DueUtc = $dueUtc; At = $now; Note = "$Note".Trim(); By = $script:OperatorName; DueBy = '' }
     $script:LoanByAsset[$a] = $loan
     Update-LoanerViews $a
     $own = @(Get-StudentDevices $s.Id)
     $keeps = if ($own.Count) { " They keep their own $($own -join ', ')." } else { '' }
     if (${function:Request-SolarWindsSync}) { $keeps += (Request-SolarWindsSync @($a)) }
     return @{ Main = "LOANED $a"; Sub = "$a (serial $sn) is lent to $(Format-Student $s), $(Format-LoanDue $loan).$keeps"; Kind = 'ok'; Loan = $loan }
+}
+
+function Set-LoanDue {
+    # A loan becomes due at -Due (local; default now): a 'Due' row in loans.csv.
+    param([string]$AssetId, $Due = $null, [string]$Note = '')
+    $a = "$AssetId".Trim()
+    $l = Get-DeviceLoan $a
+    if (-not $l) { throw "$a is not on loan." }
+    $d = if ($null -ne $Due) { [DateTime]$Due } else { Get-Date }
+    $dueUtc = $d.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture)
+    Add-LogLines $script:LoansPath @(((@($l.LoanId, 'Due', $a, $l.Serial, $l.StudentId, $l.Name, $dueUtc, (Get-LoanerNowText), $script:OperatorName, "$Note".Trim()) | ForEach-Object { ConvertTo-CsvField "$_" }) -join ','))
+    $l.DueUtc = $dueUtc; $l.DueBy = $script:OperatorName
+    Update-LoanerViews $a
+    return $l
 }
 
 function Invoke-LoanReturn {
@@ -368,6 +386,8 @@ function Show-LoanerWindow {
     $u.Due = Add-DialogControl $dlg 'DateTimePicker' 'dtLoanDue' '' 388 68 210 26
     $u.Due.Format = 'Custom'; $u.Due.CustomFormat = 'ddd yyyy-MM-dd h:mm tt'
     $u.Due.Value = Get-LoanerDefaultDue
+    # Ticked: due then. Unticked (the default): no due date.
+    $u.Due.ShowCheckBox = $true; $u.Due.Checked = $false
     $u.Today = Add-DialogControl $dlg 'Button' 'btnLoanDueDefault' 'End of day' 604 66 90 30
     $u.Days = Add-DialogControl $dlg 'Button' 'btnLoanDueWeek' '+1 day' 700 66 70 30
     $u.Say = Add-DialogControl $dlg 'Label' 'lblLoanSay' '' 12 102 956 40
@@ -443,7 +463,7 @@ function Show-LoanerWindow {
             $u.Student = $s
             $has = Get-LoanerStudentText $s.Id
             if ($has) { & $u.Tell $u "$(Format-Student $s): $has Scan it to take it back." 'warn' }
-            else { & $u.Tell $u "$(Format-Student $s): now scan the loaner to lend it, due $($u.Due.Value.ToString('ddd h:mm tt'))." 'ok' }
+            else { & $u.Tell $u "$(Format-Student $s): now scan the loaner to lend it$(if ($u.Due.Checked) { ", due $($u.Due.Value.ToString('ddd h:mm tt'))" } else { ' (no due date)' })." 'ok' }
             return
         }
         $d = Resolve-Device $v
@@ -459,12 +479,12 @@ function Show-LoanerWindow {
         try {
             if (Get-DeviceLoan $d.AssetId) { $r = Invoke-LoanReturn -AssetId $d.AssetId }
             elseif ($u.Student -and $u.Office) {
-                Start-OfficeLoanHold -AssetId $d.AssetId -StudentId $u.Student.Id -Due $u.Due.Value; $u.Student = $null
+                Start-OfficeLoanHold -AssetId $d.AssetId -StudentId $u.Student.Id -Due $(if ($u.Due.Checked) { $u.Due.Value } else { $null }); $u.Student = $null
                 $u.Skip.Visible = [bool]$script:OfficeLoanHold
                 & $u.Tell $u $(if ($script:OfficeLoanHold) { "$($d.AssetId) is held for $($script:OfficeLoanHold.Name). Now scan their device that needs repair (it goes In repair), or click Skip (no device) if they don't have it." } else { "$($lblStatus.Text): $($lblStatusSub.Text)" }) $(if ($script:OfficeLoanHold) { 'ok' } else { 'error' })
                 return
             }
-            elseif ($u.Student) { $r = Invoke-Lend -AssetId $d.AssetId -StudentId $u.Student.Id -Due $u.Due.Value; $u.Student = $null }
+            elseif ($u.Student) { $r = Invoke-Lend -AssetId $d.AssetId -StudentId $u.Student.Id -Due $(if ($u.Due.Checked) { $u.Due.Value } else { $null }); $u.Student = $null }
             else { & $u.Tell $u "$($d.AssetId) is in the pool. Scan the student first, then the loaner." 'warn'; return }
             & $u.Tell $u "$($r.Main): $($r.Sub)" $r.Kind
         } catch { & $u.Tell $u "NOT DONE: $($_.Exception.Message)" 'error' }
@@ -511,8 +531,8 @@ function Show-LoanerWindow {
     $u.Remove.Add_Click({ $x = $this.FindForm().Tag; & $x.DoPool $x $false })
     $u.Back.Add_Click({ $x = $this.FindForm().Tag; & $x.DoBack $x })
     $u.Export.Add_Click({ $x = $this.FindForm().Tag; & $x.DoExport $x })
-    $u.Today.Add_Click({ $x = $this.FindForm().Tag; $x.Due.Value = Get-LoanerDefaultDue; $x.Scan.Focus() | Out-Null })
-    $u.Days.Add_Click({ $x = $this.FindForm().Tag; $n = $x.Due.Value.AddDays(1); while ($n.DayOfWeek -in 'Saturday', 'Sunday') { $n = $n.AddDays(1) }; $x.Due.Value = $n; $x.Scan.Focus() | Out-Null })
+    $u.Today.Add_Click({ $x = $this.FindForm().Tag; $x.Due.Value = Get-LoanerDefaultDue; $x.Due.Checked = $true; $x.Scan.Focus() | Out-Null })
+    $u.Days.Add_Click({ $x = $this.FindForm().Tag; $n = $x.Due.Value.AddDays(1); while ($n.DayOfWeek -in 'Saturday', 'Sunday') { $n = $n.AddDays(1) }; $x.Due.Value = $n; $x.Due.Checked = $true; $x.Scan.Focus() | Out-Null })
     $u.School.Add_SelectedIndexChanged({ $x = $this.FindForm().Tag; if (-not $x.School.Tag) { & $x.Refresh $x } })
     $u.Overdue.Add_CheckedChanged({ $x = $this.FindForm().Tag; & $x.Refresh $x })
     & $u.Refresh $u

@@ -172,10 +172,20 @@ front office gets the pool through the shared Sheet. The main list shows only th
 loaners (in, on loan, overdue) and the devices in repair. On the desk:</p>
 <ul><li><strong>Lend a loaner:</strong> scan the student's card, then the loaner. ATS then asks for the student's
   own device: scan it and it is marked <em>In repair</em> and the loaner is lent. If they have no device with them
-  (lost, at home), click <em>Skip (no device)</em>: the loaner is lent and the loan notes it as missing. Esc cancels.</li>
+  (lost, at home), click <em>Skip (no device)</em>: the loaner is lent, the loan notes it as missing, and it is due back in 3 days. A loan for a repair has
+  no due date. Esc cancels.</li>
 <li><strong>Return a loaner:</strong> scan the loaner on its own.</li>
-<li><strong>Repair without a loaner:</strong> scan the broken device (after the student's card, if they are
-  there) and fill in the repair window.</li></ul>
+<li><strong>Repair without a loaner:</strong> scan the broken device. It is marked <em>In repair</em> with one scan;
+  the problem itself is reported by the teacher through the ticket.</li>
+<li><strong>Repaired device back to the student:</strong> IT finishes the repair with <em>Repaired</em>, then <em>Hold
+  (kept for them)</em>, and brings it to the office. When you give it to the student, scan it: it is theirs again, and
+  their loaner is due from that moment. Scan the loaner to check it in; if it isn't, it shows as overdue.</li>
+<li>In Office mode the main screen is fixed to Chromebooks, and <em>Repairs</em> shows only the repairs list, to look
+  at: IT finishes repairs.</li>
+<li><strong>Overdue loaners:</strong> once a day (and when the number changes) the banner lists the overdue loaners you
+  lent or handed back, with a <em>Loaners...</em> button. IT's station lists every overdue loaner.</li></ul>
+<p>In Office mode the tech-only controls (Working on, Batch / PO, Bulk swap, Student label, Update Google, the counts)
+and everything to do with printing labels are hidden.</p>
 <p><strong>The shared Sheet</strong> lets two stations (yours and the front office's) keep one set of records with
 no network share. Paste the Sheet's link in Station settings &rarr; Office and sharing, tick <em>Share records</em>,
 and type the <strong>shared passphrase</strong> - the same one on every station. Then:</p>
@@ -927,9 +937,9 @@ the student's own device stays theirs. (A device sent for repair still gets its 
     Jamf clear it. With a <strong>loaner OU</strong> set in <a href="#settings">Station settings &rarr; Loaners</a>, Google
     files loaners in that OU (when Update Google is on, as soon as it becomes one).</li>
   <li><strong>Lending</strong>: in <strong>Hand out</strong>, scan the student, then the loaner. The banner says it's lent
-    and when it's due back. It's due at the end of the day (<em>15:30</em> to start with; change it in Station settings
-    &rarr; Loaners); after that time, the next school day. In the Loaners window you can pick another due time first
-    (<span class="btn">End of day</span>, <span class="btn">+1 day</span>). A student can have one loaner at a time.</li>
+    and when it's due back. A loan has no due date unless you set one: in the Loaners window tick the due box, or click
+    <span class="btn">End of day</span> (<em>15:30</em> to start with; change it in Station settings &rarr; Loaners) or
+    <span class="btn">+1 day</span>. A front-office loan with no device turned in is due in 3 days. A student can have one loaner at a time.</li>
   <li><strong>Taking it back</strong>: scan the loaner in <strong>Check in</strong> (no student scan needed), or use
     <span class="btn">Check loaner in</span> on the banner, or scan it in the Loaners window. A late one is amber and
     noted <em>late</em>.</li>

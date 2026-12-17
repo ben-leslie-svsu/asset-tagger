@@ -529,6 +529,8 @@ function Add-ManageRepairsTab($u) {
         $u.RepSwap.Enabled = $open -and $r.StudentId -and $r.State -eq 'Ready'
         $u.RepTicket.Enabled = $open
         $u.RepOpen.Enabled = [bool]$r
+        # Office: IT finishes repairs and lends loaners from the loaner desk; this list is to look at.
+        if (${function:Test-OfficeMode} -and (Test-OfficeMode)) { $u.RepDone.Enabled = $false; $u.RepSwap.Enabled = $false; $u.RepLoaner.Enabled = $false }
     }
     $u.RepRun = {
         # A button's flow, then the list again and its message.

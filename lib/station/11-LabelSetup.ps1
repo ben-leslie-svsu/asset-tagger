@@ -514,6 +514,7 @@ function Update-AveryUi {
     $btnSheet.Visible = $isAvery
     $btnStart.Visible = $isAvery
     $lblTemplate.Visible = -not $isAvery
+    if (${function:Hide-OfficeExtras}) { Hide-OfficeExtras }
     # Control.Visible reads back False while the form has never been shown, so
     # record the intent for the headless test to assert on.
     $script:AveryUiVisible = $isAvery
@@ -568,6 +569,7 @@ function Sync-MainPreviewVisible {
     $clear = ($pvMain.Left -ge ($edge + 8))
     $script:MainPreviewOnScreen = [bool]$script:MainPreviewWanted -and $clear
     $pvMain.Visible = $script:MainPreviewOnScreen
+    if (${function:Hide-OfficeExtras}) { Hide-OfficeExtras }
 }
 
 function Set-MainPreviewText([string]$Text) {

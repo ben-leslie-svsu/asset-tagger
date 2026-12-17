@@ -102,6 +102,7 @@ function Update-TopRowBoxes {
     if ($chkUpdateGoogle) { $chkUpdateGoogle.Visible = ($m -in 'HandOut', 'CheckIn') }
     if ($btnOus) { $btnOus.Visible = ($m -in 'HandOut', 'CheckIn') }
     if (${function:Update-WorkBoxSize}) { Update-WorkBoxSize -Tag:($m -eq 'Tag') }
+    if (${function:Hide-OfficeExtras}) { Hide-OfficeExtras }
 }
 
 function Set-ScanMode {

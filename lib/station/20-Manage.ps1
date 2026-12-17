@@ -1761,6 +1761,7 @@ function Enter-ManageMode {
     # -Tab: open on that tab (Reports > Chromebook reports (Manage)...).
     param([string]$AssetId = '', [string]$Tab = '')
     $u = Initialize-ManageHost
+    if (${function:Set-OfficeManage}) { Set-OfficeManage $u }
     $script:ManageOn = $true
     Update-ModeButtons
     $btnManage.BackColor = $script:ManageColour
