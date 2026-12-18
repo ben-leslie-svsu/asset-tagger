@@ -185,6 +185,21 @@ $script:SheetStatus.Bad = 0
 [void]$script:Tabs['loans'].Add([string[]]@('k-other-0002', 'OFFICE-PC-ab12', (Protect-SheetText 'L-O2,Back,ZZ-9002,SN-ZZ9002,S-ZED1,Zed Newperson,,2026-12-19T19:00:00Z,principal@staff.example.test,')))
 $r = Invoke-SheetSync -Quiet
 XCheck '  a return from there closes the loan here' ($r.In -eq 1 -and -not $script:LoanByAsset.ContainsKey('ZZ-9002'))
+# A header line that lost its column names (a line of just "") and an empty
+# saved header: the header is read from the Sheet again and every row kept.
+$n0 = @(Get-FileDataLines $script:LoansPath).Count
+$all = [IO.File]::ReadAllLines($script:LoansPath); $all[0] = '""'; [IO.File]::WriteAllLines($script:LoansPath, $all)
+$j = Get-Content -LiteralPath $script:SheetStatePath -Raw | ConvertFrom-Json; $j.Tabs.loans.Header = @()
+[IO.File]::WriteAllText($script:SheetStatePath, ($j | ConvertTo-Json -Depth 6))
+XCheck 'an empty saved header reads back as none, not one blank column' (-not @((Read-SheetState).Tabs['loans'].Header).Count) "$(@((Read-SheetState).Tabs['loans'].Header).Count)"
+XCheck '  a header line of just "" counts as no header' (-not @(Get-FileHeader $script:LoansPath).Count)
+[void]$script:Tabs['loans'].Add([string[]]@('k-other-0003', 'OFFICE-PC-ab12', (Protect-SheetText 'L-O3,Out,ZZ-9003,SN-ZZ9003,S-ZED1,Zed Newperson,,2026-12-19T15:00:00Z,principal@staff.example.test,')))
+$r = Invoke-SheetSync -Quiet
+XCheck '  the sync writes the header again and keeps every row' ((@(Get-FileHeader $script:LoansPath) -join ',') -eq 'LoanId,Event,AssetID,Serial,StudentID,StudentName,DueUtc,TimestampUtc,Operator,Notes' -and @(Get-FileDataLines $script:LoansPath).Count -eq $n0 + 1) "$(@(Get-FileHeader $script:LoansPath) -join ',') $(@(Get-FileDataLines $script:LoansPath).Count)/$($n0 + 1)"
+XCheck '  and the new row is read in whole' ($r.In -eq 1 -and $script:LoanByAsset.ContainsKey('ZZ-9003') -and (Get-LastLine $script:LoansPath) -like 'L-O3,Out,ZZ-9003,*') (Get-LastLine $script:LoansPath)
+$all = [IO.File]::ReadAllLines($script:LoansPath); $all[0] = '""'; [IO.File]::WriteAllLines($script:LoansPath, $all)
+$r = Invoke-SheetSync -Quiet
+XCheck '  with nothing new coming in, the header is still mended' ((@(Get-FileHeader $script:LoansPath) -join ',') -like 'LoanId,Event,*' -and @(Get-FileDataLines $script:LoansPath).Count -eq $n0 + 1)
 
 # ---- whole lists
 $stuCols = @(ConvertFrom-HeaderLine (Unprotect-SheetText $script:Tabs['students'][1][0]))
