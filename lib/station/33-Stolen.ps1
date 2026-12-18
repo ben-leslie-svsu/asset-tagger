@@ -59,6 +59,9 @@ function Invoke-StolenReport {
         $parts += "was with $was"
     }
     $note = $parts -join '; '
+    # Lost: disabled in Google whenever it can be (missing stays on; 50-Missing.ps1).
+    if ($lost -and (Test-StolenCanDisable $a)) { $DisableGoogle = $true }
+    if (${function:Get-DeviceMissing} -and (Get-DeviceMissing $a)) { try { $null = Clear-DeviceMissing -AssetId $a -Note "marked $(if ($lost) { 'lost' } else { 'stolen' })" } catch { } }
     # A repair or a Not collected mark gives way: it is stolen now.
     $null = Set-DeviceCondition -AssetId $a -Status 'Stolen' -Note $note
     if (${function:Add-MaintenanceRow}) { try { Add-MaintenanceRow -AssetId $a -Serial $d.Serial -Type $(if ($lost) { 'Reported lost' } else { 'Reported stolen' }) -Notes $note } catch { } }

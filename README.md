@@ -2394,6 +2394,12 @@ Student, School, Detail, Ticket, TicketLink, By); a maintenance entry's
 ticket comes from `Get-MaintenanceTickets` and links with `Get-TicketUrl`
 (`Format-TicketHtml` on the page). Local only; nothing is sent anywhere.
 
+### Email and missing devices (`49-Email.ps1`, `50-Missing.ps1`)
+
+- `email-settings.csv` (Setting,Value; a Sheet list, newer copy wins) holds `OfficeEmail` and `<Type>.On` / `<Type>.Days` for ReadyPickup, OverdueSummary, OverdueStudent, MissingDevice, MissingToLost (`Get-EmailSettings`, `Save-EmailSettings`, Station settings > Email).
+- `Invoke-EmailRound` runs from the Sheet timer (every 10 minutes) only where `Test-EmailSender` (not Office, signed in with `gmail.send`). `Send-EmailOnce` keys each message in `email-log.csv` so nothing is sent twice. `Send-AtsEmail` posts a base64url MIME message to Gmail `users/me/messages/send`.
+- `missing.csv` (Sheet log: Missing / Found) - `Set-DeviceMissing`, `Clear-DeviceMissing`, `Test-MissingScan` (any scan finds it), `Invoke-MissingEmails` (last user from the Google copy, never the assigned student; office copy), `Show-MissingLostPrompt` (banner action `marklost`). `Complete-OfficeLoan -NoDevice` marks the student's devices missing. `Invoke-StolenReport -Kind Lost` now disables in Google whenever it can and clears Missing.
+
 ### Loaners (`43-Loaners.ps1`)
 
 - **Loaner OUs.** `Sync-LoanerOuPool` (47-SheetSync.ps1, IT station only, run by each Sheet sync) pools free, in-service Chromebooks whose Google OU passes `Test-LoanerOuPath` (under `LoanerOu`, or any segment matching *loaner*), adding untagged ones with `Add-WorkspaceDevice`; a device with a `Removed` pool row is skipped. The Loaners window's scan box suggests students (`Get-StudentSuggestions`) and resolves picks with `Resolve-StudentText`.

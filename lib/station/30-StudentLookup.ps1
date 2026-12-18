@@ -19,7 +19,14 @@ function Get-StudentSearchIndex {
     $c = $script:StudentKeyCache
     if ($c -and [object]::ReferenceEquals($c.Roster, $r) -and $c.Count -eq $r.Count -and [object]::ReferenceEquals($c.Staff, $st) -and $c.StaffCount -eq $sc) { return $c.Keys }
     $keys = @{}
-    foreach ($id in @($r.Keys)) { $keys[[string]$id] = " $(Get-StudentNameKey ([string]$r[$id])) " }
+    # Get-StudentNameKey, inlined: 8,000 function calls cost seconds in PowerShell 5.1.
+    $comma = [regex]'^([^,]+),\s*(.+)$'; $dots = [regex]'[._]'; $junk = [regex]"[^a-z0-9' -]"; $sp = [regex]'\s+'
+    foreach ($id in @($r.Keys)) {
+        $t = ([string]$r[$id]).Trim().ToLowerInvariant()
+        $m = $comma.Match($t); if ($m.Success) { $t = $m.Groups[2].Value + ' ' + $m.Groups[1].Value }
+        $t = $sp.Replace($junk.Replace($dots.Replace($t, ' '), ''), ' ').Trim()
+        $keys[[string]$id] = " $t "
+    }
     if ($st) { foreach ($id in @($st.Keys)) { if (-not $keys.ContainsKey($id)) { $keys[[string]$id] = " $(Get-StudentNameKey ([string]$st[$id].Name)) " } } }
     $script:StudentKeyCache = @{ Roster = $r; Count = $r.Count; Staff = $st; StaffCount = $sc; Keys = $keys }
     return $keys

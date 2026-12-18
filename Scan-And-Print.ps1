@@ -332,6 +332,8 @@ try {
 . (Get-StationPart '46-Staff.ps1')
 . (Get-StationPart '47-SheetSync.ps1')
 . (Get-StationPart '48-Updates.ps1')
+. (Get-StationPart '49-Email.ps1')
+. (Get-StationPart '50-Missing.ps1')
 . (Get-StationPart '36-ReportsHub.ps1')
 
 if ($UiTest) {

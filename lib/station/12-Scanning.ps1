@@ -345,6 +345,7 @@ function Invoke-BannerAction([int]$Index) {
         'oldlabel' { Invoke-OldLabelAction $a.Serial }
         'condition' { $null = Request-DeviceCondition -Owner $form -AssetId $a.AssetId -Status $a.Status }
         'recovered' { $null = Start-RecoveredFlow -AssetId $a.AssetId -Owner $form }
+        'marklost' { $null = Start-StolenFlow -AssetId $a.AssetId -Owner $form }
         { $_ -in 'loanback', 'loaners', 'officeskip' } { Invoke-LoanerBannerAction $a }
         'repair' { $null = Start-RepairFlow -AssetId $a.AssetId -StudentId ([string]$a.StudentId) -Problem ([string]$a.Problem) -Owner $form }
         'swapback' { $null = Invoke-RepairSwapBackFlow ([string]$a.RepairId) }
@@ -703,6 +704,8 @@ function Invoke-Scan([string]$Raw) {
     if ($serial -eq '') { Reset-Input; return }
     # A device reported stolen (33-Stolen.ps1) stops here in every mode.
     if (${function:Test-StolenScan} -and (Test-StolenScan $serial)) { Reset-Input; return }
+    # A missing device scanned: found (50-Missing.ps1); the scan carries on.
+    if (${function:Test-MissingScan}) { $null = Test-MissingScan $serial }
     # A loaner (43-Loaners.ps1): lent, taken back or shown, whatever the mode.
     if (${function:Test-LoanerScan} -and (Test-LoanerScan $serial)) { Reset-Input; return }
     # Office mode's loaner desk (47-SheetSync.ps1): any other device goes for repair.
