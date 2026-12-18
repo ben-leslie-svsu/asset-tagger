@@ -161,6 +161,17 @@ $miStolen.Add_Click({
     Reset-Input
 })
 [void]$cmPool.Items.Add($miStolen)
+# Missing (50-Missing.ps1): stays with its student and on in Google; a scan finds it.
+$miMissing = New-Object System.Windows.Forms.ToolStripMenuItem 'Mark missing (misplaced)'
+$miMissing.Add_Click({
+    $id = Get-SelectedTaggedId
+    if (-not $id) { Set-Status 'MARK MISSING' 'Select a tagged device in the list first.' 'info'; return }
+    try { $r = if (Get-DeviceMissing $id) { Clear-DeviceMissing -AssetId $id -Note 'marked found' } else { Set-DeviceMissing -AssetId $id }; Set-Status $r.Main $r.Sub $r.Kind }
+    catch { Set-Status 'NOT CHANGED' "$($_.Exception.Message)" 'error' }
+    Reset-Input
+})
+[void]$cmPool.Items.Add($miMissing)
+$cmPool.Add_Opening({ $id = Get-SelectedTaggedId; $miMissing.Text = if ($id -and ${function:Get-DeviceMissing} -and (Get-DeviceMissing $id)) { 'Mark found (was missing)' } else { 'Mark missing (misplaced)' } })
 [void]$cmPool.Items.Add($miRetire)
 [void]$cmPool.Items.Add($miService)
 $miVoidReturn = New-Object System.Windows.Forms.ToolStripMenuItem 'Void its last check-in...'
@@ -429,6 +440,7 @@ function Show-StationSettings {
     # Office mode and the shared Sheet (47-SheetSync.ps1). In Office mode only
     # it and Loaners show.
     $office = if (${function:Add-OfficeSettingsTab}) { Add-OfficeSettingsTab $tabs } else { $null }
+    $emailTab = if (${function:Add-EmailSettingsTab}) { Add-EmailSettingsTab $tabs } else { $null }
     if ($office -and (Test-OfficeMode)) { foreach ($p in @($pGen, $pHand, $pGoo, $pRep)) { [void]$tabs.TabPages.Remove($p) }; $tabs.SelectedTab = $office.Page }
     $num = {
         param($Page, [string]$Name, [string]$Text, [int]$Y, [int]$Min, [int]$Max, $Value)
@@ -529,6 +541,7 @@ function Show-StationSettings {
         $lou = "$($txtLou.Text)".Trim()
         if ($lou -and $lou -notmatch '^/') { Set-Status 'SETTINGS NOT SAVED' "The loaner OU starts with /, like /Devices/Loaners. Nothing was changed." 'error'; return $false }
         if ($office) { $why = Save-OfficeSettings $office; if ($why) { Set-Status 'SETTINGS NOT SAVED' "$why Nothing was changed." 'error'; return $false } }
+        if ($emailTab) { $why = Save-EmailSettingsTab $emailTab; if ($why) { Set-Status 'SETTINGS NOT SAVED' "$why" 'error'; return $false } }
         $reasons = ConvertFrom-SettingsLines $txtReasons.Text
         $wasDry = [bool]$cfg.DryRun
         $cfg['DryRun'] = [bool]$chkDry.Checked

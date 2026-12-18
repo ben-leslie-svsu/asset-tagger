@@ -189,6 +189,8 @@ function Complete-OfficeLoan {
     if (-not $h) { return }
     $script:OfficeLoanHold = $null
     $note = if ($RepairId) { "for $RepairId in repair" } else { 'no device turned in (missing)' }
+    # No device turned in: theirs is missing (50-Missing.ps1), still with them and on in Google.
+    if (-not $RepairId -and ${function:Set-DeviceMissing}) { foreach ($own in @(Get-StudentDevices $h.StudentId)) { if (-not (Get-DeviceMissing $own)) { try { $null = Set-DeviceMissing -AssetId $own -Note "not turned in at the loaner desk; loaner $($h.Loaner) lent" } catch { } } } }
     try {
         # For a repair: open-ended (due once the repaired device is back with
         # the student). No device turned in: due in 3 days. A due date picked
@@ -307,7 +309,7 @@ function Get-SheetLogFiles {
     $all = [ordered]@{
         'assignments' = $script:AssignPath; 'issues' = $script:IssuePath; 'device-status' = $script:ConditionPath
         'device-places' = $script:PlacesPath; 'device-staging' = $script:StagingPath; 'device-types' = $script:DeviceTypesPath
-        'repairs' = $script:RepairsPath; 'loans' = $script:LoansPath; 'loaner-pool' = $script:LoanerPoolPath
+        'repairs' = $script:RepairsPath; 'loans' = $script:LoansPath; 'loaner-pool' = $script:LoanerPoolPath; 'missing' = $script:MissingPath
         'no-device' = $script:NoDevicePath; 'maintenance' = $script:MaintenancePath; 'maintenance-tickets' = $script:MaintenanceTicketsPath
         'return-reasons' = $script:ReturnReasonsPath; 'imports' = $script:ImportLogPath; 'cart-log' = $script:CartLogPath
         'cart-audits' = $script:CartAuditsPath; 'old-list' = $script:OldListPath
@@ -319,7 +321,7 @@ function Get-SheetLogFiles {
 function Get-SheetListFiles {
     # Tab name -> local file, for lists shared whole (the newer copy wins).
     $o = [ordered]@{}
-    $all = [ordered]@{ 'students' = $script:StudentsPath; 'staff' = $script:StaffPath; 'carts' = $script:CartsPath; 'office-chromebooks' = $script:OfficeDevicesPath }
+    $all = [ordered]@{ 'students' = $script:StudentsPath; 'staff' = $script:StaffPath; 'carts' = $script:CartsPath; 'office-chromebooks' = $script:OfficeDevicesPath; 'email-settings' = $script:EmailSettingsPath }
     foreach ($k in $all.Keys) { if ("$($all[$k])") { $o[$k] = [string]$all[$k] } }
     return $o
 }
@@ -900,7 +902,7 @@ function Add-SheetRowsToFile([string]$Path, [string[]]$TabHeader, $Rows) {
 function Update-AfterSheetSync {
     # Records came in: read them again, as at start-up.
     try { Use-OfficeDevices } catch { }
-    foreach ($fn in 'Initialize-Data', 'Initialize-Students', 'Initialize-OldList', 'Initialize-Places', 'Initialize-Staging', 'Initialize-Conditions', 'Initialize-DeviceTypes', 'Initialize-Carts', 'Initialize-Loaners') {
+    foreach ($fn in 'Initialize-Data', 'Initialize-Students', 'Initialize-OldList', 'Initialize-Places', 'Initialize-Staging', 'Initialize-Conditions', 'Initialize-DeviceTypes', 'Initialize-Carts', 'Initialize-Loaners', 'Initialize-Missing') {
         if (Get-Command $fn -CommandType Function -ErrorAction SilentlyContinue) { try { & $fn } catch { } }
     }
     foreach ($fn in 'Build-PoolView', 'Update-MatchLabel', 'Update-Counters') {
@@ -1057,7 +1059,10 @@ $script:SheetTimer.Interval = [Math]::Max(15, [int]$cfg.SheetSyncSeconds) * 1000
 $script:SheetTimer.Add_Tick({
     $script:SheetTimer.Stop()
     try { Invoke-SheetSyncTick } catch { }
-    try { Show-OverdueAlert } catch { } finally { $script:SheetTimer.Start() }
+    try { Show-OverdueAlert } catch { }
+    try { if (${function:Show-MissingLostPrompt}) { Show-MissingLostPrompt } } catch { }
+    # Emails (49-Email.ps1): IT's station, at most every 10 minutes.
+    try { if (${function:Invoke-EmailRound} -and (-not $script:EmailRoundAt -or ((Get-Date) - $script:EmailRoundAt).TotalMinutes -ge 10)) { $script:EmailRoundAt = Get-Date; $null = Invoke-EmailRound } } catch { } finally { $script:SheetTimer.Start() }
 })
 if (-not $UiTest) { $script:SheetTimer.Start() }
 

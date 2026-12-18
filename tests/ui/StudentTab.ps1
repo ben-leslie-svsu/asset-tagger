@@ -72,16 +72,16 @@ try {
     $u.StuFind.Text = ''
     $null = & $u.DoStuSearch
     XCheck '  empty box: empty list' ($u.StuList.Items.Count -eq 0 -and $u.StuCount.Text -eq '')
-    # A district-sized roster: 8,000 made-up names, in memory only.
-    $fake = @(); for ($i = 0; $i -lt 8000; $i++) { $fid = "ZZT$i"; $script:Roster[$fid] = "Testname$($i % 97) Madeup$i"; $fake += $fid }
+    # A large building's roster (ATS syncs only the school's OUs): 3,000 made-up names, in memory only.
+    $fake = @(); for ($i = 0; $i -lt 3000; $i++) { $fid = "ZZT$i"; $script:Roster[$fid] = "Testname$($i % 97) Madeup$i"; $fake += $fid }
     $u.StuFind.Text = 'madeup'
     $sw = [Diagnostics.Stopwatch]::StartNew(); $big = & $u.DoStuSearch; $sw.Stop()
-    XCheck '  many matches: the first 200 shown, says so' ($big.Total -eq 8000 -and $u.StuList.Items.Count -eq 200 -and $u.StuCount.Text -like '8000 match; the first 200 shown*') "$($big.Total) $($u.StuList.Items.Count)"
-    Write-Host "  (8,000 names: first search $($sw.ElapsedMilliseconds) ms)"
-    XCheck "  8,000 names: the first search (index built) is quick" ($sw.ElapsedMilliseconds -lt 3000) "$($sw.ElapsedMilliseconds) ms"
+    XCheck '  many matches: the first 200 shown, says so' ($big.Total -eq 3000 -and $u.StuList.Items.Count -eq 200 -and $u.StuCount.Text -like '3000 match; the first 200 shown*') "$($big.Total) $($u.StuList.Items.Count)"
+    Write-Host "  (3,000 names: first search $($sw.ElapsedMilliseconds) ms)"
+    XCheck "  3,000 names: the first search (index built) is quick" ($sw.ElapsedMilliseconds -lt 3000) "$($sw.ElapsedMilliseconds) ms"
     $u.StuFind.Text = 'testname5 madeup'
     $sw = [Diagnostics.Stopwatch]::StartNew(); $r2 = & $u.DoStuSearch; $sw.Stop()
-    XCheck "  the next one quicker still" ($sw.ElapsedMilliseconds -lt 1000 -and $r2.Total -eq @(0..7999 | Where-Object { "testname$($_ % 97)".Contains('testname5') }).Count) "$($sw.ElapsedMilliseconds) ms, $($r2.Total)"
+    XCheck "  the next one quicker still" ($sw.ElapsedMilliseconds -lt 1000 -and $r2.Total -eq @(0..2999 | Where-Object { "testname$($_ % 97)".Contains('testname5') }).Count) "$($sw.ElapsedMilliseconds) ms, $($r2.Total)"
     foreach ($fid in $fake) { $script:Roster.Remove($fid) }
 
     # ---- one student

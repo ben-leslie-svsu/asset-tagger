@@ -119,7 +119,7 @@ XCheck '  the passphrase is not saved anywhere, only a key encrypted for this Wi
 XCheck 'settings: Office mode, a PIN (hash only) and the Sheet from its link' ($saved -and (Test-OfficeMode) -and $cfg.OfficePinHash -eq (Get-PinHash '4321') -and $cfg.OfficePinHash -notlike '*4321*' -and $cfg.SharedSheetId -eq 'SHEET-TEST-0123456789abcdef' -and $cfg.SharedSheetSync) "$saved $($cfg.StationMode) $($cfg.SharedSheetId)"
 $tabsSeen = @()
 $null = Show-StationSettings -Test { param($d) $script:tabsSeen = @($d.Controls.Find('tabSettings', $true)[0].TabPages | ForEach-Object { $_.Text }); return [System.Windows.Forms.DialogResult]::Cancel }
-XCheck '  in Office mode only Loaners and Office and sharing show' (($script:tabsSeen -join '|') -eq 'Loaners|Office and sharing') ($script:tabsSeen -join '|')
+XCheck '  in Office mode only Loaners, Office and sharing, and Email show' (($script:tabsSeen -join '|') -eq 'Loaners|Office and sharing|Email') ($script:tabsSeen -join '|')
 $saved = Show-StationSettings -Test { param($d) $d.Controls.Find('rbModeFull', $true)[0].Checked = $true; $d.Controls.Find('txtLeavePin', $true)[0].Text = '0000'; return [System.Windows.Forms.DialogResult]::OK }
 XCheck '  leaving Office mode with the wrong PIN is refused' (-not $saved -and (Test-OfficeMode) -and $lblStatus.Text -eq 'SETTINGS NOT SAVED')
 $saved = Show-StationSettings -Test { param($d) $d.Controls.Find('rbModeFull', $true)[0].Checked = $true; $d.Controls.Find('txtLeavePin', $true)[0].Text = '4321'; return [System.Windows.Forms.DialogResult]::OK }

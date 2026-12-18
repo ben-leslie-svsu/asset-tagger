@@ -41,7 +41,7 @@
 # Windows user or another PC can't read it. It is not backed up. Sign out
 # deletes it and tells Google to cancel it.
 
-$script:GoogleScopes = @('openid', 'email', 'https://www.googleapis.com/auth/admin.directory.device.chromeos', 'https://www.googleapis.com/auth/admin.directory.user.readonly', 'https://www.googleapis.com/auth/admin.directory.orgunit', 'https://www.googleapis.com/auth/spreadsheets', 'https://www.googleapis.com/auth/drive.file')
+$script:GoogleScopes = @('openid', 'email', 'https://www.googleapis.com/auth/admin.directory.device.chromeos', 'https://www.googleapis.com/auth/admin.directory.user.readonly', 'https://www.googleapis.com/auth/admin.directory.orgunit', 'https://www.googleapis.com/auth/spreadsheets', 'https://www.googleapis.com/auth/drive.file', 'https://www.googleapis.com/auth/gmail.send')
 # Office mode (47-SheetSync.ps1): a standard Google account with no Admin
 # access. It asks only who it is, the shared Sheet, and to read Drive (updates, 48-Updates.ps1).
 $script:GoogleOfficeScopes = @('openid', 'email', 'https://www.googleapis.com/auth/spreadsheets', 'https://www.googleapis.com/auth/drive.readonly')

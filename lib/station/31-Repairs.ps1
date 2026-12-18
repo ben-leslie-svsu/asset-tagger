@@ -42,7 +42,7 @@ function Get-Repairs {
                 if (-not $id) { continue }
                 if (-not $by.Contains($id)) {
                     $by[$id] = [pscustomobject]@{ Id = $id; AssetId = ''; Serial = ''; StudentId = ''; Problem = ''; Ticket = ''; Loaner = ''; LoanerBack = $false
-                                                  State = 'In repair'; Outcome = ''; Opened = ''; OpenedBy = ''; Closed = ''; Open = $true; Warranty = $false }
+                                                  State = 'In repair'; ReadyAt = ''; Outcome = ''; Opened = ''; OpenedBy = ''; Closed = ''; Open = $true; Warranty = $false }
                 }
                 $x = $by[$id]
                 switch ("$($r.Event)") {
@@ -53,7 +53,7 @@ function Get-Repairs {
                     'Loaner' { $x.Loaner = "$($r.LoanerAssetID)"; $x.LoanerBack = $false }
                     'LoanerBack' { $x.LoanerBack = $true }
                     'Ticket' { $x.Ticket = "$($r.Ticket)" }
-                    'Ready' { $x.State = 'Ready' }
+                    'Ready' { $x.State = 'Ready'; $x.ReadyAt = "$($r.TimestampUtc)" }
                     'Warranty' { $x.Warranty = $true }
                     'Closed' { $x.Open = $false; $x.Outcome = "$($r.Outcome)"; $x.State = "$($r.Outcome)"; $x.Closed = "$($r.TimestampUtc)" }
                 }
