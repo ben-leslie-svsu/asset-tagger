@@ -546,7 +546,7 @@ function Read-SheetState {
     $o = @{ Station = ''; SheetId = ''; Tabs = @{}; Lists = @{} }
     if ($s) {
         $o.Station = [string]$s.Station; $o.SheetId = [string]$s.SheetId
-        if ($s.Tabs) { foreach ($p in $s.Tabs.PSObject.Properties) { $o.Tabs[$p.Name] = @{ Cursor = [int]$p.Value.Cursor; Header = @($p.Value.Header | ForEach-Object { [string]$_ }) } } }
+        if ($s.Tabs) { foreach ($p in $s.Tabs.PSObject.Properties) { $o.Tabs[$p.Name] = @{ Cursor = [int]$p.Value.Cursor; Header = @(@($p.Value.Header) | Where-Object { "$_".Trim() } | ForEach-Object { [string]$_ }) } } }
         if ($s.Lists) { foreach ($p in $s.Lists.PSObject.Properties) { $o.Lists[$p.Name] = @{ Local = [string]$p.Value.Local; Remote = [string]$p.Value.Remote } } }
     }
     if (-not $o.Station) { $o.Station = "$env:COMPUTERNAME-$([guid]::NewGuid().ToString('N').Substring(0, 4))" }
@@ -684,7 +684,10 @@ function Get-FileHeader([string]$Path) {
     if (-not [IO.File]::Exists($Path)) { return @() }
     $first = @(Get-Content -LiteralPath $Path -TotalCount 1)
     if (-not $first.Count -or -not "$($first[0])".Trim()) { return @() }
-    return @(("$($first[0])".TrimStart([char]0xFEFF)) -split ',' | ForEach-Object { $_.Trim('"') })
+    $h = @(("$($first[0])".TrimStart([char]0xFEFF)) -split ',' | ForEach-Object { $_.Trim('"') })
+    # A header with no column names (a line of just "") counts as none.
+    if (-not @($h | Where-Object { "$_".Trim() }).Count) { return @() }
+    return $h
 }
 
 function Get-FileDataLines([string]$Path) {
@@ -799,6 +802,19 @@ function Sync-SharedSheet {
         Write-TextFileAtomic -Path $script:SheetOutboxPath -Lines $lines
     }
 
+    # Local files whose header line lost its column names get the tab's header back.
+    foreach ($tab in @($logs.Keys)) {
+        $p = [string]$logs[$tab]
+        if (-not [IO.File]::Exists($p) -or @(Get-FileHeader $p).Count -or -not @(Get-FileDataLines $p).Count) { continue }
+        $t = $state.Tabs[$tab]
+        if (-not $t) { continue }
+        if (-not @($t.Header).Count) { $t.Header = @(Get-SheetTabColumns @(Get-SheetValues $tab 'A1:D1' | Select-Object -First 1 | ForEach-Object { $_ })) }
+        $t.Header = @(@($t.Header) | Where-Object { "$_".Trim() })
+        if (-not $t.Header.Count) { continue }
+        Repair-LogHeader $p @($t.Header)
+        $changed = $true
+    }
+
     # 3. Read what's new in every tab since last time.
     $tabs3 = @($logs.Keys)
     $all3 = Get-SheetValuesBatch @($tabs3 | ForEach-Object { "'$_'!A$([int]$state.Tabs[$_].Cursor + 1):ZZ" })
@@ -808,6 +824,9 @@ function Sync-SharedSheet {
         $rows = @($all3[$x])
         if (-not $rows.Count) { continue }
         if (-not @($t.Header).Count) { $t.Header = @(Get-SheetTabColumns @(Get-SheetValues $tab 'A1:D1' | Select-Object -First 1 | ForEach-Object { $_ })) }
+        $t.Header = @(@($t.Header) | Where-Object { "$_".Trim() })
+        # The tab's columns can't be read yet: leave its rows for the next sync.
+        if (-not $t.Header.Count) { continue }
         $res.In += (Add-SheetRowsToFile $logs[$tab] @($t.Header) $rows)
         $t.Cursor = [int]$t.Cursor + $rows.Count
         $changed = $true
@@ -864,16 +883,25 @@ function Sync-SharedSheet {
     return $res
 }
 
+function Repair-LogHeader([string]$Path, [string[]]$Header) {
+    # Writes the header line again, keeping every row in the file.
+    $keep = @(Get-FileDataLines $Path)
+    [IO.File]::WriteAllText($Path, ((@(ConvertTo-LogLine $Header) + $keep) -join "`r`n") + "`r`n", (New-Object Text.UTF8Encoding($false)))
+}
+
 function Add-SheetRowsToFile([string]$Path, [string[]]$TabHeader, $Rows) {
     # Rows from the Sheet ([Key, Station, encrypted row]) not already here:
     # opened and added to the local file, matched by column name (-TabHeader:
     # the tab's columns, Get-SheetTabColumns). Returns how many were added.
-    if (-not @($Rows).Count -or -not @($TabHeader).Count) { return 0 }
+    $TabHeader = @(@($TabHeader) | Where-Object { "$_".Trim() })
+    if (-not @($Rows).Count -or -not $TabHeader.Count) { return 0 }
     $set = Get-SheetKeys
     $hdr = @(Get-FileHeader $Path)
     if (-not $hdr.Count) {
+        # No file, or a header with no column names: write the tab's header,
+        # keeping any rows already in the file.
         $hdr = @($TabHeader)
-        [IO.File]::WriteAllText($Path, ((ConvertTo-LogLine $hdr) + "`r`n"), (New-Object Text.UTF8Encoding($false)))
+        Repair-LogHeader $Path $hdr
     }
     $same = (($hdr -join ',') -eq (@($TabHeader) -join ','))
     $add = @(); $keys = @()
