@@ -70,6 +70,58 @@ techs seeing and picking devices that aren't in their building.
       OUs. IT confirms before it is saved. The office account is a standard
       user, so IT's station reads it.
 
+## Loaners: front office and loaner OUs
+- [ ] **One-time loaner override (front office):** in the Loaners window, after
+      scanning a student, a device that isn't in the pool can be lent once with
+      a typed reason. Only a spare of the office's school, in service, not in a
+      cart. The pool doesn't change; the loan is marked one-time and IT sees it.
+      *Code started in the test copy (wt8), not tested or committed yet.*
+- [ ] The front office never adds or removes loaners: hide "Make it a loaner"
+      in a device's Status... choices in Office mode too (written in wt8 with
+      the override, not tested). The Loaners window already hides the pool row.
+- [ ] **Review next week:** what counts as a loaner. Today it's the LoanerOu
+      setting plus any OU with "loaner" in its name, which can pick up another
+      school's loaner OUs. Plan: IT puts each school's loaners in one specific
+      OU, set per school (fits the building work above).
+- [ ] Blank-header fix for Sheet sync: built and tested in wt8, waiting to be
+      applied. Then run the front office copy script (that copy is out of date).
+
+## Front office revision (notes from testing, 2026-12-18)
+- [ ] **Loaner on loan shows "Available" in the main list.** A loaner that is
+      out (even overdue) must not show Available. Check whether the main
+      list's Status ignores loans, or whether "Google updated: Waiting since
+      Dec 17" is causing the mismatch. (Seen with 4154.)
+- [ ] **Lend from the main scan box, no Loaners button.** Scan the loaner, then
+      scan or type the student. After the loaner is linked, prompt for the
+      student's own device: scanned = it goes In repair; not scanned = assume
+      missing/misplaced. Either way it sets the device's status in ATS only,
+      which starts the email and notification timing.
+- [ ] **Repairs tab must list every device in repair.** 3391 is "already
+      marked in repair" but isn't in the list. Explore one internal "In
+      repair" state in ATS and how it links to the front office, the repairs
+      log, and the maintenance/touches log.
+- [ ] **Main list (loaner view) shows loaners only.** Student devices in repair
+      (e.g. 3391 "In repair: Cracked screen") belong only in the Repairs view,
+      not in the front office's main list.
+- [ ] **Repairs view: every device taken in for repair,** whether the front
+      office or IT techs took it in.
+- [ ] **Missing list for the front office:** a list of devices marked
+      missing/misplaced (the ATS-only status), not lost/stolen (those change
+      Workspace and SolarWinds).
+- [ ] **Hide more menu items in Office mode.** Go through every menu and hide
+      what the front office doesn't need.
+
+## Tech station loaner view
+- [ ] A loaner view on the tech station, like the front office's Loaners
+      window: every loaner in the building's pool, its status, who has it and
+      since when, and what's overdue. Details still to decide (where it sits
+      in the tech view, and what techs can do from it).
+
+## Enrollment stick (Pico)
+- [ ] After the Wi-Fi step (the SSID entry and whatever that window needs),
+      once the Chromebook is connected: wait 10 seconds, then press Tab and
+      Enter. Change the stick's script (`enroll-stick\`) and its tests.
+
 ## After the AMHS and Fisher trial
 - [ ] Automatic setup for a new building (its Sheet, passphrase and OUs).
 - [ ] Loaners enabled or disabled in Google (on hold: assume loaners are
