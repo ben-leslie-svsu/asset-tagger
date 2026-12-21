@@ -626,8 +626,9 @@ if ($UiTest) {
             if (($shared -contains $a) -and ($shared -contains $b)) { continue }
             # Manage's panel covers the scanning area on purpose, only while Manage is on.
             if ($a -eq $pnlManage -or $b -eq $pnlManage) { continue }
-            # Office mode's Loaners / Repairs take the place of Hand out and Check in on purpose.
-            if ((@($script:OfficeButtons) -contains $a -and @($script:ModeButtons) -contains $b) -or (@($script:OfficeButtons) -contains $b -and @($script:ModeButtons) -contains $a)) { continue }
+            # Office mode's Loaners / Repairs / Missing take the place of Hand out, Check in and Manage on purpose.
+            $modeBtns = @($script:ModeButtons) + @($btnManage)
+            if ((@($script:OfficeButtons) -contains $a -and $modeBtns -contains $b) -or (@($script:OfficeButtons) -contains $b -and $modeBtns -contains $a)) { continue }
             if ($modeOf.ContainsKey($a) -and $modeOf.ContainsKey($b) -and $modeOf[$a] -ne $modeOf[$b]) { continue }
             if ($a.Bounds.IntersectsWith($b.Bounds)) { $overlaps += "'$($a.Text)$($a.Name)' $($a.Bounds) x '$($b.Text)$($b.Name)' $($b.Bounds)" }
         }
