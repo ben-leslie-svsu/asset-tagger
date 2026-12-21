@@ -626,7 +626,7 @@ in this file means the step with the same number there.
 | b-PAC misbehaves from the new program | Phase 0, before anything else |
 | The `.exe` is blocked on district PCs | Phase 0. Ask IT about code signing or an allow rule |
 | Rules lost in the rewrite | The 70 test suites and README.md are the specification |
-| A rewrite that never finishes | Phases that stand alone; new features in ATS limited to fixes once phase 2 starts |
+| A rewrite that never finishes | Phases that stand alone; new features in ATS limited to fixes from phase 5 |
 | Hub or network down | The front office keeps working on its own copy. For everyone else: an always-on computer, a tested restore, a paper fallback |
 | The front office and hub disagree | Clear ownership, both records kept, clashes shown to IT |
 | One person knows the system | Ordinary tools, tests on every change, DEV.md kept current |
