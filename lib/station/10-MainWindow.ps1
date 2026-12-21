@@ -964,7 +964,9 @@ function Build-PoolView {
         # does the ordinary ones, Update-RowContent the others.
         $fill = if ($new.Count) { New-RowFillContext } else { $null }
         foreach ($id in $new) {
-            if ($fill -and [AssetTagger.Native.Rows]::TryFill($cache[$id], $id, $fill)) { [void]$script:HayCache.Remove($id); continue }
+            # Loaners (43-Loaners.ps1) aren't known to the compiled filler: Update-RowContent.
+            $loaner = [bool](($script:LoanerPool -and $script:LoanerPool.ContainsKey($id)) -or ($script:LoanByAsset -and $script:LoanByAsset.ContainsKey($id)))
+            if ($fill -and -not $loaner -and [AssetTagger.Native.Rows]::TryFill($cache[$id], $id, $fill)) { [void]$script:HayCache.Remove($id); continue }
             Update-RowContent $id
         }
         $script:NativeRowCount = if ($fill) { $fill.Filled } else { 0 }

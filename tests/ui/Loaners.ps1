@@ -17,7 +17,7 @@ $script:Roster[$sidA] = 'Tess Marblo'; $script:Roster[$sidB] = 'Pell Archwright'
 $free = @($script:Pool | Where-Object { $script:AssignedById.ContainsKey($_) -and -not $script:IssuedByAsset.ContainsKey($_) -and -not $script:ConditionByAsset.ContainsKey($_) -and -not ($script:CartByAsset -and $script:CartByAsset.ContainsKey($_)) -and -not (Test-LoanerDevice $_) } | Select-Object -First 4)
 XCheck 'four free devices' ($free.Count -eq 4)
 $l1, $l2, $own, $other = $free
-function XRowStatus([string]$a) { foreach ($i in $lvPool.Items) { if ($i.Text -eq $a) { return $i.SubItems[3].Text } }; return '' }
+function XRowStatus([string]$a) { foreach ($i in $lvPool.Items) { if ($i.SubItems[1].Text -eq $a) { return $i.SubItems[3].Text } }; return '' }
 
 Write-Host "`n--- the pool"
 $r = Add-LoanerToPool -AssetId $l1 -NoGoogle
@@ -44,6 +44,9 @@ XCheck '  they keep their own device' ($script:IssuedByAsset.ContainsKey($own) -
 XCheck '  no hand-out row for the loaner' (-not $script:IssuedByAsset.ContainsKey($l1))
 XCheck '  no due date (open-ended), never overdue' (-not "$($loan.DueUtc)" -and -not (Test-LoanOverdue $loan ((Get-Date).AddDays(30))) -and (Format-LoanDue $loan) -eq 'no due date') $loan.DueUtc
 XCheck '  the list says On loan' ((XRowStatus $l1) -in 'On loan', '') (XRowStatus $l1)
+# A fresh list (rows built again, the compiled filler on): a loaner is never 'Available'.
+$script:RowCache = @{}; Build-PoolView
+XCheck '  rebuilt list: On loan, not Available (the compiled filler leaves loaners alone)' ((XRowStatus $l1) -eq 'On loan') "$(XRowStatus $l1) native=$($script:NativeReady)"
 Invoke-Scan $sidA
 XCheck 'scanning the student again: says they have the loaner' ($lblStatusSub.Text -like "*They have loaner $l1*") $lblStatusSub.Text
 Invoke-Scan $l2
