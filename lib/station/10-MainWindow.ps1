@@ -346,6 +346,9 @@ function Update-PoolColumns {
     if ($script:ScanMode -in 'HandOut', 'CheckIn') {
         $lvPool.Columns[4].Text = 'Google updated'
         if ((Get-ListColumnBase $lvPool 6) -eq 0) { Set-ListColumnBase $lvPool @{ 4 = 150; 6 = 200; 7 = 140 } }
+        # Office mode never changes Google: no Google updated column.
+        if (${function:Test-OfficeMode} -and (Test-OfficeMode)) { Set-ListColumnBase $lvPool @{ 4 = 0 } }
+        elseif ((Get-ListColumnBase $lvPool 4) -eq 0) { Set-ListColumnBase $lvPool @{ 4 = 150 } }
     } else {
         $lvPool.Columns[4].Text = 'Tagged (UTC)'
         Set-ListColumnBase $lvPool @{ 4 = 160; 6 = 0; 7 = 0 }
@@ -709,7 +712,9 @@ function Update-RowItem([System.Windows.Forms.ListViewItem]$item, [string]$Id) {
     if ($item.SubItems.Count -gt 5) {
         $iss = if ($script:IssuedByAsset -and $script:IssuedByAsset.ContainsKey($Id)) { $script:IssuedByAsset[$Id] } else { $null }
         $cartText = if ($script:CartByAsset -and $script:CartByAsset.ContainsKey($Id) -and ${function:Format-DeviceCart}) { Format-DeviceCart $Id } else { '' }
+        $loan = if ($script:LoanByAsset -and $script:LoanByAsset.ContainsKey($Id)) { $script:LoanByAsset[$Id] } else { $null }
         $item.SubItems[5].Text = if ($iss) { "$($iss.Name) ($($iss.StudentId))$(if ($cartText) { " - $cartText" })" }
+                                 elseif ($loan) { "On loan: $($loan.Name) ($($loan.StudentId)), $(Format-LoanDue $loan)" }
                                  elseif ($cond) { Format-DeviceCondition $cond }
                                  elseif ($cartText) { $cartText }
                                  elseif ($script:FlaggedAssets -and $script:FlaggedAssets.ContainsKey($Id)) { "$($script:FlaggedAssets[$Id])" }

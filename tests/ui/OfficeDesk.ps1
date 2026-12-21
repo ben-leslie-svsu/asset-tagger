@@ -117,6 +117,30 @@ if ($free.Count) {
         } else { Complete-OfficeLoan -NoDevice; XCheck 'window: a device of theirs to test with (none left)' $true }
         & $u.DoScan $u $L
     }
+    # Loaner first, then the student (all from the main window).
+    if (Get-DeviceLoan $L) { $null = Invoke-LoanReturn -AssetId $L }
+    Clear-PendingStudent
+    Invoke-Scan $L
+    XCheck 'loaner then student: the loaner waits for the student' ($script:OfficeLoanerFirst -and $script:OfficeLoanerFirst.AssetId -eq $L -and -not (Get-DeviceLoan $L)) (Main)
+    Invoke-Scan $A
+    XCheck '  the student is scanned: held, asks for their device' (-not $script:OfficeLoanerFirst -and $script:OfficeLoanHold -and $script:OfficeLoanHold.Loaner -eq $L) (Main)
+    Invoke-LoanerBannerAction @{ Kind = 'officeskip'; AssetId = $L }
+    XCheck '  Skip lends it' ([bool](Get-DeviceLoan $L)) (Main)
+    $script:RowCache = @{}; Build-PoolView
+    $row = @($lvPool.Items | Where-Object { $_.SubItems[1].Text -eq $L })[0]
+    XCheck '  the main list says who has it and when it is due' ($row -and $row.SubItems[3].Text -eq 'On loan' -and $row.SubItems[5].Text -like "On loan: *($A)*") "$($row.SubItems[3].Text) | $($row.SubItems[5].Text)"
+    XCheck '  no Google change queued, no Google updated column (Office mode)' (-not @(Get-GooglePending | Where-Object { "$($_.AssetID)" -eq $L }).Count -and (Get-ListColumnBase $lvPool 4) -eq 0)
+    XCheck '  Invoke-GoogleAfterScan sends and queues nothing in Office mode' (-not (Invoke-GoogleAfterScan -CheckedIn @($L)).Text)
+    Invoke-Scan $L
+    Invoke-Scan $L; Clear-PendingStudent
+    XCheck '  Esc cancels a loaner scanned first' (-not $script:OfficeLoanerFirst -and -not (Get-DeviceLoan $L))
+    # The Loaners button and the banner's Loaners...: the main list, no window.
+    $script:LoanerWindowOpened = $false
+    function Show-LoanerWindow { $script:LoanerWindowOpened = $true }
+    $lb = @($script:OfficeButtons | Where-Object { $_.Text -eq 'Loaners' })[0]
+    $lb.PerformClick()
+    Invoke-LoanerBannerAction @{ Kind = 'loaners'; AssetId = $L }
+    XCheck 'Loaners button and banner: no window, the main list and how to lend' (-not $script:LoanerWindowOpened -and (Main) -eq 'LOANERS' -and $script:ScanMode -eq 'HandOut') "$(Main) $script:LoanerWindowOpened"
 } else { XCheck 'a loaner to test with (none free)' $true }
 
 Enter-ManageMode -Tab 'Repairs'

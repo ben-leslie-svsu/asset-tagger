@@ -303,6 +303,12 @@ function Test-LoanerScan([string]$Value) {
             Start-OfficeLoanHold -AssetId $a -StudentId ([string]$script:PendingStudent.Id)
             return $true
         }
+        # Office mode: a loaner scanned first waits for the student (12-Scanning.ps1).
+        if (-not $l -and (Test-OfficeMode) -and -not $script:PendingStudent -and -not $script:OfficeLoanHold -and -not (Get-DeviceCondition $a)) {
+            $script:OfficeLoanerFirst = @{ AssetId = $a; At = Get-Date }
+            Set-Status "LOANER $a" "Now scan the student's card (or type their ID) to lend $a to them. Esc cancels." 'info'
+            return $true
+        }
         if ($script:OfficeLoanHold -and -not $l) {
             Set-Status "HOLDING LOANER $($script:OfficeLoanHold.Loaner)" 'Scan the student''s device that needs repair first, or click Skip (no device). Esc cancels.' 'warn'
             return $true
@@ -326,6 +332,7 @@ function Test-LoanerScan([string]$Value) {
     }
     $c = Get-DeviceCondition $a
     $how = if ($c) { "It is $(Format-DeviceCondition $c), so it can't be lent." } else { 'To lend it, go to Hand out, scan the student, then this loaner. The student keeps their own device.' }
+    if ((Test-OfficeMode)) { Set-Status "LOANER $a" "$a (serial $($d.Serial)) is a loaner. $how" 'info'; return $true }
     Set-Status "LOANER $a" "$a (serial $($d.Serial)) is a loaner, in the pool$(if (Get-LoanerSchool $a) { " for $(Get-LoanerSchool $a)" }). $how" 'info'
     Set-BannerActions @(@{ Text = 'Loaners...'; Kind = 'loaners'; AssetId = $a })
     return $true
@@ -337,7 +344,7 @@ function Invoke-LoanerBannerAction($Action) {
             try { $r = Invoke-LoanReturn -AssetId $Action.AssetId; Set-Status $r.Main $r.Sub $r.Kind }
             catch { Set-Status 'LOANER NOT CHANGED' "$($_.Exception.Message)" 'error' }
         }
-        'loaners' { $null = Show-LoanerWindow -Owner $form }
+        'loaners' { if ((Test-OfficeMode)) { Show-OfficeLoaners } else { $null = Show-LoanerWindow -Owner $form } }
         'officeskip' { if (${function:Complete-OfficeLoan}) { Complete-OfficeLoan -NoDevice } }
     }
 }

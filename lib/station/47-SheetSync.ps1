@@ -168,6 +168,19 @@ function Get-OfficeDeskText {
 # A loaner scanned for a student at the desk is held until their device that
 # needs repair is scanned (it goes In repair) or Skip says they have none.
 $script:OfficeLoanHold = $null
+$script:OfficeLoanerFirst = $null
+
+function Show-OfficeLoaners {
+    # Office: the Loaners button and banner action. The main list shows the
+    # loaners (who has each, and the due date) and repairs; lend and return
+    # with the scan box.
+    if ($script:ManageOn -and ${function:Exit-ManageMode}) { Exit-ManageMode }
+    Set-ScanMode 'HandOut' -Quiet
+    if (${function:Build-PoolView}) { Build-PoolView }
+    $rows = if (${function:Get-LoanerRows}) { @(Get-LoanerRows) } else { @() }
+    $c = if ($rows.Count -and ${function:Get-LoanerCounts}) { (Format-LoanerCounts (Get-LoanerCounts $rows)['All schools']) + '.' } else { 'No loaners yet.' }
+    Set-Status 'LOANERS' "$c To lend: scan the loaner, then the student (or the student, then the loaner). To take one back: scan it." 'info'
+}
 
 function Start-OfficeLoanHold([string]$AssetId, [string]$StudentId, $Due = $null) {
     $s = Find-Student $StudentId
@@ -279,7 +292,8 @@ if ($form -and -not $script:OfficeButtonsMade) {
             switch ([string]$this.Tag) {
                 'repairs' { Enter-ManageMode -Tab 'Repairs' }
                 # One loaner window: the pool, who has each and since when; lend and return there.
-                'loaners' { if ($script:ManageOn -and ${function:Exit-ManageMode}) { Exit-ManageMode }; Set-ScanMode 'HandOut' -Quiet; $null = Show-LoanerWindow -Owner $form }
+                # Loaners: the main list (only loaners and repairs) and the scan box; no window.
+                'loaners' { Show-OfficeLoaners }
             }
             Reset-Input
         })
