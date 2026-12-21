@@ -1,0 +1,589 @@
+# Moving ATS to a database and the browser
+
+A plan for replacing the CSV files with a real database, and PowerShell with a
+language that has more room to grow. Nothing here is built yet.
+
+Written 2026-12-21 against `main` at `550f098`.
+
+## Summary
+
+- **Recommendation:** rebuild ATS as a **C# (.NET 10) program with a SQL
+  database (SQLite), used through the browser**. A small helper program on each
+  PC with a label printer does the Brother printing.
+- **Browser, file imports, database writes and Brother printing together:**
+  yes, all four work. A web page can't do them alone; the program behind it
+  does the parts a browser isn't allowed to do.
+- **Not an emergency.** The CSV logs are add-only and backed up, and ATS keeps
+  working while this is built. The old and new versions run side by side until
+  the new one has proved itself.
+- **Decide this before the "one building per station" build.** In a database a
+  building is one column. Building the folder-per-building version first means
+  building it twice. See [Effect on PLANS.md](#effect-on-plansmd).
+- **The biggest open question is where the database lives:** one shared copy
+  for all stations, or one per PC. See [Decision 1](#decision-1-where-the-database-lives).
+
+## What ATS is today
+
+Measured from the code:
+
+| | |
+|---|---|
+| Station code | about 32,200 lines of PowerShell in 53 parts, plus 2,950 for Avery, DYMO and previews |
+| Functions | about 1,100, sharing about 380 script-wide variables |
+| Windows and dialogs | more than 40 |
+| Tests | 70 suites, about 11,600 lines |
+| Record files | about 40 CSV, JSON and text files in `data\` |
+| Places that read a CSV | about 86 |
+| Places that add to a log | about 47 |
+
+It depends on Windows for: Brother b-PAC (COM), Excel (COM, for `.xls` and
+`.xlsx` imports), DPAPI (saved sign-ins), the Windows print spooler (printer
+status) and WinForms (every window).
+
+### What's wrong with the CSV files
+
+| Problem | What it means here |
+|---|---|
+| **No all-or-nothing saves across files** | One swap writes `issues.csv`, `device-places.csv`, `device-status.csv` and the Sheet queue one after another. A crash in the middle leaves them disagreeing. Device 3391 ("In repair" with no repair record) is the kind of mismatch this allows; its actual cause isn't confirmed. |
+| **No rules in the data itself** | "One tag per device" and "one device per student" are only checked by code. Any path that forgets the check can break them. |
+| **Everything is replayed at start** | Every log is read from the first row to work out who has what now. It gets slower every year. |
+| **The same rule written several times** | For speed, the list's status logic exists in PowerShell and again in compiled C#. They drifted apart, and loaners on loan showed as Available. |
+| **Sharing is home-made** | About 1,200 lines (`47-SheetSync.ps1`) copy rows between stations through an encrypted Google Sheet, on a timer. Two stations can act on the same device before they sync. |
+| **Files get locked** | Excel or Drive holding a file open can block a save. |
+
+### What's right with them
+
+Keep these in the new version:
+
+- History is never rewritten. An undo is a new row.
+- A person can open the records without ATS.
+- Losing power costs at most the last row.
+- ATS never edits a log to "fix" it; it reports the problem.
+
+### What's limiting about PowerShell
+
+- Windows PowerShell 5.1 gets no new features, and the WinForms code can't be
+  opened from another device.
+- It does one thing at a time. A slow Google call or Sheet sync can freeze the
+  window; the recent freeze fixes work around that.
+- Row-by-row work is slow, which is why there is already C# inside it.
+- Script-wide variables mean a change in one part can break another, and
+  nothing warns you until it runs.
+- The tests need Windows and real-shaped records, so they can't run on GitHub
+  or in a cloud session.
+
+### What a migration will not fix
+
+- A card scanned twice in a bulk hand-out. A database would have saved the CND
+  swaps just as happily; the duplicate guard is what prevents them.
+- Wrong or missing data in Google, Jamf or SolarWinds.
+- Rules nobody has decided yet (temp loaners, for example).
+
+## What a browser can and can't do
+
+| Need | In a web page alone | With a local or hub program behind it |
+|---|---|---|
+| Barcode scanner | Yes, it's a keyboard | Yes |
+| Telling a scan from typing (key timing) | Yes | Yes |
+| Import CSV or Excel | Yes, the user picks or drops the file | Yes, and Excel isn't needed |
+| Save to a database | Only a private one inside that browser. Not shared, and clearing browser data can erase it | **Yes, a real one** |
+| Brother b-PAC printing | Only through Brother's browser extension | **Yes** |
+| DYMO | DYMO's own local service | Yes, as now |
+| Avery sheets | Yes, the print dialog appears | Yes, without the dialog |
+| Printer status and queue | No | Yes |
+| Alarm sound | After the first click on the page | Yes |
+| Keep sign-ins encrypted | Not safely | Yes |
+| Write backups to a folder | Awkward | Yes |
+| Own window and taskbar icon | Yes, installed as an app from Edge or Chrome | Yes |
+
+### Three ways to print to the Brother from a browser
+
+| | How | For | Against |
+|---|---|---|---|
+| **A. Print helper (recommended)** | A small Windows program on the printer's PC runs b-PAC, as ATS does now | Keeps your `.lbx` designs, the barcode fit check, previews and printer checks. Nobody installs a browser extension | One more program to install on PCs with a printer |
+| **B. Brother's browser extension** | Brother's Chrome, Edge and Firefox extension lets page script use b-PAC | Official, no helper to write | Windows only. b-PAC *and* an extension on each PC. A browser update or policy can break it. Whether the fit check works through it is untested |
+| **C. Talk to the printer directly** | Send Brother's raster commands over USB or Wi-Fi | No b-PAC, not tied to Windows | Labels must be redrawn in our own code; `.lbx` designs are lost |
+
+Brother lists the PT-E550W as supported by b-PAC 3.2 to 3.4, in 32-bit and
+64-bit, and Windows 11 from version 3.4.003. The SDK's bitness has to match the
+program's. Today's 32-bit relaunch goes away once the right SDK is installed.
+
+**A is the pick, with B as the fallback** if the helper can't be installed.
+
+## The options
+
+### Option 1: Keep PowerShell, swap CSV for SQLite
+
+- **Good:** the smallest change; fixes unsafe saves and slow starts; staff see
+  no difference.
+- **Bad:** touches about 130 read and write places in code you want to leave.
+  No browser, and the same freezes and limits.
+- **Pick it if** a rewrite is off the table.
+
+### Option 2: C# program, browser screens, SQL database (recommended)
+
+- **Good:** all four things you asked for. PowerShell already runs on .NET, so
+  b-PAC, DPAPI, spooler and Google code translate closely, and ATS already
+  contains C#. Mistakes are caught when it's built. One `.exe`, nothing else to
+  install. Most tests can run anywhere.
+- **Bad:** a real rewrite. A new `.exe` may need approval from whoever manages
+  the PCs. Changes need a build step instead of editing a script.
+
+### Option 3: Python program, browser screens, SQL database
+
+- **Good:** easy to read; the enrollment stick is already Python; b-PAC works
+  through `pywin32`.
+- **Bad:** packaging and updating Python on Windows PCs is fiddly, it's looser
+  about mistakes, and none of the existing C# or .NET code carries over.
+- **Pick it if** whoever maintains this knows Python and not C#.
+
+### Option 4: Electron or Node (JavaScript throughout)
+
+- **Good:** one language for screens and logic.
+- **Bad:** b-PAC, DPAPI and the spooler need third-party bridges. Larger
+  installs, and many outside packages to keep patched.
+
+### Option 5: A pure web page, no program behind it
+
+- **Good:** nothing to install.
+- **Bad:** no shared database, no printer status, printing only through the
+  extension. **It doesn't meet the need.**
+
+### Option 6: Cloud-hosted (Google Cloud and similar)
+
+- **Good:** works from anywhere, managed backups, nothing to run on site.
+- **Bad:** student records in a new hosted system need a privacy review and
+  probably a district agreement. Running cost. Stops when the internet does.
+  Still needs the print helper.
+- Option 2 can move here later without a rewrite.
+
+### Option 7: An existing product (Snipe-IT and similar)
+
+- **Good:** someone else maintains it. Snipe-IT is free, open source and has an
+  API.
+- **Bad:** I found no evidence that it covers your Brother labels, Jamf,
+  SolarWinds, the front office loaner desk or bulk swap days, so those would be
+  custom work around it.
+- Worth an hour's look before committing to a rewrite.
+
+### Side by side
+
+| | 1 PS + SQLite | **2 C#** | 3 Python | 4 Electron | 5 Page only | 6 Cloud | 7 Product |
+|---|---|---|---|---|---|---|---|
+| Safe database | Yes | **Yes** | Yes | Yes | No | Yes | Yes |
+| Browser | No | **Yes** | Yes | In a wrapper | Yes | Yes | Yes |
+| b-PAC printing | Yes | **Yes** | Yes | With a bridge | Extension | With helper | Custom |
+| Reuses today's code | Most | **Some, and all the rules** | Rules | Rules | Rules | Rules | Little |
+| Easy to install | As now | **One exe** | Fiddly | Large | Nothing | Helper | Server |
+| Effort | Medium | **Large** | Large | Large | n/a | Large, plus approval | Medium, with gaps |
+
+## Decision 1: where the database lives
+
+This matters more than the language.
+
+### A. One hub for everyone (recommended)
+
+One computer runs ATS and holds the database. Every station, front office
+included, opens it in a browser.
+
+```
+  Tech station PC          Front office PC          Laptop at a cart
+  browser + print helper   browser + print helper   browser
+          \                       |                    /
+           \______________________|___________________/
+                                  | HTTPS, district network
+                         ATS hub: program + database
+                                  |
+                  Google, Jamf, SolarWinds, Gmail
+```
+
+- Everyone sees the same thing at once. **The Google Sheet sync goes away**,
+  with its passphrase, outbox and merge rules.
+- API sign-ins and backups are in one place, and an update happens once.
+- **Needs:** a computer that's always on (a district server or small virtual
+  machine, not a tech's PC), a name and an HTTPS certificate, and the district
+  network reachable from each building.
+- **If the hub or network is down, every station stops.** Plan for it with a
+  printed hand-out sheet, entered afterwards.
+
+### B. One database per PC
+
+- Works with no network and needs nothing from district IT.
+- **Keeps the Sheet sync**, which must be rewritten and stays the most delicate
+  part of the system.
+
+### Not an option: a database file on a shared drive
+
+SQLite's own documentation says its main multi-user mode doesn't work over a
+network drive. For the same reason, **the live database must never sit in a
+Google Drive or OneDrive folder**. Only finished backup copies go there.
+
+### SQLite or a database server?
+
+**Start with SQLite.** It's a full SQL database in one file, with nothing to
+administer. A handful of stations and thousands of devices is well within its
+range, because only the hub program opens the file. Move to PostgreSQL or SQL
+Server only if district IT requires it or ATS outgrows one machine.
+
+### The student data rule
+
+PLANS.md says student data stays in the district's Google. The records already
+sit on station PCs, but a hub would be the main copy of student names and IDs.
+**That needs a deliberate yes from whoever owns that rule**, and the wording in
+PLANS.md changed to match.
+
+## The recommended design
+
+| Piece | Choice | Why |
+|---|---|---|
+| Language | C# on .NET 10 | Closest to today's code. Supported until 14 November 2028; the next long-term version is a routine upgrade |
+| Server | ASP.NET Core, in one `.exe` | Web pages, API and background jobs together |
+| Database | SQLite, plain SQL migrations | Easy to read, back up and move |
+| Screens | TypeScript and React | Fast scan box, long lists, keyboard shortcuts |
+| Live updates | SignalR | The list changes on every screen as it happens |
+| Printing | A print helper in the Windows tray | b-PAC, DYMO, Avery, printer status |
+| Excel files | A .NET library | Excel no longer needed |
+| Tests | xUnit, plus Playwright for screens | Run on GitHub for every change |
+
+```
+ src\
+   Ats.Core\      the rules: hand-out, check-in, loans, repairs. No screens, no files
+   Ats.Data\      the database: migrations, queries, the CSV importer
+   Ats.Google\ Ats.Jamf\ Ats.SolarWinds\
+   Ats.Hub\       web server, API, sign-in, background jobs
+   Ats.Print\     the print helper (Windows only)
+   web\           the screens
+ tests\
+```
+
+Design rules:
+
+1. **Every rule lives once, in `Ats.Core`.** Screens ask; they never decide.
+2. **One action is one transaction:** the change, its history row and the
+   messages owed to Google, Jamf and SolarWinds save together or not at all.
+3. **Outside services are never called during a scan.** They're queued and sent
+   in the background, so a slow Google never freezes the desk.
+4. **History is add-only**, enforced by the database.
+5. **The print helper calls the hub, not the other way round.** Chrome now asks
+   permission when a page contacts the user's own PC; this avoids it.
+6. **The helper runs as the signed-in user, not as a Windows service.** Printers
+   and b-PAC belong to the user's session.
+
+### A scan, start to finish
+
+1. The browser sends the scan, with key timing, to the hub.
+2. `Ats.Core` works out what it means and saves it in one transaction.
+3. Every open screen updates.
+4. The hub sends a print job to that PC's helper, which reports printed or why
+   not.
+5. The queue tells Google and the others.
+
+**Tagging keeps today's order:** the asset ID is reserved, the label prints, and
+only then is the tag saved. A failed print releases the ID. If the helper goes
+quiet mid-print, ATS asks whether the label came out instead of guessing.
+
+### Security
+
+- **Sign-in:** Google, limited to the district's domain and an allowed list,
+  with roles for IT, tech and front office checked by the hub. Google requires
+  HTTPS and a real name for this (not an IP address), except on `localhost`.
+- **Every request is checked**, because anything on the network can reach a hub.
+  The office PIN is replaced by roles.
+- **API secrets** stay encrypted on the hub and never reach a browser.
+- **The database file isn't encrypted by SQLite.** Use BitLocker on the hub and
+  encrypt backups before they go to Drive.
+- **Sign-ins can't be copied over.** Google, Jamf and SolarWinds are each signed
+  in again once.
+
+
+## The database
+
+A starting point covering the core records. It has been tried: the demo records
+in `demo\data\` were loaded into it, and the current tags and holders matched a
+separate replay of the CSV files. That's 55 history rows, not your real data.
+
+```sql
+-- One row per physical device. The serial is the identity; the asset tag can change.
+CREATE TABLE building (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  student_ou TEXT, loaner_ou TEXT, jamf_building TEXT, solarwinds_site TEXT
+) STRICT;
+
+CREATE TABLE device (
+  id INTEGER PRIMARY KEY,
+  serial TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  type TEXT NOT NULL DEFAULT 'Chromebook',
+  building_id INTEGER REFERENCES building(id),
+  condition TEXT NOT NULL DEFAULT 'InService'
+    CHECK (condition IN ('InService','Broken','InRepair','NotCollected','Decommissioned','Lost','Stolen')),
+  condition_note TEXT NOT NULL DEFAULT '',
+  is_loaner INTEGER NOT NULL DEFAULT 0 CHECK (is_loaner IN (0,1))
+) STRICT;
+
+-- Students and staff. Rows are deactivated, never deleted, so history keeps its names.
+CREATE TABLE person (
+  id INTEGER PRIMARY KEY,
+  kind TEXT NOT NULL CHECK (kind IN ('student','staff')),
+  external_id TEXT NOT NULL UNIQUE COLLATE NOCASE,   -- student ID, or staff email
+  name TEXT NOT NULL,
+  grade TEXT, homeroom TEXT, email TEXT, ou TEXT,
+  building_id INTEGER REFERENCES building(id),
+  active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0,1))
+) STRICT;
+
+-- The pool of asset IDs, in printing order.
+CREATE TABLE asset_id (
+  asset_id TEXT PRIMARY KEY COLLATE NOCASE,
+  pool_order INTEGER                                  -- NULL: not from the pool
+) STRICT;
+
+-- Which tag is on which device, over time. ended_at NULL = current.
+CREATE TABLE tag (
+  id INTEGER PRIMARY KEY,
+  asset_id TEXT NOT NULL REFERENCES asset_id(asset_id),
+  device_id INTEGER NOT NULL REFERENCES device(id),
+  started_at TEXT NOT NULL, ended_at TEXT, end_reason TEXT
+) STRICT;
+CREATE UNIQUE INDEX one_device_per_tag ON tag(asset_id)  WHERE ended_at IS NULL;
+CREATE UNIQUE INDEX one_tag_per_device ON tag(device_id) WHERE ended_at IS NULL;
+
+-- Who has which device, over time. kind 'loan' = a loaner, beside their own device.
+CREATE TABLE checkout (
+  id INTEGER PRIMARY KEY,
+  device_id INTEGER NOT NULL REFERENCES device(id),
+  person_id INTEGER NOT NULL REFERENCES person(id),
+  kind TEXT NOT NULL CHECK (kind IN ('assigned','loan')),
+  one_per_person INTEGER NOT NULL CHECK (one_per_person IN (0,1)), -- 1 students, 0 staff
+  started_at TEXT NOT NULL, due_at TEXT,
+  ended_at TEXT, end_reason TEXT
+) STRICT;
+CREATE UNIQUE INDEX one_holder_per_device ON checkout(device_id) WHERE ended_at IS NULL;
+CREATE UNIQUE INDEX one_device_per_student ON checkout(person_id, kind)
+  WHERE ended_at IS NULL AND one_per_person = 1;
+
+-- Every action, forever. Written in the same transaction as the change itself.
+CREATE TABLE event (
+  id TEXT PRIMARY KEY,                                -- UUID made where it happened
+  at TEXT NOT NULL,
+  station TEXT NOT NULL, operator TEXT NOT NULL,
+  action TEXT NOT NULL,
+  device_id INTEGER REFERENCES device(id),
+  person_id INTEGER REFERENCES person(id),
+  note TEXT NOT NULL DEFAULT '',
+  data TEXT CHECK (data IS NULL OR json_valid(data)),
+  undoes TEXT REFERENCES event(id)
+) STRICT;
+CREATE INDEX event_device ON event(device_id, at);
+CREATE INDEX event_person ON event(person_id, at);
+CREATE TRIGGER event_no_update BEFORE UPDATE ON event BEGIN SELECT RAISE(ABORT,'events are add-only'); END;
+CREATE TRIGGER event_no_delete BEFORE DELETE ON event BEGIN SELECT RAISE(ABORT,'events are add-only'); END;
+
+-- Work for Google, Jamf, SolarWinds and Gmail, queued in the same transaction.
+CREATE TABLE outbox (
+  id INTEGER PRIMARY KEY,
+  event_id TEXT NOT NULL REFERENCES event(id),
+  target TEXT NOT NULL CHECK (target IN ('google','jamf','solarwinds','email')),
+  payload TEXT NOT NULL CHECK (json_valid(payload)),
+  state TEXT NOT NULL DEFAULT 'waiting' CHECK (state IN ('waiting','sent','failed')),
+  tries INTEGER NOT NULL DEFAULT 0, next_try_at TEXT, last_error TEXT,
+  UNIQUE (event_id, target)
+) STRICT;
+
+-- Every line of every old CSV, exactly as it was.
+CREATE TABLE legacy_row (
+  file TEXT NOT NULL, line INTEGER NOT NULL, raw TEXT NOT NULL,
+  problem TEXT,                                       -- why it could not be applied
+  PRIMARY KEY (file, line)
+) STRICT;
+```
+
+What the database now refuses by itself, whatever the code does: a tag on two
+devices, two tags on one device, a device held by two people, a second assigned
+device for a student, and any edit to history. A loaner beside a student's own
+device is allowed, and staff can hold several devices.
+
+### Where each file goes
+
+| Today | Becomes |
+|---|---|
+| `asset_ids.csv` | `asset_id` |
+| `assignments.csv` | `tag`, plus events for reprints and voids |
+| `issues.csv`, `return-reasons.csv` | `checkout`, plus events |
+| `loans.csv` | `checkout` with kind `loan` |
+| `loaner-pool.csv` | `device.is_loaner`, plus events |
+| `device-status.csv`, `device-types.csv` | `device`, plus events |
+| `missing.csv` | a `missing` table: a missing device stays assigned, so it isn't a condition |
+| `device-places.csv`, `device-staging.csv` | `device.building_id`, plus events |
+| `students.csv`, `staff.csv` | `person` |
+| `schools.csv`, `solarwinds-sites.csv` | `building`, and a `building_ou` table for grade OUs |
+| `carts.csv`, `cart-log.csv`, `cart-audits.csv` | `cart`, `cart_slot`, `cart_audit` |
+| `repairs.csv` | `repair` (one row each), plus events |
+| `maintenance.csv`, `maintenance-tickets.csv` | `maintenance`, with the ticket as a column |
+| `audits\`, `collections\`, `recycle\` | a header table and a row table for each |
+| `old-list.csv`, `imports.csv`, `import-followups.csv` | `import_batch`, `import_row` |
+| `google-devices.csv`, `jamf-devices.csv`, `recent-users.csv`, `signin-history.csv` | cache tables, read again rather than migrated (except sign-in history, which can't be) |
+| `google-pending.csv`, `solarwinds-pending.csv` | `outbox` |
+| `google-changes.csv`, `jamf-changes.csv`, `solarwinds-changes.csv`, `email-log.csv` | one `sync_log` table |
+| `no-device.csv`, `google-exceptions.csv`, `records-reviewed.txt` | small tables of their own |
+| `config.json`, `email-settings.csv` | a `setting` table; printer and label choices stay with each PC |
+| `sheet-*` files, `office-devices.csv` | gone with a hub |
+
+### Moving the records across
+
+The importer only reads the CSV files. It never changes them, and it can be run
+again from scratch as often as needed.
+
+1. Work from a copy taken by **Back up now**, from the station with the fullest
+   records, after a last Sheet sync.
+2. Store **every line of every file untouched** in `legacy_row`.
+3. Replay the logs in the order they apply, not only by time: merged Sheet rows
+   and PC clocks can be out of order.
+4. A row that breaks a rule is **listed, never dropped or guessed at**.
+5. Compare with ATS and print a report. **It must match before anyone relies
+   on it:**
+   - every current tag, serial by serial;
+   - every current holder, loan and open repair;
+   - each device's condition, cart slot and building;
+   - row counts per file, and history for a sample of devices.
+
+Expect some problem rows. The record check and the CND clean-up in PLANS.md
+already show a few. Settle those in ATS first, where the tools exist.
+
+### Backups
+
+- SQLite's own backup command makes a safe copy while ATS is running. Copying
+  the live file by hand doesn't.
+- Keep today's schedule: every 10 minutes when something changed, daily copies
+  for 90 days, one place off the machine.
+- **Test a restore** before go-live, and once a term.
+- A nightly CSV export of every table keeps the records readable without ATS.
+
+## The phases
+
+Each phase ends in something you can check, and you can stop after any of them.
+ATS stays the live system until phase 6.
+
+### Phase 0: Decide and prove the risky parts
+
+- Settle the [decisions](#decisions-needed).
+- **Print test:** a tiny C# program prints one real label on the PT-E550W from
+  `SVSU-24mm.lbx`, and reads the barcode positions back for the fit check.
+- **Install test:** run that unsigned `.exe` on a managed tech PC and a front
+  office PC.
+- **Done when** a real label scans and the program is allowed to run.
+  **If either fails, stop and rethink** before anything bigger is written.
+
+### Phase 1: Database and importer
+
+- The full schema, the importer and the comparison report.
+- **Done when** your real records import and every comparison matches.
+- **Useful by itself:** you can query the records and find mismatches.
+
+### Phase 2: The rules
+
+- Move hand-out, check-in, swap, undo, tagging, loans, repairs, conditions, the
+  duplicate guard and the record check into `Ats.Core`.
+- Turn today's test suites into the checklist; each check becomes a test.
+- **Done when** every rule in those suites passes on made-up data.
+
+### Phase 3: The main screen and printing
+
+- Sign-in, scan box, banners, the device list, Hand out, Check in, Tag, bulk
+  modes, the print helper, label setup and previews.
+- **Done when** a tech can run a practice hand-out day on a copy of the records.
+
+### Phase 4: Google, Jamf, SolarWinds and email
+
+- Look-ups first, then writes, each behind its own switch.
+- **Only one system may write to the outside services.** Until go-live that's
+  ATS; the new one only logs what it *would* send, to compare.
+- **Done when** a week of "would send" matches what ATS sent.
+
+### Phase 5: Everything else
+
+- Front office desk, loaners, repairs, missing, carts, audits, collection day,
+  recycling, batch actions, reports, imports, buildings.
+- Go through every menu item in ATS: **keep, change or drop**. Dropping unused
+  ones is the cheapest work in the project.
+- **Done when** every kept item has been used on real-shaped data.
+
+### Phase 6: Trial and go-live
+
+1. **Shadow:** the new system re-imports ATS's records nightly. Staff try it;
+   nothing they do counts.
+2. **Pick a quiet week.** Not the start of the year, a collection, or a swap.
+3. **Switch every station that shares records on the same day.** Two live
+   systems on one set of records would disagree within the hour.
+4. ATS stays installed, read-only.
+5. **The way back:** a tested export writes the new records in ATS's CSV format.
+   Rehearse it before go-live. Without it there's no real way back.
+6. After a month without needing it, retire ATS and archive its `data\`.
+
+### Size of each phase
+
+| Phase | Size | Mostly limited by |
+|---|---|---|
+| 0 Prove it | Small | Your printer and PC policies |
+| 1 Database, importer | Medium | Problem rows in the real records |
+| 2 Rules | Large | Getting every exception right |
+| 3 Main screen, printing | Large | Testing with a scanner and printer |
+| 4 Integrations | Medium | A week of comparison |
+| 5 Everything else | **Largest** | How much you choose to keep |
+| 6 Trial, go-live | Small to build | Calendar: a quiet week, then a month |
+
+## Risks
+
+| Risk | What to do |
+|---|---|
+| b-PAC misbehaves from the new program | Phase 0, before anything else |
+| The `.exe` is blocked on district PCs | Phase 0. Ask IT about code signing or an allow rule |
+| Rules lost in the rewrite | The 70 test suites and README.md are the specification |
+| A rewrite that never finishes | Phases that stand alone; new features in ATS limited to fixes once phase 2 starts |
+| Hub or network down | A server that's looked after, a tested restore, a paper fallback |
+| One person knows the system | Ordinary tools, tests on every change, DEV.md kept current |
+| Student data on a networked server | HTTPS, sign-in, roles, encrypted backups, a deliberate decision |
+| Staff dislike the change | Same words, colours, shortcuts and command barcodes |
+
+## Effect on PLANS.md
+
+| Item | Suggestion |
+|---|---|
+| **One building per station** | **Wait for Decision 1.** With a hub it becomes a `building_id` column and a filter. The folders, a Sheet per building, moving records between folders and switching would all be thrown away. If the front office can't wait, do only the "show this building" filters in ATS |
+| Performance review | Fix what hurts daily. Start-up replay and freezes go away with the move |
+| CND clean-up | Do it now, in ATS |
+| Preferred-name labels, Pico | Do them now; both are small |
+| Temp loaner | Decide the rules now, build it once |
+| Automatic setup for a new building | Becomes adding a row |
+
+## Decisions needed
+
+1. **One hub, or a database per PC?** Recommended: a hub.
+2. **If a hub, which machine, and who looks after it?** This needs district IT.
+3. **May the main copy of student records live on a district server?**
+4. **C#, or Python** because of who will maintain it? Recommended: C#.
+5. **Pause the building work in ATS** until 1 is settled? Recommended: yes.
+6. **Can new programs be installed** on the tech and front office PCs?
+
+Phase 0's print and install tests don't depend on any of these.
+
+## What was checked, and what wasn't
+
+**Checked:** the code counts above; the schema and its rules, on the demo
+records; that a .NET 10 web program with SQLite builds and runs, and also
+builds into a Windows `.exe` of about 100 MB.
+
+**Not checked:** that `.exe` running on Windows; printing from C#; your real
+records; district PC and network rules; Snipe-IT beyond a quick search.
+
+## Sources
+
+- Brother: [b-PAC operating environment](https://support.brother.com/g/s/es/dev/en/bpac/environment/index.html),
+  [b-PAC on the web](https://support.brother.com/g/s/es/dev/en/bpac/use/web/index.html),
+  [browser extension](https://chromewebstore.google.com/detail/brother-b-pac-extension/ilpghlfadkjifilabejhhijpfphfcfhb),
+  [raster command references](https://support.brother.com/g/s/es/dev/en/command/reference/index.html)
+- Microsoft: [.NET support policy](https://dotnet.microsoft.com/platform/support/policy/dotnet-core)
+- SQLite: [WAL mode](https://www.sqlite.org/wal.html),
+  [SQLite over a network](https://sqlite.org/useovernet.html)
+- Chrome: [local network access prompt](https://developer.chrome.com/blog/local-network-access)
+- Google: [sign-in for web server apps](https://developers.google.com/identity/protocols/oauth2/web-server)
