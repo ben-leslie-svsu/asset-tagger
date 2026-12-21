@@ -779,6 +779,13 @@ function Sync-SharedSheet {
     try { $null = Update-OfficeDevices } catch { }
     try { $null = Sync-LoanerOuPool } catch { }
     $logs = Get-SheetLogFiles; $lists = Get-SheetListFiles
+    # A tab whose column names were never read (an older build sent rows into
+    # it before its header row) is merged whole again, by this file's columns:
+    # until then its rows were never read in. Done once: its Header is kept.
+    foreach ($tab in @($logs.Keys)) {
+        $t = $state.Tabs[$tab]
+        if ($t -and -not @($t.Header).Count -and @(Get-FileHeader $logs[$tab]).Count) { [void]$state.Tabs.Remove($tab) }
+    }
     $have = @(Get-SheetTabNames)
     $want = @(@($logs.Keys) + @($lists.Keys) + '_files', '_ats')
     $missing = @($want | Where-Object { $have -notcontains $_ })
@@ -808,8 +815,11 @@ function Sync-SharedSheet {
         if (-not $state.Tabs.ContainsKey($tab)) {
             $rows = @($newRows[[array]::IndexOf($newTabs, $tab)])
             if (-not $rows.Count -and $hdr.Count) { $top = @('Key', 'Station', 'Data', (Protect-SheetText (ConvertTo-LogLine $hdr))); Set-SheetValues $tab 'A1' @(, $top); $rows = @(, $top) }
+            # Row 1 is the header (Key, Station, Data, columns), unless rows were
+            # sent before it was written: then every row is a record.
+            $first = if ($rows.Count -and "$(@($rows[0])[0])" -ne 'Key') { 0 } else { 1 }
             $sheetKeys = @{}
-            for ($i = 1; $i -lt $rows.Count; $i++) { if ($rows[$i].Count) { $sheetKeys[[string]$rows[$i][0]] = $true } }
+            for ($i = $first; $i -lt $rows.Count; $i++) { if ($rows[$i].Count) { $sheetKeys[[string]$rows[$i][0]] = $true } }
             $localKeys = @{}; $send = @()
             $seen = @{}
             foreach ($l in @(Get-FileDataLines $path)) {
@@ -819,8 +829,9 @@ function Sync-SharedSheet {
             }
             for ($i = 0; $i -lt $send.Count; $i += 500) { Add-SheetValues $tab @($send[$i..([Math]::Min($i + 499, $send.Count - 1))]); $res.Out += [Math]::Min(500, $send.Count - $i) }
             Add-SheetKeys @($localKeys.Keys)
-            $th = if ($rows.Count) { @(Get-SheetTabColumns $rows[0]) } else { @() }
-            $got = Add-SheetRowsToFile $path $th @(if ($rows.Count -gt 1) { $rows[1..($rows.Count - 1)] })
+            $th = if ($rows.Count -and $first) { @(Get-SheetTabColumns $rows[0]) } else { @() }
+            if (-not @($th | Where-Object { "$_".Trim() }).Count) { $th = @(Get-FileHeader $path) }
+            $got = Add-SheetRowsToFile $path $th @(if ($rows.Count -gt $first) { $rows[$first..($rows.Count - 1)] })
             if ($got) { $res.In += $got; [void]$res.Tabs.Add($tab) }
             # Rows sent just now are read back below and skipped (their keys are
             # known): rows the other station adds meanwhile are never missed.
@@ -880,6 +891,8 @@ function Sync-SharedSheet {
         if (-not $rows.Count) { continue }
         if (-not @($t.Header).Count) { $t.Header = @(Get-SheetTabColumns @(Get-SheetValues $tab 'A1:D1' | Select-Object -First 1 | ForEach-Object { $_ })) }
         $t.Header = @(@($t.Header) | Where-Object { "$_".Trim() })
+        # No column names in the Sheet: this station's own (the same build).
+        if (-not $t.Header.Count) { $t.Header = @(@(Get-FileHeader $logs[$tab]) | Where-Object { "$_".Trim() }) }
         # The tab's columns can't be read yet: leave its rows for the next sync.
         if (-not $t.Header.Count) { continue }
         $got = Add-SheetRowsToFile $logs[$tab] @($t.Header) $rows
@@ -963,7 +976,7 @@ function Add-SheetRowsToFile([string]$Path, [string[]]$TabHeader, $Rows) {
     $add = @(); $keys = @()
     foreach ($r in @($Rows)) {
         $r = @($r)
-        if ($r.Count -lt 3 -or -not "$($r[0])") { continue }
+        if ($r.Count -lt 3 -or -not "$($r[0])" -or "$($r[0])" -eq 'Key') { continue }
         if ($set.Contains([string]$r[0])) { continue }
         # A row changed by hand (or damaged) is skipped and counted, not fatal.
         try { $line = Unprotect-SheetText ([string]$r[2]) } catch { $script:SheetStatus.Bad++; continue }

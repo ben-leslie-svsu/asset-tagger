@@ -273,6 +273,7 @@ $gets = @($script:SheetCalls | Where-Object { $_ -like 'Get *' })
 $inner = 0; foreach ($c in $gets) { if ($c -like '*values:batchGet*') { $inner += ([regex]::Matches($c, 'ranges=')).Count } }
 XCheck 'a quiet sync reads in a few calls, not one per tab' ($r9 -and ($gets.Count - $inner) -le 4) "$($gets.Count - $inner) $($script:SheetStatus.Error)"
 # Google says too many requests: wait, longer each time.
+$script:RealGoogle = ${function:Invoke-GoogleRequest}
 $script:Throw429 = $true
 function Invoke-GoogleRequest { param([string]$Method, [string]$Uri, $Body = $null, [string]$Token = '', [switch]$Json); throw 'Google said (429): The remote server returned an error: (429) Too Many Requests.' }
 $null = Invoke-SheetSync -Quiet
@@ -280,6 +281,25 @@ XCheck 'too many requests: waits 2 minutes, says so' ($script:SheetStatus.HoldMi
 $null = Invoke-SheetSync -Quiet
 XCheck '  then 4 minutes' ($script:SheetStatus.HoldMinutes -eq 4)
 $script:SheetStatus.HoldUntil = $null; $script:SheetStatus.HoldMinutes = 0
+
+# A tab an older build filled with no header row: rows from row 1, and this
+# station never learned the columns. It is merged whole again, by the file's.
+$cfg['SharedSheetSync'] = $true; $cfg['SharedSheetId'] = 'SHEET-TEST-0123456789abcdef'
+function Invoke-GoogleRequest { param([string]$Method, [string]$Uri, $Body = $null, [string]$Token = '', [switch]$Json); & $script:RealGoogle @PSBoundParameters }
+$lp1 = '"ZZ-7701","SN-ZZ7701","Added","","2026-12-18T12:00:00Z","tech@staff.example.test",""'
+$lp2 = '"ZZ-7702","SN-ZZ7702","Added","","2026-12-18T12:00:01Z","tech@staff.example.test",""'
+if (-not (Test-Path -LiteralPath $script:LoanerPoolPath)) { Set-Content -LiteralPath $script:LoanerPoolPath -Value 'AssetID,Serial,Action,School,TimestampUtc,Operator,Notes' -Encoding UTF8 }
+$script:Tabs['loaner-pool'] = New-Object System.Collections.ArrayList
+foreach ($l in $lp1, $lp2) { [void]$script:Tabs['loaner-pool'].Add([string[]]@((Get-SheetKey $l 1), 'OTHER-1', (Protect-SheetText $l))) }
+$st = Read-SheetState; $st.Tabs['loaner-pool'] = @{ Cursor = 1; Header = @() }; Save-SheetState $st
+$script:SheetStatus.HoldUntil = $null
+$r10 = Invoke-SheetSync -Quiet
+$pool = @(Get-FileDataLines $script:LoanerPoolPath)
+XCheck 'headerless tab: rows from row 1 are read in' ($r10 -and @($pool | Where-Object { $_ -like '*ZZ-7701*' }).Count -eq 1 -and @($pool | Where-Object { $_ -like '*ZZ-7702*' }).Count -eq 1) "ok=$([bool]$r10) in=$($r10.In) tabs=$(@($r10.Tabs) -join ',') err=$($script:SheetStatus.Error) where=$($script:SheetStatus.Where -replace '\s+',' ') pool=$($pool.Count) sheet=$($script:Tabs['loaner-pool'].Count)"
+XCheck '  and the loaner pool has them' ($script:LoanerPool.ContainsKey('ZZ-7701') -and $script:LoanerPool.ContainsKey('ZZ-7702'))
+XCheck '  the columns are kept, so it happens once' (@((Read-SheetState).Tabs['loaner-pool'].Header).Count -gt 3)
+$r11 = Invoke-SheetSync -Quiet
+XCheck '  a second sync adds nothing' ($r11 -and @(@(Get-FileDataLines $script:LoanerPoolPath) | Where-Object { $_ -like '*ZZ-770*' }).Count -eq 2)
 
 # Only what came in is read again.
 Update-AfterSheetSync -Tabs @('issues', 'students')
