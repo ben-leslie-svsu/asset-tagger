@@ -26,7 +26,7 @@ public sealed class TagTests : IDisposable
 
     [Theory]
     [InlineData("31001", "ASSET TAG SCANNED")] [InlineData("5CND1001X", "ALREADY TAGGED")] [InlineData("SN:5cnd1001x", "ALREADY TAGGED")] [InlineData("31015", "ASSET TAG, NOT A SERIAL")] [InlineData("1000001", "STUDENT CARD")]
-    [InlineData("1999999", "UNKNOWN STUDENT")] [InlineData("ABCD12345", "WRONG BARCODE")] [InlineData("CN#D", "NOT A SERIAL NUMBER")] [InlineData("31010", "REPORTED LOST 31010")] [InlineData("5CND9999X", "NOT TAGGED")]
+    [InlineData("1999999", "UNKNOWN STUDENT")] [InlineData("ABCD12345", "WRONG BARCODE")] [InlineData("CN#D", "NOT A SERIAL NUMBER")] [InlineData("31010", "REPORTED LOST 31010")] [InlineData("5CND9999X", "ON THE OLD LIST")]
     public void Anything_else_uses_no_id(string scan, string says) => Unchanged(() => { _r.Scan(scan); Assert.Equal(says, _r.Main); });
 
     [Fact]

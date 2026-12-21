@@ -56,6 +56,14 @@ public static class Database
         }
     }
 
+    /// <summary>One whole row, by column name, or null.</summary>
+    public static Dictionary<string, object?>? Record(this SqliteConnection cn, string sql, params object?[] args)
+    {
+        using var cmd = Command(cn, sql, args);
+        using var rd = cmd.ExecuteReader();
+        return rd.Read() ? Enumerable.Range(0, rd.FieldCount).ToDictionary(rd.GetName, i => rd.IsDBNull(i) ? null : rd.GetValue(i)) : null;
+    }
+
     /// <summary>Parameters are ?1, ?2... in the order given.</summary>
     static SqliteCommand Command(SqliteConnection cn, string sql, object?[] args)
     {

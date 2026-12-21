@@ -28,7 +28,7 @@ public sealed class HubTests : IAsyncLifetime
     public async Task A_scan_sends_back_the_rows_it_changed()
     {
         var all = await Open(); var me = (Web.SessionHeader, all.GetProperty("session").GetString()!);
-        Assert.Equal(17, all.GetProperty("rows").GetArrayLength());
+        Assert.Equal(19, all.GetProperty("rows").GetArrayLength());
         await Send(HttpMethod.Post, "api/scan", new { text = "1000006", typed = false }, me);
         var r = await (await Send(HttpMethod.Post, "api/scan", new { text = "31003", typed = false }, me)).Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("HANDED OUT 31003", r.GetProperty("state").GetProperty("banner").GetProperty("main").GetString());

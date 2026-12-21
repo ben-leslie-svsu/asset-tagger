@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Ats.Data;
 
 namespace Ats.Core;
@@ -35,15 +36,21 @@ public sealed partial class Station
         }
         if (d.Holder != null) CheckInStep(c, d, $"handed to {p}");
         if (handBack) ConditionStep(c, d, "InService", $"handed back to {p}");
-        c.Insert("checkout", ("key", c.Id), ("device_id", d.Id), ("person_id", p.Id), ("kind", "assigned"), ("one_per_person", p.Staff ? 0 : 1), ("started_at", c.At), ("started_by", Operator), ("note", note));
-        c.Set("device", d.Id, ("returned", 0), ("flag_note", null));
-        c.Log("handout.issued", d, p.Id, note, d.Asset, main: true);
+        HandOutStep(c, p, d, note, main: true);
         c.Commit();
 
         var before = owned.Count == 0 ? "" : bulk ? $"{Names(owned)} {(owned.Count == 1 ? "is" : "are")} checked off {p.Name} and marked not collected. " : $"Checked in {Names(owned)} from {p.Name}. ";
         if (d.Holder != null) before += $"Checked in {d.Asset} from {d.Holder}. ";
         var also = p.Staff && DevicesOf(p).Where(x => x.Id != d.Id).ToList() is { Count: > 0 } more ? $" They also have {Names(more)}." : "";
-        return new($"HANDED OUT {d.Asset}", $"{before}{d.Tagged} is handed out to {p}.{also}{(handBack ? " It was Not collected from them; it no longer is." : "")}", "ok", c.Id);
+        var again = RepeatText(d.Id, p.Id);
+        return new($"HANDED OUT {d.Asset}", $"{before}{d.Tagged} is handed out to {p}.{also}{(handBack ? " It was Not collected from them; it no longer is." : "")}{again}", again == "" ? "ok" : "warn", c.Id);
+    }
+
+    void HandOutStep(Change c, Person p, Device d, string note, bool main = false)
+    {
+        c.Insert("checkout", ("key", c.NewKey()), ("device_id", d.Id), ("person_id", p.Id), ("kind", "assigned"), ("one_per_person", p.Staff ? 0 : 1), ("started_at", c.At), ("started_by", Operator), ("note", note));
+        c.Set("device", d.Id, ("returned", 0), ("flag_note", null));
+        c.Log("handout.issued", d, p.Id, note, d.Asset, main);
     }
 
     /// <summary>Their own old device, not collected yet after a bulk swap: they are keeping it after all.</summary>
@@ -64,14 +71,13 @@ public sealed partial class Station
         return d.Condition switch
         {
             "Decommissioned" => $"{d.Asset} is decommissioned{why}. It can't be handed out.",
+            "InRepair" when OpenRepair(d) is { State: "Ready", PersonId: not null } r => $"{d.Asset} is back from repair and kept for {r.Who}. Give it back (on its panel) hands it to them.",
             "InRepair" => $"{d.Asset} is in repair{why}. It can't be handed out until it comes back.",
-            "Stolen" or "Lost" => $"{d.Asset} was reported {LostOrStolen(d)}{why}. It can't be handed out.",
+            "Stolen" or "Lost" => $"{d.Asset} was reported {d.LostOrStolen}{why}. It can't be handed out.",
             "NotCollected" => $"{d.Asset} is not collected yet{why}. Scan it in Check in when it comes back, then it can be handed out.",
             _ => $"{d.Asset} is marked broken{why}. It can't be handed out until it is put back in service.",
         };
     }
-
-    public static string LostOrStolen(Device d) => d.Condition == "Lost" || d.ConditionNote.StartsWith("Lost:", StringComparison.OrdinalIgnoreCase) ? "lost" : "stolen";
 
     public static string Names(IEnumerable<Device> devices) => string.Join(", ", devices.Select(d => d.Asset == "" ? d.Serial : d.Asset));
 
@@ -84,12 +90,13 @@ public sealed partial class Station
         if (d.Holder is not { Loan: false } h) throw new RefusedException($"{d.Asset} is not checked out to anyone. Nothing changed.");
         if (exceptionBy != "") note = $"EXCEPTION: returned by {exceptionBy}; checked out to {h}{(note == "" ? "" : $"; {note}")}";
         using var c = new Change(this, _cn);
-        CheckInStep(c, d, note);
+        CheckInStep(c, d, note, main: true);
         var repair = "";
-        foreach (var r in _cn.Rows("SELECT r.id, t.asset_id FROM repair r LEFT JOIN tag t ON t.device_id = r.device_id AND t.ended_at IS NULL WHERE r.loaner_device_id = ?1 AND r.closed_at IS NULL AND r.loaner_back = 0", d.Id).ToList())
+        if (RepairOfLoaner(d) is { } r)
         {
-            c.Set("repair", long.Parse(r[0]), ("loaner_back", 1));
-            repair = $" It was the loaner for {r[1]}'s repair.";
+            c.Set("repair", r.Id, ("loaner_back", 1));
+            c.Log("repair.loanerback", GetDevice(r.DeviceId), r.PersonId, "", d.Asset);
+            repair = $" It was the loaner for {r.Asset}'s repair.{(r.State == "Ready" ? $" {r.Asset} is repaired and kept for {r.Who}: Swap back hands it to them." : "")}";
         }
         c.Commit();
         return exceptionBy != ""
@@ -97,11 +104,11 @@ public sealed partial class Station
             : new($"CHECKED IN {d.Asset}", $"{d.Tagged} is checked in from {h} and is now a spare, ready to hand out again.{(d.Cart == "" ? "" : $" It belongs in {d.Cart}.")}{repair}", "ok", c.Id);
     }
 
-    void CheckInStep(Change c, Device d, string note)
+    void CheckInStep(Change c, Device d, string note, bool main = false)
     {
         EndCheckout(c, d.Holder!, "returned", note);
         c.Set("device", d.Id, ("returned", 1), ("flag_note", note.StartsWith("EXCEPTION:", StringComparison.Ordinal) ? note : null));
-        c.Log("handout.returned", d, d.Holder!.PersonId, note, d.Asset);
+        c.Log("handout.returned", d, d.Holder!.PersonId, note, d.Asset, main);
     }
 
     void EndCheckout(Change c, Holder h, string reason, string note) =>
@@ -132,10 +139,15 @@ public sealed partial class Station
         if (condition is not ("Broken" or "Decommissioned" or "InService")) throw new RefusedException($"'{condition}' can't be set here.");
         if (d.Holder != null) throw new RefusedException(d.Holder.Loan ? $"{d.Asset} is on loan to {d.Holder}. Check the loaner in first." : $"{d.Asset} is with {d.Holder}. Check it in first.");
         if (d.Condition == condition) throw new RefusedException(condition == "InService" ? $"{d.Asset} is already in service." : $"{d.Asset} is already marked {Words.Condition(condition).ToLowerInvariant()}.");
-        if (d.Condition == "InRepair" && _cn.Scalar("SELECT 1 FROM repair WHERE device_id = ?1 AND closed_at IS NULL", d.Id) != null)
-            throw new RefusedException($"{d.Asset} has an open repair, which has to be closed first. Repairs aren't in the new version yet.");
+        if (d.Condition == "InRepair" && d.RepairId != null) throw new RefusedException($"{d.Asset} has an open repair. Use Back from repair, which finishes it.");
         using var c = new Change(this, _cn);
-        ConditionStep(c, d, condition, note);
+        if (d.Gone && condition == "InService")
+        {
+            if (note.Trim() == "") note = "Recovered";
+            ConditionStep(c, d, condition, $"Recovered: {note.Trim()}");
+            MaintenanceStep(c, d, "Recovered", note);
+        }
+        else ConditionStep(c, d, condition, note);
         if (condition == "InService") c.Set("device", d.Id, ("returned", 1));
         c.Commit();
         var why = note.Trim() == "" ? "" : $" ({note.Trim()})";
@@ -143,57 +155,16 @@ public sealed partial class Station
         {
             "Broken" => new($"BROKEN {d.Asset}", $"{d.Tagged} is marked broken{why}. It won't be handed out until it is put back in service.", "warn", c.Id),
             "Decommissioned" => new($"DECOMMISSIONED {d.Asset}", $"{d.Tagged} is decommissioned{why}. It won't be handed out again. Its records are kept.", "warn", c.Id),
+            _ when d.Gone => new($"RECOVERED {d.Asset}", $"{d.Tagged} is back in service as a spare{why}. Check it over before handing it out.", "ok", c.Id),
             _ when d.Condition == "NotCollected" => new($"COLLECTED {d.Asset}", $"{d.Tagged} is collected{(LastHandOut(d) is { } h ? $" from {h.Name} ({h.Key})" : "")} and is a spare now, ready to hand out{why}.", "ok", c.Id),
             _ => new($"BACK IN SERVICE {d.Asset}", $"{d.Tagged} is a spare again and can be handed out{why}.", "ok", c.Id),
         };
     }
 
-    void ConditionStep(Change c, Device d, string condition, string note)
+    void ConditionStep(Change c, Device d, string condition, string note, bool log = true)
     {
         c.Set("device", d.Id, ("condition", condition), ("condition_note", condition == "InService" ? "" : note.Trim()), ("condition_at", c.At), ("condition_by", Operator));
-        c.Log(condition == "InService" ? "condition.spare" : $"condition.{condition.ToLowerInvariant()}", d, null, note.Trim(), d.Asset);
-    }
-
-    /// <summary>A missing device turned up. "" when it wasn't missing.</summary>
-    public string MarkFound(Device d, string note)
-    {
-        var row = _cn.Rows("SELECT id, person_id FROM missing WHERE device_id = ?1 AND ended_at IS NULL", d.Id).FirstOrDefault();
-        if (row == null) return "";
-        using var c = new Change(this, _cn);
-        c.Set("missing", long.Parse(row[0]), ("ended_at", c.At), ("ended_by", Operator), ("end_note", note));
-        c.Log("missing.found", d, row[1] == "" ? null : long.Parse(row[1]), note, d.Asset);
-        c.Commit();
-        return $"{d.Asset} was marked missing since {Words.LocalTime(d.MissingSince)}, and is found. ";
-    }
-
-    // ------------------------------------------------------------ loaners
-
-    public Result Lend(Person p, Device device, string note = "")
-    {
-        var d = NeedTag(GetDevice(device.Id));
-        if (!d.Loaner) throw new RefusedException($"{d.Asset} is not a loaner.");
-        if (d.Holder is { } h) throw new RefusedException(h.Loan ? $"{d.Asset} is already on loan to {h}, {Words.Due(h.Due, Now)}. Check it in first." : $"{d.Asset} is with {h}. Check it in first.");
-        if (!d.InService) throw new RefusedException($"{d.Asset} is {d.ConditionText}: it can't be lent.");
-        if (DevicesOf(p, loans: true) is [var has, ..]) throw new RefusedException($"{p} already has loaner {has.Asset}, {Words.Due(has.Holder!.Due, Now)}. Check it in first.");
-        using var c = new Change(this, _cn);
-        c.Insert("checkout", ("key", c.Id), ("device_id", d.Id), ("person_id", p.Id), ("kind", "loan"), ("one_per_person", p.Staff ? 0 : 1), ("started_at", c.At), ("started_by", Operator), ("note", note));
-        c.Log("loan.out", d, p.Id, note, d.Asset);
-        c.Commit();
-        var own = DevicesOf(p);
-        return new($"LOANED {d.Asset}", $"{d.Tagged} is lent to {p}, no due date.{(own.Count == 0 ? "" : $" They keep their own {Names(own)}.")}", "ok", c.Id);
-    }
-
-    public Result LoanBack(Device device, string note = "")
-    {
-        var d = GetDevice(device.Id);
-        if (d.Holder is not { Loan: true } h) throw new RefusedException($"{d.Asset} is not on loan.");
-        var late = h.Due != null && Words.Parse(h.Due) < Now;
-        using var c = new Change(this, _cn);
-        EndCheckout(c, h, "returned", note == "" && late ? "late" : note);
-        c.Log("loan.back", d, h.PersonId, note == "" && late ? "late" : note, d.Asset);
-        c.Commit();
-        var where = d.Loaner ? "and in the loaner pool again" : "(it was a one-time loaner, not in the pool)";
-        return new($"LOANER BACK {d.Asset}", $"{d.Tagged} is back from {h} {where}.{(late ? $" It was {Words.Due(h.Due, Now).Replace("OVERDUE", "overdue")}." : "")}", late ? "warn" : "ok", c.Id);
+        if (log) c.Log(condition == "InService" ? "condition.spare" : $"condition.{condition.ToLowerInvariant()}", d, null, note.Trim(), d.Asset);
     }
 
     // ------------------------------------------------------------ tagging
@@ -202,12 +173,14 @@ public sealed partial class Station
     /// Puts the next asset ID on a serial. Nothing prints yet, so the device is listed as needing a label. A serial
     /// known from before keeps what is known about it.
     /// </summary>
-    public Result Tag(string serial, string type = "", string building = "", string note = "")
+    /// <param name="checkedLabel">It is on an old list, and somebody has looked: it has no label yet.</param>
+    public Result Tag(string serial, string type = "", string building = "", string note = "", bool checkedLabel = false)
     {
         var known = BySerial(serial);
         if (known is { Asset: not "" }) throw new RefusedException($"{serial} is already assigned to {known.Asset}.");
-        if (known is { Condition: "Stolen" or "Lost" }) throw new RefusedException($"{serial} was reported {LostOrStolen(known)}. Keep it aside.");
-        if (WaitingSerial(serial)) throw new RefusedException($"{serial} is on the old list with no asset ID.");
+        if (known is { Condition: "Stolen" or "Lost" }) throw new RefusedException($"{serial} was reported {known.LostOrStolen}. Keep it aside.");
+        var old = OldBySerial(serial);
+        if (old != null && !checkedLabel) throw new RefusedException($"{serial} is on the old list with no asset ID.");
         var asset = NextId().Next;
         if (asset == "") throw new RefusedException("Every asset ID in the list is used. Import more asset IDs to continue.");
         if (type == "") type = Settings.DefaultDeviceType;
@@ -218,15 +191,16 @@ public sealed partial class Station
         c.Set("device", id, ("type", type), ("returned", 0), ("flag_note", null));
         if (place != null) c.Set("device", id, ("building_id", place));
         c.Insert("tag", ("asset_id", asset), ("device_id", id), ("started_at", c.At), ("started_by", Operator), ("note", note), ("label_needed", 1));
-        c.Log("tag.assigned", GetDevice(id), null, note, asset);
+        c.Log("tag.assigned", GetDevice(id), null, note, asset, main: true);
+        var gave = old == null ? "" : OldHandOutStep(c, GetDevice(id), old);
         c.Commit();
         TouchedIds.Add(asset);
 
         var d = GetDevice(id);
         var warn = "";
         if (!d.InService) warn += $" It is still marked {d.ConditionText}.";
-        if (d.Holder != null) warn += $" It is with {d.Holder}.";
-        return new(asset, $"Paired to {serial}. No label printed: it is on the Needs a label list.{(type == Settings.DefaultDeviceType ? "" : $" Recorded as {type}.")}{(building == "" ? "" : $" Set aside for {building}.")}{warn}", warn == "" ? "ok" : "warn", c.Id);
+        if (d.Holder != null && old == null) warn += $" It is with {d.Holder}.";
+        return new(asset, $"Paired to {serial}. No label printed: it is on the Needs a label list.{(type == Settings.DefaultDeviceType ? "" : $" Recorded as {type}.")}{(building == "" ? "" : $" Set aside for {building}.")}{gave}{warn}", warn == "" ? "ok" : "warn", c.Id);
     }
 
     /// <summary>Takes the asset ID off a device and puts it back in the list, at its place in the order.</summary>
@@ -242,6 +216,55 @@ public sealed partial class Station
         c.Commit();
         TouchedIds.Add(d.Asset);
         return new("UNTAGGED", $"{d.Asset} is available again; {d.Serial} can be scanned again.{(d.LabelNeeded ? "" : " Destroy its label if one was printed.")}{(d.Holder == null ? "" : $" It was handed out to {d.Holder}; it is now checked in.")}", "warn", c.Id);
+    }
+
+    /// <summary>
+    /// The asset ID was put on the wrong serial. The device it is really on takes over what belongs to it: who has it,
+    /// its condition, its place in a cart. The wrong serial has no tag again. (Get-ReassignPlan)
+    /// </summary>
+    public Result Reassign(Device device, string rawSerial)
+    {
+        var d = NeedTag(GetDevice(device.Id));
+        var serial = CheckNewSerial(d, rawSerial);
+        var known = BySerial(serial);
+        using var c = new Change(this, _cn);
+        var id = known?.Id ?? c.Insert("device", ("serial", serial), ("type", d.Type));
+        c.Set("tag", (long)_cn.Scalar("SELECT id FROM tag WHERE device_id = ?1 AND ended_at IS NULL", d.Id)!, ("ended_at", c.At), ("end_reason", $"reassigned to {serial}"), ("label_needed", 0));
+        c.Insert("tag", ("asset_id", d.Asset), ("device_id", id), ("started_at", c.At), ("started_by", Operator), ("note", $"reassigned from {d.Serial}"), ("label_needed", 1));
+        foreach (var table in new[] { "checkout", "missing" })
+            foreach (var r in _cn.Rows($"SELECT id FROM {table} WHERE device_id = ?1 AND ended_at IS NULL", d.Id).ToList()) c.Set(table, long.Parse(r[0]), ("device_id", id));
+        foreach (var r in _cn.Rows("SELECT id FROM repair WHERE device_id = ?1 AND closed_at IS NULL", d.Id).ToList()) c.Set("repair", long.Parse(r[0]), ("device_id", id));
+        if (_cn.Rows("SELECT cart_id, slot, since FROM cart_slot WHERE device_id = ?1", d.Id).FirstOrDefault() is { } slot)
+        {
+            c.Delete("cart_slot", d.Id);
+            c.Insert("cart_slot", ("device_id", id), ("cart_id", long.Parse(slot[0])), ("slot", slot[1] == "" ? null : long.Parse(slot[1])), ("since", slot[2]));
+        }
+        var row = _cn.Record("SELECT * FROM device WHERE id = ?1", d.Id)!;
+        string[] moves = ["building_id", "google_location", "google_ou", "returned", "flag_note", "is_loaner", "loaner_building_id", "loaner_note", "condition", "condition_note", "condition_at", "condition_by"];
+        c.Set("device", id, [("type", d.Type), .. moves.Select(m => (m, row[m]))]);
+        c.Set("device", d.Id, [.. moves.Select(m => (m, m switch { "condition" => (object?)"InService", "condition_note" => "", "returned" or "is_loaner" => 0L, _ => null }))]);
+        c.Log("tag.void", d, null, $"reassigned to {serial}", d.Asset, main: true);
+        c.Log("tag.assigned", GetDevice(id), null, $"reassigned from {d.Serial}", d.Asset);
+        c.Commit();
+        return new(d.Asset, $"{d.Asset} is on {serial} now (was {d.Serial}).{(d.Holder == null ? "" : $" It is still with {d.Holder}.")} {d.Serial} has no tag and can be scanned again. The label on the device shows the old serial: it is on the Needs a label list.", "ok", c.Id);
+    }
+
+    /// <summary>The serial an asset ID is to move to, checked. Refused when it can't.</summary>
+    public string CheckNewSerial(Device d, string rawSerial)
+    {
+        var serial = Words.CleanSerial(rawSerial, Settings);
+        if (serial == "") throw new RefusedException($"Scan the serial {d.Asset} should be on.");
+        if (serial.Equals(d.Serial, StringComparison.OrdinalIgnoreCase)) throw new RefusedException($"{d.Serial} is already the serial for {d.Asset}.");
+        if (ByAsset(serial) is not null || UnusedAsset(serial) != "") throw new RefusedException($"'{serial}' is an asset ID, not a serial number. Scan the S/N barcode on the device or its box.");
+        if (FindPerson(serial) is { } p) throw new RefusedException($"That is {p}'s card, not a serial number.");
+        if (!Regex.IsMatch(serial, Settings.SerialPattern)) throw new RefusedException($"'{serial}' does not look like a serial number. Check it is the S/N barcode, not the model number or UPC.");
+        if (BySerial(serial) is { } known)
+        {
+            if (known.Asset != "") throw new RefusedException($"{serial} is already tagged as {known.Asset}. A device can only have one asset ID: reassign or untag {known.Asset} first.");
+            if (known.Gone) throw new RefusedException($"{serial} was reported {known.LostOrStolen}. Keep it aside.");
+        }
+        if (OldBySerial(serial) != null) throw new RefusedException($"{serial} is waiting on the old list. Link it in Tag new devices, or take it off the old list first.");
+        return serial;
     }
 
     /// <summary>Somebody made its label another way.</summary>

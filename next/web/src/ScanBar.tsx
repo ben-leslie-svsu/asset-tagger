@@ -5,6 +5,7 @@ import { useTyping } from './typing';
 
 function prompt(s: State): string {
   if (s.lock) return 'Scans are locked: choose a button below';
+  if (s.hold?.kind === 'label') return `Now scan the serial of ${s.hold.name}`;
   if (s.mode === 'Tag') return 'Scan the serial number on the box';
   if (s.mode === 'CheckIn') return s.options.bulkReturn ? 'Bulk return: scan each device coming back' : s.hold ? `Now scan the student returning ${s.hold.name}` : 'Scan the device, then the student';
   return s.hold?.kind === 'person' ? `Now scan the device for ${s.hold.name}` : s.hold ? `Now scan the student for ${s.hold.name}` : 'Scan the student card, then the device';
@@ -76,7 +77,7 @@ function Hold({ hold, cancel }: { hold: NonNullable<State['hold']>; cancel: () =
   useEffect(() => { const t = setInterval(() => setLeft((s) => Math.max(0, s - 1)), 1000); return () => clearInterval(t); }, []);
   return (
     <div className="hold">
-      <span>{hold.kind === 'person' ? 'Waiting for a device' : 'Waiting for a student'}{hold.seconds > 0 && <time className={left <= 15 ? 'short' : ''}>{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</time>}</span>
+      <span>{hold.kind === 'person' ? 'Waiting for a device' : hold.kind === 'label' ? 'Waiting for its serial' : 'Waiting for a student'}{hold.seconds > 0 && <time className={left <= 15 ? 'short' : ''}>{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</time>}</span>
       <b>{hold.name}</b><small>{hold.detail}</small>
       <button onClick={cancel} aria-label={`Stop waiting for ${hold.name}`}>Cancel<kbd>Esc</kbd></button>
     </div>
@@ -89,6 +90,7 @@ function Options({ state, all, send }: { state: State; all: Everything; send: Se
   return (
     <div className="options">
       {state.mode === 'HandOut' && <Switch text="Bulk swap" hint="Check a student's old device off without asking, and mark it not collected" on={o.bulkSwap} set={(v) => set('bulkSwap', v)} />}
+      {state.mode === 'HandOut' && <Switch text="Loans due today" hint="A loaner lent now is due back at the end of the day. Off: no due date" on={o.loansDue} set={(v) => set('loansDue', v)} />}
       {state.mode === 'CheckIn' && <Switch text="Bulk return" hint="Check devices in without scanning the student" on={o.bulkReturn} set={(v) => set('bulkReturn', v)} />}
       {state.mode === 'Tag' && <Field text="Serial must contain" value={o.serialMustContain} set={(v) => set('serialMustContain', v)} />}
       {state.mode === 'Tag' && <Choice text="Type" value={o.tagType} from={all.types} set={(v) => set('tagType', v)} />}
@@ -110,6 +112,6 @@ function Field({ text, value, set }: { text: string; value: string; set: (v: str
   return <label className="field">{text}<input value={now} spellCheck={false} autoComplete="off" onChange={(e) => setNow(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); save(); document.getElementById('scan')?.focus(); } else if (e.key === 'Escape') setNow(value); }} /></label>;
 }
 
-function Choice({ text, value, from, set }: { text: string; value: string; from: string[]; set: (v: string) => void }) {
+export function Choice({ text, value, from, set }: { text: string; value: string; from: string[]; set: (v: string) => void }) {
   return <label className="field">{text}<select value={value} onChange={(e) => { set(e.target.value); document.getElementById('scan')?.focus(); }}>{from.map((f) => <option key={f} value={f}>{f || 'Not set'}</option>)}</select></label>;
 }

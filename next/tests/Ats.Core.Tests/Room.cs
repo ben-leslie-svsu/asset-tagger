@@ -69,10 +69,22 @@ sealed class Room : IDisposable
     public string Sub => Desk.Banner.Sub;
     public void Answer(string? value) { Assert.NotNull(Desk.Ask); Desk.Answer(Desk.Ask.Id, value); }
     public void Press(string text) { var i = Desk.Banner.Buttons.ToList().FindIndex(b => b.Text == text); Assert.True(i >= 0, $"No button '{text}' on {Main}"); Desk.Press(Desk.Banner.Id, i); }
+    /// <summary>Fills in the form on the screen and sends it.</summary>
+    public void Fill(params (string Name, string Value)[] values)
+    {
+        Assert.Equal("form", Desk.Ask?.Kind);
+        foreach (var (name, _) in values) Assert.Contains(Desk.Ask!.Fields!, f => f.Name == name);
+        var all = Desk.Ask!.Fields!.ToDictionary(f => f.Name, f => f.Value);
+        foreach (var (name, value) in values) all[name] = value;
+        Desk.Fill(Desk.Ask.Id, all, []);
+    }
+    public Room Do(string asset, string action) { Assert.Contains(Desk.DeviceActions(Device(asset)), a => a.Name == action); Desk.Do("d" + Device(asset).Id, action); return this; }
     public Device Device(string asset) => Station.Find(asset).Device ?? throw new InvalidOperationException($"{asset} is on nothing");
     public string Holder(string asset) => Device(asset).Holder?.PersonKey ?? "";
     /// <summary>Everything the records say now, apart from the history: the same before and after means nothing changed.</summary>
-    public string Everything() => string.Join('\n', Station.TaggedDevices().Select(d => $"{d.Asset}|{d.Serial}|{d.Status}|{d.Condition}|{d.ConditionNote}|{d.ConditionAt}|{d.Returned}|{d.Flag}|{d.Holder}|{d.Holder?.Since}|{d.LabelNeeded}").Append($"next {Station.NextId()}"));
+    public string Everything() => string.Join('\n', Station.TaggedDevices().Select(d => $"{d.Asset}|{d.Serial}|{d.Status}|{d.Condition}|{d.ConditionNote}|{d.ConditionAt}|{d.Returned}|{d.Flag}|{d.Holder}|{d.Holder?.Since}|{d.Holder?.Due}|{d.Holder?.Loan}|{d.LabelNeeded}|{d.Loaner}|{d.Type}|{d.Building}|{d.Cart}|{d.MissingSince}").Append($"next {Station.NextId()}")
+        .Concat(new[] { "repair", "missing", "maintenance", "cart_slot", "no_device", "old_list_waiting" }.SelectMany(Dump)));
+    IEnumerable<string> Dump(string table) { using var cn = Database.Open(Db); return [.. cn.Rows($"SELECT '{table}', * FROM {table} ORDER BY rowid").Select(r => string.Join('|', r))]; }
     public object? Sql(string sql, params object?[] args) { using var cn = Database.Open(Db); return cn.Scalar(sql, args); }
 
     public void Dispose() { Station.Dispose(); SqliteConnection.ClearAllPools(); Directory.Delete(_dir, true); }

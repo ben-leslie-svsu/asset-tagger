@@ -1,0 +1,119 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { detail, localTime, person, type Action, type Detail, type PersonDetail, type Repair, type Row } from './api';
+import type { Send } from './App';
+import { dot } from './DeviceList';
+
+interface Props { id: string; stamp: number; locked: boolean; send: Send; onOpen: (key: string) => void; onClose: () => void }
+
+function useDetail<T>(id: string, stamp: number, read: (id: string) => Promise<T>): T | null {
+  const [now, setNow] = useState<{ id: string; is: T } | null>(null);
+  useEffect(() => {
+    let current = true;
+    read(id.slice(1)).then((is) => { if (current) setNow({ id, is }); }).catch(() => {});
+    return () => { current = false; };
+  }, [id, stamp]);
+  return now?.id === id ? now.is : null;
+}
+
+function Frame({ title, sub, mono, onClose, children }: { title: string; sub: string; mono?: boolean; onClose: () => void; children: ReactNode }) {
+  return (
+    <aside className="panel" aria-label={`${title} ${sub}`}>
+      <div className="head"><div><h2 className={mono ? 'tag' : ''}>{title}</h2><p className="tag">{sub}</p></div><button onClick={onClose} aria-label="Close this panel">Close</button></div>
+      {children}
+    </aside>
+  );
+}
+
+function Actions({ of, actions, locked, send }: { of: string; actions: Action[]; locked: boolean; send: Send }) {
+  const [more, setMore] = useState(false);
+  useEffect(() => setMore(false), [of]);
+  const button = (a: Action) => <button key={a.name} className={a.main ? 'main' : ''} disabled={locked} onClick={() => { void send('do', { key: of, action: a.name }); document.getElementById('scan')?.focus(); }}>{a.text}</button>;
+  const first = actions.filter((a) => !a.more), rest = actions.filter((a) => a.more);
+  return (
+    <div className="buttons">
+      {first.map(button)}
+      {more && rest.map(button)}
+      {rest.length > 0 && <button aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'Less' : 'More'}</button>}
+    </div>
+  );
+}
+
+const About = ({ r }: { r: Repair }) => <><b>{r.problem}</b>{r.ticket && <>, ticket #{r.ticket}</>}{r.warranty && ', warranty'}</>;
+
+/** One device: what it is now, what can be done with it, and everything that happened to it. */
+export function DevicePanel({ id, stamp, locked, send, onOpen, onClose }: Props) {
+  const d = useDetail<Detail>(id, stamp, detail);
+  if (!d) return <aside className="panel" />;
+  return (
+    <Frame title={d.row.asset || 'No asset tag'} sub={d.row.serial} mono onClose={onClose}>
+      <p className="now"><i className={dot(d.row.status)} />{d.row.status}</p>
+      {d.holder && <p>{d.holder.loan ? 'Lent to' : 'With'} <button className="link" onClick={() => onOpen(d.holder!.key)}>{d.holder.name}</button> <span className="tag">{d.holder.id}</span><br /><small>since {localTime(d.holder.since)}{d.holder.loan && `, ${d.holder.due}`}</small></p>}
+      {d.missing && <p className="flagged">Missing since {localTime(d.missing)}. Any scan finds it.</p>}
+      {d.repair ? (
+        <p><About r={d.repair} />{d.repair.who && <><br />For {d.repair.who}{d.repair.loaner && <>, loaner <span className="tag">{d.repair.loaner}</span></>}</>}<br /><small>sent {localTime(d.repair.opened, true)}, {!d.repair.days ? 'today' : d.repair.days === 1 ? '1 day ago' : `${d.repair.days} days ago`}{d.repair.state === 'Ready' && '. Repaired, and kept for them'}</small></p>
+      ) : d.condition && <p>{d.condition}{d.conditionAt && <><br /><small>since {localTime(d.conditionAt)}</small></>}</p>}
+      {d.flag && <p className="flagged">{d.flag}</p>}
+      {d.label && <p className="needs">No label printed yet. Labels aren't in the new version yet.</p>}
+      <Actions of={id} actions={d.actions} locked={locked} send={send} />
+      <dl>
+        <dt>Type</dt><dd>{d.row.type}{d.loaner && ', loaner'}</dd>
+        {d.row.building && <><dt>School</dt><dd>{d.row.building}</dd></>}
+        {d.cart && <><dt>Cart</dt><dd>{d.cart}</dd></>}
+        {d.row.tagged && <><dt>Tagged</dt><dd>{localTime(d.row.tagged)}</dd></>}
+      </dl>
+      {d.maintenance.length > 0 && <>
+        <h3>Maintenance</h3>
+        <ol>{d.maintenance.map((m) => (
+          <li key={m.key}><span>{m.type}</span>{m.note && <q>{m.note}</q>}
+            <small>{localTime(m.at)}{m.by && `, ${m.by}`} <button className="link" disabled={locked} onClick={() => void send('do', { key: m.key, action: 'ticket' })}>{m.ticket ? `Ticket #${m.ticket}` : 'Add a ticket #'}</button></small></li>
+        ))}</ol>
+      </>}
+      <h3>History</h3>
+      <ol>
+        {d.timeline.map((t, i) => <li key={i} className={t.undone ? 'undone' : ''}><span>{t.text}{t.undone && <em> (undone)</em>}</span>{t.note && <q>{t.note}</q>}<small>{localTime(t.at)}{t.by && `, ${t.by}`}</small></li>)}
+        {d.timeline.length === 0 && <li>Nothing recorded yet.</li>}
+      </ol>
+    </Frame>
+  );
+}
+
+/** One student or staff member: what they have, and every device they have had. */
+export function PersonPanel({ id, stamp, locked, send, onOpen, onClose }: Props) {
+  const p = useDetail<PersonDetail>(id, stamp, person);
+  if (!p) return <aside className="panel" />;
+  const { row } = p;
+  return (
+    <Frame title={row.name || row.id} sub={row.id} onClose={onClose}>
+      <p className="now"><i className={dot(row.status)} />{row.status}</p>
+      {row.noDevice && <p>{row.noDevice}</p>}
+      {!p.active && <p className="flagged">No longer on the student or staff list.</p>}
+      <Actions of={id} actions={p.actions} locked={locked} send={send} />
+      <dl>
+        <dt>Grade</dt><dd>{row.staff ? 'Staff' : row.grade || 'Not set'}</dd>
+        {row.homeroom && <><dt>Room</dt><dd>{row.homeroom}</dd></>}
+        {row.building && <><dt>School</dt><dd>{row.building}</dd></>}
+      </dl>
+      <h3>Devices</h3>
+      <ol>
+        {p.had.map((h, i) => (
+          <li key={i}><span><button className="link tag" onClick={() => onOpen(h.key)}>{h.asset || h.serial}</button>{h.loan && ' (loaner)'}{!h.to && <em> has it now</em>}</span>
+            {(h.reason || h.note) && <q>{[h.reason, h.note].filter(Boolean).join('. ')}</q>}<small>{localTime(h.from)}{h.fromBy && `, ${h.fromBy}`}{h.to && ` to ${localTime(h.to)}${h.toBy && `, ${h.toBy}`}`}</small></li>
+        ))}
+        {p.had.length === 0 && <li>No device so far.</li>}
+      </ol>
+      {p.repairs.length > 0 && <><h3>Repairs</h3><ol>{p.repairs.map((r) => <li key={r.id}><span><button className="link tag" onClick={() => onOpen(r.key)}>{r.asset}</button> <About r={r} /></span><small>{localTime(r.opened, true)}, {r.state.toLowerCase()}</small></li>)}</ol></>}
+    </Frame>
+  );
+}
+
+/** A device the old list only half knows. */
+export function OldPanel({ row, locked, send, onClose }: { row: Row; locked: boolean; send: Send; onClose: () => void }) {
+  return (
+    <Frame title={row.asset || 'No asset ID known'} sub={row.serial || 'No serial known'} mono onClose={onClose}>
+      <p className="now"><i className={dot(row.status)} />On old list</p>
+      {row.who && <p>The old list has it with <b>{row.who}</b>.</p>}
+      <p>{row.asset ? 'Its serial isn\'t recorded. In Tag new devices, scan this label and then the serial number on the device.' : 'Its asset ID isn\'t recorded. In Tag new devices, scan its serial: if it has a label already, link it there, and if not it gets the next asset ID.'}</p>
+      <Actions of={row.key} actions={[{ name: 'remove', text: 'Take it off the old list...', main: false, more: false }]} locked={locked} send={send} />
+    </Frame>
+  );
+}

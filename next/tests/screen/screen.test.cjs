@@ -109,3 +109,54 @@ test('it says so when the program is closed', async () => {
   await stopHub(); await page.getByText('ATS is not running').waitFor();
   await startHub(); await click('Try again'); await page.getByText('ATS is not running').waitFor({ state: 'detached' }); await scan('9100009'); await banner('STUDENT:');
 });
+
+const tab = (name) => page.getByRole('tab', { name }).click();
+const panel = () => page.locator('.panel');
+const act = async (name) => { await panel().locator('.now').waitFor(); const b = panel().getByRole('button', { name, exact: true }); if (!(await b.isVisible())) await panel().getByRole('button', { name: 'More', exact: true }).click(); await b.click(); };
+
+test('a repair: sent with a loaner, listed, and swapped back', async () => {
+  await row('DEMO1001').click(); await act('Send for repair...');
+  const dialog = page.getByRole('dialog'); await dialog.waitFor();
+  const send = dialog.getByRole('button', { name: 'Send for repair', exact: true }); assert.ok(await send.isDisabled());
+  await scan('DEMO1009'); await dialog.getByText('A scan was ignored').waitFor(); assert.equal(await dialog.getByLabel('What is wrong').inputValue(), '');
+  await dialog.getByRole('button', { name: 'Cracked screen' }).click();
+  await dialog.getByLabel(/^Loaner for/).click(); await scan('DEMO1009'); assert.ok(await dialog.isVisible());        // the scan fills the box, a person sends it
+  await send.focus(); await scan('DEMO1007'); assert.ok(await dialog.isVisible());                                    // and can't press the button
+  await send.click(); await banner('IN REPAIR DEMO1001');
+  await tab(/Repairs/); await row('DEMO1001').click(); await act('Back from repair...'); await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click();
+  await banner('BACK TO STUDENT DEMO1001');
+});
+
+test('a refused form keeps what was filled in', async () => {
+  await row('DEMO1001').click(); await act('Send for repair...');
+  const dialog = page.getByRole('dialog'); await dialog.getByLabel('What is wrong').click(); await page.keyboard.type('Dropped', { delay: 60 });
+  await dialog.getByLabel(/ticket/).click(); await page.keyboard.type('INC5', { delay: 60 }); await page.keyboard.press('Enter');
+  await dialog.getByRole('alert').getByText('digits only').waitFor(); assert.equal(await dialog.getByLabel('What is wrong').inputValue(), 'Dropped');
+  await page.keyboard.press('Escape'); await dialog.waitFor({ state: 'detached' }); await scan('9100009'); await banner('STUDENT:');
+});
+
+test('loaners and their due dates', async () => {
+  await row('DEMO1007').click(); await act('Make it a loaner'); await banner('LOANER DEMO1007');
+  await page.getByRole('switch', { name: 'Loans due today' }).click();
+  await scan('9100001'); await scan('DEMO1007'); await banner('LOANED DEMO1007');
+  await tab(/Loaners/); assert.match(await row('DEMO1007').innerText(), /On loan.*3:30 PM/s);
+  await page.locator('.banner button', { hasText: 'Due date...' }).click(); const dialog = page.getByRole('dialog'); await dialog.getByLabel('Due back').fill(''); await dialog.getByRole('button', { name: 'Save' }).click();
+  await page.locator('td', { hasText: 'No due date' }).waitFor();
+});
+
+test('people: who has what, and who needs nothing', async () => {
+  await tab('People'); await page.locator('.chips button', { hasText: 'Needs a device' }).click();
+  await page.getByRole('searchbox').fill('9100009'); await page.locator('tbody tr').click();
+  await act("Doesn't need a device..."); await page.getByRole('dialog').getByRole('button', { name: 'Family opted out' }).click(); await banner("DOESN'T NEED ONE");
+  await panel().getByText('Family opted out').first().waitFor(); assert.equal(await page.locator('tbody tr').count(), 0);
+  await page.keyboard.press('Control+z'); await banner('UNDONE'); await page.locator('tbody tr', { hasText: '9100009' }).waitFor();
+  await page.getByRole('searchbox').fill('9100001'); await page.locator('.chips button', { hasText: 'Everyone' }).click(); await page.locator('tbody tr').click();
+  await panel().locator('ol button').first().click(); await panel().locator('h2.tag').waitFor();
+});
+
+test('lost or stolen asks which first, and scanning it says so', async () => {
+  await row('DEMO1001').click(); await act('Lost or stolen...'); const dialog = page.getByRole('dialog');
+  assert.equal(await dialog.getByRole('button', { name: 'Left on a bus' }).count(), 0); await dialog.getByLabel('Lost').check();
+  await dialog.getByRole('button', { name: 'Left on a bus' }).click(); await dialog.getByRole('button', { name: 'Mark it' }).click(); await banner('LOST DEMO1001');
+  await scan('DEMO1001'); await banner('REPORTED LOST DEMO1001');
+});

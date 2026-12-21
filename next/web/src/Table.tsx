@@ -1,0 +1,92 @@
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+
+const height = 34;
+
+export interface Column<T> {
+  id: string; text: string; width?: string;
+  /** What it sorts by, and what it shows unless there is a cell. */
+  value: (row: T) => string | number;
+  cell?: (row: T) => ReactNode;
+  mono?: boolean;
+}
+
+/** Empty ones go last; IDs with numbers in them go in number order. */
+const compare = (a: string | number, b: string | number) =>
+  typeof a === 'number' && typeof b === 'number' ? a - b : (a === '') !== (b === '') ? (a === '' ? 1 : -1) : String(a).localeCompare(String(b), 'en', { numeric: true, sensitivity: 'base' });
+
+/** A long list, of which only the rows in sight are drawn. Rows come in their own order; a heading sorts them. */
+export function Table<T extends { key: string }>({ rows, columns, tint, select, stamp, open, onOpen, focusScan, none }: {
+  rows: T[]; columns: Column<T>[]; tint: (row: T) => string; select: string; stamp: number; open: string | null; onOpen: (row: T) => void; focusScan: () => void; none: ReactNode;
+}) {
+  const [sort, setSort] = useState<{ by: string; down: boolean } | null>(null);
+  const [top, setTop] = useState(0);
+  const [tall, setTall] = useState(400);
+  const frame = useRef<HTMLDivElement>(null);
+
+  const by = sort && columns.find((c) => c.id === sort.by);
+  const shown = useMemo(() => {
+    if (!by) return rows;
+    const list = rows.map((r, i) => ({ r, i, v: by.value(r) })).sort((a, b) => compare(a.v, b.v) || a.i - b.i).map((x) => x.r);
+    return sort.down ? list.reverse() : list;
+  }, [rows, sort?.by, sort?.down]);
+
+  useEffect(() => {
+    const el = frame.current!;
+    const watch = new ResizeObserver(() => setTall(el.clientHeight));
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
+  // Another search or view: from the top.
+  useEffect(() => { const el = frame.current!; if (el.scrollTop > rows.length * height) el.scrollTop = 0; }, [rows.length]);
+
+  // The device just scanned comes into view. Only for a new scan: not while somebody searches or sorts.
+  useEffect(() => {
+    const i = shown.findIndex((r) => r.key === select), el = frame.current;
+    if (i < 0 || !el) return;
+    const y = i * height, room = el.clientHeight - height * 2;
+    if (y < el.scrollTop || y > el.scrollTop + room) el.scrollTop = Math.max(0, y - room / 2);
+  }, [stamp, select]);
+
+  const from = Math.max(0, Math.floor(top / height) - 8), to = Math.min(shown.length, Math.ceil((top + tall) / height) + 8);
+  return (
+    <div className="frame" ref={frame} onScroll={(e) => setTop(e.currentTarget.scrollTop)}>
+      <table>
+        <thead><tr>{columns.map((c) => (
+          <th key={c.id} className={c.id} style={{ width: c.width }} aria-sort={sort?.by === c.id ? (sort.down ? 'descending' : 'ascending') : undefined}>
+            <button onClick={() => { setSort(sort?.by !== c.id ? { by: c.id, down: false } : sort.down ? null : { by: c.id, down: true }); focusScan(); }}>{c.text}</button>
+          </th>
+        ))}</tr></thead>
+        <tbody>
+          {from > 0 && <tr style={{ height: from * height }} aria-hidden="true"><td colSpan={columns.length} /></tr>}
+          {shown.slice(from, to).map((r) => (
+            <tr key={r.key} className={[tint(r), r.key === select ? 'selected' : '', r.key === open ? 'open' : ''].join(' ')} onClick={() => onOpen(r)}>
+              {columns.map((c) => <td key={c.id} className={`${c.id} ${c.mono ? 'tag' : ''}`} title={c.cell ? undefined : String(c.value(r))}>{c.cell ? c.cell(r) : c.value(r)}</td>)}
+            </tr>
+          ))}
+          {to < shown.length && <tr style={{ height: (shown.length - to) * height }} aria-hidden="true"><td colSpan={columns.length} /></tr>}
+        </tbody>
+      </table>
+      {shown.length === 0 && <div className="none">{none}</div>}
+    </div>
+  );
+}
+
+/** The box to search in, over any of the lists. */
+export function Find({ value, set, focusScan, hint }: { value: string; set: (v: string) => void; focusScan: () => void; hint: string }) {
+  return (
+    <input
+      type="search" placeholder={hint} aria-label="Find in the list" value={value} onChange={(e) => set(e.target.value)}
+      onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); focusScan(); } else if (e.key === 'Escape') { e.preventDefault(); set(''); focusScan(); } }}
+    />
+  );
+}
+
+export function Chips({ from, counts, value, set, mark }: { from: string[]; counts: Record<string, number>; value: string; set: (v: string) => void; mark?: (v: string) => string | undefined }) {
+  return (
+    <div className="chips">
+      {from.map((v) => <button key={v} aria-pressed={v === value} onClick={() => set(v)}>{mark?.(v) && <i className={mark(v)} />}{v}<b>{(counts[v] ?? 0).toLocaleString('en')}</b></button>)}
+    </div>
+  );
+}
+
+export const Nothing = ({ find, where, clear }: { find: string; where: string; clear: () => void }) => find ? <>Nothing matches "{find}" in {where}. <button onClick={clear}>Clear the search</button></> : <>Nothing here.</>;

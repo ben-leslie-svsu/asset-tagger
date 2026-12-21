@@ -82,11 +82,12 @@ public sealed class CheckInTests : IDisposable
     {
         _r.Desk.Do(_r.Device("31003").Id, "broken"); _r.Answer("Cracked screen"); Assert.Equal("BROKEN 31003", _r.Main); Assert.Equal("Broken", _r.Device("31003").Status);
         _r.Desk.Do(_r.Device("31003").Id, "service"); _r.Answer("Repaired"); Assert.Equal("BACK IN SERVICE 31003", _r.Main);
-        _r.Desk.Do(_r.Device("31010").Id, "service"); _r.Answer("Found"); Assert.Equal("Available", _r.Device("31010").Status);
+        _r.Desk.Do(_r.Device("31010").Id, "service"); _r.Answer("Found"); Assert.Equal("RECOVERED 31010", _r.Main); Assert.Equal("Available", _r.Device("31010").Status);
         Unchanged(() =>
         {
             _r.Desk.Do(_r.Device("31001").Id, "broken"); Assert.Null(_r.Desk.Ask);                                  // a student has it
-            _r.Desk.Do(_r.Device("31014").Id, "service"); _r.Answer("Repaired"); Assert.Contains("open repair", _r.Sub);
+            _r.Desk.Do(_r.Device("31014").Id, "service"); Assert.Null(_r.Desk.Ask);                                // an open repair is finished instead
+            Assert.Contains("open repair", Assert.Throws<RefusedException>(() => _r.Station.SetCondition(_r.Device("31014"), "InService", "")).Message);
         });
     }
 }

@@ -11,7 +11,7 @@ namespace Ats.Core;
 /// </summary>
 sealed class Change : IDisposable
 {
-    /// <summary>A row this action made (Col ""), or a column it changed.</summary>
+    /// <summary>A row this action made (Col "", Now the whole row) or deleted (Col "*", Was the whole row), or a column it changed.</summary>
     internal sealed record Step(string Table, long Id, string Col, JsonElement Was, JsonElement Now);
 
     sealed record Entry(string Action, long? Device, long? Person, string Note, string? Undoes, object? Data);
@@ -21,7 +21,7 @@ sealed class Change : IDisposable
     readonly Station _st;
     readonly List<Step> _steps = [];
     readonly List<Entry> _entries = [];
-    int _main;
+    int _main, _keys;
 
     /// <summary>The action's ID: the ID of its main line of history.</summary>
     public string Id { get; } = Guid.NewGuid().ToString();
@@ -29,13 +29,16 @@ sealed class Change : IDisposable
 
     public Change(Station st, SqliteConnection cn) { _st = st; _cn = cn; _tx = cn.BeginTransaction(); At = st.Now.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture); }
 
+    /// <summary>A key for a row that has the same one on every station.</summary>
+    public string NewKey() => _keys++ == 0 ? Id : Guid.NewGuid().ToString();
+
     public void Set(string table, long id, params (string Col, object? Value)[] values)
     {
         foreach (var (col, value) in values)
         {
-            var was = _cn.Scalar($"SELECT {col} FROM {table} WHERE id = ?1", id);
+            var was = _cn.Scalar($"SELECT {col} FROM {table} WHERE rowid = ?1", id);
             if (Equals(was is DBNull ? null : was, value is int i ? (long)i : value)) continue;
-            _cn.Run($"UPDATE {table} SET {col} = ?2 WHERE id = ?1", id, value);
+            _cn.Run($"UPDATE {table} SET {col} = ?2 WHERE rowid = ?1", id, value);
             _steps.Add(new(table, id, col, Json(was), Json(value)));
         }
     }
@@ -44,9 +47,27 @@ sealed class Change : IDisposable
     {
         _cn.Run($"INSERT INTO {table}({string.Join(',', values.Select(v => v.Col))}) VALUES({string.Join(',', values.Select((_, i) => $"?{i + 1}"))})", [.. values.Select(v => v.Value)]);
         var id = (long)_cn.Scalar("SELECT last_insert_rowid()")!;
-        _steps.Add(new(table, id, "", Json(null), Json(null)));
+        _steps.Add(new(table, id, "", Json(null), Row(_cn, table, id)));
         return id;
     }
+
+    /// <summary>For what is only true now (a place in a cart, a mark). Undo puts the row back.</summary>
+    public void Delete(string table, long id)
+    {
+        var was = Row(_cn, table, id);
+        _cn.Run($"DELETE FROM {table} WHERE rowid = ?1", id);
+        _steps.Add(new(table, id, "*", was, Json(null)));
+    }
+
+    /// <summary>A deleted row, as it was. Its place may have been taken since.</summary>
+    public void Restore(string table, JsonElement row)
+    {
+        var cols = row.EnumerateObject().ToList();
+        try { _cn.Run($"INSERT INTO {table}({string.Join(',', cols.Select(c => c.Name))}) VALUES({string.Join(',', cols.Select((_, i) => $"?{i + 1}"))})", [.. cols.Select(c => Value(c.Value))]); }
+        catch (SqliteException e) when (e.SqliteErrorCode == 19) { throw new RefusedException("Something else has taken its place since, so this can't be undone."); }
+    }
+
+    internal static JsonElement Row(SqliteConnection cn, string table, long id) => Json(cn.Record($"SELECT * FROM {table} WHERE rowid = ?1", id));
 
     /// <summary>A line of history. The main one is the action itself: it keeps the steps.</summary>
     public void Log(string action, Device? device, long? person, string note = "", object? detail = null, bool main = false, string? undoes = null)

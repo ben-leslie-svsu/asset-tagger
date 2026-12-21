@@ -27,6 +27,41 @@ public sealed class UndoTests : IDisposable
     [Fact] public void Tag() => PutsBack(() => _r.Mode(ScanMode.Tag).Scan("5CND2001A"));
     [Fact] public void Untag() => PutsBack(() => { _r.Desk.Do(_r.Device("31002").Id, "untag"); _r.Answer("Wrong"); });
     [Fact] public void Broken() => PutsBack(() => { _r.Desk.Do(_r.Device("31003").Id, "broken"); _r.Answer("Cracked"); });
+    void Repair(string asset, string loaner = "") { _r.Do(asset, "repair"); _r.Fill(loaner == "" ? [("problem", "Cracked")] : [("problem", "Cracked"), ("loaner", loaner)]); }
+    void Finish(string asset, string next) { _r.Do(asset, "repairdone"); _r.Fill(("next", next)); }
+    [Fact] public void Repair_and_loaner() => PutsBack(() => Repair("31001", "31003"));
+    [Fact] public void Repair_of_a_spare() => PutsBack(() => Repair("31004"));
+    [Fact] public void Repair_loaner_later() { Repair("31001"); PutsBack(() => { _r.Do("31001", "repairloaner"); _r.Fill(("loaner", "31003")); }); }
+    [Theory] [InlineData("back")] [InlineData("hold")] [InlineData("spare")] [InlineData("dead")] public void Repair_done(string next) { Repair("31001", "31003"); PutsBack(() => Finish("31001", next)); }
+    [Fact] public void Kept_then_swapped() { Repair("31001", "31003"); Finish("31001", "hold"); PutsBack(() => _r.Do("31001", "swapback")); }
+    [Fact] public void A_repairs_loaner_checked_in() { Repair("31001", "31003"); PutsBack(() => _r.Mode(ScanMode.CheckIn).Scan("31003", "1000001")); }
+    [Fact] public void Repair_ticket() => PutsBack(() => { _r.Do("31014", "repairticket"); _r.Fill(("ticket", "5")); });
+    [Fact] public void Maintenance() => PutsBack(() => { _r.Do("31001", "maintenance"); _r.Fill(("type", "Cleaned")); });
+    [Fact] public void Maintenance_ticket() { _r.Station.LogMaintenance(_r.Device("31001"), "Cleaned"); PutsBack(() => { _r.Desk.Do("m" + _r.Station.Maintenance(_r.Device("31001").Id)[0].Id, "ticket"); _r.Fill(("ticket", "5")); }); }
+    [Theory] [InlineData("31011", "lost")] [InlineData("31014", "stolen")] [InlineData("31006", "lost")] public void Lost(string asset, string kind) => PutsBack(() => { _r.Do(asset, "gone"); _r.Fill(("kind", kind), ("what", "On a bus")); });
+    [Fact] public void Recovered() => PutsBack(() => { _r.Do("31010", "service"); _r.Answer("Found"); });
+    [Fact] public void Missing() => PutsBack(() => _r.Do("31001", "missing"));
+    [Fact] public void Found() => PutsBack(() => _r.Do("31011", "found"));
+    [Fact] public void Into_the_loaners() => PutsBack(() => _r.Do("31003", "loaner"));
+    [Fact] public void Out_of_the_loaners() => PutsBack(() => _r.Do("31008", "notloaner"));
+    [Fact] public void Due_date() => PutsBack(() => { _r.Do("31009", "due"); _r.Fill(("due", "2027-01-08T09:00")); });
+    [Fact] public void Type() => PutsBack(() => { _r.Do("31001", "type"); _r.Fill(("type", "iPad")); });
+    [Fact] public void School() => PutsBack(() => { _r.Do("31001", "school"); _r.Fill(("school", "South School")); });
+    [Theory] [InlineData("31001")] [InlineData("31011")] [InlineData("31013")] [InlineData("31014")] [InlineData("31009")] public void Right_serial(string asset) => PutsBack(() => { _r.Do(asset, "reassign"); _r.Fill(("serial", "5CND2001A")); });
+    [Fact] public void Old_label_linked() { _r.Sql("UPDATE old_list_waiting SET student_id = '1000006'"); PutsBack(() => _r.Mode(ScanMode.Tag).Scan("31016", "5CND2001A")); }
+    [Fact] public void Old_label_and_serial_linked() => PutsBack(() => _r.Mode(ScanMode.Tag).Scan("31016", "5CND9999X"));
+    [Fact] public void Old_serial_tagged() { _r.Sql("UPDATE old_list_waiting SET student_id = '1000006'"); PutsBack(() => _r.Mode(ScanMode.Tag).Scan("5CND9999X", "5CND9999X")); }
+    [Fact] public void Off_the_old_list() => PutsBack(() => { _r.Desk.Do("o" + _r.Station.OldList()[0].Id, "remove"); _r.Answer("Typo"); });
+    [Fact] public void No_device() => PutsBack(() => { _r.Desk.Do("p" + _r.Station.FindPerson("1000006")!.Id, "nodevice"); _r.Answer("Opted out"); });
+
+    [Fact]
+    public void A_repair_is_not_undone_from_under_what_came_after()
+    {
+        Repair("31001"); var sent = Last(); _r.Do("31001", "repairticket"); _r.Fill(("ticket", "5")); Refused(sent, "can't be undone");
+        Repair("31002", "31003"); sent = Last(); _r.Mode(ScanMode.CheckIn).Scan("31003", "1000002"); Refused(sent, "can't be undone");
+        _r.Do("31011", "reassign"); _r.Fill(("serial", "5CND2001A")); var moved = Last(); _r.Mode(ScanMode.CheckIn).Scan("31011", "1000005"); Refused(moved, "can't be undone");
+    }
+
     [Fact] public void An_exception_flag_comes_back() { _r.Mode(ScanMode.CheckIn).Scan("31001", "1000002"); _r.Press("Exception: check in"); PutsBack(() => _r.Mode(ScanMode.HandOut).Scan("1000006", "31001")); }
 
     [Fact]

@@ -14,7 +14,8 @@ public static class Web
     sealed record PressBody(int Banner, int Button);
     sealed record ModeBody(ScanMode Mode);
     sealed record OptionBody(string Name, string Value);
-    sealed record DoBody(long Device, string Action);
+    sealed record DoBody(string Key, string Action);
+    sealed record FillBody(int Id, Dictionary<string, string> Values, string[] Typed);
 
     public static WebApplication Build(Station station, int port, bool demo = false)
     {
@@ -63,14 +64,20 @@ public static class Web
         });
         app.MapGet("/api/ping", () => Results.NoContent());
         app.MapGet("/api/people", (string q) => { lock (gate) return Results.Json(station.Suggest(q, 8).Select(p => new { id = p.Key, name = p.Name, info = p.Info })); });
-        app.MapGet("/api/devices/{id:long}", (long id) => { lock (gate) { try { return Results.Json(view.Detail(id)); } catch (RefusedException) { return Results.NotFound(); } } });
+        void Look(string path, Func<long, object> read) => app.MapGet(path, (long id) => { lock (gate) { try { return Results.Json(read(id)); } catch (RefusedException) { return Results.NotFound(); } } });
+        Look("/api/devices/{id:long}", view.Detail);
+        Look("/api/person/{id:long}", view.Person);
+        app.MapGet("/api/repairs", (bool? finished) => { lock (gate) return Results.Json(view.Repairs(finished == true)); });
+        app.MapGet("/api/loaners", () => { lock (gate) return Results.Json(view.Loaners()); });
+        app.MapGet("/api/everyone", () => { lock (gate) return Results.Json(view.Everyone()); });
 
         void Act<T>(string path, Action<Desk, T> act) => app.MapPost(path, (T body) => { lock (gate) return Results.Json(view.After(d => act(d, body))); });
         Act<ScanBody>("/api/scan", (d, b) => d.Scan(b.Text, b.Typed));
         Act<AnswerBody>("/api/answer", (d, b) => d.Answer(b.Id, b.Value));
         Act<PressBody>("/api/press", (d, b) => d.Press(b.Banner, b.Button));
         Act<ModeBody>("/api/mode", (d, b) => d.SetMode(b.Mode));
-        Act<DoBody>("/api/do", (d, b) => d.Do(b.Device, b.Action));
+        Act<DoBody>("/api/do", (d, b) => d.Do(b.Key, b.Action));
+        Act<FillBody>("/api/fill", (d, b) => d.Fill(b.Id, b.Values, b.Typed));
         app.MapPost("/api/cancel", () => { lock (gate) return Results.Json(view.After(d => d.Cancel())); });
         app.MapPost("/api/undo", () => { lock (gate) return Results.Json(view.After(d => d.UndoLast())); });
         Act<OptionBody>("/api/option", (d, b) =>
@@ -80,6 +87,8 @@ public static class Web
                 case "bulkSwap": d.SetBulkSwap(b.Value == "true"); break;
                 case "bulkReturn": d.SetBulkReturn(b.Value == "true"); break;
                 case "batch": d.SetBatch(b.Value); break;
+                case "loansDue": d.SetLoansDue(b.Value == "true"); break;
+                case "workingOn": d.SetWorkingOn(b.Value); break;
                 case "tagType": d.SetTagType(b.Value); break;
                 case "tagBuilding": d.SetTagBuilding(b.Value); break;
                 case "serialMustContain": d.SetSerialMustContain(b.Value); break;

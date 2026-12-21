@@ -1,0 +1,124 @@
+import { useEffect, useMemo, useState } from 'react';
+import { everyone, loaners, localTime, repairs, type Loaner, type PersonRow, type Repair } from './api';
+import { dot } from './DeviceList';
+import { Chips, Find, Nothing, Table, type Column } from './Table';
+
+export interface ListProps { stamp: number; select: string; open: string | null; onOpen: (key: string) => void; focusScan: () => void }
+
+/** Read again after everything that is done. Null until it has come. */
+function useLatest<T>(read: () => Promise<T>, on: unknown[]): T | null {
+  const [now, setNow] = useState<T | null>(null);
+  useEffect(() => {
+    let current = true;
+    read().then((x) => { if (current) setNow(x); }).catch(() => {});
+    return () => { current = false; };
+  }, on);
+  return now;
+}
+
+const has = (find: string, ...texts: string[]) => { const q = find.trim().toLowerCase(); return !q || texts.some((t) => t.toLowerCase().includes(q)); };
+const Mark = ({ text }: { text: string }) => <><i className={dot(text)} />{text}</>;
+
+const repairColumns: Column<Repair & { key: string }>[] = [
+  { id: 'asset', text: 'Asset ID', width: '12%', mono: true, value: (r) => r.asset },
+  { id: 'state', text: 'State', width: '12%', value: (r) => r.state, cell: (r) => <Mark text={r.state} /> },
+  { id: 'who', text: 'Student', width: '20%', value: (r) => r.who },
+  { id: 'problem', text: 'Problem', value: (r) => r.problem },
+  { id: 'ticket', text: 'Ticket', width: '92px', value: (r) => r.ticket, cell: (r) => r.ticket && `#${r.ticket}` },
+  { id: 'opened', text: 'Sent', width: '112px', value: (r) => r.opened, cell: (r) => r.opened && localTime(r.opened, true) },
+  { id: 'days', text: 'Days', width: '72px', value: (r) => r.days ?? '' },
+  { id: 'loaner', text: 'Loaner', width: '12%', mono: true, value: (r) => r.loaner },
+];
+
+export function RepairList({ stamp, select, open, onOpen, focusScan }: ListProps) {
+  const [finished, setFinished] = useState(false);
+  const [find, setFind] = useState('');
+  const all = useLatest(() => repairs(finished), [stamp, finished]);
+  const shown = useMemo(() => (all ?? []).filter((r) => has(find, r.asset, r.serial, r.who, r.problem, r.ticket)).map((r) => ({ ...r, key: `r${r.id}`, device: r.key })), [all, find]);
+  const away = (all ?? []).filter((r) => r.open);
+  const ready = away.filter((r) => r.state === 'Ready').length, out = away.filter((r) => r.loaner && !r.loaner.endsWith('(back)')).length;
+  return (
+    <>
+      <div className="tools">
+        <Find value={find} set={setFind} focusScan={focusScan} hint="Find a device, student or ticket" />
+        <label className="tick"><input type="checkbox" checked={finished} onChange={(e) => { setFinished(e.target.checked); focusScan(); }} />Show finished ones too (last 12 months)</label>
+        <p>{away.length - ready} in repair, {ready} ready to go back, {out} {out === 1 ? 'loaner' : 'loaners'} out</p>
+      </div>
+      <Table
+        rows={shown} columns={repairColumns} tint={(r) => (r.state === 'Ready' ? 'green' : r.state === 'Status only' ? 'amber' : r.open ? '' : 'retired')} select={shown.find((r) => r.device === select && r.open)?.key ?? ''} stamp={stamp}
+        open={shown.find((r) => r.device === open && r.open)?.key ?? null} onOpen={(r) => onOpen(r.device)} focusScan={focusScan}
+        none={all && (find ? <Nothing find={find} where="repairs" clear={() => setFind('')} /> : 'Nothing is in repair. To send a device, open it in Devices and choose Send for repair.')}
+      />
+    </>
+  );
+}
+
+const loanerColumns: Column<Loaner>[] = [
+  { id: 'asset', text: 'Asset ID', width: '14%', mono: true, value: (r) => r.asset },
+  { id: 'serial', text: 'Serial', width: '14%', mono: true, value: (r) => r.serial },
+  { id: 'state', text: 'State', width: '14%', value: (r) => r.state, cell: (r) => <Mark text={r.state} /> },
+  { id: 'who', text: 'Lent to', value: (r) => r.who },
+  { id: 'since', text: 'Since', width: '170px', value: (r) => r.since, cell: (r) => r.since && localTime(r.since) },
+  { id: 'due', text: 'Due back', width: '190px', value: (r) => r.due, cell: (r) => (r.due ? localTime(r.due) : r.dueText && 'No due date') },
+  { id: 'building', text: 'School', width: '12%', value: (r) => r.building },
+];
+
+export function LoanerList({ stamp, select, open, onOpen, focusScan }: ListProps) {
+  const [view, setView] = useState('All');
+  const [find, setFind] = useState('');
+  const all = useLatest(loaners, [stamp]);
+  const kind = (r: Loaner) => (['Overdue', 'On loan', 'In'].includes(r.state) ? r.state : 'Other');
+  const counts: Record<string, number> = { All: all?.length ?? 0 };
+  for (const r of all ?? []) counts[kind(r)] = (counts[kind(r)] ?? 0) + 1;
+  const shown = useMemo(() => (all ?? []).filter((r) => (view === 'All' || kind(r) === view) && has(find, r.asset, r.serial, r.who, r.building)), [all, view, find]);
+  return (
+    <>
+      <div className="tools">
+        <Find value={find} set={setFind} focusScan={focusScan} hint="Find a loaner or a name" />
+        <Chips from={['All', 'Overdue', 'On loan', 'In', 'Other'].filter((v) => v === 'All' || v === view || counts[v])} counts={counts} value={view} set={(v) => { setView(v); focusScan(); }} mark={(v) => (v === 'All' || v === 'Other' ? undefined : dot(v))} />
+      </div>
+      <Table
+        rows={shown} columns={shown.some((r) => r.building) ? loanerColumns : loanerColumns.slice(0, -1)} tint={(r) => (r.state === 'Overdue' ? 'flag' : ['On loan', 'In'].includes(r.state) ? '' : 'amber')} select={select} stamp={stamp} open={open} onOpen={(r) => onOpen(r.key)} focusScan={focusScan}
+        none={all && (find || view !== 'All' ? <Nothing find={find} where="loaners" clear={() => setFind('')} /> : 'There are no loaners yet. To add one, open a spare in Devices, then More, Make it a loaner.')}
+      />
+    </>
+  );
+}
+
+const peopleColumns: Column<PersonRow>[] = [
+  { id: 'name', text: 'Name', width: '22%', value: (r) => r.name, cell: (r) => <button>{r.name || r.id}</button> },
+  { id: 'id', text: 'ID', width: '15%', mono: true, value: (r) => r.id },
+  { id: 'grade', text: 'Grade', width: '96px', value: (r) => (r.staff ? 'Staff' : r.grade) },
+  { id: 'homeroom', text: 'Homeroom', width: '13%', value: (r) => r.homeroom },
+  { id: 'status', text: 'Status', width: '16%', value: (r) => r.status, cell: (r) => <Mark text={r.status} /> },
+  { id: 'devices', text: 'Device', value: (r) => r.devices || r.noDevice, cell: (r) => <><span className={r.devices ? 'tag' : ''}>{r.devices || r.noDevice}</span>{r.loaner && <em>Loaner {r.loaner}</em>}</> },
+  { id: 'building', text: 'School', width: '13%', value: (r) => r.building },
+];
+const peopleViews: Record<string, (r: PersonRow) => boolean> = {
+  Everyone: () => true, Students: (r) => !r.staff, 'Needs a device': (r) => r.status === 'Needs a device', "Doesn't need one": (r) => r.status === "Doesn't need one",
+  'Left with a device': (r) => r.status === 'Left with a device', Staff: (r) => r.staff,
+};
+
+export function PeopleList({ stamp, open, onOpen, focusScan }: ListProps) {
+  const [view, setView] = useState('Everyone');
+  const [grade, setGrade] = useState('');
+  const [find, setFind] = useState('');
+  const all = useLatest(everyone, [stamp]);
+  const grades = useMemo(() => [...new Set((all ?? []).filter((r) => !r.staff && r.grade).map((r) => r.grade))].sort((a, b) => a.localeCompare(b, 'en', { numeric: true })), [all]);
+  const mine = useMemo(() => (all ?? []).filter((r) => !grade || r.grade === grade), [all, grade]);
+  const counts = useMemo(() => Object.fromEntries(Object.entries(peopleViews).map(([k, f]) => [k, mine.filter(f).length])), [mine]);
+  const shown = useMemo(() => mine.filter((r) => peopleViews[view](r) && has(find, r.name, r.id, r.devices, r.loaner, r.homeroom)), [mine, view, find]);
+  return (
+    <>
+      <div className="tools">
+        <Find value={find} set={setFind} focusScan={focusScan} hint="Find a name, ID or device" />
+        {grades.length > 1 && <label className="field side">Grade<select value={grade} onChange={(e) => { setGrade(e.target.value); focusScan(); }}><option value="">All</option>{grades.map((g) => <option key={g}>{g}</option>)}</select></label>}
+        <Chips from={Object.keys(peopleViews).filter((v) => v === 'Everyone' || v === view || counts[v])} counts={counts} value={view} set={(v) => { setView(v); focusScan(); }} />
+      </div>
+      <Table
+        rows={shown} columns={mine.some((r) => r.building) ? peopleColumns : peopleColumns.slice(0, -1)} tint={(r) => (r.status === 'Left with a device' ? 'flag' : '')} select="" stamp={stamp} open={open} onOpen={(r) => onOpen(r.key)} focusScan={focusScan}
+        none={all && <Nothing find={find} where={view} clear={() => setFind('')} />}
+      />
+    </>
+  );
+}

@@ -121,7 +121,8 @@ public sealed partial class Station : IDisposable
           c.id, c.key, c.person_id, p.external_id, p.name, c.kind, c.started_at, c.due_at, m.started_at,
           ct.code, cs.slot, t.label_needed, t.started_at, a.pool_order,
           CASE WHEN c.id IS NULL THEN (SELECT f.problem FROM import_followup f WHERE f.needs_hand_out = 1
-            AND ((f.asset_text <> '' AND f.asset_text = t.asset_id) OR (f.serial_text <> '' AND f.serial_text = d.serial COLLATE NOCASE)) LIMIT 1) END
+            AND ((f.asset_text <> '' AND f.asset_text = t.asset_id) OR (f.serial_text <> '' AND f.serial_text = d.serial COLLATE NOCASE)) LIMIT 1) END,
+          (SELECT max(r.id) FROM repair r WHERE r.device_id = d.id AND r.closed_at IS NULL)
         FROM device d
         LEFT JOIN tag t ON t.device_id = d.id AND t.ended_at IS NULL
         LEFT JOIN asset_id a ON a.asset_id = t.asset_id
@@ -137,7 +138,7 @@ public sealed partial class Station : IDisposable
     List<Device> ReadDevices(string where, params object?[] args) => [.. _cn.Rows(DeviceSql + where, args).Select(r => new Device(
         long.Parse(r[0]), r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9] == "1", r[10], r[11] == "1",
         r[12] == "" ? null : new(long.Parse(r[12]), r[13], long.Parse(r[14]), r[15].StartsWith("no-id:", StringComparison.Ordinal) ? "no ID" : r[15], r[16], r[17] == "loan", r[18], r[19] == "" ? null : r[19]),
-        r[20], r[21] == "" ? "" : r[22] == "" ? r[21] : $"{r[21]} slot {r[22]}", r[26], r[23] == "1", r[24], r[25] == "" ? null : long.Parse(r[25])))];
+        r[20], r[21] == "" ? "" : r[22] == "" ? r[21] : $"{r[21]} slot {r[22]}", r[26], r[23] == "1", r[24], r[25] == "" ? null : long.Parse(r[25]), r[27] == "" ? null : long.Parse(r[27])))];
 
     const string ListOrder = "ORDER BY a.pool_order IS NULL, a.pool_order, t.asset_id";
 
@@ -191,15 +192,11 @@ public sealed partial class Station : IDisposable
 
     /// <summary>The next device to hand out: the first in the list that is in service, here, and nobody's (Get-NextFreeDevice).</summary>
     public Device? NextFree() => ReadDevices("""
-        WHERE t.id IS NOT NULL AND c.id IS NULL AND d.condition = 'InService' AND d.flag_note IS NULL AND d.is_loaner = 0 AND m.id IS NULL AND cs.device_id IS NULL
+        WHERE t.id IS NOT NULL AND c.id IS NULL AND d.condition = 'InService' AND d.flag_note IS NULL AND d.is_loaner = 0 AND d.type = ?1 COLLATE NOCASE AND m.id IS NULL AND cs.device_id IS NULL
           AND NOT EXISTS (SELECT 1 FROM import_followup f WHERE f.needs_hand_out = 1 AND (f.asset_text = t.asset_id OR f.serial_text = d.serial COLLATE NOCASE))
-        """ + " " + ListOrder + " LIMIT 1") is [var d] ? d : null;
+        """ + " " + ListOrder + " LIMIT 1", Settings.WorkingType) is [var d] ? d : null;
 
     public IReadOnlyList<string> Buildings() => [.. _cn.Rows("SELECT name FROM building WHERE listed = 1 ORDER BY name").Select(r => r[0])];
-
-    /// <summary>On an old list with a serial and no asset ID, so it may have a label nobody wrote down.</summary>
-    bool WaitingSerial(string serial) => _cn.Scalar("SELECT 1 FROM old_list_waiting WHERE serial = ?1", serial) != null;
-    bool WaitingAsset(string asset) => _cn.Scalar("SELECT 1 FROM old_list_waiting WHERE asset_id = ?1", asset) != null;
 
     /// <summary>" Last handed out to Jane Doe (100234), checked in 2026-12-10 8:15 AM." or "".</summary>
     public string LastHolderText(Device d) => LastHandOut(d) is { } h ? $" Last handed out to {h.Name} ({h.Key}){(h.Ended == "" ? "" : $", checked in {Words.LocalTime(h.Ended)}")}." : "";
@@ -215,7 +212,7 @@ public sealed partial class Station : IDisposable
         SELECT e.at, e.operator, e.action, e.note, p.name, p.external_id, json_extract(e.data, '$.AssetID'), json_extract(e.data, '$.detail'),
           EXISTS (SELECT 1 FROM event u WHERE u.undoes IS NOT NULL AND u.undoes = coalesce(json_extract(e.data, '$.action'), e.id)), json_extract(e.data, '$.Type'), json_extract(e.data, '$.Reason')
         FROM event e LEFT JOIN person p ON p.id = e.person_id WHERE e.device_id = ?1 ORDER BY e.seq DESC LIMIT ?2
-        """, deviceId, max).Select(r => new TimelineEntry(r[0], r[1], Describe(r[2], r[4] == "" ? "" : r[5].StartsWith("no-id:", StringComparison.Ordinal) ? r[4] : $"{r[4]} ({r[5]})", r[6] != "" ? r[6] : r[7], r[9]), r[2] == "return-reason" && r[10] != "" ? r[10] : r[3], r[8] == "1"))];
+        """, deviceId, max).Select(r => new TimelineEntry(r[0], r[1], Describe(r[2], r[4] == "" ? "" : r[5].StartsWith("no-id:", StringComparison.Ordinal) ? r[4] : $"{r[4]} ({r[5]})", r[6] != "" && r[2].StartsWith("tag.", StringComparison.Ordinal) ? r[6] : r[7], r[9]), r[2] == "return-reason" && r[10] != "" ? r[10] : r[3], r[8] == "1"))];
 
     static string Describe(string action, string who, string detail, string type) => action switch
     {
@@ -231,7 +228,7 @@ public sealed partial class Station : IDisposable
         "condition.decommissioned" => "Decommissioned",
         "condition.notcollected" => "Not collected yet",
         "condition.inrepair" => "Went for repair",
-        "condition.stolen" => "Reported lost or stolen",
+        "condition.stolen" or "condition.lost" => detail is "lost" or "stolen" ? $"Reported {detail}" : "Reported lost or stolen",
         "loan.out" => $"Lent to {who}",
         "loan.back" => $"Loaner back from {who}",
         "loan.due" => "Loan due date changed",
@@ -240,12 +237,18 @@ public sealed partial class Station : IDisposable
         "missing.missing" => "Marked missing",
         "missing.found" => "Found",
         "place" => "Location recorded",
-        "staged" => "Set aside for a school",
-        "type" => $"Type set: {type}",
-        "maintenance" => $"Maintenance: {type}",
+        "staged" => detail == "" ? "Set aside for a school" : $"Set aside for {detail}",
+        "type" => $"Type set: {(type == "" ? detail : type)}",
+        "maintenance" => $"Maintenance: {(type == "" ? detail : type)}",
         "maintenance-ticket" => "Maintenance ticket",
+        "repair.opened" => who == "" ? "Sent for repair" : $"Sent for repair, for {who}",
+        "repair.loaner" => detail == "" ? "A loaner was given for it" : $"Loaner {detail} given for it",
+        "repair.loanerback" => detail == "" ? "Its loaner came back" : $"Its loaner {detail} came back",
+        "repair.ticket" => "Repair ticket number",
+        "repair.warranty" => "Warranty repair",
+        "repair.ready" => $"Back from repair, kept for {(who == "" ? "its student" : who)}",
+        "repair.closed" => detail == "" ? "Repair finished" : $"Repair finished: {detail}",
         "undo" => detail == "" ? "Undone" : detail,
-        _ when action.StartsWith("repair.", StringComparison.Ordinal) => $"Repair: {action[7..]}",
         _ when action.StartsWith("cart.", StringComparison.Ordinal) => action == "cart.in" ? "Put in a cart" : "Taken out of a cart",
         _ => action,
     };

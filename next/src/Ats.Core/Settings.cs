@@ -30,17 +30,34 @@ public sealed class Settings(SqliteConnection cn)
     public string DefaultDeviceType => _all.GetValueOrDefault("default_device_type") is { Length: > 0 } t ? t : "Chromebook";
     public IReadOnlyList<string> DeviceTypes => [.. List("DeviceTypes", ["Chromebook", "iPad", "Mac", "Windows", "Other"]).Prepend(DefaultDeviceType).Distinct(StringComparer.OrdinalIgnoreCase)];
 
+    /// <summary>The device type being worked on: hand-outs and check-ins take only these (27-WorkType.ps1).</summary>
+    public string WorkingType { get => DeviceTypes.FirstOrDefault(t => t.Equals(Text("WorkingType", "").Trim(), StringComparison.OrdinalIgnoreCase)) ?? DefaultDeviceType; set => Save("WorkingType", value); }
+
+    /// <summary>When a loan for the day is due back: 15:30 unless the setting is a time.</summary>
+    public TimeOnly LoanerDueTime => TimeOnly.TryParseExact(Text("LoanerDueTime", "").Trim(), ["H:mm", "HH:mm"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var t) ? t : new(15, 30);
+    public int RepeatRepairCount => Number("RepeatRepairCount", 3) is >= 2 and var n ? n : 3;
+    public int SchoolYearStartMonth => Number("SchoolYearStartMonth", 7) is >= 1 and <= 12 and var m ? m : 7;
+    /// <summary>Words in a check-in reason that sound like a repair.</summary>
+    public IReadOnlyList<string> MaintenanceReasonWords => List("MaintenanceReasonWords", ["Damaged", "Not working", "Broken", "Cracked", "Battery", "Charging", "Screen", "Keyboard"]);
+    public IReadOnlyList<string> MaintenanceTypes => List("MaintenanceTypes",
+    [
+        "Cleaned", "Inspected / tested", "Screen replaced", "Keyboard replaced", "Battery replaced", "Charging port repaired", "Hinge or case repaired",
+        "Powerwashed / re-enrolled", "Sent for repair", "Back from repair", "Other",
+    ]);
+
     /// <summary>What every serial in the batch contains, as typed: "MPT, CND".</summary>
     public string SerialMustContain
     {
         get => Text("SerialMustContain", "");
-        set
-        {
-            _all["station.SerialMustContain"] = value;
-            cn.Run("INSERT INTO setting(key, value) VALUES('station.SerialMustContain', ?1) ON CONFLICT(key) DO UPDATE SET value = ?1", value);
-        }
+        set => Save("SerialMustContain", value);
     }
     public string[] SerialQualifiers => SerialMustContain.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    void Save(string key, string value)
+    {
+        _all["station." + key] = value;
+        cn.Run("INSERT INTO setting(key, value) VALUES(?1, ?2) ON CONFLICT(key) DO UPDATE SET value = ?2", "station." + key, value);
+    }
 
     string Text(string key, string fallback) => _all.GetValueOrDefault("station." + key) ?? fallback;
     int Number(string key, int fallback) => int.TryParse(Text(key, ""), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : fallback;

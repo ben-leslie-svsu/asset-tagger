@@ -20,6 +20,13 @@ export function useTyping(gapMs: number) {
     },
     /** A whole scan's worth of fast keys. */
     scanned(): boolean { return keys.current.length >= 4 && !this.typed(); },
+    /** How many keys, up to the last, came as fast as only a scanner types. */
+    burst(): number {
+      const k = keys.current;
+      let n = k.length ? 1 : 0;
+      while (n && n < k.length && k[k.length - n].at - k[k.length - n - 1].at <= gapMs) n++;
+      return n;
+    },
     reset() { keys.current = []; },
   };
 }

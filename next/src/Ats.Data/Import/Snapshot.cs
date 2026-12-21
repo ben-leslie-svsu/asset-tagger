@@ -14,6 +14,7 @@ public sealed record LegacyConfig(string AssetIdColumn = "AssetID", string Defau
     [
         "SerialPattern", "StripPrefixes", "SerialMustContain", "LowStockWarning", "StudentHoldSeconds", "TypedKeyGapMs", "ConfirmTypedSerials",
         "DupWindowMinutes", "DupLockSeconds", "DupAlarmVolume", "StudentEmailDomain", "AskCheckInReason", "CheckInReasons", "DeviceTypes",
+        "WorkingType", "LoanerDueTime", "RepeatRepairCount", "SchoolYearStartMonth", "MaintenanceReasonWords", "MaintenanceTypes",
     ];
     public IReadOnlyDictionary<string, string> Station { get; private init; } = new Dictionary<string, string>();
 

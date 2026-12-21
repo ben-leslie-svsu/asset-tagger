@@ -3,14 +3,17 @@ import { act, open, ping, Unreachable, type Everything, type Mode, type Reply, t
 import { Ask } from './Ask';
 import { Banner } from './Banner';
 import { DeviceList } from './DeviceList';
-import { DevicePanel } from './DevicePanel';
-import { ScanBar } from './ScanBar';
+import { LoanerList, PeopleList, RepairList } from './Lists';
+import { DevicePanel, OldPanel, PersonPanel } from './Panels';
+import { Choice, ScanBar } from './ScanBar';
 
 const modes: { mode: Mode; text: string; key: string }[] = [
   { mode: 'HandOut', text: 'Hand out', key: 'F2' },
   { mode: 'CheckIn', text: 'Check in', key: 'F3' },
   { mode: 'Tag', text: 'Tag new devices', key: '' },
 ];
+
+const tabs = ['Devices', 'Repairs', 'Loaners', 'People'] as const;
 
 export type Send = (path: string, body?: unknown) => Promise<void>;
 
@@ -20,6 +23,7 @@ export function App() {
   const [rows, setRows] = useState<Map<string, Row>>(new Map());
   const [away, setAway] = useState<'elsewhere' | 'off' | null>(null);
   const [panel, setPanel] = useState<string | null>(null);
+  const [tab, setTab] = useState<(typeof tabs)[number]>('Devices');
   const scanBox = useRef<HTMLInputElement>(null);
   const queue = useRef<Promise<void>>(Promise.resolve());
 
@@ -75,8 +79,13 @@ export function App() {
   }, [blocked, focusScan, send]);
 
   const list = useMemo(() => [...rows.values()], [rows]);
+  const openPanel = useCallback((k: string) => { setPanel(k); focusScan(); }, [focusScan]);
+  const closePanel = () => { setPanel(null); focusScan(); };
+  // Linked or taken off the list: there is nothing left to show.
+  const shownPanel = panel?.[0] === 'o' && !rows.has(panel) ? null : panel;
 
   if (!state || !all) return away ? <Away why={away} retry={start} /> : <p className="loading">Opening the records...</p>;
+  const shared = { stamp: state.banner.id, select: state.select, open: shownPanel, onOpen: openPanel, focusScan };
   return (
     <div className={`app mode-${state.mode}`}>
       {state.practice && (
@@ -93,6 +102,7 @@ export function App() {
             </button>
           ))}
         </nav>
+        {all.types.length > 1 && <Choice text="Working on" value={state.options.workingOn} from={all.types} set={(v) => void send('option', { name: 'workingOn', value: v })} />}
         <button className="undo" disabled={!state.undo || !!state.lock} onClick={() => { void send('undo'); focusScan(); }} title={state.undo ? `Undo: ${state.undo}` : 'Nothing to undo'}>
           Undo last{state.undo && <span>{state.undo}</span>}
         </button>
@@ -101,8 +111,20 @@ export function App() {
       <ScanBar state={state} all={all} box={scanBox} send={send} blocked={blocked} />
       <Banner state={state} volume={all.alarmVolume} send={send} />
       <main>
-        <DeviceList rows={list} state={state} open={panel} onOpen={(k) => { setPanel(k); focusScan(); }} focusScan={focusScan} />
-        {panel && <DevicePanel id={panel} stamp={state.banner.id} locked={!!state.lock} send={send} onClose={() => { setPanel(null); focusScan(); }} />}
+        <section className="list" aria-label={tab}>
+          <div className="tabs" role="tablist" aria-label="Lists">
+            {tabs.map((t) => (
+              <button key={t} role="tab" aria-selected={tab === t} onClick={() => { setTab(t); focusScan(); }}>
+                {t}{t === 'Repairs' && state.repairs > 0 && <b>{state.repairs}</b>}{t === 'Loaners' && state.late > 0 && <b className="late">{state.late} overdue</b>}
+              </button>
+            ))}
+          </div>
+          {tab === 'Devices' ? <DeviceList rows={list} state={state} defaultType={all.defaultType} open={shownPanel} onOpen={openPanel} focusScan={focusScan} />
+            : tab === 'Repairs' ? <RepairList {...shared} /> : tab === 'Loaners' ? <LoanerList {...shared} /> : <PeopleList {...shared} />}
+        </section>
+        {shownPanel?.[0] === 'd' && <DevicePanel id={shownPanel} stamp={state.banner.id} locked={!!state.lock} send={send} onOpen={openPanel} onClose={closePanel} />}
+        {shownPanel?.[0] === 'p' && <PersonPanel id={shownPanel} stamp={state.banner.id} locked={!!state.lock} send={send} onOpen={openPanel} onClose={closePanel} />}
+        {shownPanel?.[0] === 'o' && <OldPanel row={rows.get(shownPanel)!} locked={!!state.lock} send={send} onClose={closePanel} />}
       </main>
       {state.ask && !away && <Ask key={state.ask.id} ask={state.ask} gapMs={all.typedGapMs} send={send} />}
       {away && <Away why={away} retry={start} />}
