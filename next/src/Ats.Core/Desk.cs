@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 
 namespace Ats.Core;
 
-public enum ScanMode { HandOut, CheckIn, Tag }
+public enum ScanMode { HandOut, CheckIn, Tag, Cart }
 
 /// <summary>A button on the banner. Style: main, plain or danger.</summary>
 public sealed record BannerButton(string Text, string Style, Action Run);
@@ -66,6 +66,15 @@ public sealed class Desk
     public string Batch { get; private set; } = "";
     public string TagType { get; private set; }
     public string TagBuilding { get; private set; } = "";
+    /// <summary>The cart being filled or counted.</summary>
+    public long? Cart { get; private set; }
+    /// <summary>The slot the next device goes in. 0: the lowest empty one.</summary>
+    public int Slot { get; private set; }
+    /// <summary>What has been scanned in a count, or null when the cart isn't being counted.</summary>
+    public IReadOnlyCollection<long>? Counted => _counted;
+    public IReadOnlyList<string> CountedUnknown => _unknown;
+    HashSet<long>? _counted; readonly List<string> _unknown = [];
+
     /// <summary>New loans are due at the end of the day. Otherwise they have no due date.</summary>
     public bool LoansDue { get; private set; }
     public string WorkingOn => _st.Settings.WorkingType;
@@ -188,6 +197,13 @@ public sealed class Desk
             Say("BULK RETURN", "Scan each device coming back. The student isn't scanned, so nobody checks that it is the right one. Turn it off for normal check-in.", "warn");
         else if (Mode == ScanMode.CheckIn)
             Say("CHECK IN", "Scan or type the asset tag (or serial) of the device being returned, then the card, ID or name of the student returning it. It is checked in only if that student has it.", "info");
+        else if (Mode == ScanMode.Cart)
+        {
+            // Coming back to a count, it goes on.
+            if (Cart is not { } id) CartsBanner();
+            else if (_counted != null) Say($"COUNTING {_st.GetCart(id).Code}", $"{_counted.Count} scanned so far. Scan the rest, then choose Finish count.", "info", CountButtons());
+            else OpenCart(id);
+        }
         else Say("TAG NEW DEVICES", "Scan the serial number on each box. It gets the next asset ID. No label prints yet: each one is listed as needing a label.", "idle");
     }
 
@@ -239,6 +255,7 @@ public sealed class Desk
     {
         if (Lock != null) return;
         if (Ask is { } q) { Answer(q.Id, null); return; }
+        if (Slot != 0) { PickSlot(Slot); return; }
         if (Linking is { } old) { Drop(); Say("TAG NEW DEVICES", $"{old.Asset} was not linked. Scan the next box.", "idle"); return; }
         if (HeldPerson is { } p) { Drop(); Say("HAND OUT", $"No longer holding {p}. Scan the next student's card.", "info"); }
         else if (HeldDevice is { } d)
@@ -282,7 +299,13 @@ public sealed class Desk
         KeepText = "";
         var text = Words.Clean(raw);
         if (text == "") return;
-        if (Mode != ScanMode.Tag)
+        if (_st.FindCart(text) is { } cart && (Mode == ScanMode.Cart || text.StartsWith(Station.CartPrefix, StringComparison.OrdinalIgnoreCase)))
+        {
+            if (Mode == ScanMode.Cart) OpenCart(cart.Id);
+            else Say($"CART {cart.Code}", $"That is the label of {cart.Name}. Nothing was done.", "warn", new BannerButton("Open this cart", "main", () => OpenCart(cart.Id)));
+            return;
+        }
+        if (Mode is ScanMode.HandOut or ScanMode.CheckIn)
         {
             var who = _st.FindPerson(text) == null ? _st.MatchPeople(text) : [];
             if (who.Count == 1) text = who[0].Key;
@@ -309,8 +332,8 @@ public sealed class Desk
             if (d.Gone) { ShowStolen(d); return; }
             var before = d.MissingSince == "" ? "" : _st.MarkFound(d, "scanned").Sub + " ";
             if (before != "") d = _st.GetDevice(d.Id);
-            if (d.Loaner || d.Holder is { Loan: true }) LoanerScan(d);
-            else if (Mode != ScanMode.Tag && d.Type != WorkingOn)
+            if (Mode != ScanMode.Cart && (d.Loaner || d.Holder is { Loan: true })) LoanerScan(d);
+            else if (Mode is ScanMode.HandOut or ScanMode.CheckIn && d.Type != WorkingOn)
                 Say("WRONG DEVICE TYPE", $"{d.Asset} is recorded as {d.Type}, and the station is working on {WorkingOn}. Nothing was done.", "error", new BannerButton($"Work on {d.Type}", "main", () => SetWorkingOn(d.Type)));
             else ModeScan(value, new(d, ""), typed);
             if (before != "" && Ask == null) Banner = Banner with { Sub = before + Banner.Sub };
@@ -326,6 +349,7 @@ public sealed class Desk
             case ScanMode.HandOut: HandOutScan(value, found); break;
             case ScanMode.CheckIn when BulkReturn: BulkReturnScan(value, found); break;
             case ScanMode.CheckIn: CheckInScan(value, found); break;
+            case ScanMode.Cart: CartScan(value, found); break;
             default: TagScan(value, found, typed); break;
         }
     }
@@ -671,6 +695,92 @@ public sealed class Desk
         if (_st.Find(serial).Device is { } d) Select = "d" + d.Id;
     }, " Nothing was changed.");
 
+    // ------------------------------------------------------------ carts
+
+    /// <summary>Picks the cart to work on. Null: back to the list of carts.</summary>
+    public void OpenCart(long? id)
+    {
+        if (Busy) return;
+        if (Mode != ScanMode.Cart) SetMode(ScanMode.Cart);
+        Cart = null; Slot = 0; _counted = null; _unknown.Clear();
+        if (id == null) { CartsBanner(); return; }
+        Try("NO CART", () =>
+        {
+            var c = _st.GetCart(id.Value); Cart = c.Id;
+            Say($"CART {c.Code}", $"{c.Name}: {c.Filled} of {c.Slots} slots have a device. Scan a device to put it in the next empty slot, or choose Count to check what is there.", "info");
+        });
+    }
+
+    void CartsBanner() => Say("CARTS", _st.Carts().Count == 0 ? "There are no carts yet. Add one to start." : "Scan a cart's label, or pick one in the list.", "idle");
+
+    public void PickSlot(int slot)
+    {
+        if (Busy || Cart == null || _counted != null) return;
+        Slot = Slot == slot ? 0 : slot;
+        Say(Slot == 0 ? $"CART {_st.GetCart(Cart.Value).Code}" : $"SLOT {Slot}", Slot == 0 ? "The next device goes in the lowest empty slot." : $"Scan the device for slot {Slot}.", "info");
+    }
+
+    void CartScan(string value, Found found)
+    {
+        if (Cart is not { } id) { Say("WHICH CART?", $"Scan the cart's label or pick it in the list first, then {(found.Device?.Asset ?? "the device")}. Nothing was done.", "warn"); return; }
+        if (_counted != null) { CountScan(value, found); return; }
+        if (found.Device is not { } d) { NotADevice(value, "Nothing was put in the cart."); return; }
+        Try("NOT PUT IN THE CART", () => { var r = _st.PutInCart(d, id, Slot); Slot = 0; Say(r); });
+    }
+
+    void CountScan(string value, Found found)
+    {
+        var id = Cart!.Value;
+        if (found.Device is not { } d)
+        {
+            if (!_unknown.Contains(value, StringComparer.OrdinalIgnoreCase)) _unknown.Add(value);
+            Say("NOT A TAGGED DEVICE", $"'{value}' is not in the records. It is noted in the count.", "error", CountButtons());
+            return;
+        }
+        var again = !_counted!.Add(d.Id);
+        var mine = _st.InCart(id).FirstOrDefault(x => x.Device.Id == d.Id); var left = _st.CompareCart(id, _counted, _unknown).Missing.Count;
+        if (mine != null) Say($"{(mine.Slot == 0 ? "" : $"SLOT {mine.Slot}: ")}{d.Asset}", $"{(again ? "Already scanned. " : "")}{(left == 0 ? "Everything is here. Choose Finish count." : $"In place. {left} still to scan.")}", "ok", CountButtons());
+        else Say($"DOESN'T BELONG: {d.Asset}", d.Cart != "" ? $"It belongs in {d.Cart}." : d.Holder != null ? $"It is in no cart. It is with {d.Holder}." : "It is in no cart.", "warn", CountButtons());
+    }
+
+    BannerButton[] CountButtons() => [new("Finish count", "main", () => FinishCount(true)), new("Stop without saving", "plain", () => FinishCount(false))];
+
+    public void StartCount()
+    {
+        if (Busy || Cart is not { } id) return;
+        var c = _st.GetCart(id); _counted = []; _unknown.Clear(); Slot = 0;
+        Say($"COUNTING {c.Code}", $"Scan every device in {c.Name}. Nothing is moved. Choose Finish count when you have scanned them all.", "info", CountButtons());
+    }
+
+    public void FinishCount(bool save)
+    {
+        if (Busy || Cart is not { } id || _counted is not { } seen) return;
+        Try("NOT SAVED", () =>
+        {
+            var r = save ? _st.SaveCartCount(_st.CompareCart(id, seen, _unknown)) : null;
+            _counted = null; _unknown.Clear();
+            if (r != null) Say(r); else Say($"CART {_st.GetCart(id).Code}", "The count was stopped. Nothing was saved.", "info");
+        });
+    }
+
+    /// <summary>A new cart (null), or this one's name, school and size.</summary>
+    void AskCart(long? id)
+    {
+        var c = id == null ? null : _st.GetCart(id.Value); var schools = _st.Buildings();
+        var fields = new List<Field>();
+        if (c == null) fields.Add(new("code", "text", "Cart ID: letters, digits and dashes. It goes on its label", "", true));
+        fields.Add(new("name", "text", "Name, for example Room 114 Cart A", c?.Name ?? "", true));
+        if (schools.Count > 0) fields.Add(new("school", "choice", "School", c?.Building ?? "", true, Ideas(schools)));
+        fields.Add(new("slots", "digits", "Slots (1 to 60)", $"{c?.Slots ?? 30}", true));
+        fields.Add(new("ou", "text", "Google OU for its devices (optional)", c?.Ou ?? ""));
+        AskForm(c == null ? "Add a cart" : $"Change cart {c.Code}", c == null ? "Its ID can't be changed later." : "", "Save", fields, f =>
+        {
+            var r = _st.SaveCart(id, c?.Code ?? f["code"], f["name"], f["school"], f["ou"], int.TryParse(f["slots"], out var n) ? n : 0);
+            if (id == null) OpenCart(_st.FindCart(f["code"])!.Id);
+            Say(r);
+        });
+    }
+
     // ------------------------------------------------------------ one device's buttons
 
     BannerButton[] DeviceButtons(Device d) => [.. DeviceActions(d).Where(a => a.Main).Select(a => new BannerButton(a.Text, "main", () => Do(d.Id, a.Name)))];
@@ -715,6 +825,7 @@ public sealed class Desk
         if (!d.Gone && d.MissingSince == "" && d.Condition != "Decommissioned") list.Add(new("missing", "Mark missing", More: true));
         if (d.Loaner && d.Holder is not { Loan: true }) list.Add(new("notloaner", "Take out of the loaners", More: true));
         else if (!d.Loaner && free && d.InService && d.Cart == "") list.Add(new("loaner", "Make it a loaner", More: true));
+        if (d.Cart != "") list.Add(new("uncart", "Take out of the cart", More: true));
         list.Add(new("maintenance", "Log maintenance...", More: true));
         list.Add(new("type", "Device type...", More: true));
         if (_st.Buildings().Count > 0) list.Add(new("school", "School...", More: true));
@@ -742,6 +853,20 @@ public sealed class Desk
                     if (!PersonActions(p).Any(a => a.Name == action)) return;
                     if (action == "needsdevice") Say(_st.SetNoDevice(id, ""));
                     else AskReason("Doesn't need a device", $"Why doesn't {p.Name} need a device? They come off the list of students without one. Handing one out later still works.", "Save", Station.NoDeviceReasons, why => Say(_st.SetNoDevice(id, why)));
+                });
+                break;
+            case 'c':
+                Try("NOT CHANGED", () =>
+                {
+                    if (action == "open") OpenCart(id);
+                    else if (action == "count") { OpenCart(id); StartCount(); }
+                    else if (action == "edit") AskCart(id == 0 ? null : id);
+                    else if (action == "delete")
+                    {
+                        var c = _st.GetCart(id);
+                        if (c.Filled > 0) { Say(_st.DeleteCart(id)); return; }
+                        AskYesNo("Delete this cart?", $"Delete {c.Name} ({c.Code})? It is empty. The counts made of it are kept.", "Yes, delete it", () => Try("NOT DELETED", () => { var r = _st.DeleteCart(id); OpenCart(null); Say(r); }), () => Say($"CART {c.Code}", "It was not deleted.", "info"));
+                    }
                 });
                 break;
             case 'o' when action == "remove":
@@ -795,6 +920,7 @@ public sealed class Desk
             case "gone": AskGone(d); break;
             case "missing": Try("NOT CHANGED", () => Say(_st.MarkMissing(d))); break;
             case "found": Try("NOT CHANGED", () => Say(_st.MarkFound(d, "marked found"))); break;
+            case "uncart": Try("NOT CHANGED", () => Say(_st.TakeOutOfCart(d))); break;
             case "maintenance": AskMaintenance(d.Id, ""); break;
             case "type":
                 AskForm("Device type", $"What is {d.Tagged}? It is recorded as {d.Type}.", "Save", [new("type", "choice", "Type", d.Type, true, Ideas(_st.Settings.DeviceTypes))], f => Say(_st.SetType(d, f["type"])));

@@ -14,8 +14,8 @@ public static class Database
         return cn;
     }
 
-    /// <summary>The numbered .sql files in Migrations, each run once, in order.</summary>
-    static void Migrate(SqliteConnection cn)
+    /// <summary>The numbered .sql files in Migrations, each run once, in order: brings an older database up to this version.</summary>
+    public static void Migrate(SqliteConnection cn)
     {
         var asm = Assembly.GetExecutingAssembly();
         var steps = asm.GetManifestResourceNames().Where(n => n.EndsWith(".sql", StringComparison.Ordinal))

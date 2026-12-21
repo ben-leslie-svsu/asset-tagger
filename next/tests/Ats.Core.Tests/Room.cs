@@ -83,7 +83,7 @@ sealed class Room : IDisposable
     public string Holder(string asset) => Device(asset).Holder?.PersonKey ?? "";
     /// <summary>Everything the records say now, apart from the history: the same before and after means nothing changed.</summary>
     public string Everything() => string.Join('\n', Station.TaggedDevices().Select(d => $"{d.Asset}|{d.Serial}|{d.Status}|{d.Condition}|{d.ConditionNote}|{d.ConditionAt}|{d.Returned}|{d.Flag}|{d.Holder}|{d.Holder?.Since}|{d.Holder?.Due}|{d.Holder?.Loan}|{d.LabelNeeded}|{d.Loaner}|{d.Type}|{d.Building}|{d.Cart}|{d.MissingSince}").Append($"next {Station.NextId()}")
-        .Concat(new[] { "repair", "missing", "maintenance", "cart_slot", "no_device", "old_list_waiting" }.SelectMany(Dump)));
+        .Concat(new[] { "cart", "repair", "missing", "maintenance", "cart_slot", "no_device", "old_list_waiting" }.SelectMany(Dump)));
     IEnumerable<string> Dump(string table) { using var cn = Database.Open(Db); return [.. cn.Rows($"SELECT '{table}', * FROM {table} ORDER BY rowid").Select(r => string.Join('|', r))]; }
     public object? Sql(string sql, params object?[] args) { using var cn = Database.Open(Db); return cn.Scalar(sql, args); }
 

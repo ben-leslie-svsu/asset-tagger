@@ -38,7 +38,8 @@ public sealed class CsvFile
 
     enum At { Start, Quoted, AfterQuote, Plain }
 
-    public static CsvFile Parse(string text, string name)
+    /// <param name="comma">What is between the fields. The station's own files always use a comma.</param>
+    public static CsvFile Parse(string text, string name, char comma = ',')
     {
         var file = new CsvFile(name);
         var fields = new List<string>();
@@ -71,7 +72,7 @@ public sealed class CsvFile
                 if (c == '\n' || (c == '\r' && !(i + 1 < text.Length && text[i + 1] == '\n'))) line++;
                 sb.Append(c); i++; continue;
             }
-            if (c == ',') { fields.Add(sb.ToString()); sb.Clear(); pend.Clear(); any = true; state = At.Start; i++; continue; }
+            if (c == comma) { fields.Add(sb.ToString()); sb.Clear(); pend.Clear(); any = true; state = At.Start; i++; continue; }
             if (c is '\r' or '\n')
             {
                 EndRow(i);

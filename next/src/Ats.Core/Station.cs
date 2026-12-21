@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.RegularExpressions;
 using Ats.Data;
 using Microsoft.Data.Sqlite;
@@ -12,12 +13,13 @@ public sealed partial class Station : IDisposable
 {
     readonly SqliteConnection _cn;
     readonly TimeProvider _clock;
-    readonly Dictionary<string, Person> _people;
-    readonly int _studentDigits;
+    readonly string _path;
+    Dictionary<string, Person> _people;
+    int _studentDigits;
 
     public string Name { get; }
     public string Operator { get; }
-    public Settings Settings { get; }
+    public Settings Settings { get; private set; }
     public DateTimeOffset Now => _clock.GetUtcNow();
     public IReadOnlyCollection<Person> People => _people.Values;
 
@@ -27,10 +29,17 @@ public sealed partial class Station : IDisposable
 
     public Station(string databasePath, string name, string operatorName, TimeProvider? clock = null)
     {
-        (Name, Operator, _clock) = (name, operatorName, clock ?? TimeProvider.System);
+        (Name, Operator, _clock, _path) = (name, operatorName, clock ?? TimeProvider.System, Path.GetFullPath(databasePath));
         _cn = Database.Open(databasePath);
         // Every scan is on the disk before the banner says so.
         _cn.Run("PRAGMA journal_mode = WAL"); _cn.Run("PRAGMA synchronous = FULL");
+        Load();
+    }
+
+    /// <summary>What is kept in memory: the settings and the people.</summary>
+    [MemberNotNull(nameof(Settings), nameof(_people))]
+    void Load()
+    {
         Settings = new(_cn);
         _people = _cn.Rows("""
             SELECT p.id, p.external_id, p.name, p.kind, p.grade, p.homeroom, p.role, b.name
@@ -43,6 +52,7 @@ public sealed partial class Station : IDisposable
         // list is missing, not a serial to tag.
         var students = _people.Values.Where(p => !p.Staff).ToList();
         var top = students.Where(p => p.Key.All(char.IsAsciiDigit)).GroupBy(p => p.Key.Length).MaxBy(g => g.Count());
+        _studentDigits = 0;
         if (students.Count >= 5 && top != null && top.Count() >= 0.9 * students.Count) _studentDigits = top.Key;
     }
 
@@ -249,7 +259,7 @@ public sealed partial class Station : IDisposable
         "repair.ready" => $"Back from repair, kept for {(who == "" ? "its student" : who)}",
         "repair.closed" => detail == "" ? "Repair finished" : $"Repair finished: {detail}",
         "undo" => detail == "" ? "Undone" : detail,
-        _ when action.StartsWith("cart.", StringComparison.Ordinal) => action == "cart.in" ? "Put in a cart" : "Taken out of a cart",
+        _ when action.StartsWith("cart.", StringComparison.Ordinal) => (action == "cart.in" ? "Put in " : "Taken out of ") + (detail == "" ? "a cart" : detail),
         _ => action,
     };
 

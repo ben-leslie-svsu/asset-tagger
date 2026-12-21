@@ -32,6 +32,9 @@ sealed class Change : IDisposable
     /// <summary>A key for a row that has the same one on every station.</summary>
     public string NewKey() => _keys++ == 0 ? Id : Guid.NewGuid().ToString();
 
+    /// <summary>For a whole list at once. It can't be undone: a backup is made first.</summary>
+    public void Bulk(string sql, params object?[] args) => _cn.Run(sql, args);
+
     public void Set(string table, long id, params (string Col, object? Value)[] values)
     {
         foreach (var (col, value) in values)

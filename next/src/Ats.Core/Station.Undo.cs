@@ -36,7 +36,8 @@ public sealed partial class Station
                 if (table == "checkout" && s.Col == "ended_at") NeedFree(id);
                 // A pairing put right: what has ended on the device since stays there.
                 if (s.Col == "device_id" && _cn.Scalar($"SELECT {(table == "repair" ? "closed_at" : "ended_at")} FROM {table} WHERE id = ?1", id) is string) throw ChangedSince(table, id);
-                c.Set(table, id, (s.Col, Change.Value(s.Was)));
+                try { c.Set(table, id, (s.Col, Change.Value(s.Was))); }
+                catch (Microsoft.Data.Sqlite.SqliteException e) when (table == "cart_slot" && e.SqliteErrorCode == 19) { throw new RefusedException("Something else is in its slot now, so this can't be undone."); }
             }
 
             if (table == "checkout")

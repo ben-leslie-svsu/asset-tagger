@@ -164,6 +164,8 @@ public sealed partial class Station
     void ConditionStep(Change c, Device d, string condition, string note, bool log = true)
     {
         c.Set("device", d.Id, ("condition", condition), ("condition_note", condition == "InService" ? "" : note.Trim()), ("condition_at", c.At), ("condition_by", Operator));
+        // Never handed out again, so it doesn't hold a slot either.
+        if (condition == "Decommissioned") OutOfCartStep(c, d, "decommissioned");
         if (log) c.Log(condition == "InService" ? "condition.spare" : $"condition.{condition.ToLowerInvariant()}", d, null, note.Trim(), d.Asset);
     }
 
@@ -211,6 +213,7 @@ public sealed partial class Station
         var note = why.Trim() == "" ? "untagged" : $"untagged: {why.Trim()}";
         using var c = new Change(this, _cn);
         if (d.Holder != null) CheckInStep(c, d, note);
+        OutOfCartStep(c, d, note);
         c.Set("tag", (long)_cn.Scalar("SELECT id FROM tag WHERE device_id = ?1 AND ended_at IS NULL", d.Id)!, ("ended_at", c.At), ("end_reason", note), ("label_needed", 0));
         c.Log("tag.void", d, null, note, d.Asset, main: true);
         c.Commit();

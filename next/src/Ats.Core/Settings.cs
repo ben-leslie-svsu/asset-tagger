@@ -45,6 +45,12 @@ public sealed class Settings(SqliteConnection cn)
         "Powerwashed / re-enrolled", "Sent for repair", "Back from repair", "Other",
     ]);
 
+    public string StudentIdPattern => Text("StudentIdPattern", "").Trim() is { Length: > 0 } p ? p : "^[A-Za-z0-9][A-Za-z0-9._-]{2,24}$";
+    /// <summary>Kept: the newest copies, and the last of each day for some days (05-Backup.ps1).</summary>
+    public int BackupKeep => Math.Max(1, Number("BackupKeep", 30));
+    public int BackupKeepDays => Math.Max(0, Number("BackupKeepDays", 90));
+    public int BackupEveryMinutes => Math.Max(1, Number("BackupEveryMinutes", 10));
+
     /// <summary>What every serial in the batch contains, as typed: "MPT, CND".</summary>
     public string SerialMustContain
     {
