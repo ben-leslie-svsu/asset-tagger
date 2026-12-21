@@ -759,6 +759,7 @@ in the scan box.
 | Fix | Reprint a label... (Ctrl+R), Void last, Undo last hand-out, Undo last check-in, Void a check-in..., Undo last import..., Match imports to Google..., Reassign or untag an asset ID... |
 | Setup | Labels... (Ctrl+L), Students... (Ctrl+T), Station settings... (`Show-StationSettings`), Print a student label with every hand-out, Update Google with each hand-out and check-in, then under a "Today's mode" heading (`lblTodayMode`, never saved): Bulk swap and Bulk return; Google sign-in... |
 | Help | Help guide (F1), Keyboard shortcuts (`Show-KeyboardShortcuts`), Open the error log (`errors.log` in Notepad), About... (version, folders, PC) |
+| Refresh from Google | A top-level menu bar item (`miRefreshGoogle`), not a menu: `Invoke-GoogleRefreshNow` (19-Fleet.ps1) runs `Update-GoogleDeviceCache` like Manage > Reports' button, then `Sync-LoanerOuPool`. Its tooltip shows the saved copy's age (`Format-CacheAge`). Also in the sign-in menu after Sync now (`miRefreshGoogleSync`, 47-SheetSync.ps1). Hidden in Office mode (`Update-OfficeView`). |
 
 **Station settings...** (`Show-StationSettings`, 16-Menus.ps1, `-Test` for
 the suite) edits `DryRun` (shown as Practice mode), `BackupFolder` (with a
