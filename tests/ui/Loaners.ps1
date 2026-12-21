@@ -142,4 +142,22 @@ $ids = @($lvPool.Items | ForEach-Object { $_.SubItems[1].Text })
 XCheck 'Show only loaners: the list is the loaners, ticked' ($mi.Checked -and $script:TechLoanerView -and $ids.Count -and $l1 -in $ids -and $other -notin $ids -and -not @($ids | Where-Object { -not (Test-DeskRow $_) }).Count) "n=$($ids.Count) chk=$($mi.Checked) l1in=$($l1 -in $ids) otherin=$($other -in $ids)"
 $mi.PerformClick()
 XCheck '  clicked again: every device' (-not $mi.Checked -and -not $script:TechLoanerView -and @($lvPool.Items | Where-Object { $_.SubItems[1].Text -eq $other }).Count)
+# Station settings > Loaners: the loaner OU is picked from a drop-down.
+$keepOu2 = $cfg['LoanerOu']; $cfg['LoanerOu'] = '/Devices/Loaners'
+# The sandbox has no saved copy of Google's list: a known set of OUs.
+$realOuChoices = ${function:Get-OuChoices}
+function Get-OuChoices { return @('/Students/AMHS', '/Students/AMHS/Loaner Devices') }
+$script:LouSeen = ''
+$null = Show-StationSettings -Test { param($d)
+    $c = $d.Controls.Find('cboLoanerOu', $true)[0]
+    $script:LouSeen = "$($c.DropDownStyle)|$($c.Items[0])|$($c.SelectedItem)|$($c.Items.Count -gt 2)"
+    $c.SelectedIndex = 0
+    [System.Windows.Forms.DialogResult]::OK }
+XCheck 'Loaner OU: a drop-down of OUs, the saved one picked, (none) first' ($script:LouSeen -eq 'DropDownList|(none: no loaner OU)|/Devices/Loaners|True') $script:LouSeen
+XCheck '  (none) saves an empty loaner OU' ("$($cfg['LoanerOu'])" -eq '')
+$script:PickOu = @(Get-OuChoices)[0]
+$null = Show-StationSettings -Test { param($d) $c = $d.Controls.Find('cboLoanerOu', $true)[0]; $c.SelectedIndex = $c.Items.IndexOf($script:PickOu); [System.Windows.Forms.DialogResult]::OK }
+XCheck '  an OU picked is saved' ("$($cfg['LoanerOu'])" -eq $script:PickOu) "$($cfg['LoanerOu'])"
+$cfg['LoanerOu'] = $keepOu2
+${function:Get-OuChoices} = $realOuChoices
 Write-Host "$script:XPass passed, $script:XFail failed"

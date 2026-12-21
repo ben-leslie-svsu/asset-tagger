@@ -405,13 +405,12 @@ function Update-OfficeDevices {
 }
 
 function Test-LoanerOuPath([string]$Ou) {
-    # A Google OU that holds loaners: under Loaner OU (Station settings), or
-    # any OU with "loaner" in its name (e.g. /Students/AMHS/Loaner Devices).
+    # A Google OU that holds loaners: the Loaner OU picked in Station settings
+    # > Loaners, or one inside it. Nothing else (no loaner OU: none).
     $o = "$Ou".Trim().TrimEnd('/')
-    if (-not $o) { return $false }
     $l = "$($cfg.LoanerOu)".Trim().TrimEnd('/')
-    if ($l -and ($o -eq $l -or $o.StartsWith("$l/", [StringComparison]::OrdinalIgnoreCase))) { return $true }
-    return [bool](@($o -split '/' | Where-Object { $_ -match 'loaner' }).Count)
+    if (-not $o -or -not $l) { return $false }
+    return ($o -ieq $l -or $o.StartsWith("$l/", [StringComparison]::OrdinalIgnoreCase))
 }
 
 function Sync-LoanerOuPool {
