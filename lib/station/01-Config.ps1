@@ -239,6 +239,9 @@ if ($UiTest) {
     if (Test-Path -LiteralPath $ConfigPath) { Copy-Item -LiteralPath $ConfigPath -Destination (Join-Path $sandbox 'config.json') }
     $ConfigPath = Join-Path $sandbox 'config.json'
     $cfg['DryRun'] = $true
+    # The tests swap devices seconds apart on purpose: the duplicate
+    # assignment guard is off unless a test turns it on (tests\ui\DupGuard.ps1).
+    $cfg['DupWindowMinutes'] = 0
     # The off-machine copy goes to a folder inside the sandbox, never the real one.
     $cfg['BackupFolder'] = Join-Path $sandbox 'offpc'
     # The simulated scans use made-up serials; a qualifier set on the station
