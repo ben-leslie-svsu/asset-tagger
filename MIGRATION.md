@@ -616,78 +616,8 @@ already show a few. Settle those in ATS first, where the tools exist.
 
 ## The phases
 
-Each phase ends in something you can check, and you can stop after any of them.
-ATS stays the live system until phase 6.
-
-### Phase 0: Decide and prove the risky parts
-
-- Settle the [decisions](#decisions-needed).
-- **Print test:** a tiny C# program prints one real label on the PT-E550W from
-  `SVSU-24mm.lbx`, and reads the barcode positions back for the fit check.
-- **Install test:** run that unsigned `.exe` on a managed tech PC and a front
-  office PC.
-- **Done when** a real label scans and the program is allowed to run.
-  **If either fails, stop and rethink** before anything bigger is written.
-
-### Phase 1: Database and importer
-
-- The full schema, the importer and the comparison report.
-- **Done when** your real records import and every comparison matches.
-- **Useful by itself:** you can query the records and find mismatches.
-
-### Phase 2: The rules
-
-- Move hand-out, check-in, swap, undo, tagging, loans, repairs, conditions, the
-  duplicate guard and the record check into `Ats.Core`.
-- Turn today's test suites into the checklist; each check becomes a test.
-- **Done when** every rule in those suites passes on made-up data.
-
-### Phase 3: The main screen and printing
-
-- Sign-in, scan box, banners, the device list, Hand out, Check in, Tag, bulk
-  modes, the print helper, label setup and previews.
-- **Done when** a tech can run a practice hand-out day on a copy of the records.
-
-### Phase 4: Google, Jamf, SolarWinds and email
-
-- Look-ups first, then writes, each behind its own switch.
-- **Only one system may write to the outside services.** Until go-live that's
-  ATS; the new one only logs what it *would* send, to compare.
-- **Done when** a week of "would send" matches what ATS sent.
-
-### Phase 5: Everything else
-
-- Front office mode with its own database and the Google Sheet sync, tested by
-  cutting the internet in the middle of a loan, a return and a repair.
-- Loaners, repairs, missing, carts, audits, collection day,
-  recycling, batch actions, reports, imports, buildings.
-- Go through every menu item in ATS: **keep, change or drop**. Dropping unused
-  ones is the cheapest work in the project.
-- **Done when** every kept item has been used on real-shaped data.
-
-### Phase 6: Trial and go-live
-
-1. **Shadow:** the new system re-imports ATS's records nightly. Staff try it;
-   nothing they do counts.
-2. **Pick a quiet week.** Not the start of the year, a collection, or a swap.
-3. **Switch every station that shares records on the same day.** Two live
-   systems on one set of records would disagree within the hour.
-4. ATS stays installed, read-only.
-5. **The way back:** a tested export writes the new records in ATS's CSV format.
-   Rehearse it before go-live. Without it there's no real way back.
-6. After a month without needing it, retire ATS and archive its `data\`.
-
-### Size of each phase
-
-| Phase | Size | Mostly limited by |
-|---|---|---|
-| 0 Prove it | Small | Your printer and PC policies |
-| 1 Database, importer | Medium | Problem rows in the real records |
-| 2 Rules | Large | Getting every exception right |
-| 3 Main screen, printing | Large | Testing with a scanner and printer |
-| 4 Integrations | Medium | A week of comparison |
-| 5 Everything else | **Largest** | How much you choose to keep |
-| 6 Trial, go-live | Small to build | Calendar: a quiet week, then a month |
+The steps, the go-live checklist and the way back are in **ROADMAP.md**. "Phase"
+in this file means the step with the same number there.
 
 ## Risks
 
