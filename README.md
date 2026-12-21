@@ -2436,6 +2436,7 @@ serial (`Test-LoanerDevice`). A loan writes no Issued row, so
 - `Get-GoogleUpdatePlan`: a loaner not handed out has User '' and, with
   `LoanerOu`, that OU; `Get-GoogleSyncRows` keeps the OU on a check-in.
   `Get-JamfUpdatePlan` already clears the username (no Issued row).
+- `Set-TechLoanerView` (Reports > Show only loaners in the list): `$script:TechLoanerView` makes `Build-PoolView` keep only `Test-DeskRow` rows, as Office does; the menu item is ticked by its text (the Reports menu is rebuilt).
 - `Show-LoanerWindow` (Reports > Loaners..., Ctrl+Shift+L; catalog key
   `Loaners`, added in 36-ReportsHub.ps1): `Get-LoanerRows` (overdue first),
   `Get-LoanerCounts` per school, `Export-LoanerList` to `data\reports`.

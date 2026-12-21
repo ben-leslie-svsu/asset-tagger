@@ -947,7 +947,7 @@ function Build-PoolView {
         $new = [System.Collections.Generic.List[string]]::new()
         $rows = [System.Collections.Generic.List[System.Windows.Forms.ListViewItem]]::new()
         # Office mode (the loaner desk): only loaners and devices in repair.
-        $desk = [bool](${function:Test-OfficeMode} -and (Test-OfficeMode))
+        $desk = [bool]((${function:Test-OfficeMode} -and (Test-OfficeMode)) -or $script:TechLoanerView)
         foreach ($id in $all) {
             # The # column keeps the position in the full pool, so it stays
             # meaningful while a filter is applied.

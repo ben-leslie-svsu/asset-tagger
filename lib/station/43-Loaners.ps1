@@ -373,6 +373,22 @@ function Test-LoanerScan([string]$Value) {
     return $true
 }
 
+# Tech station: Reports > Show only loaners in the list. The main list shows
+# the loaners (Test-DeskRow, as at the front office desk) until it is clicked again.
+$script:TechLoanerView = $false
+
+function Set-TechLoanerView([bool]$On) {
+    $script:TechLoanerView = $On
+    $script:DeskView = 'loaners'
+    # The Reports menu is rebuilt with the report catalog: tick the item by its text.
+    if ($mnuReports) { foreach ($i in @($mnuReports.DropDownItems)) { if ("$($i.Text)" -eq 'Show only loaners in the list') { $i.Checked = $On } } }
+    if (${function:Build-PoolView}) { Build-PoolView }
+    if (-not $On) { Set-Status 'ALL DEVICES' 'The list shows every device again.' 'idle'; return }
+    $rows = @(Get-LoanerRows)
+    $c = if ($rows.Count) { (Format-LoanerCounts (Get-LoanerCounts $rows)['All schools']) + '.' } else { 'No loaners yet.' }
+    Set-Status 'LOANERS' "$c The list shows only loaners: who has each and when it is due. Reports > Show only loaners in the list again shows every device." 'info'
+}
+
 function Invoke-LoanerBannerAction($Action) {
     switch ($Action.Kind) {
         'loanback' {

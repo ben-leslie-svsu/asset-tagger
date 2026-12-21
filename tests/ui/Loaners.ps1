@@ -135,4 +135,11 @@ XCheck 'the pool and the open loan come back from the files' ((Test-LoanerDevice
 $null = Invoke-LoanReturn -AssetId $l2
 XCheck 'the catalog has Loaners, after Today''s check-ins' ((Get-ReportIndex 'Loaners') -eq (Get-ReportIndex 'LiveCheckIns') + 1)
 XCheck 'Reports > Loaners... (Ctrl+Shift+L)' (@($mnuReports.DropDownItems | Where-Object { "$($_.Text)" -eq 'Loaners...' }).Count -eq 1)
+# Reports > Show only loaners in the list (tech station).
+$mi = @($mnuReports.DropDownItems | Where-Object { "$($_.Text)" -eq 'Show only loaners in the list' })[0]
+$mi.PerformClick()
+$ids = @($lvPool.Items | ForEach-Object { $_.SubItems[1].Text })
+XCheck 'Show only loaners: the list is the loaners, ticked' ($mi.Checked -and $script:TechLoanerView -and $ids.Count -and $l1 -in $ids -and $other -notin $ids -and -not @($ids | Where-Object { -not (Test-DeskRow $_) }).Count) "n=$($ids.Count) chk=$($mi.Checked) l1in=$($l1 -in $ids) otherin=$($other -in $ids)"
+$mi.PerformClick()
+XCheck '  clicked again: every device' (-not $mi.Checked -and -not $script:TechLoanerView -and @($lvPool.Items | Where-Object { $_.SubItems[1].Text -eq $other }).Count)
 Write-Host "$script:XPass passed, $script:XFail failed"
