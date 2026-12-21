@@ -22,8 +22,9 @@ Written 2026-12-21 against `main` at `550f098`.
 - **Decide this before the "one building per station" build.** In a database a
   building is one column. Building the folder-per-building version first means
   building it twice. See [Effect on PLANS.md](#effect-on-plansmd).
-- **The biggest open question is where the database lives:** one shared copy
-  for all stations, or one per PC. See [Decision 1](#decision-1-where-the-database-lives).
+- **The biggest open question is where the database lives.** Recommended: one
+  hub, plus a front office that keeps its own copy and works without it. See
+  [Decision 1](#decision-1-where-the-database-lives).
 
 ## What ATS is today
 
@@ -138,8 +139,8 @@ runs**, not where ATS runs.
   could allow printing with no Windows PC at all. The label designs would have
   to be redrawn, so it isn't in this plan.
 
-Using other devices together with your stations needs the one-hub choice in
-[Decision 1](#decision-1-where-the-database-lives).
+Using other devices together with your stations needs a hub (option A or
+B in [Decision 1](#decision-1-where-the-database-lives)).
 
 ### Chromebooks: web app or Linux app
 
@@ -244,7 +245,7 @@ need testing with your scanners.
 
 This matters more than the language.
 
-### A. One hub for everyone (recommended)
+### A. One hub for everyone
 
 One computer runs ATS and holds the database. Every station, front office
 included, opens it in a browser.
@@ -263,16 +264,75 @@ included, opens it in a browser.
 - Everyone sees the same thing at once. **The Google Sheet sync goes away**,
   with its passphrase, outbox and merge rules.
 - API sign-ins and backups are in one place, and an update happens once.
-- **Needs:** a computer that's always on (a district server or small virtual
-  machine, not a tech's PC), a name and an HTTPS certificate, and the district
+- **Needs:** a computer that's always on (a small dedicated PC or a server; a
+  tech's PC works too, but restarts and sleep stop everyone), a name and an HTTPS certificate, and the district
   network reachable from each building.
 - **If the hub or network is down, every station stops.** Plan for it with a
   printed hand-out sheet, entered afterwards.
 
-### B. One database per PC
+### B. One hub, and a front office that works without it (recommended)
+
+The same as A, except the front office PC runs ATS itself, in front office mode,
+with its own small database. It syncs with the hub whenever the hub can be
+reached. Everyone else uses the hub in a browser.
+
+```
+  Tech station, laptops, Chromebooks          Front office PC
+  browser (print helper optional)             ATS in front office mode
+          |                                   + its own small database
+          | HTTPS                                      |
+          |                                            | syncs when it can
+          +-------------- ATS hub ---------------------+
+                     program + database
+                             |
+             Google, Jamf, SolarWinds, Gmail
+```
+
+- **The desk never waits on the hub.** Every action saves locally first, so
+  lending, returns and repair intake work with the hub off or the network down.
+- **It holds only what the desk needs:** its building's students, loaners, open
+  loans, repairs and missing devices.
+- **It shows where it stands:** "Up to date", or "Working offline, 4 changes
+  waiting, last synced 8:12".
+- **It never contacts Jamf or SolarWinds, or updates devices in Google.** The
+  hub does that once the changes arrive.
+- **Costs:** a sync to build and test, and one more PC holding student records
+  (as it does today), so its disk should be encrypted.
+
+**Who owns what.** Clear ownership prevents most clashes while the two are apart:
+
+| Front office | IT, on the hub |
+|---|---|
+| Lending and taking back its building's loaners | Assigning devices to students |
+| Taking devices in for repair | Completing repairs |
+| Marking a device missing | The loaner pool |
+| | Google, Jamf and SolarWinds |
+
+IT can still act on the front office's items from the hub. If both sides change
+the same device before they sync, **both records are kept and IT is asked**. ATS
+never picks a winner by itself.
+
+**While offline** the desk may not know about a student added today, or a repair
+IT just finished. Google updates and emails wait for the hub. Someone already
+signed in can keep working; how long that lasts is a setting.
+
+**How the two sync:**
+
+| | Direct, over the district network (start here) | Through an encrypted file or Sheet in Google |
+|---|---|---|
+| Both computers on at the same time | Needed | Not needed |
+| Speed | Seconds | Up to a few minutes |
+| Parts to maintain | Few | More: encryption key, Google access, clean-up |
+| Best when | The hub is always on | The hub is a tech's PC that gets shut down |
+
+Every action already has an ID of its own, made where it happened, so sending one
+twice is harmless. This should be simpler than today's Sheet sync: it covers one
+building and a few kinds of action, not whole files.
+
+### C. One database per PC
 
 - Works with no network and needs nothing from district IT.
-- **Keeps the Sheet sync**, which must be rewritten and stays the most delicate
+- **Keeps a full sync between every station**, which must be rewritten and stays the most delicate
   part of the system.
 
 ### Not an option: a database file on a shared drive
@@ -285,15 +345,17 @@ Google Drive or OneDrive folder**. Only finished backup copies go there.
 
 **Start with SQLite.** It's a full SQL database in one file, with nothing to
 administer. A handful of stations and thousands of devices is well within its
-range, because only the hub program opens the file. Move to PostgreSQL or SQL
+range, because only the ATS program on that computer opens the file. The front
+office's own copy is SQLite too. Move to PostgreSQL or SQL
 Server only if district IT requires it or ATS outgrows one machine.
 
 ### The student data rule
 
 PLANS.md says student data stays in the district's Google. The records already
-sit on station PCs, but a hub would be the main copy of student names and IDs.
-**That needs a deliberate yes from whoever owns that rule**, and the wording in
-PLANS.md changed to match.
+sit on station PCs. If a tech or office PC is the hub, they stay on the same kind
+of machine; what's new is that other devices can reach them over the network. On
+a server, that server becomes their main home. **Either way it needs a deliberate
+yes from whoever owns that rule**, and the wording in PLANS.md changed to match.
 
 ## The recommended design
 
@@ -466,6 +528,11 @@ devices, two tags on one device, a device held by two people, a second assigned
 device for a student, and any edit to history. A loaner beside a student's own
 device is allowed, and staff can hold several devices.
 
+**For the front office sync:** row numbers (`id`) differ between the two
+databases, so changes travel by serial, asset ID, student ID and event ID, never
+by row number. Checkouts and repairs also get an ID of their own. The outside
+service `outbox` is only used on the hub.
+
 ### Where each file goes
 
 | Today | Becomes |
@@ -490,7 +557,7 @@ device is allowed, and staff can hold several devices.
 | `google-changes.csv`, `jamf-changes.csv`, `solarwinds-changes.csv`, `email-log.csv` | one `sync_log` table |
 | `no-device.csv`, `google-exceptions.csv`, `records-reviewed.txt` | small tables of their own |
 | `config.json`, `email-settings.csv` | a `setting` table; printer and label choices stay with each PC |
-| `sheet-*` files, `office-devices.csv` | gone with a hub |
+| `sheet-*` files, `office-devices.csv` | gone; with option B, `sync_state` and `sync_conflict` tables instead |
 
 ### Moving the records across
 
@@ -565,7 +632,9 @@ ATS stays the live system until phase 6.
 
 ### Phase 5: Everything else
 
-- Front office desk, loaners, repairs, missing, carts, audits, collection day,
+- Front office mode with its own database and the sync, tested by cutting the
+  connection in the middle of a loan, a return and a repair.
+- Loaners, repairs, missing, carts, audits, collection day,
   recycling, batch actions, reports, imports, buildings.
 - Go through every menu item in ATS: **keep, change or drop**. Dropping unused
   ones is the cheapest work in the project.
@@ -603,7 +672,8 @@ ATS stays the live system until phase 6.
 | The `.exe` is blocked on district PCs | Phase 0. Ask IT about code signing or an allow rule |
 | Rules lost in the rewrite | The 70 test suites and README.md are the specification |
 | A rewrite that never finishes | Phases that stand alone; new features in ATS limited to fixes once phase 2 starts |
-| Hub or network down | A server that's looked after, a tested restore, a paper fallback |
+| Hub or network down | The front office keeps working on its own copy. For everyone else: an always-on computer, a tested restore, a paper fallback |
+| The front office and hub disagree | Clear ownership, both records kept, clashes shown to IT |
 | One person knows the system | Ordinary tools, tests on every change, DEV.md kept current |
 | Student data on a networked server | HTTPS, sign-in, roles, encrypted backups, a deliberate decision |
 | Staff dislike the change | Same words, colours, shortcuts and command barcodes |
@@ -621,8 +691,11 @@ ATS stays the live system until phase 6.
 
 ## Decisions needed
 
-1. **One hub, or a database per PC?** Recommended: a hub.
-2. **If a hub, which machine, and who looks after it?** This needs district IT.
+1. **Where does the database live (A, B or C)?** Recommended: B, a hub plus a
+   front office with its own copy.
+2. **If a hub, which machine, and who looks after it?** A small
+   always-on computer is enough. District IT is probably needed for its network
+   name and certificate.
 3. **May the main copy of student records live on a district server?**
 4. **C#, or Python** because of who will maintain it? Recommended: C#.
 5. **Pause the building work in ATS** until 1 is settled? Recommended: yes.
@@ -638,8 +711,8 @@ builds into a Windows `.exe` of about 100 MB; that the same program builds for
 Mac and for Linux on Intel and ARM, and runs on Intel Linux.
 
 **Not checked:** the Windows, Mac and ARM builds actually running; anything on a
-Chromebook; printing from C#; your real
-records; district PC and network rules; Snipe-IT beyond a quick search.
+Chromebook; printing from C#; the front office sync; your real records; district
+PC and network rules; Snipe-IT beyond a quick search.
 
 ## Sources
 
