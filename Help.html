@@ -89,7 +89,7 @@ closing the window, or a power cut, loses nothing.</p>
   <tbody>
     <tr><td><strong>File</strong></td><td>Import asset IDs... (<kbd>Ctrl</kbd>+<kbd>I</kbd>), Generate asset IDs...,
       Import student roster..., <a href="#syncstudents">Sync students from Google...</a>, <a href="#staff">Import staff list..., Add staff member...</a>, <a href="#sheets">Student barcode sheets...</a>, <a href="#commands">Command barcode sheet</a>,
-      Import existing devices..., <a href="#adddevice">Add an existing device...</a>, Back up now,
+      Import existing devices..., <a href="#adddevice">Add an existing device...</a>, <a href="#adddevice">Add existing devices by scanning...</a>, Back up now,
       <a href="#restore">Restore from a backup...</a>, Open the station folder, Exit</td></tr>
     <tr><td><strong>Reports</strong></td><td><a href="#manage-reports">All reports (Manage &gt; Reports)...</a> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd>),
       then the ones with shortcuts: Assignment report (<kbd>Ctrl</kbd>+<kbd>P</kbd>), Check-up report... (<kbd>Ctrl</kbd>+<kbd>K</kbd>),
@@ -98,7 +98,7 @@ closing the window, or a power cut, loses nothing.</p>
       Every other report is in the one list on Manage's Reports tab.</td></tr>
     <tr><td><strong>Fix</strong></td><td>Reprint a label... (<kbd>Ctrl</kbd>+<kbd>R</kbd>), Void last,
       <a href="#mistakes">Undo last hand-out, Undo last check-in, Void a check-in...</a>, <a href="#undoimport">Undo last import...</a>, <a href="#importmatch">Match imports to Google...</a>, Reassign or untag an asset ID... (asset IDs shouldn't be reused, so this one is only in the menu)</td></tr>
-    <tr><td><strong>Setup</strong></td><td>Labels... (<kbd>Ctrl</kbd>+<kbd>L</kbd>), Students... (<kbd>Ctrl</kbd>+<kbd>T</kbd>),
+    <tr><td><strong>Setup</strong></td><td>Labels... (<kbd>Ctrl</kbd>+<kbd>L</kbd>),
       <a href="#settings">Station settings...</a>,
       <a href="#studentlabel">Print a student label with every hand-out</a>,
       <a href="#updategoogle">Update Google with each hand-out and check-in</a>, then under
@@ -116,7 +116,7 @@ closing the window, or a power cut, loses nothing.</p>
 <p><kbd>Ctrl</kbd>+<kbd>I</kbd> import asset IDs, <kbd>Ctrl</kbd>+<kbd>P</kbd> assignment report,
 <kbd>Ctrl</kbd>+<kbd>K</kbd> check-up report, <kbd>Ctrl</kbd>+<kbd>H</kbd> today's hand-outs, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd> today's check-ins, <kbd>Ctrl</kbd>+<kbd>D</kbd> daily activity,
 <kbd>Ctrl</kbd>+<kbd>E</kbd> export for the asset system, <kbd>Ctrl</kbd>+<kbd>R</kbd> reprint a label,
-<kbd>Ctrl</kbd>+<kbd>L</kbd> labels, <kbd>Ctrl</kbd>+<kbd>T</kbd> students, <kbd>Ctrl</kbd>+<kbd>M</kbd> Manage
+<kbd>Ctrl</kbd>+<kbd>L</kbd> labels, <kbd>Ctrl</kbd>+<kbd>M</kbd> Manage
 (press it again to go back to scanning), <kbd>F2</kbd> Hand out, <kbd>F3</kbd> Check in (both work from Manage too),
 <kbd>Ctrl</kbd>+<kbd>Z</kbd> void last, <kbd>Ctrl</kbd>+<kbd>J</kbd> jump to next, <kbd>F1</kbd> this guide,
 <kbd>Esc</kbd> drops the student being held. In Manage: <kbd>Ctrl</kbd>+<kbd>1</kbd> to <kbd>Ctrl</kbd>+<kbd>6</kbd>
@@ -165,17 +165,21 @@ the like), and the Jamf and SolarWinds sign-ins are hidden. The window title say
 sign-in asks only who you are and for the shared Sheet, so a standard Google account (no Admin access) works. With
 a PIN set, going back to <em>Full</em> needs it.</p>
 <p>In Office mode the main screen is the <strong>loaner desk</strong>: <em>Hand out</em>, <em>Check in</em> and
-<em>Manage</em> give way to <em>Loaners</em> and <em>Repairs</em>. Everything happens in the main window: no
+<em>Manage</em> give way to <em>Loaners</em>, <em>Repairs</em> and <em>Missing</em>. Everything happens in the main window: no
 loaner window opens. <em>Loaners</em> shows the main list with how many loaners are in and out. The main list shows
-only the loaners (in, on loan, overdue) and the devices in repair; for a loaner that is out, <em>Issued to</em> says
+only the loaners (in, on loan, overdue); devices in repair are on <em>Repairs</em>; for a loaner that is out, <em>Issued to</em> says
 who has it and when it is due. Only IT's station adds loaners to the pool or takes them out; the front office gets the
-pool through the shared Sheet. The front office never changes Google, so there is no <em>Google updated</em> column.
+pool through the shared Sheet. <em>Missing</em> lists the devices marked missing (misplaced, not lost or stolen),
+with who they were issued to and since when; scan one that turns up to mark it found, and click <em>Loaners</em> to go back. The front office never changes Google, so there is no <em>Google updated</em> column.
 On the desk:</p>
 <ul><li><strong>Lend a loaner:</strong> scan the loaner, then the student's card (or type their ID) - or the
   student first, then the loaner. ATS then asks for the student's
   own device: scan it and it is marked <em>In repair</em> and the loaner is lent. If they have no device with them
   (lost, at home), click <em>Skip (no device)</em>: the loaner is lent, the loan notes it as missing, and it is due back in 3 days. A loan for a repair has
   no due date. Esc cancels.</li>
+<li><strong>Lend a spare once:</strong> no loaner free? Scan the student, then a spare (a tagged device that is
+  nobody's and not in the pool). Click <em>Lend once...</em> and type why; then go on as for a loaner. The loan is marked
+  <em>one-time</em> for IT, and the spare stays out of the pool. Scanned back in, it is returned like a loaner.</li>
 <li><strong>Return a loaner:</strong> scan the loaner on its own.</li>
 <li><strong>Repair without a loaner:</strong> scan the broken device. It is marked <em>In repair</em> with one scan;
   the problem itself is reported by the teacher through the ticket.</li>
@@ -854,7 +858,9 @@ assignment report.</p>
 </ul>
 <p>A student card scanned in Tag new devices does nothing except say <strong>STUDENT CARD</strong>.</p>
 <h3>The Students window</h3>
-<p><strong>Setup &rarr; Students...</strong> (<kbd>Ctrl</kbd>+<kbd>T</kbd>) lets you type instead of scan.</p>
+<p>The Students window lets you type instead of scan. It opens from a banner's <span class="btn">Hand out...</span>
+(it is no longer on the Setup menu: hand out and check in at the scan box, import the roster with <strong>File &rarr; Import
+student roster...</strong>, and print a student label from a row's right-click <strong>Device and its students...</strong>).</p>
 <ul>
   <li>Enter a student and a device (its asset tag or serial), then press <span class="btn">Hand out</span>. For the
       student, scan their card or type their ID or the start of their name: names are suggested as you type, as in the
@@ -967,6 +973,8 @@ the student's own device stays theirs. (A device sent for repair still gets its 
   <li><strong>Overdue</strong>: scanning an overdue loaner, in any mode, shows <strong>OVERDUE LOANER</strong> in red with
     who has it. Scanning a student who has a loaner says so.</li>
 </ul>
+<p><strong>Reports &rarr; Show only loaners in the list</strong> narrows the main list to the loaners (in the pool or
+out on loan): who has each and when it is due, with the counts in the banner. Click it again to show every device.</p>
 <p><strong>Reports &rarr; Loaners...</strong> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd>, also in Manage &gt; Reports)
 opens the Loaners window: the counts at the top (loaners, in, out, overdue, out of service) for all schools or the school
 picked in <strong>Show</strong>, then every loaner, overdue first in red, with who has it, when it went out and when it's
@@ -1208,6 +1216,10 @@ Run it again to undo the import before that. After an undo, the same file can be
   <li>The line under the boxes says what will happen, in green, or why it can't, in red. Press
       <span class="btn">Add</span> (or <kbd>Enter</kbd> in the last box).</li>
 </ol>
+<p><strong>A box or cart of them:</strong> <strong>File &rarr; Add existing devices by scanning...</strong> (or tick
+<em>Add a batch</em> in the window). Scan the label, then the serial: the device is added as soon as the serial is
+scanned, the boxes clear, and the next label can be scanned. Nothing prints and nobody is handed a device. Click
+<span class="btn">Done</span> when the last one is in.</p>
 <p>Nothing prints - the device already has its label. A typed serial has to be typed twice, as when tagging. The
 device then works like any other: it's in the list (Status <strong>Old list</strong>, or <strong>Handed out</strong> once a student has it), it can be handed out, checked
 in, and so on. It's recorded the same way as an imported device, so <strong>Fix &rarr; Undo last import...</strong>
@@ -1884,7 +1896,7 @@ on this PC and isn't backed up - Refresh makes it again.</div>
       then the device.</dd>
   <dt>It says UNKNOWN STUDENT.</dt>
   <dd>The scan looks like a student ID, but that student isn't in the roster, so nothing was tagged. Import a newer
-      roster in <span class="btn">Students...</span>. If it really is a device's serial number, type a few of its
+      roster with <strong>File &rarr; Import student roster...</strong>. If it really is a device's serial number, type a few of its
       characters into <strong>Serial must contain</strong> and scan it again.</dd>
   <dt>It says ASSET TAG, NOT A SERIAL.</dt>
   <dd>You scanned an asset tag that hasn't been put on a device yet, probably a spare label. Nothing printed. Scan the

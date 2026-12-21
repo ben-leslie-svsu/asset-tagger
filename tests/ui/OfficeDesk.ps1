@@ -30,13 +30,25 @@ XCheck 'Office: Chromebooks only' (Test-GoogleType $script:WorkType) $script:Wor
 $hb = @($script:ModeButtons | Where-Object { [string]$_.Tag -in 'HandOut', 'CheckIn' })
 XCheck 'Hand out and Check in hidden' (@($hb | Where-Object { Shown $_ }).Count -eq 0)
 XCheck 'Manage hidden' (-not (Shown $btnManage))
-XCheck 'Loaners and Repairs shown' (@($script:OfficeButtons | Where-Object { Shown $_ }).Count -eq 2 -and (@($script:OfficeButtons | ForEach-Object { $_.Text }) -join ',') -eq 'Loaners,Repairs') "n=$(@($script:OfficeButtons).Count) vis=$(@($script:OfficeButtons | ForEach-Object { "$($_.Visible)/$(Shown $_)" }) -join ',') made=$($script:OfficeButtonsMade) form=$([bool]$form)"
+XCheck 'Loaners, Repairs and Missing shown' (@($script:OfficeButtons | Where-Object { Shown $_ }).Count -eq 3 -and (@($script:OfficeButtons | ForEach-Object { $_.Text }) -join ',') -eq 'Loaners,Repairs,Missing') "n=$(@($script:OfficeButtons).Count) vis=$(@($script:OfficeButtons | ForEach-Object { "$($_.Visible)/$(Shown $_)" }) -join ',') made=$($script:OfficeButtonsMade) form=$([bool]$form)"
 $deskIds = @(foreach ($it in $lvPool.Items) { $it.SubItems[1].Text })
-XCheck 'the list: loaners and repairs only' (@($deskIds | Where-Object { -not (Test-DeskRow $_) }).Count -eq 0 -and $deskIds.Count -lt $script:ListCount) "$($deskIds.Count) of $($script:ListCount)"
+XCheck 'the list: loaners only' (@($deskIds | Where-Object { -not (Test-DeskRow $_) }).Count -eq 0 -and $deskIds.Count -lt $script:ListCount) "$($deskIds.Count) of $($script:ListCount)"
+$rep = @($script:ConditionByAsset.Keys | Where-Object { "$($script:ConditionByAsset[$_].Status)" -eq 'InRepair' -and -not $script:LoanerPool.ContainsKey($_) })
+XCheck '  no device in repair on it (those are on Repairs)' (-not @($deskIds | Where-Object { $_ -in $rep }).Count) "$(@($deskIds | Where-Object { $_ -in $rep }) -join ',')"
 XCheck 'the banner explains the desk' ((Main) -eq 'LOANER DESK' -and $lblStatusSub.Text -like '*then a loaner*') (Main)
 
 $one = @($script:IssuedByAsset.Keys | Sort-Object | Select-Object -First 2)
 $A = [string]$script:IssuedByAsset[$one[0]].StudentId
+# The Missing button: devices marked missing (misplaced), not loaners.
+$mx = [string]@($script:IssuedByAsset.Keys | Sort-Object | Select-Object -Last 1)[0]
+$null = Set-DeviceMissing -AssetId $mx -Note 'test'
+Show-OfficeMissing
+$ids = @($lvPool.Items | ForEach-Object { $_.SubItems[1].Text })
+$mr = @($lvPool.Items | Where-Object { $_.SubItems[1].Text -eq $mx })[0]
+XCheck 'Missing: lists the devices marked missing, nothing else' ($ids.Count -eq $script:MissingByAsset.Count -and $mr -and $mr.SubItems[3].Text -eq 'Missing' -and $mr.SubItems[5].Text -like '*missing since*' -and (Main) -eq 'MISSING DEVICES') "$($ids.Count)/$($script:MissingByAsset.Count) $($mr.SubItems[3].Text) | $($mr.SubItems[5].Text) | $(Main)"
+$null = Clear-DeviceMissing -AssetId $mx
+Show-OfficeLoaners
+XCheck '  Loaners: back to the loaners' ($script:DeskView -eq 'loaners' -and -not @($lvPool.Items | Where-Object { -not (Test-DeskRow $_.SubItems[1].Text) }).Count -and (Main) -eq 'LOANERS')
 # A student, then their own device: sent for repair, for them.
 Invoke-Scan $A; Invoke-Scan $one[0]
 XCheck 'student then their device: repair started for them' ($script:RepairCalls.Count -eq 1 -and $script:RepairCalls[0] -eq "$($one[0])|$A" -and -not $script:PendingStudent) (@($script:RepairCalls) -join ';')
@@ -134,6 +146,27 @@ if ($free.Count) {
     Invoke-Scan $L
     Invoke-Scan $L; Clear-PendingStudent
     XCheck '  Esc cancels a loaner scanned first' (-not $script:OfficeLoanerFirst -and -not (Get-DeviceLoan $L))
+    # A spare (not a loaner) lent once from the main window, with a reason.
+    $gc = ${function:Get-GoogleCopyBySerial}
+    ${function:Get-GoogleCopyBySerial} = { param($s) $true }
+    $sp = @($script:AssignedById.Keys | Where-Object { -not (Test-LoanerDevice $_) -and -not (Test-OneTimeLoaner $_) } | Sort-Object | Select-Object -First 1)
+    if ($sp.Count) {
+        $sp = [string]$sp[0]
+        Invoke-Scan $A; Invoke-Scan $sp
+        $act = @($script:BannerActions | Where-Object { $_.Kind -eq 'officeonce' })
+        XCheck 'one-time: student then a spare offers Lend once, nothing lent yet' ($act.Count -and -not (Get-DeviceLoan $sp) -and -not (Get-OpenRepair $sp)) (Main)
+        $script:DialogAnswers.Enqueue('test lend once')
+        Invoke-LoanerBannerAction @{ Kind = 'officeonce'; AssetId = $sp }
+        XCheck '  Lend once holds it and asks for their device' ($script:OfficeLoanHold -and $script:OfficeLoanHold.OneTime -and $script:OfficeLoanHold.Loaner -eq $sp) (Main)
+        Invoke-LoanerBannerAction @{ Kind = 'officeskip'; AssetId = $sp }
+        $l = Get-DeviceLoan $sp
+        XCheck '  Skip lends it, marked one-time, the pool unchanged' ($l -and (Test-OneTimeLoan $l) -and -not (Test-LoanerDevice $sp) -and @(Get-LoanerRows | Where-Object { $_.AssetId -eq $sp -and $_.OneTime }).Count) "$(Main) $($lblStatusSub.Text)"
+        Invoke-Scan $sp
+        XCheck '  scanned alone it comes back, not sent for repair' (-not (Get-DeviceLoan $sp) -and -not (Get-OpenRepair $sp) -and (Main) -like 'LOANER BACK*') (Main)
+        $script:DialogAnswers.Clear()
+    } else { XCheck 'one-time: a spare to test with (none)' $true }
+    ${function:Get-GoogleCopyBySerial} = $gc
+    Clear-PendingStudent
     # The Loaners button and the banner's Loaners...: the main list, no window.
     $script:LoanerWindowOpened = $false
     function Show-LoanerWindow { $script:LoanerWindowOpened = $true }

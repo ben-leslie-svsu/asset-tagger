@@ -199,7 +199,7 @@ foreach ($m in '&File', '&Reports', 'F&ix', '&Setup', '&Help') { Check "the menu
 Check 'setup buttons are menu-only now'        (@($src -split "`r?`n" | Where-Object { $_ -match '^\$btn(Import|Generate|Labels|Folder|Report|Export|Students)\s*=\s*New-MenuButton' }).Count -eq 7)
 Check 'one row of buttons stays at the bottom' (@($src -split "`r?`n" | Where-Object { $_ -match '^\$btn\w+\s*=\s*New-ActionButton' }).Count -eq 3)
 Check 'leaving the menu returns to the scan box' ($src -match 'Add_MenuDeactivate\(\{ \$txtScan.Focus\(\)')
-Check 'shortcuts: Ctrl+I, Ctrl+E, Ctrl+L, Ctrl+T, Ctrl+P, Ctrl+K' (@('Keys]::I', 'Keys]::E', 'Keys]::L', 'Keys]::T', 'Keys]::P', 'Keys]::K' | Where-Object { $src.Contains("`$ctrl -bor [System.Windows.Forms.$_") }).Count -eq 6)
+Check 'shortcuts: Ctrl+I, Ctrl+E, Ctrl+L, Ctrl+P, Ctrl+K' (@('Keys]::I', 'Keys]::E', 'Keys]::L', 'Keys]::P', 'Keys]::K' | Where-Object { $src.Contains("`$ctrl -bor [System.Windows.Forms.$_") }).Count -eq 5)
 
 Write-Host "`n--- files from other systems: encodings ---"
 $jose = "Jos$([char]0xE9)"

@@ -65,7 +65,7 @@ function Test-ScanAllowed {
 $script:OfficeHidden = @{
     File  = @('Import asset IDs...', 'Generate asset IDs...', 'Import student roster...', 'Sync students from Google...', 'Import staff list...',
               'Import existing devices...', 'Add an existing device...', 'Restore from a backup...', 'Student barcode sheets...', 'Command barcode sheet')
-    Setup = @('Labels...', 'Students...', 'Jamf sign-in...', 'SolarWinds sign-in...')
+    Setup = @('Labels...', 'Jamf sign-in...', 'SolarWinds sign-in...')
 }
 
 function Get-PinHash([string]$Pin) {
@@ -169,12 +169,14 @@ function Get-OfficeDeskText {
 # needs repair is scanned (it goes In repair) or Skip says they have none.
 $script:OfficeLoanHold = $null
 $script:OfficeLoanerFirst = $null
+$script:DeskView = 'loaners'
 
 function Show-OfficeLoaners {
     # Office: the Loaners button and banner action. The main list shows the
     # loaners (who has each, and the due date) and repairs; lend and return
     # with the scan box.
     if ($script:ManageOn -and ${function:Exit-ManageMode}) { Exit-ManageMode }
+    $script:DeskView = 'loaners'
     Set-ScanMode 'HandOut' -Quiet
     if (${function:Build-PoolView}) { Build-PoolView }
     $rows = if (${function:Get-LoanerRows}) { @(Get-LoanerRows) } else { @() }
@@ -182,7 +184,19 @@ function Show-OfficeLoaners {
     Set-Status 'LOANERS' "$c To lend: scan the loaner, then the student (or the student, then the loaner). To take one back: scan it." 'info'
 }
 
-function Start-OfficeLoanHold([string]$AssetId, [string]$StudentId, $Due = $null) {
+function Show-OfficeMissing {
+    # Office: the Missing button. The main list shows the devices marked
+    # missing/misplaced (50-Missing.ps1; still assigned and on in Google), not
+    # lost or stolen ones. Loaners goes back to the loaners.
+    if ($script:ManageOn -and ${function:Exit-ManageMode}) { Exit-ManageMode }
+    $script:DeskView = 'missing'
+    Set-ScanMode 'HandOut' -Quiet
+    if (${function:Build-PoolView}) { Build-PoolView }
+    $n = if ($script:MissingByAsset) { $script:MissingByAsset.Count } else { 0 }
+    Set-Status 'MISSING DEVICES' "$(if ($n) { "$n device$(if ($n -ne 1) { 's' }) marked missing (misplaced), shown below." } else { 'No device is marked missing.' }) Scan one that turns up to mark it found. Click Loaners to go back to the loaners." 'info'
+}
+
+function Start-OfficeLoanHold([string]$AssetId, [string]$StudentId, $Due = $null, [switch]$OneTime, [string]$OnceWhy = '') {
     $s = Find-Student $StudentId
     $why = ''
     if (-not $s) { $why = "'$StudentId' is not a student in the roster." }
@@ -190,7 +204,7 @@ function Start-OfficeLoanHold([string]$AssetId, [string]$StudentId, $Due = $null
     elseif (Get-DeviceCondition $AssetId) { $why = "$AssetId is $(Format-DeviceCondition (Get-DeviceCondition $AssetId)): it can't be lent." }
     Clear-PendingStudent
     if ($why) { Set-Status 'LOANER NOT LENT' $why 'error'; return }
-    $script:OfficeLoanHold = @{ Loaner = $AssetId; StudentId = $s.Id; Name = $s.Name; At = Get-Date; Due = $Due }
+    $script:OfficeLoanHold = @{ Loaner = $AssetId; StudentId = $s.Id; Name = $s.Name; At = Get-Date; Due = $Due; OneTime = [bool]$OneTime; Why = "$OnceWhy".Trim() }
     $own = @(Get-StudentDevices $s.Id)
     $hint = if ($own.Count) { " (theirs: $($own -join ', '))" } else { '' }
     Set-Status "LOANER $AssetId FOR $($s.Name)" "Now scan $($s.Name)'s device that needs repair$hint - it is marked In repair. No device with them (lost, at home)? Click Skip (no device). Esc cancels." 'info'
@@ -211,7 +225,7 @@ function Complete-OfficeLoan {
         # the student). No device turned in: due in 3 days. A due date picked
         # in the Loaners window wins.
         $due = if ($null -ne $h.Due) { $h.Due } elseif ($RepairId) { $null } else { (Get-Date).AddDays(3) }
-        $r = Invoke-Lend -AssetId $h.Loaner -StudentId $h.StudentId -Note $note -Due $due
+        $r = Invoke-Lend -AssetId $h.Loaner -StudentId $h.StudentId -Note $note -Due $due -OneTime:([bool]$h.OneTime) -Why "$($h.Why)"
         $pre = if ($RepairId) { "$RepairId is In repair. " } else { 'No device turned in (noted on the loan). ' }
         Set-Status $r.Main "$pre$($r.Sub)" $r.Kind
     } catch { Set-Status 'LOANER NOT LENT' "$($_.Exception.Message)" 'error' }
@@ -243,6 +257,13 @@ function Invoke-OfficeDeviceScan([string]$Value) {
     if ($sid -and $held -and $held -ne $sid) {
         Set-Status 'NOT THEIR DEVICE' "$a is handed out to someone else, not the student you scanned. Nothing was done. Scan the student's own device, or a loaner." 'warn'
         if (${function:Clear-PendingStudent}) { Clear-PendingStudent }
+        return $true
+    }
+    # A student held and a spare scanned (not a loaner, nobody's device): it
+    # can be lent this once, with a reason. The student stays held.
+    if ($sid -and -not $held -and -not (Get-OpenRepair $a) -and ${function:Test-OneTimeLoaner} -and -not (Test-LoanerDevice $a) -and -not (Test-OneTimeLoaner $a)) {
+        Set-Status "$a IS NOT A LOANER" "$a is a spare, not in the loaner pool. To lend it to this student once anyway, click Lend once... and type why (IT sees it marked one-time). Or scan a loaner. Esc cancels." 'warn'
+        Set-BannerActions @(@{ Text = 'Lend once...'; Kind = 'officeonce'; AssetId = $a })
         return $true
     }
     # Repaired and kept for its student (IT's Back from repair > Hold): handed
@@ -280,7 +301,7 @@ function Invoke-OfficeDeviceScan([string]$Value) {
 $script:OfficeButtons = @()
 if ($form -and -not $script:OfficeButtonsMade) {
     $script:OfficeButtonsMade = $true
-    foreach ($m in @(@('Loaners', 'loaners', 20, 112), @('Repairs', 'repairs', 138, 92))) {
+    foreach ($m in @(@('Loaners', 'loaners', 20, 112), @('Repairs', 'repairs', 138, 92), @('Missing', 'missing', 236, 92))) {
         $b = New-Object System.Windows.Forms.Button
         $b.Name = "btnOffice$($m[1])"; $b.Text = $m[0]; $b.Tag = $m[1]
         # Level with Hand out (moved down under the menu bar by then).
@@ -294,6 +315,7 @@ if ($form -and -not $script:OfficeButtonsMade) {
                 # One loaner window: the pool, who has each and since when; lend and return there.
                 # Loaners: the main list (only loaners and repairs) and the scan box; no window.
                 'loaners' { Show-OfficeLoaners }
+                'missing' { Show-OfficeMissing }
             }
             Reset-Input
         })

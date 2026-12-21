@@ -347,7 +347,7 @@ function Invoke-BannerAction([int]$Index) {
         'condition' { $null = Request-DeviceCondition -Owner $form -AssetId $a.AssetId -Status $a.Status }
         'recovered' { $null = Start-RecoveredFlow -AssetId $a.AssetId -Owner $form }
         'marklost' { $null = Start-StolenFlow -AssetId $a.AssetId -Owner $form }
-        { $_ -in 'loanback', 'loaners', 'officeskip' } { Invoke-LoanerBannerAction $a }
+        { $_ -in 'loanback', 'loaners', 'officeskip', 'officeonce' } { Invoke-LoanerBannerAction $a }
         'repair' { $null = Start-RepairFlow -AssetId $a.AssetId -StudentId ([string]$a.StudentId) -Problem ([string]$a.Problem) -Owner $form }
         'swapback' { $null = Invoke-RepairSwapBackFlow ([string]$a.RepairId) }
         'maint' { $null = Show-MaintenanceDialog -Targets @(@{ AssetId = [string]$a.AssetId; Serial = [string]$script:AssignedById[[string]$a.AssetId] }) -Owner $form -Notes ([string]$a.Notes) }
