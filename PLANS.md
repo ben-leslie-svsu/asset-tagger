@@ -38,6 +38,16 @@ techs seeing and picking devices that aren't in their building.
       (Today it reads every school in schools.csv.)
 - [ ] Refresh from Google (the Chromebook list, also the daily automatic
       refresh): only the building's OUs; cart OUs outside it are skipped.
+      Open question (2026-12-21): does a building-only copy hide misplaced
+      devices? Today the refresh reads every school's top OU in schools.csv
+      plus cart OUs, which is in practice the whole district (about 6,500).
+      Leaning: keep the wide read and narrow what is shown. Manage, Reports
+      and Audit default to "this building" with an "All buildings" switch.
+      A device scanned that is in another building's OU is still found and
+      flagged "in <other> OU", and audits can still catch strays. If the read
+      itself is narrowed, a scanned device not in the copy gets a live
+      one-device Google lookup by serial or asset ID, so wrong-OU devices
+      are not lost. Decide before building.
 - [ ] Loaner pool: only loaner OUs under the building.
 - [ ] Jamf device copy: only the building's Jamf building (each building in
       schools.csv gets its Jamf building, chosen once). Today it reads
@@ -71,56 +81,146 @@ techs seeing and picking devices that aren't in their building.
       user, so IT's station reads it.
 
 ## Loaners: front office and loaner OUs
-- [ ] **One-time loaner override (front office):** in the Loaners window, after
+- [x] **One-time loaner override (front office):** *(Done 2026-12-21.)* in the Loaners window, after
       scanning a student, a device that isn't in the pool can be lent once with
       a typed reason. Only a spare of the office's school, in service, not in a
       cart. The pool doesn't change; the loan is marked one-time and IT sees it.
       *Code started in the test copy (wt8), not tested or committed yet.*
-- [ ] The front office never adds or removes loaners: hide "Make it a loaner"
+- [x] *(Done 2026-12-21.)* The front office never adds or removes loaners: hide "Make it a loaner"
       in a device's Status... choices in Office mode too (written in wt8 with
       the override, not tested). The Loaners window already hides the pool row.
 - [ ] **Review next week:** what counts as a loaner. Today it's the LoanerOu
       setting plus any OU with "loaner" in its name, which can pick up another
       school's loaner OUs. Plan: IT puts each school's loaners in one specific
       OU, set per school (fits the building work above).
-- [ ] Blank-header fix for Sheet sync: built and tested in wt8, waiting to be
+      **Decided 2026-12-21:** a loaner is any device in the loaner OU, and
+      only that (drop the "any OU with loaner in its name" match). The OU is
+      picked on the tech station from a drop-down of the OUs in the saved
+      Google copy (Station settings > Loaners, replacing the typed LoanerOu
+      box), per building once the building work lands. The tech station's
+      pool comes from that OU, and the front office loaner screen is filled
+      from it through the shared Sheet (the front office never picks the OU).
+- [ ] **Temp loaner (front office), idea.** Scan any device - even one
+      assigned to another student - and make it a temporary loaner. Today's
+      one-time loan only takes spares. Questions before building: what
+      happens to the student it's assigned to (stays assigned, shown as "lent
+      out as a temp loaner"?), does it come back to that student on return,
+      and does IT get a heads-up. Builds on the one-time loan (`Invoke-Lend
+      -OneTime`).
+- [x] Blank-header fix for Sheet sync *(applied 2026-12-18)*: built and tested in wt8, waiting to be
       applied. Then run the front office copy script (that copy is out of date).
 
 ## Front office revision (notes from testing, 2026-12-18)
-- [ ] **Loaner on loan shows "Available" in the main list.** A loaner that is
+- [x] **Loaner on loan shows "Available" in the main list.** *(Done 2026-12-21: the compiled row filler skipped loaners.)* A loaner that is
       out (even overdue) must not show Available. Check whether the main
       list's Status ignores loans, or whether "Google updated: Waiting since
       Dec 17" is causing the mismatch. (Seen with 4154.)
-- [ ] **Lend from the main scan box, no Loaners button.** Scan the loaner, then
+- [x] **Lend from the main scan box, no Loaners button.** *(Done 2026-12-21.)* Scan the loaner, then
       scan or type the student. After the loaner is linked, prompt for the
       student's own device: scanned = it goes In repair; not scanned = assume
       missing/misplaced. Either way it sets the device's status in ATS only,
       which starts the email and notification timing.
-- [ ] **Repairs tab must list every device in repair.** 3391 is "already
+- [x] **Repairs tab must list every device in repair.** *(Done 2026-12-21.)* 3391 is "already
       marked in repair" but isn't in the list. Explore one internal "In
       repair" state in ATS and how it links to the front office, the repairs
       log, and the maintenance/touches log.
-- [ ] **Main list (loaner view) shows loaners only.** Student devices in repair
+- [x] **Main list (loaner view) shows loaners only.** *(Done 2026-12-21.)* Student devices in repair
       (e.g. 3391 "In repair: Cracked screen") belong only in the Repairs view,
       not in the front office's main list.
-- [ ] **Repairs view: every device taken in for repair,** whether the front
+- [x] **Repairs view: every device taken in for repair,** *(Done 2026-12-21.)* whether the front
       office or IT techs took it in.
-- [ ] **Missing list for the front office:** a list of devices marked
+- [x] **Missing list for the front office:** *(Done 2026-12-21.)* a list of devices marked
       missing/misplaced (the ATS-only status), not lost/stolen (those change
       Workspace and SolarWinds).
 - [ ] **Hide more menu items in Office mode.** Go through every menu and hide
       what the front office doesn't need.
 
+## Tech station menus
+- [x] **Setup > Students window doesn't fit the workflow.** *(Done 2026-12-21.)* It repeats hand-out
+      and check-in, which the main scan box already does, and it sits under
+      Setup. Idea: remove it from Setup; keep Import roster under File (or
+      in Manage > Students); student labels from Manage > Students or the
+      device's right-click menu. Decide before removing.
+
+- [x] **Batch add existing devices by scanning.** *(Done 2026-12-21.)* For a cart or box of devices
+      that already have asset tags: scan the label, scan the serial, the
+      device is added (no label printed), and it's ready for the next one.
+      Today there's only File > Import existing devices (a file) and
+      File > Add an existing device (one at a time, typed).
+
+- [x] **Make "Refresh from Google" easy to find.** *(Done 2026-12-21.)* Today it's only a button on
+      Manage > Reports. Ideas: a Google menu item, a button on the main
+      screen, and "saved copy from <date>" shown wherever the copy is used.
+
 ## Tech station loaner view
-- [ ] A loaner view on the tech station, like the front office's Loaners
+- [x] *(Done 2026-12-21.)* A loaner view on the tech station, like the front office's Loaners
       window: every loaner in the building's pool, its status, who has it and
       since when, and what's overdue. Details still to decide (where it sits
       in the tech view, and what techs can do from it).
+
+## Bulk hand-out safety
+- [ ] **Same student scanned twice in a bulk hand-out.** With Bulk swap on,
+      Joey + 3434 then Joey + 3435 asks nothing: 3434 is checked off Joey,
+      marked Not collected, and Joey gets 3435. Check: if the student's
+      current device was handed out in the last ~30 minutes (or this bulk
+      run), stop with a red STUDENT ALREADY SCANNED banner ("Joey got 3434
+      2 minutes ago") and a click-only "Give 3435 instead" (3435 is not
+      handed out until then). Also refuse the same student card twice in a
+      row. Bulk swap on or off; a real swap of an older device works as today.
+      Optional: a short "last 5 hand-outs" strip so a repeat is easy to spot.
+- [ ] **An alarm you hear without looking.** Every banner already plays a
+      Windows sound (ok, warn, error), so an error beep is easy to miss in a
+      bulk run. For a repeated student: a distinct alarm (a loud two-tone
+      siren made by ATS itself, not a Windows sound, so it plays the same on
+      every PC) that repeats every few seconds until someone clicks; the
+      whole window flashes red; and scans are refused (not queued) until it's
+      cleared, so the next scans can't quietly go on. The click is
+      "Give 3435 instead" or "Cancel - keep 3434". Scan lockout: the scan
+      box and every typed name or asset ID are refused until one of those is
+      clicked (no timeout, so walking away doesn't unlock it). The buttons
+      only become clickable after 15 seconds (decided 2026-12-21; a station
+      setting) so a reflex click can't dismiss it unread; they show a
+      countdown until then.
+      The buttons sit in the main banner (no separate window), under a
+      DUPLICATE ASSIGNMENT warning: "Joey (ID) was just given 3434, 2 min
+      ago. Scanned twice?" [Give 3435 instead] [Cancel - keep 3434].
+      Station setting: alarm
+      volume / on-off. The same alarm could later be used for other "stop
+      now" cases (a device from another building, a stolen device scanned).
+
+- [ ] **Clean up the CND bulk-swap mistakes (2026-12-21).** In this round
+      of hand-outs (serials starting CND), no CND device really replaced
+      another: each "replaced by ... in a bulk hand-out" on a CND device was
+      the same student card scanned twice. Found 5: 34105>34109 (12-14),
+      33934>34106 (12-14, 33934 since handed to someone else), 34098>34094,
+      34079>34095, 34033>34011 (12-21; 34033 since handed to someone else).
+      Waiting on the user: which device each student really has, and whether
+      to delete the wrong rows or add correcting rows (issues.csv and
+      device-status.csv also sync to the shared Sheet).
+
+## Preferred-name labels (requested 2026-12-21, not started)
+- [ ] Print name labels with the student's preferred name.
+- Today: the student label (Invoke-PrintStudentLabel, Brother only) prints
+  StudentName from students.csv, which is the legal/Google name. The roster
+  import already sees a PreferredFirstName column but only as a first name.
+- Decided (2026-12-21): Fix > Print name label... opens a small window:
+  type any name and any ID (nothing checked against the roster), print.
+  On demand only; no preferred name stored. Uses the student label design
+  (StudentName, StudentID, StudentIDBarcode) on the Brother printer, so it
+  looks like the hand-out label. Remaining choices: copies box? keep the
+  last name/ID typed? Prints are logged nowhere (or a daily-activity line?).
+- Student data rule: the preferred name stays in ATS and the district
+  Google Sheet only.
 
 ## Enrollment stick (Pico)
 - [ ] After the Wi-Fi step (the SSID entry and whatever that window needs),
       once the Chromebook is connected: wait 10 seconds, then press Tab and
       Enter. Change the stick's script (`enroll-stick\`) and its tests.
+
+## Performance
+- [ ] Review sluggishness in the app (after the current front office and tech
+      station list is done): find what's slow at start-up, on scans and when
+      switching views, and speed it up.
 
 ## After the AMHS and Fisher trial
 - [ ] Automatic setup for a new building (its Sheet, passphrase and OUs).
