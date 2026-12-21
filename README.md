@@ -2411,7 +2411,7 @@ ticket comes from `Get-MaintenanceTickets` and links with `Get-TicketUrl`
 
 ### Loaners (`43-Loaners.ps1`)
 
-- **Loaner OUs.** `Sync-LoanerOuPool` (47-SheetSync.ps1, IT station only, run by each Sheet sync) pools free, in-service Chromebooks whose Google OU passes `Test-LoanerOuPath` (under `LoanerOu`, or any segment matching *loaner*), adding untagged ones with `Add-WorkspaceDevice`; a device with a `Removed` pool row is skipped. The Loaners window's scan box suggests students (`Get-StudentSuggestions`) and resolves picks with `Resolve-StudentText`.
+- **Loaner OUs.** `Sync-LoanerOuPool` (47-SheetSync.ps1, IT station only, run by each Sheet sync) pools free, in-service Chromebooks whose Google OU passes `Test-LoanerOuPath` (`LoanerOu` or an OU under it only; empty `LoanerOu`: none. Station settings > Loaners picks it from a `DropDownList`, `cboLoanerOu`, filled by `Get-OuChoices`, with `(none: no loaner OU)` first), adding untagged ones with `Add-WorkspaceDevice`; a device with a `Removed` pool row is skipped. The Loaners window's scan box suggests students (`Get-StudentSuggestions`) and resolves picks with `Resolve-StudentText`.
 
 A pool of devices lent to a student who keeps their own assigned device.
 `loaner-pool.csv` (AssetID, Serial, Action Added/Removed, School,

@@ -55,7 +55,12 @@ try {
         "l1,$snA,$($fr[0]),,,/Students/AMHS/Loaner Devices,ACTIVE,M,1,,,,,,",
         'l2,ZZLOAN2,ZZL-2,,,/Students/AMHS/Loaner Devices,ACTIVE,M,1,,,,,,',
         "l3,$snB,$($fr[1]),,,/Students/AMHS/Loaner Devices,ACTIVE,M,1,,,,,,",
-        'l4,ZZLOAN4,ZZL-4,,,/Students/AMHS,ACTIVE,M,1,,,,,,'))
+        'l4,ZZLOAN4,ZZL-4,,,/Students/AMHS,ACTIVE,M,1,,,,,,',
+        'l5,ZZLOAN5,ZZL-5,,,/Students/FES/Loaner Devices,ACTIVE,M,1,,,,,,'))
+    $wasLou = $cfg['LoanerOu']
+    $cfg['LoanerOu'] = ''
+    XCheck 'no loaner OU picked: nothing pooled from Google' (@(Sync-LoanerOuPool).Count -eq 0)
+    $cfg['LoanerOu'] = '/Students/AMHS/Loaner Devices'
     $cfg['StationMode'] = 'Office'
     XCheck 'Office station: loaner OUs not pooled there' (@(Sync-LoanerOuPool).Count -eq 0)
     $cfg['StationMode'] = 'Full'
@@ -63,6 +68,8 @@ try {
     XCheck 'loaner OU: tagged one pooled, untagged one added and pooled' ((Test-LoanerDevice $fr[0]) -and (Test-LoanerDevice 'ZZL-2') -and $got.Count -eq 2) ($got -join ',')
     XCheck 'one taken out of the pool here, and one outside a loaner OU: left out' (-not (Test-LoanerDevice $fr[1]) -and -not $script:AssignedBySerial.ContainsKey('ZZLOAN4'))
     XCheck 'run again: nothing more' (@(Sync-LoanerOuPool).Count -eq 0)
+    XCheck 'another school''s "Loaner" OU: not a loaner' (-not $script:AssignedBySerial.ContainsKey('ZZLOAN5') -and -not (Test-LoanerOuPath '/Students/FES/Loaner Devices') -and (Test-LoanerOuPath '/Students/AMHS/Loaner Devices/Carts'))
+    $cfg['LoanerOu'] = $wasLou
 } finally {
     $script:GoogleDevicesPath = $wasG; $script:OfficeDevicesPath = $wasO; $cfg['StationMode'] = $wasMode; $cfg['OfficeSchoolOus'] = $wasOu
     try { [IO.Directory]::Delete($t, $true) } catch { }

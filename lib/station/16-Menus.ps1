@@ -521,9 +521,18 @@ function Show-StationSettings {
     $null = Add-DialogControl $pLoan 'Label' '' 'A day loan is due back at (24-hour time, like 15:30):' 12 15 410 22
     $txtDue = Add-DialogControl $pLoan 'TextBox' 'txtLoanerDue' '' 430 12 96 24
     $txtDue.Text = if ($cfg.Contains('LoanerDueTime')) { [string]$cfg.LoanerDueTime } else { '15:30' }
-    $null = Add-DialogControl $pLoan 'Label' '' 'Google OU for loaners, like /Devices/Loaners (empty: they are not moved). A loaner never gets a user in Google or Jamf.' 12 50 516 34
-    $txtLou = Add-DialogControl $pLoan 'TextBox' 'txtLoanerOu' '' 12 86 516 24
-    $txtLou.Text = [string]$cfg.LoanerOu
+    $null = Add-DialogControl $pLoan 'Label' '' 'Loaner OU in Google: every Chromebook in it is a loaner, and the front office gets them through the shared Sheet. A loaner never gets a user in Google or Jamf.' 12 50 516 34
+    # Picked from the OUs in the saved copy of Google's list (Get-OuChoices).
+    $txtLou = Add-DialogControl $pLoan 'ComboBox' 'cboLoanerOu' '' 12 86 516 24
+    $txtLou.DropDownStyle = 'DropDownList'
+    $script:LoanerOuNone = '(none: no loaner OU)'
+    [void]$txtLou.Items.Add($script:LoanerOuNone)
+    $louNow = "$($cfg.LoanerOu)".Trim().TrimEnd('/')
+    $louList = @(Get-OuChoices)
+    if ($louNow -and $louList -notcontains $louNow) { $louList = @($louNow) + $louList }
+    foreach ($o in $louList) { [void]$txtLou.Items.Add([string]$o) }
+    $txtLou.SelectedIndex = if ($louNow) { [Math]::Max(0, $txtLou.Items.IndexOf($louNow)) } else { 0 }
+    $null = Add-DialogControl $pLoan 'Label' '' 'The list is the OUs in the saved copy of Google''s list. An OU missing? Click Refresh from Google first.' 12 116 516 34
 
     $null = Add-DialogControl $dlg 'Label' '' 'Saved in config.json and used straight away.' 12 452 300 22
     $ok = Add-DialogControl $dlg 'Button' 'btnSave' 'Save' 362 452 100 32
@@ -542,7 +551,7 @@ function Show-StationSettings {
         if ($url -and ($url -notmatch '^https?://' -or $url -notlike '*{ticket}*')) { Set-Status 'SETTINGS NOT SAVED' 'The helpdesk ticket link must start with http:// or https:// and have {ticket} in it. Nothing was changed.' 'error'; return $false }
         $due = "$($txtDue.Text)".Trim()
         if ($due -notmatch '^([01]?\d|2[0-3]):[0-5]\d$') { Set-Status 'SETTINGS NOT SAVED' "'$due' isn't a time like 15:30. Nothing was changed." 'error'; return $false }
-        $lou = "$($txtLou.Text)".Trim()
+        $lou = if ($txtLou.SelectedIndex -le 0) { '' } else { "$($txtLou.SelectedItem)".Trim() }
         if ($lou -and $lou -notmatch '^/') { Set-Status 'SETTINGS NOT SAVED' "The loaner OU starts with /, like /Devices/Loaners. Nothing was changed." 'error'; return $false }
         if ($office) { $why = Save-OfficeSettings $office; if ($why) { Set-Status 'SETTINGS NOT SAVED' "$why Nothing was changed." 'error'; return $false } }
         if ($emailTab) { $why = Save-EmailSettingsTab $emailTab; if ($why) { Set-Status 'SETTINGS NOT SAVED' "$why" 'error'; return $false } }
