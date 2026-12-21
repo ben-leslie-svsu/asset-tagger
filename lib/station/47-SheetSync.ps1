@@ -169,17 +169,31 @@ function Get-OfficeDeskText {
 # needs repair is scanned (it goes In repair) or Skip says they have none.
 $script:OfficeLoanHold = $null
 $script:OfficeLoanerFirst = $null
+$script:DeskView = 'loaners'
 
 function Show-OfficeLoaners {
     # Office: the Loaners button and banner action. The main list shows the
     # loaners (who has each, and the due date) and repairs; lend and return
     # with the scan box.
     if ($script:ManageOn -and ${function:Exit-ManageMode}) { Exit-ManageMode }
+    $script:DeskView = 'loaners'
     Set-ScanMode 'HandOut' -Quiet
     if (${function:Build-PoolView}) { Build-PoolView }
     $rows = if (${function:Get-LoanerRows}) { @(Get-LoanerRows) } else { @() }
     $c = if ($rows.Count -and ${function:Get-LoanerCounts}) { (Format-LoanerCounts (Get-LoanerCounts $rows)['All schools']) + '.' } else { 'No loaners yet.' }
     Set-Status 'LOANERS' "$c To lend: scan the loaner, then the student (or the student, then the loaner). To take one back: scan it." 'info'
+}
+
+function Show-OfficeMissing {
+    # Office: the Missing button. The main list shows the devices marked
+    # missing/misplaced (50-Missing.ps1; still assigned and on in Google), not
+    # lost or stolen ones. Loaners goes back to the loaners.
+    if ($script:ManageOn -and ${function:Exit-ManageMode}) { Exit-ManageMode }
+    $script:DeskView = 'missing'
+    Set-ScanMode 'HandOut' -Quiet
+    if (${function:Build-PoolView}) { Build-PoolView }
+    $n = if ($script:MissingByAsset) { $script:MissingByAsset.Count } else { 0 }
+    Set-Status 'MISSING DEVICES' "$(if ($n) { "$n device$(if ($n -ne 1) { 's' }) marked missing (misplaced), shown below." } else { 'No device is marked missing.' }) Scan one that turns up to mark it found. Click Loaners to go back to the loaners." 'info'
 }
 
 function Start-OfficeLoanHold([string]$AssetId, [string]$StudentId, $Due = $null) {
@@ -280,7 +294,7 @@ function Invoke-OfficeDeviceScan([string]$Value) {
 $script:OfficeButtons = @()
 if ($form -and -not $script:OfficeButtonsMade) {
     $script:OfficeButtonsMade = $true
-    foreach ($m in @(@('Loaners', 'loaners', 20, 112), @('Repairs', 'repairs', 138, 92))) {
+    foreach ($m in @(@('Loaners', 'loaners', 20, 112), @('Repairs', 'repairs', 138, 92), @('Missing', 'missing', 236, 92))) {
         $b = New-Object System.Windows.Forms.Button
         $b.Name = "btnOffice$($m[1])"; $b.Text = $m[0]; $b.Tag = $m[1]
         # Level with Hand out (moved down under the menu bar by then).
@@ -294,6 +308,7 @@ if ($form -and -not $script:OfficeButtonsMade) {
                 # One loaner window: the pool, who has each and since when; lend and return there.
                 # Loaners: the main list (only loaners and repairs) and the scan box; no window.
                 'loaners' { Show-OfficeLoaners }
+                'missing' { Show-OfficeMissing }
             }
             Reset-Input
         })

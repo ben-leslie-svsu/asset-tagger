@@ -667,6 +667,8 @@ function Update-RowItem([System.Windows.Forms.ListViewItem]$item, [string]$Id) {
     $item.SubItems[3].Text = if ($cond) { Get-ConditionLabel $cond.Status }
                              elseif ($fu) { 'Check import' }
                              # A loaner (43-Loaners.ps1): in the pool, or out on loan.
+                             # Marked missing (50-Missing.ps1): still assigned and on in Google.
+                             elseif ($assigned -and $script:MissingByAsset -and $script:MissingByAsset.ContainsKey($Id)) { 'Missing' }
                              elseif ($assigned -and $script:LoanerPool -and $script:LoanerPool.ContainsKey($Id)) { if ($script:LoanByAsset -and $script:LoanByAsset.ContainsKey($Id)) { 'On loan' } else { 'Loaner' } }
                              # Hand out and Check in: where the device is. Assigned (a student
                              # has it), Available (here, ready to hand out), or an ID with no
@@ -713,7 +715,9 @@ function Update-RowItem([System.Windows.Forms.ListViewItem]$item, [string]$Id) {
         $iss = if ($script:IssuedByAsset -and $script:IssuedByAsset.ContainsKey($Id)) { $script:IssuedByAsset[$Id] } else { $null }
         $cartText = if ($script:CartByAsset -and $script:CartByAsset.ContainsKey($Id) -and ${function:Format-DeviceCart}) { Format-DeviceCart $Id } else { '' }
         $loan = if ($script:LoanByAsset -and $script:LoanByAsset.ContainsKey($Id)) { $script:LoanByAsset[$Id] } else { $null }
-        $item.SubItems[5].Text = if ($iss) { "$($iss.Name) ($($iss.StudentId))$(if ($cartText) { " - $cartText" })" }
+        $miss = if ($script:MissingByAsset -and $script:MissingByAsset.ContainsKey($Id)) { $script:MissingByAsset[$Id] } else { $null }
+        $missText = if ($miss) { " - missing since $(if (${function:Format-LocalTime}) { Format-LocalTime $miss.At } else { $miss.At })" } else { '' }
+        $item.SubItems[5].Text = if ($iss) { "$($iss.Name) ($($iss.StudentId))$(if ($cartText) { " - $cartText" })$missText" }
                                  elseif ($loan) { "On loan: $($loan.Name) ($($loan.StudentId)), $(Format-LoanDue $loan)" }
                                  elseif ($cond) { Format-DeviceCondition $cond }
                                  elseif ($cartText) { $cartText }
@@ -751,9 +755,12 @@ function Update-NextPointer {
 # (Update-RowContent) or the list is built afresh.
 $script:HayCache = @{}
 function Test-DeskRow([string]$Id) {
-    # A row the loaner desk lists: a loaner, or a device in repair.
+    # A row the loaner desk lists: loaners only (in the pool, or out on loan).
+    # Devices in repair are on the Repairs view. The Missing button
+    # ($script:DeskView 'missing') lists the devices marked missing instead.
+    if ($script:DeskView -eq 'missing') { return [bool]($script:MissingByAsset -and $script:MissingByAsset.ContainsKey($Id)) }
     if ($script:LoanerPool -and $script:LoanerPool.ContainsKey($Id)) { return $true }
-    if ($script:ConditionByAsset -and $script:ConditionByAsset.ContainsKey($Id) -and "$($script:ConditionByAsset[$Id].Status)" -eq 'InRepair') { return $true }
+    if ($script:LoanByAsset -and $script:LoanByAsset.ContainsKey($Id)) { return $true }
     return $false
 }
 
@@ -970,7 +977,7 @@ function Build-PoolView {
         $fill = if ($new.Count) { New-RowFillContext } else { $null }
         foreach ($id in $new) {
             # Loaners (43-Loaners.ps1) aren't known to the compiled filler: Update-RowContent.
-            $loaner = [bool](($script:LoanerPool -and $script:LoanerPool.ContainsKey($id)) -or ($script:LoanByAsset -and $script:LoanByAsset.ContainsKey($id)))
+            $loaner = [bool](($script:LoanerPool -and $script:LoanerPool.ContainsKey($id)) -or ($script:LoanByAsset -and $script:LoanByAsset.ContainsKey($id)) -or ($script:MissingByAsset -and $script:MissingByAsset.ContainsKey($id)))
             if ($fill -and -not $loaner -and [AssetTagger.Native.Rows]::TryFill($cache[$id], $id, $fill)) { [void]$script:HayCache.Remove($id); continue }
             Update-RowContent $id
         }
