@@ -13,6 +13,9 @@ Written 2026-12-21 against `main` at `550f098`.
 - **Browser, file imports, database writes and Brother printing together:**
   yes, all four work. A web page can't do them alone; the program behind it
   does the parts a browser isn't allowed to do.
+- **Any operating system.** The screens work on Windows, Mac, Chromebook, Linux
+  and iPad. Only Brother printing needs Windows, so it's an optional add-on. See
+  [Working on any operating system](#working-on-any-operating-system).
 - **Not an emergency.** The CSV logs are add-only and backed up, and ATS keeps
   working while this is built. The old and new versions run side by side until
   the new one has proved itself.
@@ -110,6 +113,63 @@ program's. Today's 32-bit relaunch goes away once the right SDK is installed.
 
 **A is the pick, with B as the fallback** if the helper can't be installed.
 
+## Working on any operating system
+
+Brother's b-PAC only runs on Windows. That limits **where the print helper
+runs**, not where ATS runs.
+
+| Piece | Windows | Mac | Linux | Chromebook | iPad |
+|---|---|---|---|---|---|
+| Screens (browser) | Yes | Yes | Yes | Yes | Yes |
+| The ATS program itself | Yes | Yes | Yes | Yes, as a Linux app | No |
+| Brother printing with b-PAC | **Yes, optional** | No | No | No | No |
+| Sending a label to a Windows PC's printer | Yes | Yes | Yes | Yes | Yes |
+
+- **Printing is an optional feature.** With no print helper connected, hand-out,
+  check-in, loans, repairs, audits and reports all still work. Print buttons are
+  greyed out and say why.
+- **You can still print from any device.** A Chromebook at a cart can choose
+  "Tech station printer", and that Windows PC's helper prints the label.
+- **Tagging is the exception.** It normally prints before it saves. With no
+  printer, ATS offers "Tag without printing" and lists those devices as needing
+  a label.
+- **Avery sheets** can be made as a PDF and printed from any system.
+- **Later, if needed:** Brother publishes the PT-E550W's raster commands, which
+  could allow printing with no Windows PC at all. The label designs would have
+  to be redrawn, so it isn't in this plan.
+
+Using other devices together with your stations needs the one-hub choice in
+[Decision 1](#decision-1-where-the-database-lives).
+
+### Chromebooks: web app or Linux app
+
+| | Installed web app (use this day to day) | Linux app |
+|---|---|---|
+| What it is | The hub's page, installed from Chrome with its own icon and window | The whole ATS program running on the Chromebook |
+| Setup | One click, or pushed out from Google Admin | The Linux feature turned on for each Chromebook, then installed and updated on each |
+| Records | The shared ones on the hub | Its own separate copy, unless syncing is built |
+| Works without the network | No | Yes, on its own copy |
+| Student data on the Chromebook | None kept | Yes, the full database |
+
+Both can be offered, because the same program builds for Linux on Intel and ARM.
+The Linux app suits a demo, training, or a one-person setup. For real work next
+to other stations, use the web app.
+
+- District-managed Chromebooks may have the Linux feature blocked in Google
+  Admin, and some models don't support it.
+- A Chromebook shouldn't be the hub: ATS would stop when it sleeps or the user
+  signs out.
+- **Offline cart work** (scan with no Wi-Fi, send later) is a separate feature.
+  The web app can do it for simple scans such as audits; hand-outs need the
+  live records to avoid conflicts. Not in this plan yet.
+
+### What it takes
+
+Only `Ats.Print` may use Windows-only features. Today's Windows encryption for
+saved sign-ins, the printer status check and the Avery drawing code each need a
+version that works everywhere, or move to the helper. Chromebooks and iPads also
+need testing with your scanners.
+
 ## The options
 
 ### Option 1: Keep PowerShell, swap CSV for SQLite
@@ -126,6 +186,8 @@ program's. Today's 32-bit relaunch goes away once the right SDK is installed.
   b-PAC, DPAPI, spooler and Google code translate closely, and ATS already
   contains C#. Mistakes are caught when it's built. One `.exe`, nothing else to
   install. Most tests can run anywhere.
+- **Any system:** the hub and screens aren't tied to Windows; only the print
+  helper is.
 - **Bad:** a real rewrite. A new `.exe` may need approval from whoever manages
   the PCs. Changes need a build step instead of editing a script.
 
@@ -172,6 +234,7 @@ program's. Today's 32-bit relaunch goes away once the right SDK is installed.
 |---|---|---|---|---|---|---|---|
 | Safe database | Yes | **Yes** | Yes | Yes | No | Yes | Yes |
 | Browser | No | **Yes** | Yes | In a wrapper | Yes | Yes | Yes |
+| Works beyond Windows | No | **Yes, except b-PAC** | Yes, except b-PAC | Yes, except b-PAC | Yes, except b-PAC | Yes, except b-PAC | Yes |
 | b-PAC printing | Yes | **Yes** | Yes | With a bridge | Extension | With helper | Custom |
 | Reuses today's code | Most | **Some, and all the rules** | Rules | Rules | Rules | Rules | Little |
 | Easy to install | As now | **One exe** | Fiddly | Large | Nothing | Helper | Server |
@@ -571,9 +634,11 @@ Phase 0's print and install tests don't depend on any of these.
 
 **Checked:** the code counts above; the schema and its rules, on the demo
 records; that a .NET 10 web program with SQLite builds and runs, and also
-builds into a Windows `.exe` of about 100 MB.
+builds into a Windows `.exe` of about 100 MB; that the same program builds for
+Mac and for Linux on Intel and ARM, and runs on Intel Linux.
 
-**Not checked:** that `.exe` running on Windows; printing from C#; your real
+**Not checked:** the Windows, Mac and ARM builds actually running; anything on a
+Chromebook; printing from C#; your real
 records; district PC and network rules; Snipe-IT beyond a quick search.
 
 ## Sources
