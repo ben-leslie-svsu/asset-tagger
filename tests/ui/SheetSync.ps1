@@ -116,9 +116,17 @@ Set-ScanMode 'Tag' -Quiet
 XCheck '  never tags: Tag mode becomes Hand out' ($script:ScanMode -eq 'HandOut') $script:ScanMode
 XCheck '  Google sign-in asks only who it is, Sheets and reading Drive (no Admin access)' ((@(Get-GoogleScopes) -join ' ') -eq 'openid email https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.readonly')
 XCheck '  window title says Office' ($form.Text -eq 'Asset Tagging Station - Office') $form.Text
+function MenuShown($m) { @($m.DropDownItems | Where-Object { $_.Available } | ForEach-Object { if ($_ -is [System.Windows.Forms.ToolStripSeparator]) { '-' } else { $_.Text } }) -join '|' }
+XCheck '  File: only Back up now, Open the station folder, Exit' ((MenuShown $mnuFile) -eq 'Back up now|Open the station folder|Exit') (MenuShown $mnuFile)
+XCheck '  Setup: only Station settings and Google sign-in' (@((MenuShown $mnuSetup) -split '\|' | Sort-Object) -join '|' -eq 'Google sign-in...|Station settings...') (MenuShown $mnuSetup)
+XCheck '  Reports: only Daily activity and Loaners' (@((MenuShown $mnuReports) -split '\|' | Sort-Object) -join '|' -eq 'Daily activity...|Loaners...') (MenuShown $mnuReports)
+$imp = @($mnuFile.DropDownItems | Where-Object { $_.Text -eq 'Import asset IDs...' })[0]
+XCheck '  hidden items are disabled too (no shortcut keys)' (-not $imp.Enabled)
+$script:FullMenusWere = $null
 
 # ---- Station settings > Office and sharing
 $cfg['StationMode'] = 'Full'; $cfg['OfficePinHash'] = ''; Update-OfficeView
+XCheck 'back to Full: the menus come back' ($imp.Enabled -and $imp.Available -and (MenuShown $mnuFile) -like 'Import asset IDs...|*' -and (MenuShown $mnuReports) -like '*Manage Chromebooks*') (MenuShown $mnuFile)
 $saved = Show-StationSettings -Test {
     param($d)
     $d.Controls.Find('rbModeOffice', $true)[0].Checked = $true

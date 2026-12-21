@@ -62,11 +62,14 @@ function Test-ScanAllowed {
 }
 
 # ---------------------------------------------------------------- Office mode
-$script:OfficeHidden = @{
-    File  = @('Import asset IDs...', 'Generate asset IDs...', 'Import student roster...', 'Sync students from Google...', 'Import staff list...',
-              'Import existing devices...', 'Add an existing device...', 'Restore from a backup...', 'Student barcode sheets...', 'Command barcode sheet')
-    Setup = @('Labels...', 'Jamf sign-in...', 'SolarWinds sign-in...')
+# Office mode keeps only what the loaner desk needs; every other item on these
+# menus is hidden and disabled (so its shortcut key does nothing either).
+$script:OfficeAllowed = @{
+    File    = @('Back up now', 'Open the station folder', 'Exit')
+    Setup   = @('Google sign-in...', 'Station settings...')
+    Reports = @('Loaners...', 'Daily activity...')
 }
+$script:OfficeMenuHid = New-Object System.Collections.ArrayList
 
 function Get-PinHash([string]$Pin) {
     $sha = [System.Security.Cryptography.SHA256]::Create()
@@ -77,10 +80,21 @@ function Get-PinHash([string]$Pin) {
 function Update-OfficeView {
     # Shows or hides the admin features for the station mode.
     $office = Test-OfficeMode
-    $menus = @{ File = $mnuFile; Setup = $mnuSetup }
-    foreach ($k in $menus.Keys) {
-        $m = $menus[$k]; if (-not $m) { continue }
-        foreach ($it in @($m.DropDownItems)) { if ($script:OfficeHidden[$k] -contains [string]$it.Text) { $it.Visible = -not $office } }
+    $menus = @{ File = $mnuFile; Setup = $mnuSetup; Reports = $mnuReports }
+    if ($office) {
+        foreach ($k in $menus.Keys) {
+            $m = $menus[$k]; if (-not $m) { continue }
+            foreach ($it in @($m.DropDownItems)) {
+                if ($it -is [System.Windows.Forms.ToolStripSeparator] -or $script:OfficeAllowed[$k] -notcontains [string]$it.Text) {
+                    if ($it.Visible -or $it.Available) { [void]$script:OfficeMenuHid.Add(@{ Item = $it; Enabled = $it.Enabled }) }
+                    $it.Visible = $false; $it.Enabled = $false
+                }
+            }
+        }
+    } else {
+        # Back to Full: only what Office hid comes back, as it was.
+        foreach ($h in @($script:OfficeMenuHid)) { $h.Item.Visible = $true; $h.Item.Enabled = [bool]$h.Enabled }
+        $script:OfficeMenuHid.Clear()
     }
     if ($mnuFix) { $mnuFix.Visible = -not $office }
     if ($miRefreshGoogle) { $miRefreshGoogle.Visible = -not $office }
