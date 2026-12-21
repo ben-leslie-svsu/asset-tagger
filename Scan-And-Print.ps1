@@ -273,6 +273,7 @@ try {
 . (Get-StationPart '11-LabelSetup.ps1')
 
 . (Get-StationPart '12-Scanning.ps1')
+. (Get-StationPart '12b-DupGuard.ps1')
 
 . (Get-StationPart '13-OldListWindows.ps1')
 

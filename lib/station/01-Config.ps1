@@ -44,6 +44,12 @@ $defaults = @{
     PrintStudentLabel        = $false
     # How long a scanned student ID waits for its device before it is dropped.
     StudentHoldSeconds       = 120
+    # The same student scanned again within this many minutes of a hand-out
+    # locks the scan box with an alarm (0 = off); the banner's buttons wait
+    # DupLockSeconds; DupAlarmVolume 0-100 (0 = no alarm). 12b-DupGuard.ps1.
+    DupWindowMinutes         = 30
+    DupLockSeconds           = 15
+    DupAlarmVolume           = 80
     # Schools and their Google Admin OUs (School,Grade,OU; a blank Grade is the
     # school's top-level OU, where spares go). See Initialize-Schools.
     SchoolsCsv               = 'schools.csv'
@@ -334,7 +340,7 @@ function Save-Config {
         'Templates', 'ActiveTemplate',
         'SerialPattern', 'StripPrefixes', 'SerialMustContain', 'DryRun', 'LowStockWarning',
         'BackupFolder', 'BackupKeep', 'BackupKeepDays', 'BackupEveryMinutes',
-        'StudentsCsv', 'IssuesCsv', 'StudentLabelTemplate', 'PrintStudentLabel', 'StudentHoldSeconds',
+        'StudentsCsv', 'IssuesCsv', 'StudentLabelTemplate', 'PrintStudentLabel', 'StudentHoldSeconds', 'DupWindowMinutes', 'DupLockSeconds', 'DupAlarmVolume',
         'SchoolsCsv', 'StageSchool', 'DistributionOus', 'UpdateGoogleOnHandOut', 'CheckInMovesToSchool', 'QueueWhenGoogleOff', 'AskSchoolMismatch', 'GoogleRetryMinutes', 'AutoRefreshHours', 'SignInHistoryDays', 'NotUsedDays', 'RepeatRepairCount', 'SchoolYearStartMonth', 'AuditEveryDays', 'MissingDays',
         'AskCheckInReason', 'CheckInReasons', 'RecycleRecentDays', 'MaintenanceReasonWords'
     )

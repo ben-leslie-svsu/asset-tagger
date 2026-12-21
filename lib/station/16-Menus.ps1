@@ -483,13 +483,17 @@ function Show-StationSettings {
     $chkLabel = & $chk $pHand 'chkPrintStudentLabel' 'Print a student label with every hand-out' 46 $cfg.PrintStudentLabel
     $chkAsk = & $chk $pHand 'chkAskReason' 'Check in: ask why each device came back' 74 $cfg.AskCheckInReason
     $null = Add-DialogControl $pHand 'Label' '' 'Reasons offered at check-in (one per line; any other can be typed):' 12 106 516 20
-    $txtReasons = Add-DialogControl $pHand 'TextBox' 'txtCheckInReasons' '' 12 128 516 104
+    $txtReasons = Add-DialogControl $pHand 'TextBox' 'txtCheckInReasons' '' 12 128 516 56
     $txtReasons.Multiline = $true; $txtReasons.ScrollBars = 'Vertical'; $txtReasons.Text = Get-SettingsLines $cfg.CheckInReasons
-    $null = Add-DialogControl $pHand 'Label' '' 'A reason with one of these words offers Send for repair (one per line):' 12 240 516 20
-    $txtWords = Add-DialogControl $pHand 'TextBox' 'txtRepairWords' '' 12 262 516 64
+    $null = Add-DialogControl $pHand 'Label' '' 'A reason with one of these words offers Send for repair (one per line):' 12 190 516 20
+    $txtWords = Add-DialogControl $pHand 'TextBox' 'txtRepairWords' '' 12 212 516 44
     $txtWords.Multiline = $true; $txtWords.ScrollBars = 'Vertical'; $txtWords.Text = Get-SettingsLines $cfg.MaintenanceReasonWords
-    $null = Add-DialogControl $pHand 'Label' '' 'Helpdesk ticket link, with {ticket} for the number (empty: no link):' 12 334 516 20
-    $txtUrl = Add-DialogControl $pHand 'TextBox' 'txtTicketUrl' '' 12 356 516 24
+    $null = Add-DialogControl $pHand 'Label' '' 'Helpdesk ticket link, with {ticket} for the number (empty: no link):' 12 262 516 20
+    $txtUrl = Add-DialogControl $pHand 'TextBox' 'txtTicketUrl' '' 12 284 516 24
+    # Duplicate assignment guard (12b-DupGuard.ps1).
+    $numDupWin = & $num $pHand 'numDupWindow' 'Same student again within (minutes, 0 = off): lock and alarm' 316 0 480 $cfg.DupWindowMinutes
+    $numDupLock = & $num $pHand 'numDupLock' 'Duplicate assignment: buttons wait (seconds)' 346 0 120 $cfg.DupLockSeconds
+    $numDupVol = & $num $pHand 'numDupVolume' 'Duplicate assignment alarm volume (0-100, 0 = no alarm)' 376 0 100 $cfg.DupAlarmVolume
     $txtUrl.Text = if ($cfg.Contains('HelpdeskTicketUrl')) { [string]$cfg.HelpdeskTicketUrl } else { [string]$script:DefaultTicketUrl }
 
     # ---- Google
@@ -551,6 +555,9 @@ function Show-StationSettings {
         $cfg['BackupKeepDays'] = [int]$numKeepDays.Value
         $cfg['LowStockWarning'] = [int]$numLow.Value
         $cfg['StudentHoldSeconds'] = [int]$numHold.Value
+        $cfg['DupWindowMinutes'] = [int]$numDupWin.Value
+        $cfg['DupLockSeconds'] = [int]$numDupLock.Value
+        $cfg['DupAlarmVolume'] = [int]$numDupVol.Value
         $cfg['AskCheckInReason'] = [bool]$chkAsk.Checked
         if ($reasons.Count) { $cfg['CheckInReasons'] = $reasons }
         $cfg['MaintenanceReasonWords'] = @(ConvertFrom-SettingsLines $txtWords.Text)

@@ -323,6 +323,7 @@ function Invoke-BannerAction([int]$Index) {
     $a = $script:BannerActions[$Index]
     switch ($a.Kind) {
         'label'   { Invoke-StudentLabelReprint $a.AssetId }
+        { $_ -in 'dupgive', 'dupkeep' } { Invoke-DupAction $a }
         'checkin' {
             Start-VerifiedCheckIn $a.AssetId
         }
@@ -548,6 +549,12 @@ function Invoke-HandOutDevice([string]$AssetId, [string]$Prefix = '') {
     if ($plan.Action -eq 'has-device') {
         # The student has another device: a swap, if the operator says so.
         $owned = @(Get-StudentDevices $s.Id)
+        # Given a device a few minutes ago: likely the same card scanned twice.
+        # Lock and sound the alarm (12b-DupGuard.ps1); nothing is changed.
+        if ($script:DupAllow -ne $s.Id -and ${function:Get-RecentHandOut}) {
+            $rec = Get-RecentHandOut $s.Id $owned
+            if ($rec) { Start-DupLock -Student $s -NewAsset $AssetId -Recent $rec; return }
+        }
         $q = "$(Format-Student $s) already has $($owned -join ', ').`r`n`r`nCheck $($owned -join ', ') in (returned and unassigned from them) and hand out $AssetId instead?"
         # Bulk swap (Setup menu, this session only) skips the question: the old
         # device is checked in on the record alone, and the note says so. It is
@@ -673,6 +680,8 @@ function Set-SerialQualifier {
 function Invoke-Scan([string]$Raw) {
     # The background Google retry waits for a quiet minute (Test-StationIdle).
     $script:LastScanAt = Get-Date
+    # A duplicate assignment is waiting for its answer: every scan is refused.
+    if (${function:Test-DupLockedScan} -and (Test-DupLockedScan)) { Reset-Input; return }
     # A command barcode (38-CommandBarcodes.ps1): does what its button does.
     if (${function:Invoke-CommandScan} -and (Invoke-CommandScan $Raw)) { Reset-Input; return }
     # Every scan mode changes something: a signed-in person first (47-SheetSync.ps1).
