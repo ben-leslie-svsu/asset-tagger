@@ -23,7 +23,8 @@ Written 2026-12-21 against `main` at `550f098`.
   building is one column. Building the folder-per-building version first means
   building it twice. See [Effect on PLANS.md](#effect-on-plansmd).
 - **The biggest open question is where the database lives.** Recommended: one
-  hub, plus a front office that keeps its own copy and works without it. See
+  hub for IT. **Decided 2026-12-21:** the front office runs independently, with
+  its own copy, and syncs through a Google Sheet. See
   [Decision 1](#decision-1-where-the-database-lives).
 
 ## What ATS is today
@@ -270,26 +271,30 @@ included, opens it in a browser.
 - **If the hub or network is down, every station stops.** Plan for it with a
   printed hand-out sheet, entered afterwards.
 
-### B. One hub, and a front office that works without it (recommended)
+### B. One hub, and an independent front office (recommended)
 
 The same as A, except the front office PC runs ATS itself, in front office mode,
-with its own small database. It syncs with the hub whenever the hub can be
-reached. Everyone else uses the hub in a browser.
+with its own small database. The two never connect to each other: they exchange
+changes through an encrypted Google Sheet, as today. Everyone else uses the hub
+in a browser.
+
+**Decided 2026-12-21:** the front office is independent and syncs through a
+Google Sheet. Where the hub runs is still open.
 
 ```
   Tech station, laptops, Chromebooks          Front office PC
   browser (print helper optional)             ATS in front office mode
           |                                   + its own small database
           | HTTPS                                      |
-          |                                            | syncs when it can
-          +-------------- ATS hub ---------------------+
-                     program + database
-                             |
-             Google, Jamf, SolarWinds, Gmail
+          |                                            |
+       ATS hub  <---->  encrypted Google Sheet  <------+
+  program + database      (one per building)
+          |
+  Google, Jamf, SolarWinds, Gmail
 ```
 
 - **The desk never waits on the hub.** Every action saves locally first, so
-  lending, returns and repair intake work with the hub off or the network down.
+  lending, returns and repair intake work with the hub off or the internet down.
 - **It holds only what the desk needs:** its building's students, loaners, open
   loans, repairs and missing devices.
 - **It shows where it stands:** "Up to date", or "Working offline, 4 changes
@@ -316,23 +321,43 @@ never picks a winner by itself.
 IT just finished. Google updates and emails wait for the hub. Someone already
 signed in can keep working; how long that lasts is a setting.
 
-**How the two sync:**
+**How the Google Sheet sync works:**
 
-| | Direct, over the district network (start here) | Through an encrypted file or Sheet in Google |
-|---|---|---|
-| Both computers on at the same time | Needed | Not needed |
-| Speed | Seconds | Up to a few minutes |
-| Parts to maintain | Few | More: encryption key, Google access, clean-up |
-| Best when | The hub is always on | The hub is a tech's PC that gets shut down |
+- **The Sheet carries changes; it isn't the database.** Each side works from its
+  own database and uses the Sheet to pass changes along.
+- **One tab per sender.** The hub only adds to its tab and the front office only
+  adds to its own, so they never write over each other.
+- **One row per action,** with the action's own ID and an encrypted body. A row
+  read twice is applied once.
+- **Each side remembers the last row it read** and asks only for newer ones,
+  about every 30 seconds while ATS is open. Changes waiting to go out are kept in
+  the database, so a restart loses nothing.
+- **A fresh start is easy.** The hub also posts an encrypted copy of what the
+  desk needs. A new or repaired office PC loads that, then the changes since.
+- **Tidying:** the hub clears rows both sides have applied, so the Sheet stays
+  small. The full history stays in the hub's database.
+- **Encrypted as now:** student names and IDs can't be read in the Sheet. The
+  passphrase is typed once on each side.
 
-Every action already has an ID of its own, made where it happened, so sending one
-twice is harmless. This should be simpler than today's Sheet sync: it covers one
-building and a few kinds of action, not whole files.
+**Compared with today's sync:** today it copies about 20 files both ways and
+merges them line by line. This sends finished actions for one building, so there
+is less to go wrong. It keeps the same Google sign-in, one Sheet per building and
+the passphrase.
+
+**What the independent route gives you:** the hub and front office needn't be on
+together, the hub can be a tech's PC, and the front office needs no access to the
+hub over the network. Student data on its way between them stays in the
+district's Google, as PLANS.md requires.
+
+**What it costs:** changes take up to a minute or so to arrive instead of
+appearing at once, and an internet outage delays them until it's back. If the
+same loaner could be handled at both places within that minute, it shows up as a
+clash for IT. A direct connection could be added later if that's ever too slow.
 
 ### C. One database per PC
 
 - Works with no network and needs nothing from district IT.
-- **Keeps a full sync between every station**, which must be rewritten and stays the most delicate
+- **Needs a full sync between every station**, which must be rewritten and stays the most delicate
   part of the system.
 
 ### Not an option: a database file on a shared drive
@@ -557,7 +582,7 @@ service `outbox` is only used on the hub.
 | `google-changes.csv`, `jamf-changes.csv`, `solarwinds-changes.csv`, `email-log.csv` | one `sync_log` table |
 | `no-device.csv`, `google-exceptions.csv`, `records-reviewed.txt` | small tables of their own |
 | `config.json`, `email-settings.csv` | a `setting` table; printer and label choices stay with each PC |
-| `sheet-*` files, `office-devices.csv` | gone; with option B, `sync_state` and `sync_conflict` tables instead |
+| `sheet-*` files, `office-devices.csv` | `sync_out`, `sync_state` and `sync_conflict` tables. The Sheet starts fresh; old Sheet rows aren't carried over |
 
 ### Moving the records across
 
@@ -632,8 +657,8 @@ ATS stays the live system until phase 6.
 
 ### Phase 5: Everything else
 
-- Front office mode with its own database and the sync, tested by cutting the
-  connection in the middle of a loan, a return and a repair.
+- Front office mode with its own database and the Google Sheet sync, tested by
+  cutting the internet in the middle of a loan, a return and a repair.
 - Loaners, repairs, missing, carts, audits, collection day,
   recycling, batch actions, reports, imports, buildings.
 - Go through every menu item in ATS: **keep, change or drop**. Dropping unused
@@ -682,7 +707,7 @@ ATS stays the live system until phase 6.
 
 | Item | Suggestion |
 |---|---|
-| **One building per station** | **Wait for Decision 1.** With a hub it becomes a `building_id` column and a filter. The folders, a Sheet per building, moving records between folders and switching would all be thrown away. If the front office can't wait, do only the "show this building" filters in ATS |
+| **One building per station** | **Wait for Decision 1.** With a hub it becomes a `building_id` column and a filter. The folders, moving records between folders and switching would all be thrown away. One Sheet per building stays, for the front office sync. If the front office can't wait, do only the "show this building" filters in ATS |
 | Performance review | Fix what hurts daily. Start-up replay and freezes go away with the move |
 | CND clean-up | Do it now, in ATS |
 | Preferred-name labels, Pico | Do them now; both are small |
@@ -691,8 +716,8 @@ ATS stays the live system until phase 6.
 
 ## Decisions needed
 
-1. **Where does the database live (A, B or C)?** Recommended: B, a hub plus a
-   front office with its own copy.
+1. **Where does the database live (A, B or C)?** Recommended: B. The
+   independent front office and its Google Sheet sync are **decided**.
 2. **If a hub, which machine, and who looks after it?** A small
    always-on computer is enough. District IT is probably needed for its network
    name and certificate.
