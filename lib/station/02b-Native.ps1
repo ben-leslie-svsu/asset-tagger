@@ -8,6 +8,8 @@
 #                             Import-CsvFile and Find-CsvRows (one device's
 #                             rows of a log) use it for the station's logs.
 #   AssetTagger.Native.Index  the saved copy indexed by serial and by asset ID.
+#   AssetTagger.Native.Idle   seconds since the mouse or keyboard was last used
+#                             (Test-StationIdle: background work waits for it).
 #   AssetTagger.Native.Pump   waits for something running on another thread
 #                             while the windows keep painting. Only paint
 #                             messages are handled meanwhile: clicks, keys and
@@ -566,6 +568,18 @@ namespace AssetTagger.Native {
             }
             if (stTop.Length > 0) return InList(stTop, c, memo);
             return sn.Length > 0;
+        }
+    }
+
+    public static class Idle {
+        [StructLayout(LayoutKind.Sequential)] struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
+        [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LASTINPUTINFO plii);
+        // Seconds since the last mouse or keyboard input in this session.
+        public static double Seconds() {
+            LASTINPUTINFO i = new LASTINPUTINFO();
+            i.cbSize = (uint)Marshal.SizeOf(typeof(LASTINPUTINFO));
+            if (!GetLastInputInfo(ref i)) return 1e6;
+            return unchecked((uint)Environment.TickCount - i.dwTime) / 1000.0;
         }
     }
 

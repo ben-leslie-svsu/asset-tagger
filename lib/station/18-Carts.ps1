@@ -41,7 +41,7 @@ function Initialize-Carts {
             $a = "$($r.AssetID)".Trim()
             if (-not $a) { continue }
             if ("$($r.Action)" -eq 'In') { $script:CartByAsset[$a] = @{ CartId = "$($r.CartID)"; Slot = [int]"0$($r.Slot)"; At = "$($r.TimestampUtc)" } }
-            else { $script:CartByAsset.Remove($a) | Out-Null }
+            else { [void]$script:CartByAsset.Remove($a) }
         }
     }
 }
@@ -168,7 +168,7 @@ function Add-CartLogRow {
     $f = @($now, $AssetId, [string]$script:AssignedById[$AssetId], $CartId, [string]$Slot, $Action, $script:OperatorName, $Notes)
     Add-LogLines $script:CartLogPath @((($f | ForEach-Object { ConvertTo-CsvField ([string]$_) }) -join ','))
     if ($Action -eq 'In') { $script:CartByAsset[$AssetId] = @{ CartId = $CartId; Slot = $Slot; At = $now } }
-    else { $script:CartByAsset.Remove($AssetId) | Out-Null }
+    else { [void]$script:CartByAsset.Remove($AssetId) }
 }
 
 function Add-DeviceToCart {

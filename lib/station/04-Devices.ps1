@@ -308,7 +308,7 @@ function Invoke-Reassign {
         $p = if ($printed) { ' The corrected label DID print - keep it, and click Reassign again (untick printing) once the file is closed.' } else { '' }
         throw "$($_.Exception.Message)$p"
     }
-    $script:AssignedBySerial.Remove($old) | Out-Null
+    [void]$script:AssignedBySerial.Remove($old)
     $script:AssignedById[$a]     = $s
     $script:AssignedBySerial[$s] = $a
     $script:AssignedAt[$a]       = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture)
@@ -365,7 +365,7 @@ function Invoke-Untag {
     }
 
     $script:AssignedById.Remove($a)       | Out-Null
-    $script:AssignedBySerial.Remove($old) | Out-Null
+    [void]$script:AssignedBySerial.Remove($old)
     $script:AssignedAt.Remove($a)         | Out-Null
 
     # Back into the queue where it sits in the pool, so the list reads in
@@ -420,7 +420,9 @@ $script:ReturnedAssets  = @{}
 # Decommissioned, from device-status.csv. They are never handed out.
 $script:ConditionByAsset = @{}
 
-function Initialize-Students {
+function Initialize-Students([switch]$Only) {
+    # -Only: the roster and hand-outs alone, not the other lists read after
+    # them (a Sheet sync reloads only what came in: Update-AfterSheetSync).
     $script:Roster = @{}
     # Grade, homeroom and email, for rosters imported with them (older
     # students.csv files have only StudentID,Name), and the Google account's
@@ -456,15 +458,16 @@ function Initialize-Students {
         foreach ($r in @(Import-CsvFile $script:IssuePath)) {
             $a = "$($r.AssetID)"
             switch ("$($r.Action)") {
-                'Issued'   { $script:IssuedByAsset[$a] = @{ StudentId = "$($r.StudentID)"; Name = "$($r.StudentName)"; At = "$($r.TimestampUtc)" }; $script:FlaggedAssets.Remove($a) | Out-Null; $script:ReturnedAssets.Remove($a) | Out-Null }
+                'Issued'   { $script:IssuedByAsset[$a] = @{ StudentId = "$($r.StudentID)"; Name = "$($r.StudentName)"; At = "$($r.TimestampUtc)" }; [void]$script:FlaggedAssets.Remove($a); [void]$script:ReturnedAssets.Remove($a) }
                 'Returned' {
-                    $script:IssuedByAsset.Remove($a) | Out-Null
+                    [void]$script:IssuedByAsset.Remove($a)
                     $script:ReturnedAssets[$a] = $true
-                    if ("$($r.Notes)" -like 'EXCEPTION:*') { $script:FlaggedAssets[$a] = "$($r.Notes)" } else { $script:FlaggedAssets.Remove($a) | Out-Null }
+                    if ("$($r.Notes)" -like 'EXCEPTION:*') { $script:FlaggedAssets[$a] = "$($r.Notes)" } else { [void]$script:FlaggedAssets.Remove($a) }
                 }
             }
         }
     }
+    if ($Only) { return }
     # Staff (46-Staff.ps1): their own list, staff.csv.
     if (${function:Initialize-Staff}) { Initialize-Staff }
     Initialize-Conditions
@@ -1275,8 +1278,8 @@ function Invoke-Issue {
     Add-IssueRow $a $Plan.Serial $s.Id $s.Name 'Issued' ("$Batch".Trim())
     $script:LastHandledId = $a   # the Manage button opens on this (20-Manage.ps1)
     $script:IssuedByAsset[$a] = @{ StudentId = $s.Id; Name = $s.Name; At = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture) }
-    if ($script:FlaggedAssets) { $script:FlaggedAssets.Remove($a) | Out-Null }
-    if ($script:ReturnedAssets) { $script:ReturnedAssets.Remove($a) | Out-Null }
+    if ($script:FlaggedAssets) { [void]$script:FlaggedAssets.Remove($a) }
+    if ($script:ReturnedAssets) { [void]$script:ReturnedAssets.Remove($a) }
     Update-RowContent $a
     if (${function:Update-FreePointer}) { Update-FreePointer }
     if (${function:Update-Counters}) { Update-Counters }
@@ -1318,11 +1321,11 @@ function Invoke-Return {
     $sn = if ($script:AssignedById.ContainsKey($a)) { [string]$script:AssignedById[$a] } else { '' }
     Add-IssueRow $a $sn $h.StudentId $h.Name 'Returned' $Note
     $script:LastHandledId = $a
-    $script:IssuedByAsset.Remove($a) | Out-Null
+    [void]$script:IssuedByAsset.Remove($a)
     if ($null -eq $script:FlaggedAssets) { $script:FlaggedAssets = @{} }
     if ($null -eq $script:ReturnedAssets) { $script:ReturnedAssets = @{} }
     $script:ReturnedAssets[$a] = $true
-    if ("$Note" -like 'EXCEPTION:*') { $script:FlaggedAssets[$a] = "$Note" } else { $script:FlaggedAssets.Remove($a) | Out-Null }
+    if ("$Note" -like 'EXCEPTION:*') { $script:FlaggedAssets[$a] = "$Note" } else { [void]$script:FlaggedAssets.Remove($a) }
     Update-RowContent $a
     if (${function:Update-FreePointer}) { Update-FreePointer }
     if (${function:Update-Counters}) { Update-Counters }
@@ -1444,7 +1447,7 @@ function Initialize-Conditions {
         if ("$($r.Status)" -in $script:ConditionStatuses) {
             $script:ConditionByAsset[$a] = @{ Status = "$($r.Status)"; Serial = "$($r.Serial)"; Note = "$($r.Notes)"; At = "$($r.TimestampUtc)"; By = "$($r.Operator)" }
         } else {
-            $script:ConditionByAsset.Remove($a) | Out-Null
+            [void]$script:ConditionByAsset.Remove($a)
             # Put back as a spare: still a spare after a restart (Set-DeviceCondition).
             if ("$($r.Status)" -eq 'Spare' -and $null -ne $script:ReturnedAssets) { $script:ReturnedAssets[$a] = $true }
         }
@@ -1517,7 +1520,7 @@ function Set-DeviceCondition {
     $f = @($a, $sn, $Status, $now, $script:OperatorName, "$Note".Trim())
     Add-LogLines $script:ConditionPath @((($f | ForEach-Object { ConvertTo-CsvField $_ }) -join ','))
     if ($Status -eq 'Spare') {
-        $script:ConditionByAsset.Remove($a) | Out-Null
+        [void]$script:ConditionByAsset.Remove($a)
         # Back in service counts as a spare even if it never went to a student.
         $script:ReturnedAssets[$a] = $true
     } else {
@@ -1694,8 +1697,8 @@ function Invoke-UndoReturn {
     $was = if ($lp) { "$($lp.Location)" } else { $null }
     Add-IssueRow $a $sn $u.StudentId $u.Name 'Issued' $note -School $was
     $script:IssuedByAsset[$a] = @{ StudentId = $u.StudentId; Name = $u.Name; At = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture) }
-    if ($script:ReturnedAssets) { $script:ReturnedAssets.Remove($a) | Out-Null }
-    if ($script:FlaggedAssets) { $script:FlaggedAssets.Remove($a) | Out-Null }
+    if ($script:ReturnedAssets) { [void]$script:ReturnedAssets.Remove($a) }
+    if ($script:FlaggedAssets) { [void]$script:FlaggedAssets.Remove($a) }
     Update-RowContent $a
     if (${function:Update-FreePointer}) { Update-FreePointer }
     if (${function:Update-Counters}) { Update-Counters }
@@ -1858,7 +1861,7 @@ function Get-TodayHandOuts {
         $ok = [DateTime]::TryParse("$($r.TimestampUtc)", $inv, $styles, [ref]$t)
         $local = if ($ok) { $t.ToLocalTime() } else { $null }
         if ("$($r.Action)" -eq 'Issued') {
-            $open.Remove($a) | Out-Null
+            [void]$open.Remove($a)
             if (-not $local -or $local.Date -ne $today) { continue }
             $n++
             $e = @{ N = $n; At = $local; StudentId = $sid; Name = "$($r.StudentName)"; AssetId = $a; Serial = "$($r.Serial)"
@@ -1872,7 +1875,7 @@ function Get-TodayHandOuts {
             }
             if ($open.ContainsKey($a) -and $open[$a].StudentId -eq $sid) {
                 $open[$a].State = if ($note -like 'hand-out undone*') { 'UNDONE' } else { 'checked in' }
-                $open.Remove($a) | Out-Null
+                [void]$open.Remove($a)
             }
         }
     }

@@ -1101,9 +1101,19 @@ $script:GoogleRetryStartupMax = 20
 $script:GoogleRetryNext = @{}   # asset ID -> not looked up again before this
 $script:LastScanAt = [DateTime]::MinValue
 
-function Test-StationIdle {
+function Get-InputIdleSeconds {
+    # Seconds since the mouse or keyboard was last used (anywhere on this PC).
+    # -UiTest: $script:FakeInputIdle, or a long time (tests send no real input).
+    if ($null -ne $script:FakeInputIdle) { return [double]$script:FakeInputIdle }
+    if ($UiTest -or -not $script:NativeReady) { return 1e6 }
+    try { return [AssetTagger.Native.Idle]::Seconds() } catch { return 1e6 }
+}
+
+function Test-StationIdle([switch]$IgnoreInput) {
     # Nothing half-done: no student or device waiting for its other half, no
-    # scan in the last minute, nothing typed in the box, no other window open.
+    # scan in the last minute, nothing typed in the box, no other window open,
+    # and (unless -IgnoreInput) no mouse or keyboard use in the last minute,
+    # so background work never holds the window while someone is using it.
     $hold = [Math]::Max(1, [int]$cfg.StudentHoldSeconds)
     foreach ($p in @($script:PendingStudent, $script:PendingDevice)) {
         if ($p -and $p.At -and ((Get-Date) - $p.At).TotalSeconds -le $hold) { return $false }
@@ -1111,6 +1121,7 @@ function Test-StationIdle {
     if (((Get-Date) - $script:LastScanAt).TotalSeconds -lt 60) { return $false }
     if ($txtScan -and $txtScan.TextLength -gt 0) { return $false }
     foreach ($f in @([System.Windows.Forms.Application]::OpenForms)) { if ($f -ne $form -and $f.Visible) { return $false } }
+    if (-not $IgnoreInput -and (Get-InputIdleSeconds) -lt 60) { return $false }
     return $true
 }
 
