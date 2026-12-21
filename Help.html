@@ -216,6 +216,11 @@ and type the <strong>shared passphrase</strong> - the same one on every station.
   <li>Every new record (hand-outs, check-ins, loans, repairs, statuses and the rest) goes to the Sheet within about a
       minute, and the other station's records come back. The student list, the staff list and the carts go as a whole:
       the newer copy wins.</li>
+  <li><strong>It waits while you work.</strong> The timed sync (and the other background work: Google retries,
+      SolarWinds, update checks) only starts once the mouse and keyboard have been left alone for a minute, so the
+      window never stops answering while you click through it. If you keep working, the sync still goes after 5
+      minutes, at a pause between scans. <em>Sync with the shared Sheet now</em> never waits. When records come in,
+      only the lists they belong to are read again.</li>
   <li><strong>Everything in the Sheet is encrypted</strong> with the passphrase (AES-256, with a check that catches a
       changed row). Opened in a browser it's unreadable, even to people it's shared with: the records can only be read
       in ATS. The passphrase is never saved; the station keeps a key made from it, encrypted for your Windows account.

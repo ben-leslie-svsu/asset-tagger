@@ -574,7 +574,7 @@ $btnVoid.Add_Click({
     $q = Get-AveryQueuedItem $id
     if ($q) { [void]$script:AveryQueue.Remove($q); Update-AveryUi }
     $script:AssignedById.Remove($id)     | Out-Null
-    $script:AssignedBySerial.Remove($sn) | Out-Null
+    [void]$script:AssignedBySerial.Remove($sn)
     $script:AssignedAt.Remove($id)       | Out-Null
     $inPool = @($script:Pool) -contains $id
     if ($inPool -and -not $script:Queue.Contains($id)) { $script:Queue.Insert(0, $id) }

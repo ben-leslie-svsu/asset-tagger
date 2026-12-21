@@ -77,7 +77,7 @@ function Initialize-Data {
                 # An Assigned with no Void before it (a hand-edited log): the
                 # ID's previous serial no longer points at it.
                 $prev = $script:AssignedById["$($r.AssetID)"]
-                if ($prev -and "$prev" -ne "$($r.Serial)" -and "$($script:AssignedBySerial["$prev"])" -eq "$($r.AssetID)") { $script:AssignedBySerial.Remove("$prev") | Out-Null }
+                if ($prev -and "$prev" -ne "$($r.Serial)" -and "$($script:AssignedBySerial["$prev"])" -eq "$($r.AssetID)") { [void]$script:AssignedBySerial.Remove("$prev") }
                 $script:AssignedById["$($r.AssetID)"]    = "$($r.Serial)"
                 $script:AssignedBySerial["$($r.Serial)"] = "$($r.AssetID)"
                 $script:AssignedAt["$($r.AssetID)"]      = "$($r.TimestampUtc)"
@@ -90,7 +90,7 @@ function Initialize-Data {
                 # paired with another ID keeps that pairing.
                 $was = $script:AssignedById["$($r.AssetID)"]
                 foreach ($sk in @("$($r.Serial)", "$was")) {
-                    if ($sk -and "$($script:AssignedBySerial[$sk])" -eq "$($r.AssetID)") { $script:AssignedBySerial.Remove($sk) | Out-Null }
+                    if ($sk -and "$($script:AssignedBySerial[$sk])" -eq "$($r.AssetID)") { [void]$script:AssignedBySerial.Remove($sk) }
                 }
                 $script:AssignedById.Remove("$($r.AssetID)")    | Out-Null
                 $script:AssignedAt.Remove("$($r.AssetID)")      | Out-Null

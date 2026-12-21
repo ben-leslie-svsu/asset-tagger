@@ -24,7 +24,7 @@ function Initialize-Loaners {
             $a = "$($r.AssetID)".Trim()
             if (-not $a) { continue }
             if ("$($r.Action)" -eq 'Added') { $script:LoanerPool[$a] = @{ Serial = "$($r.Serial)"; School = "$($r.School)"; At = "$($r.TimestampUtc)"; Note = "$($r.Notes)" } }
-            elseif ("$($r.Action)" -eq 'Removed') { $script:LoanerPool.Remove($a) | Out-Null }
+            elseif ("$($r.Action)" -eq 'Removed') { [void]$script:LoanerPool.Remove($a) }
         }
     }
     if ($script:LoansPath -and (Test-Path -LiteralPath $script:LoansPath)) {
@@ -33,7 +33,7 @@ function Initialize-Loaners {
             if (-not $a) { continue }
             if ("$($r.Event)" -eq 'Out') {
                 $script:LoanByAsset[$a] = @{ LoanId = "$($r.LoanId)"; AssetId = $a; Serial = "$($r.Serial)"; StudentId = "$($r.StudentID)"; Name = "$($r.StudentName)"; DueUtc = "$($r.DueUtc)"; At = "$($r.TimestampUtc)"; Note = "$($r.Notes)"; By = "$($r.Operator)"; DueBy = '' }
-            } elseif ("$($r.Event)" -eq 'Back') { $script:LoanByAsset.Remove($a) | Out-Null }
+            } elseif ("$($r.Event)" -eq 'Back') { [void]$script:LoanByAsset.Remove($a) }
             elseif ("$($r.Event)" -eq 'Due' -and $script:LoanByAsset.ContainsKey($a) -and $script:LoanByAsset[$a].LoanId -eq "$($r.LoanId)") { $script:LoanByAsset[$a].DueUtc = "$($r.DueUtc)"; $script:LoanByAsset[$a].DueBy = "$($r.Operator)" }
         }
     }
@@ -181,7 +181,7 @@ function Remove-LoanerFromPool {
     $sn = [string]$script:AssignedById[$a]
     $now = Get-LoanerNowText
     Add-LogLines $script:LoanerPoolPath @(((@($a, $sn, 'Removed', (Get-LoanerSchool $a), $now, $script:OperatorName, "$Note".Trim()) | ForEach-Object { ConvertTo-CsvField "$_" }) -join ','))
-    $script:LoanerPool.Remove($a) | Out-Null
+    [void]$script:LoanerPool.Remove($a)
     if ($null -ne $script:ReturnedAssets) { $script:ReturnedAssets[$a] = $true }
     Update-LoanerViews $a
     $g = if ($NoGoogle) { '' } else { Send-LoanerGoogle $a }
@@ -258,7 +258,7 @@ function Invoke-LoanReturn {
     $n = "$Note".Trim()
     if ($late -and -not $n) { $n = 'late' }
     Add-LogLines $script:LoansPath @(((@($l.LoanId, 'Back', $a, $sn, $l.StudentId, $l.Name, $l.DueUtc, (Get-LoanerNowText), $script:OperatorName, $n) | ForEach-Object { ConvertTo-CsvField "$_" }) -join ','))
-    $script:LoanByAsset.Remove($a) | Out-Null
+    [void]$script:LoanByAsset.Remove($a)
     Update-LoanerViews $a
     if (${function:Request-SolarWindsSync}) { $lateText += (Request-SolarWindsSync @($a)) }
     $where = if (Test-LoanerDevice $a) { 'and in the loaner pool again' } else { '(it was a one-time loaner, not in the pool)' }

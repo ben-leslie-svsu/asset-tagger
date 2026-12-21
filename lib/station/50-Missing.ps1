@@ -19,7 +19,7 @@ function Initialize-Missing {
         $a = "$($r.AssetID)".Trim()
         if (-not $a) { continue }
         if ("$($r.Event)" -eq 'Missing') { $script:MissingByAsset[$a] = @{ AssetId = $a; Serial = "$($r.Serial)"; StudentId = "$($r.StudentID)"; At = "$($r.TimestampUtc)"; By = "$($r.Operator)"; Note = "$($r.Notes)" } }
-        elseif ("$($r.Event)" -eq 'Found') { $script:MissingByAsset.Remove($a) | Out-Null }
+        elseif ("$($r.Event)" -eq 'Found') { [void]$script:MissingByAsset.Remove($a) }
     }
 }
 
@@ -56,7 +56,7 @@ function Clear-DeviceMissing {
     $m = Get-DeviceMissing $a
     if (-not $m) { throw "$a is not marked missing." }
     $null = Add-MissingRow $a 'Found' $m.StudentId $Note
-    $script:MissingByAsset.Remove($a) | Out-Null
+    [void]$script:MissingByAsset.Remove($a)
     if (${function:Update-RowContent}) { try { Update-RowContent $a } catch { } }
     return @{ Main = "FOUND $a"; Sub = "$a was missing and is found ($Note)."; Kind = 'ok' }
 }

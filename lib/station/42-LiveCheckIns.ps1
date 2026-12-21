@@ -33,7 +33,7 @@ function Get-TodayCheckIns {
                         How = $how; Reason = (Get-ReturnReasonText $a "$($r.TimestampUtc)" $note); State = ''; Seq = ++$seq }
                 [void]$list.Add($e); $last[$a] = $e
             } elseif ("$($r.Action)" -eq 'Issued' -and $note -like 'check-in undone*' -and $last.ContainsKey($a)) {
-                $last[$a].State = 'UNDONE'; $last.Remove($a) | Out-Null
+                $last[$a].State = 'UNDONE'; [void]$last.Remove($a)
             }
         }
     }
@@ -43,7 +43,7 @@ function Get-TodayCheckIns {
         foreach ($r in @(Import-CsvFile $script:ConditionPath)) {
             $a = "$($r.AssetID)"
             # Undo last check-in puts a collected device back to Not collected.
-            if ("$($r.Status)" -eq 'NotCollected' -and $got.ContainsKey($a)) { $got[$a].State = 'UNDONE'; $got.Remove($a) | Out-Null; continue }
+            if ("$($r.Status)" -eq 'NotCollected' -and $got.ContainsKey($a)) { $got[$a].State = 'UNDONE'; [void]$got.Remove($a); continue }
             if ("$($r.Status)" -ne 'Spare' -or "$($r.Notes)" -notlike 'collected*') { continue }
             $l = & $loc $r.TimestampUtc
             if (-not $l -or $l.Date -ne $today) { continue }

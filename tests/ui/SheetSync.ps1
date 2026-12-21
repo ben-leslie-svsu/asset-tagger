@@ -194,6 +194,7 @@ $hdr = @($script:Tabs['loans'][0])
 $q0 = @(Get-SheetOutbox).Count
 $r = Invoke-SheetSync -Quiet
 XCheck 'the other station''s record is added here' ($r.In -eq 1 -and (Get-LastLine $script:LoansPath) -like 'L-O1,Out,ZZ-9002,*principal@staff.example.test,office loan') (Get-LastLine $script:LoansPath)
+XCheck '  only the loans are read again, not everything' ((@($r.Tabs) -join ',') -eq 'loans' -and (@($script:SheetReloaded) -join ',') -eq 'Initialize-Loaners') "$(@($r.Tabs) -join ',') / $(@($script:SheetReloaded) -join ',')"
 XCheck '  and read in: the loan shows' ($script:LoanByAsset.ContainsKey('ZZ-9002') -and $script:LoanByAsset['ZZ-9002'].LoanId -eq 'L-O1')
 XCheck '  not sent back (not queued)' (@(Get-SheetOutbox).Count -eq $q0)
 $r = Invoke-SheetSync -Quiet
@@ -279,6 +280,28 @@ XCheck 'too many requests: waits 2 minutes, says so' ($script:SheetStatus.HoldMi
 $null = Invoke-SheetSync -Quiet
 XCheck '  then 4 minutes' ($script:SheetStatus.HoldMinutes -eq 4)
 $script:SheetStatus.HoldUntil = $null; $script:SheetStatus.HoldMinutes = 0
+
+# Only what came in is read again.
+Update-AfterSheetSync -Tabs @('issues', 'students')
+XCheck 'reload: hand-outs and roster read once, alone' ((@($script:SheetReloaded) -join ',') -eq 'Initialize-Students -Only') (@($script:SheetReloaded) -join ',')
+Update-AfterSheetSync -Tabs @('repairs', 'maintenance')
+XCheck 'reload: records read when shown need nothing read' (@($script:SheetReloaded).Count -eq 0) (@($script:SheetReloaded) -join ',')
+Update-AfterSheetSync -Tabs @('loans', 'something-new')
+XCheck 'reload: an unknown tab reads everything' ((@($script:SheetReloaded) -join ',') -eq 'Use-OfficeDevices,Initialize-Data,Initialize-Students,Initialize-Missing') (@($script:SheetReloaded) -join ',')
+
+# The timed sync waits for a minute with no mouse or keyboard use, at most 5.
+$script:PendingStudent = $null; $script:PendingDevice = $null; $script:LastScanAt = (Get-Date).AddMinutes(-2); $txtScan.Text = ''
+$script:SheetStatus.HoldUntil = $null
+$script:FakeInputIdle = 5; $script:SheetStatus.LastUtc = [DateTime]::UtcNow.AddMinutes(-1)
+XCheck 'idle: mouse used 5 s ago, station not idle' (-not (Test-StationIdle) -and (Test-StationIdle -IgnoreInput))
+XCheck 'sheet sync: waits while the mouse or keyboard is in use' (-not (Test-SheetSyncDue))
+$script:SheetStatus.LastUtc = [DateTime]::UtcNow.AddMinutes(-6)
+XCheck '  but not more than 5 minutes' (Test-SheetSyncDue)
+$script:FakeInputIdle = 90; $script:SheetStatus.LastUtc = [DateTime]::UtcNow.AddMinutes(-1)
+XCheck '  goes after a quiet minute' ((Test-StationIdle) -and (Test-SheetSyncDue))
+$script:LastScanAt = Get-Date; $script:SheetStatus.LastUtc = [DateTime]::UtcNow.AddMinutes(-6)
+XCheck '  never straight after a scan' (-not (Test-SheetSyncDue))
+$script:LastScanAt = (Get-Date).AddMinutes(-2); $script:FakeInputIdle = $null
 
 $cfg['SharedSheetSync'] = $false; $cfg['SharedSheetId'] = ''; $cfg['StationMode'] = 'Full'; $cfg['OfficePinHash'] = ''
 $script:RequireSignIn = $false

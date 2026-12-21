@@ -360,7 +360,7 @@ function Get-SolarWindsPending {
     foreach ($r in @(Import-CsvFile $script:SolarWindsPendingPath)) {
         $a = "$($r.AssetID)".Trim()
         if (-not $a) { continue }
-        if ("$($r.State)" -eq 'pending') { $p[$a] = @{ Serial = "$($r.Serial)"; At = "$($r.TimestampUtc)"; Message = "$($r.Message)" } } else { $p.Remove($a) | Out-Null }
+        if ("$($r.State)" -eq 'pending') { $p[$a] = @{ Serial = "$($r.Serial)"; At = "$($r.TimestampUtc)"; Message = "$($r.Message)" } } else { [void]$p.Remove($a) }
     }
     return $p
 }

@@ -767,7 +767,9 @@ function ConvertTo-LogLine([string[]]$Fields) { return ((@($Fields) | ForEach-Ob
 function Sync-SharedSheet {
     <#
         Sends what's queued and adds what's new from the other station.
-        Returns @{ In; Out; Lists }. Throws a plain-English error.
+        Returns @{ In; Out; Lists; Tabs }: Tabs, the tabs and lists whose
+        local file changed (Update-AfterSheetSync reloads only those).
+        Throws a plain-English error.
     #>
     if (-not (Test-SheetOn)) { throw 'The shared Sheet is not set up (Setup > Station settings > Office and sharing).' }
     if (-not (Read-GoogleSignIn)) { throw 'Not signed in to Google.' }
@@ -792,7 +794,7 @@ function Sync-SharedSheet {
     $mine = Get-SheetCheckValue
     if (-not $chk.Count -or @($chk[0]).Count -lt 2 -or -not "$($chk[0][1])") { Set-SheetValues '_ats' 'A1' @(, @('Check', $mine)) }
     elseif ([string]$chk[0][1] -ne $mine) { throw "This station's passphrase isn't the one the shared Sheet was started with. Type the same passphrase as on the other station (Station settings > Office and sharing)." }
-    $res = @{ In = 0; Out = 0; Lists = @() }
+    $res = @{ In = 0; Out = 0; Lists = @(); Tabs = (New-Object System.Collections.ArrayList) }
     $changed = $false
     $sent = @{}
 
@@ -818,7 +820,8 @@ function Sync-SharedSheet {
             for ($i = 0; $i -lt $send.Count; $i += 500) { Add-SheetValues $tab @($send[$i..([Math]::Min($i + 499, $send.Count - 1))]); $res.Out += [Math]::Min(500, $send.Count - $i) }
             Add-SheetKeys @($localKeys.Keys)
             $th = if ($rows.Count) { @(Get-SheetTabColumns $rows[0]) } else { @() }
-            $res.In += (Add-SheetRowsToFile $path $th @(if ($rows.Count -gt 1) { $rows[1..($rows.Count - 1)] }))
+            $got = Add-SheetRowsToFile $path $th @(if ($rows.Count -gt 1) { $rows[1..($rows.Count - 1)] })
+            if ($got) { $res.In += $got; [void]$res.Tabs.Add($tab) }
             # Rows sent just now are read back below and skipped (their keys are
             # known): rows the other station adds meanwhile are never missed.
             $state.Tabs[$tab] = @{ Cursor = [Math]::Max(1, $rows.Count); Header = $th }
@@ -863,6 +866,7 @@ function Sync-SharedSheet {
         $t.Header = @(@($t.Header) | Where-Object { "$_".Trim() })
         if (-not $t.Header.Count) { continue }
         Repair-LogHeader $p @($t.Header)
+        [void]$res.Tabs.Add($tab)
         $changed = $true
     }
 
@@ -878,7 +882,8 @@ function Sync-SharedSheet {
         $t.Header = @(@($t.Header) | Where-Object { "$_".Trim() })
         # The tab's columns can't be read yet: leave its rows for the next sync.
         if (-not $t.Header.Count) { continue }
-        $res.In += (Add-SheetRowsToFile $logs[$tab] @($t.Header) $rows)
+        $got = Add-SheetRowsToFile $logs[$tab] @($t.Header) $rows
+        if ($got) { $res.In += $got; [void]$res.Tabs.Add($tab) }
         $t.Cursor = [int]$t.Cursor + $rows.Count
         $changed = $true
     }
@@ -926,7 +931,7 @@ function Sync-SharedSheet {
                 $lines = @(if ($rows.Count -gt 1) { $rows[1..($rows.Count - 1)] | Where-Object { @($_).Count -and "$(@($_)[0])" } | ForEach-Object { Unprotect-SheetText ([string]@($_)[0]) } })
                 Write-TextFileAtomic -Path $path -Lines $lines
                 $state.Lists[$name] = @{ Local = (Get-SheetTextHash $path); Remote = $r.Hash }
-                $res.Lists += "$name read"; $res.In++; $changed = $true
+                $res.Lists += "$name read"; $res.In++; [void]$res.Tabs.Add($name); $changed = $true
             }
         }
     }
@@ -978,11 +983,32 @@ function Add-SheetRowsToFile([string]$Path, [string[]]$TabHeader, $Rows) {
     return $add.Count
 }
 
-function Update-AfterSheetSync {
-    # Records came in: read them again, as at start-up.
-    try { Use-OfficeDevices } catch { }
-    foreach ($fn in 'Initialize-Data', 'Initialize-Students', 'Initialize-OldList', 'Initialize-Places', 'Initialize-Staging', 'Initialize-Conditions', 'Initialize-DeviceTypes', 'Initialize-Carts', 'Initialize-Loaners', 'Initialize-Missing') {
-        if (Get-Command $fn -CommandType Function -ErrorAction SilentlyContinue) { try { & $fn } catch { } }
+# Which records to read again when a tab or list brings rows in. '' : read
+# when shown (nothing kept in memory). A tab not here reads everything again.
+$script:SheetReload = @{
+    'assignments' = 'Initialize-Data'; 'old-list' = 'Initialize-OldList'
+    'issues' = 'Initialize-Students -Only'; 'students' = 'Initialize-Students -Only'
+    'device-status' = 'Initialize-Conditions'; 'device-places' = 'Initialize-Places'; 'device-staging' = 'Initialize-Staging'
+    'device-types' = 'Initialize-DeviceTypes'; 'carts' = 'Initialize-Carts'; 'cart-log' = 'Initialize-Carts'
+    'loans' = 'Initialize-Loaners'; 'loaner-pool' = 'Initialize-Loaners'; 'missing' = 'Initialize-Missing'
+    'staff' = 'Initialize-Staff'; 'imports' = 'Initialize-ImportFollowUps'; 'office-chromebooks' = 'Use-OfficeDevices'
+    'repairs' = ''; 'no-device' = ''; 'maintenance' = ''; 'maintenance-tickets' = ''; 'return-reasons' = ''
+    'cart-audits' = ''; 'email-settings' = ''
+}
+
+function Update-AfterSheetSync([string[]]$Tabs) {
+    # Records came in: read again those from the tabs named (-Tabs: what
+    # Sync-SharedSheet returned), or all of them, as at start-up.
+    $script:SheetReloaded = @()
+    $todo = New-Object System.Collections.ArrayList
+    $all = (-not @($Tabs).Count) -or @(@($Tabs) | Where-Object { -not $script:SheetReload.ContainsKey("$_") }).Count
+    if ($all) { $todo.AddRange(@('Use-OfficeDevices', 'Initialize-Data', 'Initialize-Students', 'Initialize-Missing')) }
+    else { foreach ($t in @($Tabs)) { $c = [string]$script:SheetReload["$t"]; if ($c -and -not $todo.Contains($c)) { [void]$todo.Add($c) } } }
+    foreach ($c in $todo) {
+        $fn, $arg = $c -split ' ', 2
+        if (-not (Get-Command $fn -CommandType Function -ErrorAction SilentlyContinue)) { continue }
+        try { if ($arg -eq '-Only') { & $fn -Only } else { & $fn } } catch { }
+        $script:SheetReloaded += $c
     }
     foreach ($fn in 'Build-PoolView', 'Update-MatchLabel', 'Update-Counters') {
         if (Get-Command $fn -CommandType Function -ErrorAction SilentlyContinue) { try { & $fn } catch { } }
@@ -998,7 +1024,7 @@ function Invoke-SheetSync([switch]$Quiet) {
         $r = Sync-SharedSheet
         $script:SheetStatus.HoldUntil = $null; $script:SheetStatus.HoldMinutes = 0
         $script:SheetStatus.LastUtc = [DateTime]::UtcNow; $script:SheetStatus.In = $r.In; $script:SheetStatus.Out = $r.Out
-        if ($r.In) { Update-AfterSheetSync }
+        if ($r.In) { Update-AfterSheetSync -Tabs @($r.Tabs) }
         if (-not $Quiet) { Set-Status 'SHARED SHEET' "Up to date: $($r.In) record(s) in, $($r.Out) sent$(if ($r.Lists.Count) { "; $($r.Lists -join ', ')" })." 'ok' }
         return $r
     } catch {
@@ -1021,10 +1047,25 @@ function Invoke-SheetSync([switch]$Quiet) {
     }
 }
 
+# The timed sync waits until the mouse and keyboard have been left alone for
+# a minute (Test-StationIdle), so it never holds the window while someone is
+# using it; after SheetSyncMaxWaitMinutes it goes at the next quiet moment
+# between scans anyway. Sync now never waits.
+$script:SheetSyncMaxWaitMinutes = 5
+
+function Test-SheetSyncDue {
+    # $true when the timed sync may go now.
+    if ($script:SheetStatus.HoldUntil -and [DateTime]::UtcNow -lt $script:SheetStatus.HoldUntil) { return $false }
+    if (-not ${function:Test-StationIdle}) { return $true }
+    if (Test-StationIdle) { return $true }
+    $last = $script:SheetStatus.LastUtc
+    $late = (-not $last) -or (([DateTime]::UtcNow - [DateTime]$last).TotalMinutes -ge $script:SheetSyncMaxWaitMinutes)
+    return ($late -and (Test-StationIdle -IgnoreInput))
+}
+
 function Invoke-SheetSyncTick {
     if ($UiTest -or -not (Test-SheetReady)) { return }
-    if ($script:SheetStatus.HoldUntil -and [DateTime]::UtcNow -lt $script:SheetStatus.HoldUntil) { return }
-    if (${function:Test-StationIdle} -and -not (Test-StationIdle)) { return }
+    if (-not (Test-SheetSyncDue)) { return }
     $null = Invoke-SheetSync -Quiet
 }
 

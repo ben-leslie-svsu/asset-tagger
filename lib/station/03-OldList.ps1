@@ -31,8 +31,8 @@ function Initialize-OldList {
                 StudentName = "$($r.StudentName)".Trim(); StudentText = "$($r.StudentText)".Trim(); Source = "$($r.Source)"; Row = "$($r.Row)" }
         if ($e.Source -like 'undone:*' -or $e.Source -like 'removed:*') {
             # Undo last import, or one entry removed (Remove-OldListEntry): no longer waiting.
-            if ($e.Serial -and -not $e.AssetId) { $script:OldBySerial.Remove($e.Serial) | Out-Null }
-            elseif ($e.AssetId -and -not $e.Serial) { $script:OldByAsset.Remove($e.AssetId) | Out-Null }
+            if ($e.Serial -and -not $e.AssetId) { [void]$script:OldBySerial.Remove($e.Serial) }
+            elseif ($e.AssetId -and -not $e.Serial) { [void]$script:OldByAsset.Remove($e.AssetId) }
             continue
         }
         if ($e.Serial -and -not $e.AssetId) { if (-not $script:OldBySerial.ContainsKey($e.Serial)) { $script:OldBySerial[$e.Serial] = $e } }
