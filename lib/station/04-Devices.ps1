@@ -1235,7 +1235,8 @@ function Invoke-PrintStudentLabel {
     # The separate student label: whichever of StudentName, StudentID,
     # StudentIDBarcode, AssetID and AssetIDBarcode the design has. Brother only;
     # it goes to the active label's printer.
-    param($Student, [string]$AssetId)
+    # -AssetId '': no device (Fix > Print name label): the asset fields are blank.
+    param($Student, [string]$AssetId, [int]$Copies = 1)
     $path = Resolve-AppPath ([string]$cfg.StudentLabelTemplate)
     if (-not $path -or -not (Test-Path -LiteralPath $path)) { throw "The student label design was not found: $path" }
     $p = $script:ActiveProfile
@@ -1250,7 +1251,7 @@ function Invoke-PrintStudentLabel {
         if ($p -and -not [string]::IsNullOrWhiteSpace([string]$p.PrinterName)) { [void]$doc.SetPrinter($p.PrinterName, $true) }
         # The student ID prints as the bare number; an asset ID, if the design
         # has one, says 'Asset' so the two can't be mixed up. Barcodes get the bare value.
-        $values = [ordered]@{ StudentName = $Student.Name; StudentID = "$($Student.Id)"; StudentIDBarcode = $Student.Id; AssetID = "Asset $AssetId"; AssetIDBarcode = $AssetId }
+        $values = [ordered]@{ StudentName = $Student.Name; StudentID = "$($Student.Id)"; StudentIDBarcode = $Student.Id; AssetID = $(if ("$AssetId".Trim()) { "Asset $AssetId" } else { '' }); AssetIDBarcode = $AssetId }
         $set = 0
         foreach ($k in $values.Keys) {
             if ($null -ne $doc.GetObject($k)) { Set-LabelField $doc $k ([string]$values[$k]); $set++ }
@@ -1258,7 +1259,7 @@ function Invoke-PrintStudentLabel {
         if ($set -eq 0) { throw 'The student label has no objects named StudentName, StudentID or AssetID.' }
         Set-BarcodeCentred $doc 'StudentIDBarcode' 'StudentName'
         if (-not $doc.StartPrint('', 0)) { throw 'b-PAC StartPrint failed. Printer offline, cover open, or out of tape?' }
-        if (-not (Test-BpacOk ($doc.PrintOut(1, 0)))) { throw 'b-PAC could not send the student label to the printer (PrintOut failed).' }
+        if (-not (Test-BpacOk ($doc.PrintOut([Math]::Max(1, $Copies), 0)))) { throw 'b-PAC could not send the student label to the printer (PrintOut failed).' }
         if (-not (Test-BpacOk ($doc.EndPrint()))) { throw 'b-PAC could not finish the student label (EndPrint failed).' }
     } finally {
         try { [void]$doc.Close() } catch { }

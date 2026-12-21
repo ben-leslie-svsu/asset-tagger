@@ -96,7 +96,7 @@ closing the window, or a power cut, loses nothing.</p>
       <a href="#livelist">Today's hand-outs (live)</a> (<kbd>Ctrl</kbd>+<kbd>H</kbd>), <a href="#livecheckins">Today's check-ins (live)</a> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd>), <a href="#dailyactivity">Daily activity...</a> (<kbd>Ctrl</kbd>+<kbd>D</kbd>), <a href="#loaners">Loaners...</a> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd>),
       Export for the asset system (serial, asset ID) (<kbd>Ctrl</kbd>+<kbd>E</kbd>), and <a href="#manage">Manage Chromebooks</a> (<kbd>Ctrl</kbd>+<kbd>M</kbd>).
       Every other report is in the one list on Manage's Reports tab.</td></tr>
-    <tr><td><strong>Fix</strong></td><td>Reprint a label... (<kbd>Ctrl</kbd>+<kbd>R</kbd>), Void last,
+    <tr><td><strong>Fix</strong></td><td>Reprint a label... (<kbd>Ctrl</kbd>+<kbd>R</kbd>), <a href="#namelabel">Print name label...</a>, Void last,
       <a href="#mistakes">Undo last hand-out, Undo last check-in, Void a check-in...</a>, <a href="#undoimport">Undo last import...</a>, <a href="#importmatch">Match imports to Google...</a>, Reassign or untag an asset ID... (asset IDs shouldn't be reused, so this one is only in the menu)</td></tr>
     <tr><td><strong>Setup</strong></td><td>Labels... (<kbd>Ctrl</kbd>+<kbd>L</kbd>),
       <a href="#settings">Station settings...</a>,
@@ -489,6 +489,16 @@ station existed. If a row is selected its serial is already filled in; scanning 
 </table>
 <p>Pressing <kbd>Enter</kbd> after a scan only moves to the next box. It never prints, so scanning twice can't make
 two labels. Every replacement is listed under <em>Replacement labels</em> in the report, showing who printed it and when.</p>
+<h3 id="namelabel">Print a name label (a preferred name)</h3>
+<p><strong>Fix &rarr; Print name label...</strong> prints the student label with any name and ID you type: a student's
+preferred name, a replacement, a spare. Nothing is checked against the student list and nothing is recorded.</p>
+<ol>
+  <li>Type the <strong>Name</strong> and the <strong>ID</strong> (you can scan the ID). Pick how many <strong>Copies</strong>.</li>
+  <li>Click <span class="btn">Print</span> or press <kbd>Enter</kbd>. The boxes clear for the next label; the window stays
+      open until you click <span class="btn">Close</span>.</li>
+</ol>
+<p>It uses the same student label design as at hand-out, on the Brother printer, so the Label box must be on a Brother
+label. If the label can't print, the window says why and keeps what you typed.</p>
 <h3>The printer jammed or ran out of tape</h3>
 <p>You get a red banner and no asset ID is used. Fix the printer, then scan the same device again.</p>
 <p>Before every label the station checks the printer. If Windows says it's <strong>out of tape</strong>, has its
