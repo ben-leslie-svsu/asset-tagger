@@ -2492,6 +2492,7 @@ suite checks it with a fake Google and made-up people.
   - Append-only logs (`Get-SheetLogFiles`) get one tab each. Row 1 is `Key, Station, Data` plus the encrypted column names, and each row after it is `Key, Station` plus the encrypted CSV line.
   - New lines are queued by `Add-SheetOutbox`, which `Add-LogLines` calls, in `data\sheet-outbox.csv`.
   - A tab seen for the first time is merged both ways. After that each sync sends the outbox and reads rows after the stored cursor (`data\sheet-sync.json`).
+  - A tab whose column names were never read (stored `Header` empty; an older build could send rows before the header row, so row 1 may be a record) is dropped from the state and merged whole again by the local file's columns; row 1 counts as a record unless its key is `Key`. Its `Header` is then kept, so this happens once.
   - Keys are an HMAC of the line, with a #N for repeats, and are kept in `data\sheet-keys.txt`, so a row is only added once. Rows from the other station are added through `Add-LogLines` with `$script:SheetApplying` set, so they are never queued back.
   - Whole lists (`Get-SheetListFiles`: students, staff, carts) are stored as encrypted lines. Tab `_files` holds an HMAC of each list and its time, and the newer copy wins.
 - **Encryption.**
