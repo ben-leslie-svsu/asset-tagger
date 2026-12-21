@@ -832,7 +832,7 @@ function Initialize-Ui {
     Update-PrinterList
     Update-AveryUi
     Show-NextRow
-    if ($script:Pool.Count -eq 0) {
+    if ($script:Pool.Count -eq 0 -and -not (${function:Test-OfficeMode} -and (Test-OfficeMode))) {
         Set-Status 'NO ASSET IDS LOADED' 'Click "Import asset IDs..." to load your list from a CSV or Excel file.' 'warn'
     } elseif ($cfg.DryRun) {
         Set-Status 'DRY RUN MODE' 'No labels print and nothing is recorded, so scanning boxes to try the flow uses no IDs. To tag for real, untick Practice mode in Setup > Station settings....' 'warn'

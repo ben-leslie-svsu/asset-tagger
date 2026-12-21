@@ -231,6 +231,7 @@ function Get-PendingDevice {
 function Clear-PendingStudent {
     $script:PendingStudent = $null
     $script:OfficeLoanHold = $null
+    $script:OfficeLoanerFirst = $null
     Update-StudentPrompt
 }
 
@@ -738,6 +739,12 @@ function Invoke-HandOutScan([string]$Value) {
         return
     }
     $stu = Find-Student $Value
+    # Office mode: a loaner was scanned first - lend it to this student.
+    if ($stu -and $script:OfficeLoanerFirst -and ${function:Start-OfficeLoanHold} -and (Test-OfficeMode)) {
+        $a = [string]$script:OfficeLoanerFirst.AssetId; $script:OfficeLoanerFirst = $null
+        Start-OfficeLoanHold -AssetId $a -StudentId $stu.Id
+        return
+    }
     if ($stu) {
         $owned = @(Get-StudentDevices $stu.Id)
         # Staff can have any number of devices (46-Staff.ps1): straight to the next scan.

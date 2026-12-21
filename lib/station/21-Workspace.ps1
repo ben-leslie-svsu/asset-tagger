@@ -953,6 +953,7 @@ function Invoke-StationGoogleSync {
         list. Returns @{ Ok; Text } - Text for the banner.
     #>
     param([string]$AssetId, [string]$Kind, $Found = $null)
+    if (${function:Test-OfficeMode} -and (Test-OfficeMode)) { return @{ Ok = $true; Text = '' } }
     # -Found: Google's devices with this serial, already looked up (the
     # background retry), so the serial is not searched twice.
     $sn = if ($script:AssignedById.ContainsKey($AssetId)) { [string]$script:AssignedById[$AssetId] } else { '' }
@@ -1034,6 +1035,8 @@ function Invoke-GoogleAfterScan {
     # After a hand-out or check-in on the main screen: Google is told when
     # Update Google is ticked. Returns @{ Text; Warn } for the banner.
     param([string[]]$CheckedIn = @(), [string]$HandedOut = '')
+    # Office mode can't change Google (no Admin access): nothing is sent or queued.
+    if (${function:Test-OfficeMode} -and (Test-OfficeMode)) { return @{ Text = ''; Warn = $false } }
     if (-not $cfg.UpdateGoogleOnHandOut) {
         $n = (Add-GoogleOffQueue @($CheckedIn) 'CheckIn') + (Add-GoogleOffQueue @($HandedOut) 'HandOut')
         if ($n -gt 0) {
