@@ -93,7 +93,7 @@ if ($mnuReports) {
         # Daily activity (41-DailyActivity.ps1) goes after the two live lists.
         if ($t -eq "Today's check-ins (live)") { [void]$mnuReports.DropDownItems.Add((New-MenuItem 'Daily activity...' { $null = Show-DailyActivityDialog -Owner $form; Reset-Input } ([System.Windows.Forms.Keys]::Control -bor [System.Windows.Forms.Keys]::D)))
             # Loaners (43-Loaners.ps1).
-            [void]$mnuReports.DropDownItems.Add((New-MenuItem 'Loaners...' { $null = Show-LoanerWindow -Owner $form; Reset-Input } ([System.Windows.Forms.Keys]::Control -bor [System.Windows.Forms.Keys]::Shift -bor [System.Windows.Forms.Keys]::L))) }
+            [void]$mnuReports.DropDownItems.Add((New-MenuItem 'Loaners...' { if ((Test-OfficeMode)) { Show-OfficeLoaners } else { $null = Show-LoanerWindow -Owner $form }; Reset-Input } ([System.Windows.Forms.Keys]::Control -bor [System.Windows.Forms.Keys]::Shift -bor [System.Windows.Forms.Keys]::L))) }
             # The main list, loaners only (Set-TechLoanerView, 43-Loaners.ps1).
         if ($t -eq "Today's check-ins (live)") {
             $mi = New-MenuItem 'Show only loaners in the list' { Set-TechLoanerView (-not $script:TechLoanerView); Reset-Input }
