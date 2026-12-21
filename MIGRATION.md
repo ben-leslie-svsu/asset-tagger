@@ -714,6 +714,30 @@ ATS stays the live system until phase 6.
 | Temp loaner | Decide the rules now, build it once |
 | Automatic setup for a new building | Becomes adding a row |
 
+## Feature ideas the rewrite opens up
+
+**Ideas only. Nothing here is approved, and some are already known to be a no.**
+Mark each one Yes, Later or No. Except for 1 and 2, nothing here gets built until
+the new version does what today's ATS does.
+
+| # | Idea | What it gives you | Watch out for | Decision |
+|---|---|---|---|---|
+| 1 | Several people scanning at once | A hand-out day on several devices, one live list | Affects the core design, so decide before phase 2 | |
+| 2 | Full device timeline | Tags, students, repairs, loans and Google changes on one page | Affects the database, so decide before phase 1 | |
+| 3 | Camera scanning on a phone or tablet | Audits and look-ups without a scanner | Slower than a scanner; needs HTTPS | |
+| 4 | Photos on repairs | A record of the damage at intake | Storage and backup size; no students in photos | |
+| 5 | Better undo | More actions reversed cleanly | Google and Jamf need a second update to reverse | |
+| 6 | Repair trends | Which models break most, repair times, loaner times | Only as good as the reasons recorded | |
+| 7 | Replacement planning | Devices needed next year, by age and end of updates | | |
+| 8 | Repeat damage across years | Students who need a different approach | Sensitive; limit who sees it | |
+| 9 | Scheduled reports by email | Overdue loaners every Monday, for example | Student names in email | |
+| 10 | Alerts | A stolen device coming back online, for example | Depends on how often Google is checked | |
+| 11 | Ready-for-pickup display | Shows finished repairs at the desk | Ticket numbers only, never names | |
+| 12 | Student or parent self-service | Report a broken device, check a due date | Privacy approval; an always-on hub reachable by them | |
+| 13 | Teacher view | Who in a homeroom has no working device | Privacy approval; an always-on hub | |
+| 14 | Parts and costs | Screens, keyboards, chargers, repair fees | Fees may belong in another district system | |
+| 15 | Student system (SIS) link | New students and transfers arrive automatically | Depends on the SIS and district approval | |
+
 ## Decisions needed
 
 1. **Where does the database live (A, B or C)?** Recommended: B. The
@@ -725,6 +749,8 @@ ATS stays the live system until phase 6.
 4. **C#, or Python** because of who will maintain it? Recommended: C#.
 5. **Pause the building work in ATS** until 1 is settled? Recommended: yes.
 6. **Can new programs be installed** on the tech and front office PCs?
+7. **Which [feature ideas](#feature-ideas-the-rewrite-opens-up) are a no?** Ideas 1
+   and 2 need an answer first.
 
 Phase 0's print and install tests don't depend on any of these.
 
