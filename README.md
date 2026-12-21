@@ -1269,6 +1269,8 @@ several give **WHICH STUDENT?** with the text left in the box; none gives
 asset tags and serials can't be mistaken for one. Check in suggests the same
 names, for the student returning a device. Tag devices has no suggestions.
 
+**Duplicate assignment guard** (`12b-DupGuard.ps1`). In `Invoke-HandOutDevice`'s `has-device` branch, before the swap question or Bulk swap, `Get-RecentHandOut` looks for one of the student's devices issued within `DupWindowMinutes` (config, default 30, 0 = off; `IssuedByAsset[].At`). If found, `Start-DupLock` sets `$script:DupLock`, clears the held student, shows DUPLICATE ASSIGNMENT with the `dupgive` / `dupkeep` banner actions, and starts a 500 ms timer (`Update-DupLock`: flashes the banner, `Invoke-DupAlarm` every 3 s, countdown on the buttons, puts the banner back if something else wrote it). The buttons are disabled until `DupLockSeconds` (15). `Invoke-Scan` refuses every scan while locked (`Test-DupLockedScan`, alarm again). `Invoke-DupAction`: keep = nothing changes; give = the student is held again and `Invoke-HandOutDevice` runs with `$script:DupAllow` = that student, so only this check is skipped. The alarm is a WAV made in memory (`Get-DupAlarmWav`: 880/660 Hz, 1.2 s) played with `SoundPlayer` at `DupAlarmVolume` (0-100, 0 = off); never played under `-UiTest`. Settings are on Station settings > Hand out and check in.
+
 **One device per student**, everywhere (scan box, Students..., right-click):
 `Get-IssuePlan` returns `has-device` when the student has any device, checked
 before `held`. In the scan box and the Students window that becomes a swap:

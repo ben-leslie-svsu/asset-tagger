@@ -900,6 +900,20 @@ Hand back. It stays on until you turn it off, and the scan box shows <strong>LAB
 the student's name, a barcode of their student ID, and the ID number, for the device's case or charger. In Hand out
 and Check in, scanning that barcode works the same as scanning their ID card. It prints on the Brother printer. Long names are made
 smaller to fit. To print one again later, use <span class="btn">Student label</span> (see above).</p>
+<h3 id="dupguard">Duplicate assignment (the same student scanned twice)</h3>
+<p>If a student who was given a device in the last 30 minutes is scanned again with another device - usually the
+same card scanned twice in a line - nothing is handed out. Instead:</p>
+<ul>
+  <li>an alarm (a two-tone siren) sounds and repeats every few seconds, and the banner flashes red with
+      <strong>DUPLICATE ASSIGNMENT</strong>: who it is, which device they were just given, and how long ago;</li>
+  <li>every scan and typed name or asset ID is refused (and sounds the alarm again) until you choose;</li>
+  <li>the banner's two buttons count down and can be clicked after 15 seconds, so a quick click can't dismiss it
+      unread: <span class="btn">Give &lt;new&gt; instead</span> (the usual swap - with Bulk swap on, the first device
+      is checked off them and marked Not collected) or <span class="btn">Cancel - keep &lt;first&gt;</span>.</li>
+</ul>
+<p>This works with Bulk swap on or off. A student whose device is older than that is swapped as before.
+<strong>Setup &rarr; Station settings... &rarr; Hand out and check in</strong> sets the minutes (0 = off), the wait
+before the buttons work, and the alarm volume (0 = no alarm).</p>
 <h3 id="bulkswap">Bulk hand-out (a batch of new devices)</h3>
 <p>For handing out many new devices at once - for example a new set for a few grades - when you don't need to scan
 every old device back in:</p>
