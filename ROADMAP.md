@@ -2,9 +2,10 @@
 
 How to build the new version while the current ATS keeps running, then move the
 records across on the last day. The reasons behind the choices are in
-MIGRATION.md. Nothing here is built yet.
+MIGRATION.md.
 
-Written 2026-12-21.
+Written 2026-12-21. **Now on step 1:** the database and importer are built, in
+`next/`, and wait for a first run on the real records. The language is C#.
 
 ## The short version
 
@@ -24,7 +25,7 @@ At no point are both versions live.
 | Rule | Why |
 |---|---|
 | The new version lives in its own folder with its own database | It can't touch the station's files |
-| It only ever reads a **copy** of `data\`, made by Back up now | Your live records are never opened by it |
+| It works from its own **copy** of `data\`, and only ever reads the original | It can't change your live records, and ATS can stay open |
 | Google, Jamf, SolarWinds and email are **off** in the new version until go-live | Only one system may change devices. It lists what it *would* have sent |
 | It practises on a **separate test Sheet** | The live Sheet stays untouched |
 | It shows a **PRACTICE** banner on every screen | Nobody hands out a real device in it by mistake |
@@ -50,6 +51,10 @@ You can keep fixing and improving it.
 
 *Current ATS: normal use.*
 
+**Put off on 2026-12-21** to start the database first. The label test now has to
+pass before step 3, and running the importer on the tech PC does part of the
+second check.
+
 - [ ] A tiny program prints one real label on the PT-E550W.
 - [ ] The same program runs on the tech PC and the front office PC without being
       blocked.
@@ -63,7 +68,7 @@ rethink; almost nothing has been spent.
 
 *Current ATS: normal use.*
 
-- [ ] Build the database and the importer.
+- [x] Build the database and the importer (`next/README.md`).
 - [ ] **Rehearsal 1:** import a copy of your real records on the tech PC.
 - [ ] Go through the problem rows. Fix real mistakes in the current ATS, so they
       stay fixed. The CND clean-up belongs here.
@@ -149,11 +154,13 @@ Pick a time with nobody waiting. The dress rehearsal tells you how long it takes
 2. Send or clear everything waiting for Google, Jamf and SolarWinds.
 3. Sync the Sheet on both stations until nothing is waiting on either.
 4. Run **Check the records** on the tech station.
-5. **Back up now**, then turn on view-only and close ATS on **both** stations.
+5. **Back up now**, turn on view-only and close ATS on **both** stations. Then
+   copy the tech station's whole `data\` folder somewhere safe: Back up now
+   leaves out missing devices, audits, collection days and recycle lists.
 
 **Move the records**
 
-6. Import that final backup into an empty new database.
+6. Import that copy into an empty new database.
 7. Read the comparison report. **Anything unexplained means stop:** turn off
    view-only and carry on with the current ATS. Nothing is lost.
 8. Hand check ten devices: a few with students, a loaner, a repair, a cart device
@@ -211,4 +218,4 @@ Add a line whenever the current ATS starts saving something new.
 
 | Date | File | What changed | In the importer? |
 |---|---|---|---|
-| 2026-12-21 | all | Starting point: `main` at `550f098` | Not built yet |
+| 2026-12-21 | all | Starting point: `main` at `550f098` | Yes |

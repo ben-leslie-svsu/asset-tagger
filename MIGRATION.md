@@ -1,7 +1,8 @@
 # Moving ATS to a database and the browser
 
 A plan for replacing the CSV files with a real database, and PowerShell with a
-language that has more room to grow. Nothing here is built yet.
+language that has more room to grow. The database and importer are built; the
+rest is not.
 
 Written 2026-12-21 against `main` at `550f098`.
 
@@ -448,105 +449,10 @@ quiet mid-print, ATS asks whether the label came out instead of guessing.
 
 ## The database
 
-A starting point covering the core records. It has been tried: the demo records
-in `demo\data\` were loaded into it, and the current tags and holders matched a
-separate replay of the CSV files. That's 55 history rows, not your real data.
-
-```sql
--- One row per physical device. The serial is the identity; the asset tag can change.
-CREATE TABLE building (
-  id INTEGER PRIMARY KEY,
-  name TEXT NOT NULL UNIQUE COLLATE NOCASE,
-  student_ou TEXT, loaner_ou TEXT, jamf_building TEXT, solarwinds_site TEXT
-) STRICT;
-
-CREATE TABLE device (
-  id INTEGER PRIMARY KEY,
-  serial TEXT NOT NULL UNIQUE COLLATE NOCASE,
-  type TEXT NOT NULL DEFAULT 'Chromebook',
-  building_id INTEGER REFERENCES building(id),
-  condition TEXT NOT NULL DEFAULT 'InService'
-    CHECK (condition IN ('InService','Broken','InRepair','NotCollected','Decommissioned','Lost','Stolen')),
-  condition_note TEXT NOT NULL DEFAULT '',
-  is_loaner INTEGER NOT NULL DEFAULT 0 CHECK (is_loaner IN (0,1))
-) STRICT;
-
--- Students and staff. Rows are deactivated, never deleted, so history keeps its names.
-CREATE TABLE person (
-  id INTEGER PRIMARY KEY,
-  kind TEXT NOT NULL CHECK (kind IN ('student','staff')),
-  external_id TEXT NOT NULL UNIQUE COLLATE NOCASE,   -- student ID, or staff email
-  name TEXT NOT NULL,
-  grade TEXT, homeroom TEXT, email TEXT, ou TEXT,
-  building_id INTEGER REFERENCES building(id),
-  active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0,1))
-) STRICT;
-
--- The pool of asset IDs, in printing order.
-CREATE TABLE asset_id (
-  asset_id TEXT PRIMARY KEY COLLATE NOCASE,
-  pool_order INTEGER                                  -- NULL: not from the pool
-) STRICT;
-
--- Which tag is on which device, over time. ended_at NULL = current.
-CREATE TABLE tag (
-  id INTEGER PRIMARY KEY,
-  asset_id TEXT NOT NULL REFERENCES asset_id(asset_id),
-  device_id INTEGER NOT NULL REFERENCES device(id),
-  started_at TEXT NOT NULL, ended_at TEXT, end_reason TEXT
-) STRICT;
-CREATE UNIQUE INDEX one_device_per_tag ON tag(asset_id)  WHERE ended_at IS NULL;
-CREATE UNIQUE INDEX one_tag_per_device ON tag(device_id) WHERE ended_at IS NULL;
-
--- Who has which device, over time. kind 'loan' = a loaner, beside their own device.
-CREATE TABLE checkout (
-  id INTEGER PRIMARY KEY,
-  device_id INTEGER NOT NULL REFERENCES device(id),
-  person_id INTEGER NOT NULL REFERENCES person(id),
-  kind TEXT NOT NULL CHECK (kind IN ('assigned','loan')),
-  one_per_person INTEGER NOT NULL CHECK (one_per_person IN (0,1)), -- 1 students, 0 staff
-  started_at TEXT NOT NULL, due_at TEXT,
-  ended_at TEXT, end_reason TEXT
-) STRICT;
-CREATE UNIQUE INDEX one_holder_per_device ON checkout(device_id) WHERE ended_at IS NULL;
-CREATE UNIQUE INDEX one_device_per_student ON checkout(person_id, kind)
-  WHERE ended_at IS NULL AND one_per_person = 1;
-
--- Every action, forever. Written in the same transaction as the change itself.
-CREATE TABLE event (
-  id TEXT PRIMARY KEY,                                -- UUID made where it happened
-  at TEXT NOT NULL,
-  station TEXT NOT NULL, operator TEXT NOT NULL,
-  action TEXT NOT NULL,
-  device_id INTEGER REFERENCES device(id),
-  person_id INTEGER REFERENCES person(id),
-  note TEXT NOT NULL DEFAULT '',
-  data TEXT CHECK (data IS NULL OR json_valid(data)),
-  undoes TEXT REFERENCES event(id)
-) STRICT;
-CREATE INDEX event_device ON event(device_id, at);
-CREATE INDEX event_person ON event(person_id, at);
-CREATE TRIGGER event_no_update BEFORE UPDATE ON event BEGIN SELECT RAISE(ABORT,'events are add-only'); END;
-CREATE TRIGGER event_no_delete BEFORE DELETE ON event BEGIN SELECT RAISE(ABORT,'events are add-only'); END;
-
--- Work for Google, Jamf, SolarWinds and Gmail, queued in the same transaction.
-CREATE TABLE outbox (
-  id INTEGER PRIMARY KEY,
-  event_id TEXT NOT NULL REFERENCES event(id),
-  target TEXT NOT NULL CHECK (target IN ('google','jamf','solarwinds','email')),
-  payload TEXT NOT NULL CHECK (json_valid(payload)),
-  state TEXT NOT NULL DEFAULT 'waiting' CHECK (state IN ('waiting','sent','failed')),
-  tries INTEGER NOT NULL DEFAULT 0, next_try_at TEXT, last_error TEXT,
-  UNIQUE (event_id, target)
-) STRICT;
-
--- Every line of every old CSV, exactly as it was.
-CREATE TABLE legacy_row (
-  file TEXT NOT NULL, line INTEGER NOT NULL, raw TEXT NOT NULL,
-  problem TEXT,                                       -- why it could not be applied
-  PRIMARY KEY (file, line)
-) STRICT;
-```
+**Built:** the tables are in `next/src/Ats.Data/Migrations/`, and `next/README.md`
+says how to import your records into them. On made-up records with the damage
+real logs get, the result agrees with ATS's own code. It hasn't been run on your
+real records yet.
 
 What the database now refuses by itself, whatever the code does: a tag on two
 devices, two tags on one device, a device held by two people, a second assigned
@@ -575,11 +481,11 @@ service `outbox` is only used on the hub.
 | `carts.csv`, `cart-log.csv`, `cart-audits.csv` | `cart`, `cart_slot`, `cart_audit` |
 | `repairs.csv` | `repair` (one row each), plus events |
 | `maintenance.csv`, `maintenance-tickets.csv` | `maintenance`, with the ticket as a column |
-| `audits\`, `collections\`, `recycle\` | a header table and a row table for each |
-| `old-list.csv`, `imports.csv`, `import-followups.csv` | `import_batch`, `import_row` |
+| `audits\`, `collections\`, `recycle\` | `scan_list` and `scan_list_row` |
+| `old-list.csv`, `imports.csv`, `import-followups.csv` | `old_list_waiting`, `import_batch`, `import_followup` |
 | `google-devices.csv`, `jamf-devices.csv`, `recent-users.csv`, `signin-history.csv` | cache tables, read again rather than migrated (except sign-in history, which can't be) |
-| `google-pending.csv`, `solarwinds-pending.csv` | `outbox` |
-| `google-changes.csv`, `jamf-changes.csv`, `solarwinds-changes.csv`, `email-log.csv` | one `sync_log` table |
+| `google-pending.csv`, `solarwinds-pending.csv` | `outbox`, held so nothing is sent by itself |
+| `google-changes.csv`, `jamf-changes.csv`, `solarwinds-changes.csv`, `email-log.csv` | `sync_log` and `email_log` |
 | `no-device.csv`, `google-exceptions.csv`, `records-reviewed.txt` | small tables of their own |
 | `config.json`, `email-settings.csv` | a `setting` table; printer and label choices stay with each PC |
 | `sheet-*` files, `office-devices.csv` | `sync_out`, `sync_state` and `sync_conflict` tables. The Sheet starts fresh; old Sheet rows aren't carried over |
@@ -589,8 +495,8 @@ service `outbox` is only used on the hub.
 The importer only reads the CSV files. It never changes them, and it can be run
 again from scratch as often as needed.
 
-1. Work from a copy taken by **Back up now**, from the station with the fullest
-   records, after a last Sheet sync.
+1. Work from the `data\` folder of the station with the fullest records, after a
+   last Sheet sync. The importer makes its own copy first.
 2. Store **every line of every file untouched** in `legacy_row`.
 3. Replay the logs in the order they apply, not only by time: merged Sheet rows
    and PC clocks can be out of order.

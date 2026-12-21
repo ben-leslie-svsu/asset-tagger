@@ -1,0 +1,10 @@
+bin/
+obj/
+publish/
+# Imported records hold student data. They never go to GitHub.
+*.db
+*.db-wal
+*.db-shm
+snapshot/
+import-report.txt
+import-details-PRIVATE.txt
