@@ -65,7 +65,7 @@ function Test-ScanAllowed {
 $script:OfficeHidden = @{
     File  = @('Import asset IDs...', 'Generate asset IDs...', 'Import student roster...', 'Sync students from Google...', 'Import staff list...',
               'Import existing devices...', 'Add an existing device...', 'Restore from a backup...', 'Student barcode sheets...', 'Command barcode sheet')
-    Setup = @('Labels...', 'Students...', 'Jamf sign-in...', 'SolarWinds sign-in...')
+    Setup = @('Labels...', 'Jamf sign-in...', 'SolarWinds sign-in...')
 }
 
 function Get-PinHash([string]$Pin) {

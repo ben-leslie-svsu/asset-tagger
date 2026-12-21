@@ -597,7 +597,6 @@ function Show-KeyboardShortcuts {
         'Ctrl+E    Export for the asset system'
         'Ctrl+R    Reprint a label'
         'Ctrl+L    Labels'
-        'Ctrl+T    Students'
         'Ctrl+M    Manage (again: back to scanning)'
         'F2        Hand out (from Manage too)'
         'F3        Check in (from Manage too)'
@@ -958,7 +957,8 @@ $mnuFix = New-Object System.Windows.Forms.ToolStripMenuItem 'F&ix'
 
 $mnuSetup = New-Object System.Windows.Forms.ToolStripMenuItem '&Setup'
 [void]$mnuSetup.DropDownItems.Add((New-MenuItem 'Labels...' { Invoke-MenuButton $btnLabels } ($ctrl -bor [System.Windows.Forms.Keys]::L)))
-[void]$mnuSetup.DropDownItems.Add((New-MenuItem 'Students...' { Invoke-MenuButton $btnStudents } ($ctrl -bor [System.Windows.Forms.Keys]::T)))
+# Setup > Students... is gone: hand out and check in at the scan box, File >
+# Import student roster..., and student labels in a row's Device and its students....
 [void]$mnuSetup.DropDownItems.Add((New-MenuItem 'Station settings...' { $null = Show-StationSettings -Owner $form; Reset-Input }))
 # Bulk swap: for handing out a batch of new devices to students who have one.
 # Hand out then checks their old device in without asking. Never saved: it is

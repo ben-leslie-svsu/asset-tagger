@@ -98,7 +98,7 @@ closing the window, or a power cut, loses nothing.</p>
       Every other report is in the one list on Manage's Reports tab.</td></tr>
     <tr><td><strong>Fix</strong></td><td>Reprint a label... (<kbd>Ctrl</kbd>+<kbd>R</kbd>), Void last,
       <a href="#mistakes">Undo last hand-out, Undo last check-in, Void a check-in...</a>, <a href="#undoimport">Undo last import...</a>, <a href="#importmatch">Match imports to Google...</a>, Reassign or untag an asset ID... (asset IDs shouldn't be reused, so this one is only in the menu)</td></tr>
-    <tr><td><strong>Setup</strong></td><td>Labels... (<kbd>Ctrl</kbd>+<kbd>L</kbd>), Students... (<kbd>Ctrl</kbd>+<kbd>T</kbd>),
+    <tr><td><strong>Setup</strong></td><td>Labels... (<kbd>Ctrl</kbd>+<kbd>L</kbd>),
       <a href="#settings">Station settings...</a>,
       <a href="#studentlabel">Print a student label with every hand-out</a>,
       <a href="#updategoogle">Update Google with each hand-out and check-in</a>, then under
@@ -858,7 +858,9 @@ assignment report.</p>
 </ul>
 <p>A student card scanned in Tag new devices does nothing except say <strong>STUDENT CARD</strong>.</p>
 <h3>The Students window</h3>
-<p><strong>Setup &rarr; Students...</strong> (<kbd>Ctrl</kbd>+<kbd>T</kbd>) lets you type instead of scan.</p>
+<p>The Students window lets you type instead of scan. It opens from a banner's <span class="btn">Hand out...</span>
+(it is no longer on the Setup menu: hand out and check in at the scan box, import the roster with <strong>File &rarr; Import
+student roster...</strong>, and print a student label from a row's right-click <strong>Device and its students...</strong>).</p>
 <ul>
   <li>Enter a student and a device (its asset tag or serial), then press <span class="btn">Hand out</span>. For the
       student, scan their card or type their ID or the start of their name: names are suggested as you type, as in the
@@ -1890,7 +1892,7 @@ on this PC and isn't backed up - Refresh makes it again.</div>
       then the device.</dd>
   <dt>It says UNKNOWN STUDENT.</dt>
   <dd>The scan looks like a student ID, but that student isn't in the roster, so nothing was tagged. Import a newer
-      roster in <span class="btn">Students...</span>. If it really is a device's serial number, type a few of its
+      roster with <strong>File &rarr; Import student roster...</strong>. If it really is a device's serial number, type a few of its
       characters into <strong>Serial must contain</strong> and scan it again.</dd>
   <dt>It says ASSET TAG, NOT A SERIAL.</dt>
   <dd>You scanned an asset tag that hasn't been put on a device yet, probably a spare label. Nothing printed. Scan the

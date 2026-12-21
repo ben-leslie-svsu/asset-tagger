@@ -757,7 +757,7 @@ in the scan box.
 | File | Import asset IDs... (Ctrl+I), Generate asset IDs..., Import student roster..., Sync students from Google..., Student barcode sheets..., Import existing devices..., Add an existing device..., Back up now, Restore from a backup..., Open the station folder, Exit |
 | Reports | Assignment report (Ctrl+P), Check-up report... (Ctrl+K), Check the records..., Today's hand-outs (live) (Ctrl+H), Today's check-ins (live) (Ctrl+Shift+H, `42-LiveCheckIns.ps1`), Daily activity... (Ctrl+D, `41-DailyActivity.ps1`), Grade report..., Student device history... (both 23-Reports.ps1), Chromebook reports (Manage)... (`Enter-ManageMode -Tab Reports`), Manage Chromebooks (Ctrl+M, the Manage button), Export for the asset system (serial, asset ID) (Ctrl+E), Export the list as shown |
 | Fix | Reprint a label... (Ctrl+R), Void last, Undo last hand-out, Undo last check-in, Void a check-in..., Undo last import..., Match imports to Google..., Reassign or untag an asset ID... |
-| Setup | Labels... (Ctrl+L), Students... (Ctrl+T), Station settings... (`Show-StationSettings`), Print a student label with every hand-out, Update Google with each hand-out and check-in, then under a "Today's mode" heading (`lblTodayMode`, never saved): Bulk swap and Bulk return; Google sign-in... |
+| Setup | Labels... (Ctrl+L), Station settings... (`Show-StationSettings`), Print a student label with every hand-out, Update Google with each hand-out and check-in, then under a "Today's mode" heading (`lblTodayMode`, never saved): Bulk swap and Bulk return; Google sign-in... |
 | Help | Help guide (F1), Keyboard shortcuts (`Show-KeyboardShortcuts`), Open the error log (`errors.log` in Notepad), About... (version, folders, PC) |
 | Refresh from Google | A top-level menu bar item (`miRefreshGoogle`), not a menu: `Invoke-GoogleRefreshNow` (19-Fleet.ps1) runs `Update-GoogleDeviceCache` like Manage > Reports' button, then `Sync-LoanerOuPool`. Its tooltip shows the saved copy's age (`Format-CacheAge`). Also in the sign-in menu after Sync now (`miRefreshGoogleSync`, 47-SheetSync.ps1). Hidden in Office mode (`Update-OfficeView`). |
 
@@ -809,7 +809,7 @@ back to the mode it left.
   that isn't in the pool is untagged but never queued again. Hand-outs and
   check-ins have their own Undo.
 - **Jump to next** — scrolls back to the next ID up after you've been browsing.
-- **Students...** (Setup) — hand a tagged device out to a student, see who has a
+- **Students...** (from a banner's Hand out...; no longer on Setup) — hand a tagged device out to a student, see who has a
   device, check it in, reprint a student label, import the roster. See
   [Students](#students).
 - **Open the station folder** (File) — opens this folder.
@@ -1326,7 +1326,7 @@ roster and not a known serial gets a red **UNKNOWN STUDENT**: nothing printed,
 no ID used. A scan containing the Serial must contain characters is exempt, so
 a delivery whose serials happen to look like student IDs can still be tagged. A student ID
 that is also an asset ID therefore scans as the asset tag. The roster import
-lists any such clashes; hand out to those students through **Students...**.
+lists any such clashes; hand out to those students from the device's right-click **Device and its students...**.
 
 **Students...** hands out by typed or scanned student ID plus asset tag or
 serial, shows who has a device (device only) or what a student has (student
