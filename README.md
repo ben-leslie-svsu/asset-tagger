@@ -754,7 +754,7 @@ in the scan box.
 
 | Menu | Items |
 | --- | --- |
-| File | Import asset IDs... (Ctrl+I), Generate asset IDs..., Import student roster..., Sync students from Google..., Student barcode sheets..., Import existing devices..., Add an existing device..., Back up now, Restore from a backup..., Open the station folder, Exit |
+| File | Import asset IDs... (Ctrl+I), Generate asset IDs..., Import student roster..., Sync students from Google..., Student barcode sheets..., Import existing devices..., Add an existing device..., Add existing devices by scanning..., Back up now, Restore from a backup..., Open the station folder, Exit |
 | Reports | Assignment report (Ctrl+P), Check-up report... (Ctrl+K), Check the records..., Today's hand-outs (live) (Ctrl+H), Today's check-ins (live) (Ctrl+Shift+H, `42-LiveCheckIns.ps1`), Daily activity... (Ctrl+D, `41-DailyActivity.ps1`), Grade report..., Student device history... (both 23-Reports.ps1), Chromebook reports (Manage)... (`Enter-ManageMode -Tab Reports`), Manage Chromebooks (Ctrl+M, the Manage button), Export for the asset system (serial, asset ID) (Ctrl+E), Export the list as shown |
 | Fix | Reprint a label... (Ctrl+R), Void last, Undo last hand-out, Undo last check-in, Void a check-in..., Undo last import..., Match imports to Google..., Reassign or untag an asset ID... |
 | Setup | Labels... (Ctrl+L), Station settings... (`Show-StationSettings`), Print a student label with every hand-out, Update Google with each hand-out and check-in, then under a "Today's mode" heading (`lblTodayMode`, never saved): Bulk swap and Bulk return; Google sign-in... |
@@ -2566,6 +2566,8 @@ the same file twice adds nothing. **A row whose asset ID is in the station's own
 pool (`asset_ids.csv`, used or not) is skipped** - the pool is for new devices,
 so an import never takes an ID from it or moves Next ID. Linking never sets
 `LastAssetId`, so Void last can't push an outside ID into the pool.
+
+**Add existing devices by scanning** (File menu; `Show-AddExistingDeviceDialog -Batch`, or its *Add a batch* box): the serial's Enter adds the device (no student box), the asset and serial boxes clear for the next label, Cancel reads Done, and `Complete-AddExistingDevice -Count` says how many were added.
 
 **Add an existing device** (File menu, `Show-AddExistingDeviceDialog` in
 `13-OldListWindows.ps1`; `Get-ExistingDevicePlan` and `Add-ExistingDevice` in

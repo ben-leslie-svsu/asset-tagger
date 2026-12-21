@@ -89,7 +89,7 @@ closing the window, or a power cut, loses nothing.</p>
   <tbody>
     <tr><td><strong>File</strong></td><td>Import asset IDs... (<kbd>Ctrl</kbd>+<kbd>I</kbd>), Generate asset IDs...,
       Import student roster..., <a href="#syncstudents">Sync students from Google...</a>, <a href="#staff">Import staff list..., Add staff member...</a>, <a href="#sheets">Student barcode sheets...</a>, <a href="#commands">Command barcode sheet</a>,
-      Import existing devices..., <a href="#adddevice">Add an existing device...</a>, Back up now,
+      Import existing devices..., <a href="#adddevice">Add an existing device...</a>, <a href="#adddevice">Add existing devices by scanning...</a>, Back up now,
       <a href="#restore">Restore from a backup...</a>, Open the station folder, Exit</td></tr>
     <tr><td><strong>Reports</strong></td><td><a href="#manage-reports">All reports (Manage &gt; Reports)...</a> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd>),
       then the ones with shortcuts: Assignment report (<kbd>Ctrl</kbd>+<kbd>P</kbd>), Check-up report... (<kbd>Ctrl</kbd>+<kbd>K</kbd>),
@@ -1216,6 +1216,10 @@ Run it again to undo the import before that. After an undo, the same file can be
   <li>The line under the boxes says what will happen, in green, or why it can't, in red. Press
       <span class="btn">Add</span> (or <kbd>Enter</kbd> in the last box).</li>
 </ol>
+<p><strong>A box or cart of them:</strong> <strong>File &rarr; Add existing devices by scanning...</strong> (or tick
+<em>Add a batch</em> in the window). Scan the label, then the serial: the device is added as soon as the serial is
+scanned, the boxes clear, and the next label can be scanned. Nothing prints and nobody is handed a device. Click
+<span class="btn">Done</span> when the last one is in.</p>
 <p>Nothing prints - the device already has its label. A typed serial has to be typed twice, as when tagging. The
 device then works like any other: it's in the list (Status <strong>Old list</strong>, or <strong>Handed out</strong> once a student has it), it can be handed out, checked
 in, and so on. It's recorded the same way as an imported device, so <strong>Fix &rarr; Undo last import...</strong>

@@ -80,4 +80,30 @@ XCheck '  undone: off the station, not out' (-not $script:AssignedById.ContainsK
 $probs = @(Get-RecordProblems | Where-Object { $_.Text -match 'HAND000' })
 XCheck 'record check: no problems' ($probs.Count -eq 0) (($probs | ForEach-Object { $_.Text }) -join ' / ')
 XCheck 'File menu has Add an existing device...' (@($mnuFile.DropDownItems | Where-Object { $_.Text -eq 'Add an existing device...' }).Count -eq 1)
+# Add existing devices by scanning: label, serial (its Enter adds it), next.
+$script:BatchSeen = @()
+$tm = New-Object System.Windows.Forms.Timer
+$tm.Interval = 300
+$tm.Add_Tick({
+    $f = @([System.Windows.Forms.Application]::OpenForms | Where-Object { $_.Text -eq 'Add an existing device' })[0]
+    if (-not $f) { return }
+    $tm.Stop()
+    foreach ($n in 1, 2) {
+        $f.Controls['txtAsset'].Text = "BATCH000$n"
+        $f.Controls['txtSerial'].Text = "CND99BATCH$n"
+        $f.Controls['txtSerial'].Focus() | Out-Null
+        $btn = @($f.Controls | Where-Object { $_ -is [System.Windows.Forms.Button] -and $_.Text -eq 'Add' })[0]
+        $btn.PerformClick()
+        $script:BatchSeen += "$($f.Visible)|$($f.Controls['txtAsset'].Text)|$($f.Controls['txtStudent'].Enabled)"
+    }
+    $done = @($f.Controls | Where-Object { $_ -is [System.Windows.Forms.Button] -and $_.Text -eq 'Done' })[0]
+    $script:BatchSeen += "done=$([bool]$done)"
+    $f.Close()
+})
+$tm.Start()
+$null = Show-AddExistingDeviceDialog $form -Batch
+$tm.Dispose()
+XCheck 'batch: each Add keeps the window open, boxes cleared, no student' (($script:BatchSeen -join ',') -eq 'True||False,True||False,done=True') ($script:BatchSeen -join ',')
+XCheck '  both added, banner ADDED 2 DEVICES' ($script:AssignedById['BATCH0001'] -eq 'CND99BATCH1' -and $script:AssignedById['BATCH0002'] -eq 'CND99BATCH2' -and $lblStatus.Text -eq 'ADDED 2 DEVICES') $lblStatus.Text
+XCheck '  File > Add existing devices by scanning...' (@($mnuFile.DropDownItems | Where-Object { $_.Text -eq 'Add existing devices by scanning...' }).Count -eq 1)
 Write-Host "`nADD RESULT: $script:XPass passed, $script:XFail failed"

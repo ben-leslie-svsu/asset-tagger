@@ -217,7 +217,9 @@ function Invoke-ImportOldList {
 function Show-AddExistingDeviceDialog {
     # Asset ID, serial and (optionally) a student, for one device that already
     # has its label. Enter moves to the next box; Add when the check passes.
-    param($Owner)
+    # -Batch (or the Add a batch box): the serial's Enter adds it at once (no
+    # student), the boxes clear, and the next label can be scanned.
+    param($Owner, [switch]$Batch)
     if (-not $Owner) { $Owner = $form }
     $dlg = New-Object System.Windows.Forms.Form
     Register-StationForm $dlg
@@ -268,7 +270,15 @@ function Show-AddExistingDeviceDialog {
     $cancel.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
     $dlg.Controls.Add($cancel)
     $dlg.CancelButton = $cancel
-    $st = @{ Result = $null }
+    $chkB = New-Object System.Windows.Forms.CheckBox
+    $chkB.Name = 'chkBatch'
+    $chkB.Location = New-Object System.Drawing.Point(16, 318); $chkB.Size = New-Object System.Drawing.Size(270, 24)
+    $chkB.Text = 'Add a batch: label, serial, next'
+    $chkB.Checked = [bool]$Batch
+    $dlg.Controls.Add($chkB)
+    $st = @{ Result = $null; Added = New-Object System.Collections.Generic.List[string] }
+    $applyBatch = { $txtStu.Enabled = -not $chkB.Checked; if ($chkB.Checked) { $txtStu.Text = '' }; $cancel.Text = $(if ($chkB.Checked -or $st.Added.Count) { 'Done' } else { 'Cancel' }) }
+    $chkB.Add_CheckedChanged({ & $applyBatch; $txtA.Focus() | Out-Null })
     $check = {
         $x = Get-ExistingDevicePlan -AssetId $txtA.Text -Serial $txtS.Text -StudentText $txtStu.Text
         $msg.Text = $x.Message
@@ -280,7 +290,7 @@ function Show-AddExistingDeviceDialog {
     foreach ($t in $boxes) { $t.Add_TextChanged($check) }
     # A scanner ends with Enter: move on rather than submit half-filled.
     $txtA.Add_KeyDown({ if ($_.KeyCode -eq 'Return') { $_.SuppressKeyPress = $true; $txtS.Focus() | Out-Null } })
-    $txtS.Add_KeyDown({ if ($_.KeyCode -eq 'Return') { $_.SuppressKeyPress = $true; $txtStu.Focus() | Out-Null } })
+    $txtS.Add_KeyDown({ if ($_.KeyCode -eq 'Return') { $_.SuppressKeyPress = $true; if ($chkB.Checked) { if ($ok.Enabled) { $ok.PerformClick() } } else { $txtStu.Focus() | Out-Null } } })
     $txtStu.Add_KeyDown({ if ($_.KeyCode -eq 'Return' -and $ok.Enabled) { $_.SuppressKeyPress = $true; $ok.PerformClick() } })
     $ok.Add_Click({
         $x = Get-ExistingDevicePlan -AssetId $txtA.Text -Serial $txtS.Text -StudentText $txtStu.Text
@@ -289,22 +299,31 @@ function Show-AddExistingDeviceDialog {
         if ((Test-TypedEntry $txtS) -and -not (Confirm-TypedSerial -Owner $dlg -Serial $sn)) { $txtS.Focus() | Out-Null; return }
         try { $st.Result = Add-ExistingDevice -AssetId $txtA.Text -Serial $txtS.Text -StudentText $txtStu.Text }
         catch { $msg.ForeColor = [System.Drawing.Color]::FromArgb(178, 42, 42); $msg.Text = "Not added: $($_.Exception.Message)"; return }
-        $dlg.Close()
+        $st.Added.Add([string]$st.Result.AssetId)
+        if (-not $chkB.Checked) { $dlg.Close(); return }
+        # Batch: ready for the next label.
+        $txtA.Text = ''; $txtS.Text = ''
+        & $applyBatch
+        $msg.ForeColor = [System.Drawing.Color]::FromArgb(31, 122, 60)
+        $msg.Text = "Added $($st.Result.AssetId) (serial $($st.Result.Serial)). $($st.Added.Count) added so far. Scan the next label, or click Done."
+        $txtA.Focus() | Out-Null
     })
+    & $applyBatch
     & $check
     $dlg.Add_Shown({ $txtA.Focus() | Out-Null })
     [void]$dlg.ShowDialog($Owner)
     $dlg.Dispose()
-    if ($st.Result) { Complete-AddExistingDevice $st.Result }
+    if ($st.Result) { Complete-AddExistingDevice $st.Result -Count $st.Added.Count }
     return $st.Result
 }
 
-function Complete-AddExistingDevice($Result) {
+function Complete-AddExistingDevice($Result, [int]$Count = 1) {
     # Refresh the main window and say what happened. Existing devices are not
     # new: Tag new devices doesn't list them, so show it where it is used.
     if ($script:ScanMode -eq 'Tag') { Set-ScanMode 'HandOut' -Quiet }
     Build-PoolView; Update-MatchLabel; Update-NextPointer; Update-FreePointer; Update-Counters
     Select-DeviceRow $Result.AssetId
     $to = if ($Result.Student) { " It is handed out to $(Format-Student $Result.Student)." } else { ' Nobody has it yet - hand it out as usual.' }
+    if ($Count -gt 1) { Set-Status "ADDED $Count DEVICES" "$Count existing devices are in the station now (the last: $($Result.AssetId)). Nobody has them yet - hand them out as usual. Nothing printed. Fix > Undo last import... takes back the last one." 'ok'; return }
     Set-Status "ADDED $($Result.AssetId)" "$($Result.AssetId) (serial $($Result.Serial)) is in the station now.$to Nothing printed. Fix > Undo last import... takes it back." 'ok'
 }

@@ -907,6 +907,10 @@ $mnuFile = New-Object System.Windows.Forms.ToolStripMenuItem '&File'
     $null = Show-AddExistingDeviceDialog $form
     Reset-Input
 }))
+[void]$mnuFile.DropDownItems.Add((New-MenuItem 'Add existing devices by scanning...' {
+    $null = Show-AddExistingDeviceDialog $form -Batch
+    Reset-Input
+}))
 # Recycle Chromebooks... is in Manage (20-Manage.ps1); Undo last import... in Fix.
 [void]$mnuFile.DropDownItems.Add((New-Object System.Windows.Forms.ToolStripSeparator))
 [void]$mnuFile.DropDownItems.Add((New-MenuItem 'Back up now' { Invoke-BackupFromMenu; Reset-Input }))
