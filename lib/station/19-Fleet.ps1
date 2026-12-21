@@ -472,6 +472,23 @@ function Read-GoogleDeviceCache {
     return @{ Devices = @($list); At = (Get-Item -LiteralPath $script:GoogleDevicesPath).LastWriteTime }
 }
 
+function Invoke-GoogleRefreshNow {
+    # The menu bar's Refresh from Google: the same read as Manage > Reports'
+    # button, then the loaner OUs are checked for new loaners.
+    if (${function:Test-OfficeMode} -and (Test-OfficeMode)) { return }
+    if (-not (Read-GoogleSignIn)) { Set-Status 'NOT REFRESHED' 'Sign in to Google first (Setup > Google sign-in...).' 'error'; return }
+    if ($miRefreshGoogle) { $miRefreshGoogle.Enabled = $false }
+    try {
+        $r = Update-GoogleDeviceCache -Progress { param($m) Set-Status 'REFRESHING FROM GOOGLE' $m 'info'; if (-not $script:UiTest) { [System.Windows.Forms.Application]::DoEvents() } }
+        $new = if (${function:Sync-LoanerOuPool}) { @(Sync-LoanerOuPool) } else { @() }
+        $loan = if ($new.Count) { " $($new.Count) new loaner(s) from the loaner OU: $($new -join ', ')." } else { '' }
+        Set-Status 'REFRESHED FROM GOOGLE' "Read $($r.Count) Chromebooks from $(@($r.Ous).Count) OU(s).$loan" 'ok'
+        if ($script:ManUi -and $script:ManUi.Refresh) { try { & $script:ManUi.Refresh } catch { } }
+        return $r
+    } catch { Set-Status 'NOT REFRESHED' "$($_.Exception.Message)" 'error' }
+    finally { if ($miRefreshGoogle) { $miRefreshGoogle.Enabled = $true } }
+}
+
 function Format-CacheAge($Cache) {
     if (-not $Cache) { return 'No copy of the Chromebook list yet: press Refresh from Google.' }
     $age = (Get-Date) - $Cache.At

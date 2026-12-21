@@ -1109,7 +1109,14 @@ $mnuHelpTop = New-Object System.Windows.Forms.ToolStripMenuItem '&Help'
     Reset-Input
 }))
 
-[void]$mnuMain.Items.AddRange([System.Windows.Forms.ToolStripItem[]]@($mnuFile, $mnuReports, $mnuFix, $mnuSetup, $mnuHelpTop))
+# Refresh from Google on the menu bar, where it's easy to find (also a button
+# on Manage > Reports). IT only: hidden in Office mode (Update-OfficeView).
+$miRefreshGoogle = New-Object System.Windows.Forms.ToolStripMenuItem 'Refresh from &Google'
+$miRefreshGoogle.Name = 'miRefreshGoogle'
+$miRefreshGoogle.ToolTipText = 'Read the Chromebook list from Google again (also Manage > Reports).'
+$miRefreshGoogle.Add_Click({ Invoke-GoogleRefreshNow })
+$miRefreshGoogle.Add_MouseEnter({ try { $this.ToolTipText = "Read the Chromebook list from Google again. Saved copy: $(Format-CacheAge (Read-GoogleDeviceCache))" } catch { } })
+[void]$mnuMain.Items.AddRange([System.Windows.Forms.ToolStripItem[]]@($mnuFile, $mnuReports, $mnuFix, $mnuSetup, $mnuHelpTop, $miRefreshGoogle))
 # Every way out of the menu puts the cursor back in the scan box.
 $mnuMain.Add_MenuDeactivate({ $txtScan.Focus() | Out-Null })
 

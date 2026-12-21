@@ -83,6 +83,8 @@ function Update-OfficeView {
         foreach ($it in @($m.DropDownItems)) { if ($script:OfficeHidden[$k] -contains [string]$it.Text) { $it.Visible = -not $office } }
     }
     if ($mnuFix) { $mnuFix.Visible = -not $office }
+    if ($miRefreshGoogle) { $miRefreshGoogle.Visible = -not $office }
+    if ($script:miRefreshGoogleSync) { $script:miRefreshGoogleSync.Visible = -not $office }
     foreach ($b in @($script:ModeButtons)) { if ([string]$b.Tag -eq 'Tag' -and $office) { $b.Visible = $false } }
     if ($office -and $script:ScanMode -eq 'Tag' -and ${function:Set-ScanMode}) { Set-ScanMode 'HandOut' -Quiet }
     if ($form) { $form.Text = if ($office) { 'Asset Tagging Station - Office' } else { 'Asset Tagging Station' } }
@@ -1071,6 +1073,10 @@ if ($mnuMain) {
     [void]$script:miSignIn.DropDownItems.Add($script:miSheetState)
     $script:miSyncNow = New-MenuItem 'Sync with the shared Sheet now' { $null = Invoke-SheetSync; Reset-Input }
     [void]$script:miSignIn.DropDownItems.Add($script:miSyncNow)
+    # Beside it, the menu bar's Refresh from Google (19-Fleet.ps1); IT only.
+    $script:miRefreshGoogleSync = New-MenuItem 'Refresh the Chromebook list from Google' { $null = Invoke-GoogleRefreshNow; Reset-Input }
+    $script:miRefreshGoogleSync.Visible = -not (Test-OfficeMode)
+    [void]$script:miSignIn.DropDownItems.Add($script:miRefreshGoogleSync)
     [void]$script:miSignIn.DropDownItems.Add((New-MenuItem 'Google sign-in...' { Show-GoogleDialog -Owner $form; Update-Operator; Reset-Input }))
     $script:miSignOut = New-MenuItem 'Sign out' {
         Invoke-GoogleSignOut

@@ -94,7 +94,21 @@ Set-FakeSignIn 'tech.person@staff.example.test'
 
 # ---- Office mode
 XCheck 'Full mode: Fix menu and imports show; all Google scopes, Sheets included' ($mnuFix.Available -and (@(Get-GoogleScopes) -join ' ') -like '*chromeos*spreadsheets*')
+XCheck 'Full mode: Refresh from Google is on the menu bar, after Help' ($miRefreshGoogle.Available -and $mnuMain.Items.IndexOf($miRefreshGoogle) -eq $mnuMain.Items.IndexOf($mnuHelpTop) + 1)
+XCheck '  and in the sign-in menu, right after Sync with the shared Sheet now' ($script:miRefreshGoogleSync.Available -and $script:miSignIn.DropDownItems.IndexOf($script:miRefreshGoogleSync) -eq $script:miSignIn.DropDownItems.IndexOf($script:miSyncNow) + 1)
+$fakeSi = $script:FakeSignIn; $script:FakeSignIn = @{ Email = 'tech.person@staff.example.test' }
+$rr = & {
+    function Update-GoogleDeviceCache { param($Progress) & $Progress 'Read 5 Chromebooks...'; return @{ Count = 5; Ous = @('/Made/Up'); Path = '' } }
+    function Sync-LoanerOuPool { return @('ZZ-LOAN1') }
+    Invoke-GoogleRefreshNow
+}
+XCheck '  clicking it reads Google, then picks up new loaners from the loaner OU' ($rr.Count -eq 5 -and $lblStatus.Text -eq 'REFRESHED FROM GOOGLE' -and $lblStatusSub.Text -like 'Read 5 Chromebooks from 1 OU(s). 1 new loaner(s)*ZZ-LOAN1*' -and $miRefreshGoogle.Enabled) "$($lblStatus.Text) $($lblStatusSub.Text)"
+$script:FakeSignIn = $null
+$null = Invoke-GoogleRefreshNow
+XCheck '  not signed in: says to sign in, reads nothing' ($lblStatus.Text -eq 'NOT REFRESHED' -and $lblStatusSub.Text -like 'Sign in to Google first*') $lblStatusSub.Text
+$script:FakeSignIn = $fakeSi
 $cfg['StationMode'] = 'Office'; Update-OfficeView
+XCheck 'Office mode: Refresh from Google hidden, on the menu bar and beside Sync now' (-not $miRefreshGoogle.Available -and -not $script:miRefreshGoogleSync.Available)
 $hid = @($mnuFile.DropDownItems | Where-Object { $_.Text -eq 'Import student roster...' })[0]
 XCheck 'Office mode: Fix menu and Import student roster... hidden, Back up now kept' ((Test-OfficeMode) -and -not $mnuFix.Available -and -not $hid.Available -and @($mnuFile.DropDownItems | Where-Object { $_.Text -eq 'Back up now' })[0].Available)
 XCheck '  Jamf and SolarWinds sign-ins hidden; Station settings kept' (-not @($mnuSetup.DropDownItems | Where-Object { $_.Text -eq 'Jamf sign-in...' })[0].Available -and @($mnuSetup.DropDownItems | Where-Object { $_.Text -eq 'Station settings...' })[0].Available)
