@@ -2002,6 +2002,12 @@ SolarWinds: check and update...; Recycle's SolarWinds: disposed... with
 `Get-SolarWindsPlanRow` and sends ticked ones.
 ### Repairs and loaners (`31-Repairs.ps1`)
 
+Devices with the `InRepair` condition but no open repair record
+(`Get-StatusOnlyRepairs`) are listed on the Repairs tab too, amber, State
+`Status only`, Tag `status:<asset>` (so the repair buttons stay off).
+`Start-Repair` on one adds the record and keeps the condition instead of
+failing on "already marked in repair".
+
 A device in repair has the condition `InRepair` (device-status.csv; in
 `$script:ConditionStatuses` and `$script:OutOfService`, so it can't be handed
 out or put in a cart; `Get-IssuePlan` says why with `Get-RepairPlanText`; the
