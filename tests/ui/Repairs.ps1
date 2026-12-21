@@ -142,6 +142,14 @@ function Read-RepairTicket($Repair, $Owner = $null) { return '9001' }
 $mh.RepList.Items[0].Selected = $true
 XClick $mh.RepTicket
 XCheck 'Ticket #...' ($mh.RepList.Items[0].SubItems[4].Text -eq '#9001')
+# Marked In repair through Status... (no repair record): listed anyway.
+$null = Set-DeviceCondition -AssetId $a6 -Status 'InRepair' -Note 'cracked screen (test)'
+& $mh.RepFill
+$so = @($mh.RepList.Items | Where-Object { [string]$_.Tag -eq "status:$a6" })
+XCheck 'a device marked In repair with no repair record is listed too' ($so.Count -eq 1 -and $so[0].SubItems[8].Text -eq 'Status only' -and $so[0].SubItems[3].Text -like 'Marked In repair: cracked screen (test)*' -and $mh.RepCount.Text -like '*1 marked In repair with no repair record*') $mh.RepCount.Text
+$sr = Start-Repair -AssetId $a6 -Problem 'Cracked screen'
+& $mh.RepFill
+XCheck '  Send for repair adds the record instead of saying it is already in repair' ($sr.Repair -and (Get-OpenRepair $a6) -and (Get-DeviceCondition $a6).Status -eq 'InRepair' -and -not @($mh.RepList.Items | Where-Object { [string]$_.Tag -eq "status:$a6" }).Count -and @($mh.RepList.Items | Where-Object { $_.Text -eq $a6 }).Count -eq 1)
 $script:ManUi = $keep
 
 $script:Roster.Remove($sid); $script:Roster.Remove($sid2)

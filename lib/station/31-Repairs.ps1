@@ -119,6 +119,20 @@ function Get-RepairCells($Repair) {
              $sent, [string](Get-RepairDays $Repair), $loan, $Repair.State)
 }
 
+function Get-StatusOnlyRepairs {
+    # Devices marked In repair (Status...) with no open repair record. Each:
+    # @{ AssetId; Serial; Note; At }. Listed on Manage > Repairs so every
+    # device in repair shows; Send for repair adds the record.
+    $out = @()
+    if (-not $script:ConditionByAsset) { return $out }
+    foreach ($a in @($script:ConditionByAsset.Keys | Sort-Object)) {
+        $c = Get-DeviceCondition $a
+        if (-not $c -or $c.Status -ne 'InRepair' -or (Get-OpenRepair $a)) { continue }
+        $out += @{ AssetId = [string]$a; Serial = [string]$script:AssignedById[$a]; Note = [string]$c.Note; At = [string]$c.At }
+    }
+    return $out
+}
+
 function Get-RepairPlanText([string]$AssetId) {
     # Why a device in repair can't be handed out (Get-IssuePlan).
     $r = Get-OpenRepair $AssetId
@@ -158,7 +172,8 @@ function Start-Repair {
         $text = "Checked in from $(Format-Student @{ Id = $h.StudentId; Name = $h.Name }). "
         $in = @($a)
     }
-    $script:SolarWindsQuiet++; try { $null = Set-DeviceCondition -AssetId $a -Status 'InRepair' -Note $p } finally { $script:SolarWindsQuiet-- }
+    # Already marked In repair (Status..., with no repair record): the record is added, the status kept.
+    if (-not ($cond -and $cond.Status -eq 'InRepair')) { $script:SolarWindsQuiet++; try { $null = Set-DeviceCondition -AssetId $a -Status 'InRepair' -Note $p } finally { $script:SolarWindsQuiet-- } }
     $id = "$a-$([DateTime]::UtcNow.ToString('yyyyMMddHHmmss', [System.Globalization.CultureInfo]::InvariantCulture))"
     Add-RepairRow $id 'Opened' @{ AssetId = $a; Serial = $d.Serial; StudentId = $sid; Problem = $p; Ticket = $tk }
     # Shipped to a repair facility under warranty: SolarWinds hears In Repair (Start-RepairFlow).
@@ -508,11 +523,21 @@ function Add-ManageRepairsTab($u) {
             [void]$u.RepList.Items.Add($it)
             if ($r.Id -eq $pick) { $it.Selected = $true }
         }
+        # Marked In repair with no repair record: listed too, in amber.
+        $only = @(Get-StatusOnlyRepairs)
+        foreach ($s in $only) {
+            $sent = if ($s.At -and ${function:Format-LocalTime}) { Format-LocalTime $s.At } else { $s.At }
+            $it = New-Object System.Windows.Forms.ListViewItem($s.AssetId)
+            foreach ($v in @($s.Serial, '', "Marked In repair$(if ($s.Note) { ": $($s.Note)" }) (no repair record: scan it above to add one)", '', $sent, '', '', 'Status only')) { [void]$it.SubItems.Add([string]$v) }
+            $it.Tag = "status:$($s.AssetId)"
+            $it.ForeColor = [System.Drawing.Color]::FromArgb(150, 100, 0)
+            [void]$u.RepList.Items.Add($it)
+        }
         $u.RepList.EndUpdate()
         $open = @(Get-Repairs)
         $ready = @($open | Where-Object { $_.State -eq 'Ready' }).Count
         $loans = @($open | Where-Object { Test-LoanerOut $_ }).Count
-        $u.RepCount.Text = if (-not $open.Count) { 'No devices in repair.' } else { "$($open.Count) in repair$(if ($ready) { ", $ready ready" }); $loans loaner$(if ($loans -ne 1) { 's' }) out." }
+        $u.RepCount.Text = if (-not $open.Count -and -not $only.Count) { 'No devices in repair.' } else { "$($open.Count + $only.Count) in repair$(if ($ready) { ", $ready ready" }); $loans loaner$(if ($loans -ne 1) { 's' }) out.$(if ($only.Count) { " $($only.Count) marked In repair with no repair record." })" }
         & $u.RepButtons
     }
     $u.RepPicked = {
