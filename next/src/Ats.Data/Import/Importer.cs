@@ -708,6 +708,7 @@ public sealed class Importer
         using (var ins = new Inserter(_cn, "reviewed_problem", "key")) foreach (var k in _rec.Reviewed.Distinct(StringComparer.Ordinal)) ins.Add(k);
         var settings = New<string>();
         foreach (var r in _rec.Rows("email-settings.csv")) if (r["Setting"].Trim() != "") settings["email." + r["Setting"].Trim()] = r["Value"].Trim();
+        foreach (var (k, v) in _rec.Config.Station) settings["station." + k] = v;
         settings["default_device_type"] = _rec.Config.DefaultDeviceType;
         settings["mode"] = "practice";
         using (var ins = new Inserter(_cn, "setting", "key,value")) foreach (var (k, v) in settings) ins.Add(k, v);

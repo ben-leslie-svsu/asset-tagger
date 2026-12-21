@@ -4,8 +4,9 @@ How to build the new version while the current ATS keeps running, then move the
 records across on the last day. The reasons behind the choices are in
 MIGRATION.md.
 
-Written 2026-12-21. **Now on step 1:** the database and importer are built, in
-`next/`, and wait for a first run on the real records. The language is C#.
+Written 2026-12-21. **Now on steps 1 to 3:** the database, the importer and the main
+screen without label printing are built, in `next/`. The importer waits for a
+first run on the real records. The language is C#.
 
 ## The short version
 
@@ -51,8 +52,8 @@ You can keep fixing and improving it.
 
 *Current ATS: normal use.*
 
-**Put off on 2026-12-21** to start the database first. The label test now has to
-pass before step 3, and running the importer on the tech PC does part of the
+**Put off on 2026-12-21** to start the database first. The main screen was then
+built without labels. The label test now has to pass before rehearsal 2, and running the importer on the tech PC does part of the
 second check.
 
 - [ ] A tiny program prints one real label on the PT-E550W.
@@ -80,8 +81,11 @@ rethink; almost nothing has been spent.
 
 *Current ATS: normal use.*
 
-- [ ] Hand-out, check-in, swap, undo, tagging, loans, repairs, the duplicate
-      guard and the record check, each with tests taken from today's suites.
+- [x] Hand-out, check-in, swap, undo, tagging, conditions, lending a loaner and
+      the duplicate guard, with tests. What's on purpose not the same as today is
+      in `next/README.md`.
+- [ ] Repairs, reassigning, devices on an old list, loan due dates and the record
+      check.
 - [ ] You answer questions where today's behaviour is unclear or unwanted.
 
 **Move on when** the tests pass, with the ones we chose to drop written down.
@@ -90,7 +94,10 @@ rethink; almost nothing has been spent.
 
 *Current ATS: normal use.*
 
-- [ ] Sign-in, scan box, device list, Hand out, Check in, Tag, bulk modes, labels.
+- [x] Scan box, device list, Hand out, Check in, Tag, bulk modes.
+- [ ] Sign-in.
+- [ ] Labels, on the Brother PT-E550W. **Put off on 2026-12-21.** Until then, devices tagged
+      in the new version are listed as needing one.
 - [ ] **Rehearsal 2:** a tech runs a practice hand-out with the real scanner and
       printer.
 

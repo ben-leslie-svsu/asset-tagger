@@ -1,0 +1,61 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+
+namespace Ats.Core;
+
+/// <summary>Reading what a scanner or a person put in, and writing things out the way ATS does.</summary>
+public static partial class Words
+{
+    /// <summary>Without spaces at either end, including the ones that can't be seen (Get-CleanText).</summary>
+    public static string Clean(string? value) => Invisible().Replace(value ?? "", "").Trim();
+
+    /// <summary>
+    /// The serial in a scan (Get-CleanSerial). At most one prefix comes off, the longest that fits. One run straight
+    /// into the serial ("SN5CG...") comes off only when the whole thing isn't a serial and the rest is.
+    /// </summary>
+    public static string CleanSerial(string? raw, Settings cfg)
+    {
+        var s = Clean(raw);
+        var best = cfg.StripPrefixes.Where(p => s.StartsWith(p, StringComparison.OrdinalIgnoreCase)).MaxBy(p => p.Length) ?? "";
+        if (best != "")
+        {
+            var rest = s[best.Length..];
+            var separate = !char.IsLetterOrDigit(best[^1]) || (rest != "" && !char.IsLetterOrDigit(rest[0]));
+            rest = rest.TrimStart(' ', '\t', ':', '#').Trim();
+            if (separate || (!Regex.IsMatch(s, cfg.SerialPattern) && Regex.IsMatch(rest, cfg.SerialPattern))) s = rest;
+        }
+        // The QR code on a box is a web address or a string of numbered parts: part 21 is the serial.
+        if (Link().IsMatch(s)) { if (LinkSerial().Match(s) is { Success: true } m) s = Uri.UnescapeDataString(m.Groups[1].Value).Trim(); }
+        else if (Element().Match(s) is { Success: true } e) s = e.Groups[1].Value.Trim();
+        return s;
+    }
+
+    /// <summary>The 5 digits of something shaped like an asset ID: a short prefix without digits, then exactly 5 (Get-AssetIdDigits).</summary>
+    public static string AssetDigits(string? value) => FiveDigits().Match(Clean(value)) is { Success: true } m ? m.Groups[1].Value : "";
+
+    public static string LocalTime(string utc) => Parse(utc) is { } d ? d.ToLocalTime().ToString("yyyy-MM-dd h:mm tt", CultureInfo.InvariantCulture) : utc;
+
+    public static DateTimeOffset? Parse(string utc) =>
+        DateTimeOffset.TryParse(utc, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var d) ? d : null;
+
+    public static string Condition(string condition) => condition switch { "NotCollected" => "Not collected", "InRepair" => "In repair", _ => condition };
+
+    /// <summary>"grade 5" for 05; K and the like as they are.</summary>
+    public static string Grade(string grade) => $"grade {(int.TryParse(grade, out var n) ? n.ToString(CultureInfo.InvariantCulture) : grade.Trim())}";
+
+    /// <summary>"due today 3:30 PM", "OVERDUE since yesterday 3:30 PM", "no due date" (Format-LoanDue).</summary>
+    public static string Due(string? dueUtc, DateTimeOffset now)
+    {
+        if (string.IsNullOrEmpty(dueUtc) || Parse(dueUtc) is not { } utc) return "no due date";
+        var due = utc.ToLocalTime(); now = now.ToLocalTime();
+        var day = (due.Date - now.Date).Days switch { 0 => "today", 1 => "tomorrow", -1 => "yesterday", _ => due.ToString("ddd M/d", CultureInfo.InvariantCulture) };
+        var t = $"{day} {due.ToString("h:mm tt", CultureInfo.InvariantCulture)}";
+        return due < now ? $"OVERDUE since {t}" : $"due {t}";
+    }
+
+    [GeneratedRegex("[\u200B-\u200D\u2060\uFEFF]")] private static partial Regex Invisible();
+    [GeneratedRegex(@"^[A-Za-z][A-Za-z0-9+.\-]*://")] private static partial Regex Link();
+    [GeneratedRegex(@"/21/([^/?#\s]+)")] private static partial Regex LinkSerial();
+    [GeneratedRegex(@"^\(01\)[0-9]{14}\(21\)([^(]+)")] private static partial Regex Element();
+    [GeneratedRegex(@"^[^0-9]{0,6}([0-9]{5})$")] private static partial Regex FiveDigits();
+}

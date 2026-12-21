@@ -1,0 +1,104 @@
+using System.Net;
+using System.Reflection;
+using Ats.Core;
+
+namespace Ats.Hub;
+
+/// <summary>The pages and what they can ask for. Only this PC can reach it, and only its own pages.</summary>
+public static class Web
+{
+    public const string SessionHeader = "X-ATS-Session";
+
+    sealed record ScanBody(string Text, bool Typed);
+    sealed record AnswerBody(int Id, string? Value);
+    sealed record PressBody(int Banner, int Button);
+    sealed record ModeBody(ScanMode Mode);
+    sealed record OptionBody(string Name, string Value);
+    sealed record DoBody(long Device, string Action);
+
+    public static WebApplication Build(Station station, int port, bool demo = false)
+    {
+        var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { ContentRootPath = AppContext.BaseDirectory });
+        builder.Logging.SetMinimumLevel(LogLevel.Warning);
+        builder.WebHost.ConfigureKestrel(k => { k.Listen(IPAddress.Loopback, port); k.AddServerHeader = false; });
+        builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
+        var app = builder.Build();
+        var view = new View(station, new Desk(station), demo);
+        var gate = new Lock();
+        var session = "";
+
+        app.Use(async (ctx, next) =>
+        {
+            var h = ctx.Response.Headers;
+            h.ContentSecurityPolicy = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'";
+            h.XContentTypeOptions = "nosniff"; h["Referrer-Policy"] = "no-referrer";
+            // Another site can point its own name at this PC, or send a request from its page. Neither gets in.
+            var host = ctx.Request.Host.Host;
+            var origin = ctx.Request.Headers.Origin.ToString(); var site = ctx.Request.Headers["Sec-Fetch-Site"].ToString();
+            var api = ctx.Request.Path.StartsWithSegments("/api");
+            if (host is not ("localhost" or "127.0.0.1") || (origin != "" && origin != $"{ctx.Request.Scheme}://{ctx.Request.Host}") || (api && site is not ("" or "same-origin" or "none")))
+            {
+                ctx.Response.StatusCode = 403;
+                return;
+            }
+            if (api)
+            {
+                h.CacheControl = "no-store";
+                // One person at a time: the newest window has it, and an older one is told so.
+                if (ctx.Request.Path != "/api/hello" && ctx.Request.Path != "/api/open" && (session == "" || ctx.Request.Headers[SessionHeader] != session))
+                {
+                    ctx.Response.StatusCode = 409;
+                    return;
+                }
+            }
+            await next(ctx);
+        });
+
+        app.MapGet("/api/hello", () => "ATS");
+        // The header can't be sent from another site's page, so this can't either.
+        app.MapPost("/api/open", (HttpContext ctx) =>
+        {
+            if (!ctx.Request.Headers.ContainsKey(SessionHeader)) return Results.StatusCode(403);
+            lock (gate) { session = Guid.NewGuid().ToString("N"); return Results.Json(view.Everything(session)); }
+        });
+        app.MapGet("/api/ping", () => Results.NoContent());
+        app.MapGet("/api/people", (string q) => { lock (gate) return Results.Json(station.Suggest(q, 8).Select(p => new { id = p.Key, name = p.Name, info = p.Info })); });
+        app.MapGet("/api/devices/{id:long}", (long id) => { lock (gate) { try { return Results.Json(view.Detail(id)); } catch (RefusedException) { return Results.NotFound(); } } });
+
+        void Act<T>(string path, Action<Desk, T> act) => app.MapPost(path, (T body) => { lock (gate) return Results.Json(view.After(d => act(d, body))); });
+        Act<ScanBody>("/api/scan", (d, b) => d.Scan(b.Text, b.Typed));
+        Act<AnswerBody>("/api/answer", (d, b) => d.Answer(b.Id, b.Value));
+        Act<PressBody>("/api/press", (d, b) => d.Press(b.Banner, b.Button));
+        Act<ModeBody>("/api/mode", (d, b) => d.SetMode(b.Mode));
+        Act<DoBody>("/api/do", (d, b) => d.Do(b.Device, b.Action));
+        app.MapPost("/api/cancel", () => { lock (gate) return Results.Json(view.After(d => d.Cancel())); });
+        app.MapPost("/api/undo", () => { lock (gate) return Results.Json(view.After(d => d.UndoLast())); });
+        Act<OptionBody>("/api/option", (d, b) =>
+        {
+            switch (b.Name)
+            {
+                case "bulkSwap": d.SetBulkSwap(b.Value == "true"); break;
+                case "bulkReturn": d.SetBulkReturn(b.Value == "true"); break;
+                case "batch": d.SetBatch(b.Value); break;
+                case "tagType": d.SetTagType(b.Value); break;
+                case "tagBuilding": d.SetTagBuilding(b.Value); break;
+                case "serialMustContain": d.SetSerialMustContain(b.Value); break;
+            }
+        });
+
+        var asm = Assembly.GetExecutingAssembly();
+        var files = asm.GetManifestResourceNames().Where(n => n.StartsWith("web/", StringComparison.Ordinal)).ToDictionary(n => n[3..], StringComparer.Ordinal);
+        app.MapGet("/{**path}", (HttpContext ctx) =>
+        {
+            var path = ctx.Request.Path == "/" ? "/index.html" : ctx.Request.Path.Value!;
+            if (!files.TryGetValue(path, out var name)) return Results.NotFound();
+            ctx.Response.Headers.CacheControl = path.StartsWith("/assets/", StringComparison.Ordinal) ? "public, max-age=31536000, immutable" : "no-cache";
+            return Results.Stream(asm.GetManifestResourceStream(name)!, Path.GetExtension(path) switch
+            {
+                ".html" => "text/html; charset=utf-8", ".js" => "text/javascript; charset=utf-8", ".css" => "text/css; charset=utf-8",
+                ".svg" => "image/svg+xml", ".woff2" => "font/woff2", _ => "application/octet-stream",
+            });
+        });
+        return app;
+    }
+}

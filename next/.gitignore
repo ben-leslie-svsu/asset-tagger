@@ -5,6 +5,7 @@ publish/
 *.db
 *.db-wal
 *.db-shm
+*.in-use
 snapshot/
 import-report.txt
 import-details-PRIVATE.txt

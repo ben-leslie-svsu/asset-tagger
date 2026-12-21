@@ -1,0 +1,257 @@
+using System.Text.RegularExpressions;
+using Ats.Data;
+using Microsoft.Data.Sqlite;
+
+namespace Ats.Core;
+
+/// <summary>
+/// The records and the rules. Every change goes through here, whichever screen asks. This half finds things; the
+/// changes are in Station.Actions.cs and Station.Undo.cs. Used by one person at a time.
+/// </summary>
+public sealed partial class Station : IDisposable
+{
+    readonly SqliteConnection _cn;
+    readonly TimeProvider _clock;
+    readonly Dictionary<string, Person> _people;
+    readonly int _studentDigits;
+
+    public string Name { get; }
+    public string Operator { get; }
+    public Settings Settings { get; }
+    public DateTimeOffset Now => _clock.GetUtcNow();
+    public IReadOnlyCollection<Person> People => _people.Values;
+
+    /// <summary>Devices the last actions changed, and asset IDs that went on or came off one: what a screen has to draw again.</summary>
+    public HashSet<long> Touched { get; } = [];
+    public HashSet<string> TouchedIds { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public Station(string databasePath, string name, string operatorName, TimeProvider? clock = null)
+    {
+        (Name, Operator, _clock) = (name, operatorName, clock ?? TimeProvider.System);
+        _cn = Database.Open(databasePath);
+        // Every scan is on the disk before the banner says so.
+        _cn.Run("PRAGMA journal_mode = WAL"); _cn.Run("PRAGMA synchronous = FULL");
+        Settings = new(_cn);
+        _people = _cn.Rows("""
+            SELECT p.id, p.external_id, p.name, p.kind, p.grade, p.homeroom, p.role, b.name
+            FROM person p LEFT JOIN building b ON b.id = p.building_id WHERE p.active = 1 AND p.kind <> 'unknown'
+            """).Select(r => new Person(long.Parse(r[0]), r[1], r[2], r[3] == "staff", r[3] == "staff"
+                ? string.Join(", ", new[] { "staff", r[6], r[7] }.Where(x => x != ""))
+                : string.Join(", ", new[] { r[4] == "" ? "" : Words.Grade(r[4]), r[5] == "" ? "" : $"homeroom {r[5]}" }.Where(x => x != ""))))
+            .ToDictionary(p => p.Key, StringComparer.OrdinalIgnoreCase);
+        // When nearly every student ID is digits of one length, an unknown number of that length is a card the
+        // list is missing, not a serial to tag.
+        var students = _people.Values.Where(p => !p.Staff).ToList();
+        var top = students.Where(p => p.Key.All(char.IsAsciiDigit)).GroupBy(p => p.Key.Length).MaxBy(g => g.Count());
+        if (students.Count >= 5 && top != null && top.Count() >= 0.9 * students.Count) _studentDigits = top.Key;
+    }
+
+    public void Dispose() => _cn.Dispose();
+
+    // ------------------------------------------------------------ people
+
+    /// <summary>By student ID, a student's email, or a staff member's email. Null when they aren't on the list now (Find-Student).</summary>
+    public Person? FindPerson(string text)
+    {
+        var v = Words.Clean(text);
+        if (v == "") return null;
+        if (Email().Match(v) is { Success: true } m)
+        {
+            string id = m.Groups[1].Value, domain = m.Groups[2].Value.TrimEnd('.');
+            if (_people.TryGetValue($"{id}@{domain}", out var staff)) return staff;
+            v = _people.ContainsKey(id) || LooksLikeStudent(id) || (Settings.StudentEmailDomain != "" && domain.Equals(Settings.StudentEmailDomain, StringComparison.OrdinalIgnoreCase)) ? id : v;
+        }
+        return _people.GetValueOrDefault(v);
+    }
+
+    public bool LooksLikeStudent(string text) => _studentDigits > 0 && text.Length == _studentDigits && text.All(char.IsAsciiDigit);
+
+    /// <summary>
+    /// People from what was typed: "Jane Doe (100234)", "100234 Jane Doe", or the start of a name in either order.
+    /// Text with a digit is never matched by name, so a serial can't be mistaken for one (Resolve-StudentText).
+    /// </summary>
+    public IReadOnlyList<Person> MatchPeople(string text)
+    {
+        var t = Words.Clean(text);
+        if (t.Contains('@') && !t.Any(char.IsWhiteSpace) && FindPerson(t) is { } byEmail) return [byEmail];
+        if (InBrackets().Match(t) is { Success: true } a && FindPerson(a.Groups[1].Value) is { } picked) return [picked];
+        if (IdFirst().Match(t) is { Success: true } b && FindPerson(b.Groups[1].Value) is { } first) return [first];
+        if (t.Length < 2 || t.Any(char.IsAsciiDigit)) return [];
+        var q = Spaces().Replace(t, " ");
+        var hits = new List<Person>(); var exact = new List<Person>();
+        foreach (var p in _people.Values)
+        {
+            var forms = NameForms(p.Name);
+            if (forms.Exists(f => f.Equals(q, StringComparison.OrdinalIgnoreCase))) exact.Add(p);
+            else if (forms.Exists(f => f.StartsWith(q, StringComparison.OrdinalIgnoreCase))) hits.Add(p);
+        }
+        return exact.Count == 1 ? exact : [.. exact.Concat(hits).OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)];
+    }
+
+    /// <summary>What to offer while somebody types: by name as above, or by the start of the ID.</summary>
+    public IReadOnlyList<Person> Suggest(string text, int max)
+    {
+        var t = Words.Clean(text);
+        if (t.Length < 2) return [];
+        return [.. (t.Any(char.IsAsciiDigit) ? _people.Values.Where(p => p.Key.StartsWith(t, StringComparison.OrdinalIgnoreCase)).OrderBy(p => p.Key, StringComparer.OrdinalIgnoreCase) : (IEnumerable<Person>)MatchPeople(t)).Take(max)];
+    }
+
+    /// <summary>Jane Mary Doe; Mary Doe, Jane; Mary Doe Jane; Doe, Jane Mary; Doe Jane Mary.</summary>
+    static List<string> NameForms(string name)
+    {
+        var w = name.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        var forms = new List<string>();
+        if (w.Length > 0) forms.Add(string.Join(' ', w));
+        for (var k = 1; k < w.Length; k++)
+        {
+            string last = string.Join(' ', w[k..]), rest = string.Join(' ', w[..k]);
+            forms.Add($"{last}, {rest}"); forms.Add($"{last} {rest}");
+        }
+        return forms;
+    }
+
+    /// <summary>What somebody has now: their own devices, or the loaners lent to them.</summary>
+    public List<Device> DevicesOf(Person p, bool loans = false) =>
+        ReadDevices("WHERE c.person_id = ?1 AND c.kind = ?2 ORDER BY t.asset_id", p.Id, loans ? "loan" : "assigned");
+
+    // ------------------------------------------------------------ devices
+
+    const string DeviceSql = """
+        SELECT d.id, d.serial, t.asset_id, d.type, b.name, d.condition, d.condition_note, d.condition_at, d.condition_by, d.returned, d.flag_note, d.is_loaner,
+          c.id, c.key, c.person_id, p.external_id, p.name, c.kind, c.started_at, c.due_at, m.started_at,
+          ct.code, cs.slot, t.label_needed, t.started_at, a.pool_order,
+          CASE WHEN c.id IS NULL THEN (SELECT f.problem FROM import_followup f WHERE f.needs_hand_out = 1
+            AND ((f.asset_text <> '' AND f.asset_text = t.asset_id) OR (f.serial_text <> '' AND f.serial_text = d.serial COLLATE NOCASE)) LIMIT 1) END
+        FROM device d
+        LEFT JOIN tag t ON t.device_id = d.id AND t.ended_at IS NULL
+        LEFT JOIN asset_id a ON a.asset_id = t.asset_id
+        LEFT JOIN building b ON b.id = d.building_id
+        LEFT JOIN checkout c ON c.device_id = d.id AND c.ended_at IS NULL
+        LEFT JOIN person p ON p.id = c.person_id
+        LEFT JOIN missing m ON m.device_id = d.id AND m.ended_at IS NULL
+        LEFT JOIN cart_slot cs ON cs.device_id = d.id
+        LEFT JOIN cart ct ON ct.id = cs.cart_id
+
+        """;
+
+    List<Device> ReadDevices(string where, params object?[] args) => [.. _cn.Rows(DeviceSql + where, args).Select(r => new Device(
+        long.Parse(r[0]), r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9] == "1", r[10], r[11] == "1",
+        r[12] == "" ? null : new(long.Parse(r[12]), r[13], long.Parse(r[14]), r[15].StartsWith("no-id:", StringComparison.Ordinal) ? "no ID" : r[15], r[16], r[17] == "loan", r[18], r[19] == "" ? null : r[19]),
+        r[20], r[21] == "" ? "" : r[22] == "" ? r[21] : $"{r[21]} slot {r[22]}", r[26], r[23] == "1", r[24], r[25] == "" ? null : long.Parse(r[25])))];
+
+    const string ListOrder = "ORDER BY a.pool_order IS NULL, a.pool_order, t.asset_id";
+
+    /// <summary>Every tagged device, in the order of the asset ID list.</summary>
+    public List<Device> TaggedDevices() => ReadDevices("WHERE t.id IS NOT NULL " + ListOrder);
+
+    public Device GetDevice(long id) => ReadDevices("WHERE d.id = ?1", id) is [var d] ? d : throw new RefusedException("That device is not in the records.");
+
+    Device? ByAsset(string asset) => ReadDevices("WHERE t.asset_id = ?1", asset) is [var d] ? d : null;
+    Device? BySerial(string serial) => ReadDevices("WHERE d.serial = ?1", serial) is [var d] ? d : null;
+
+    /// <summary>
+    /// What was scanned (Resolve-Device): an asset tag, a serial, an asset ID on no device yet, or an older spelling of
+    /// an asset ID (MS-26293 for 26293) when just one device has those 5 digits.
+    /// </summary>
+    public Found Find(string text)
+    {
+        var v = Words.Clean(text);
+        if (v == "") return new(null, "");
+        if (ByAsset(v) is { } tagged) return new(tagged, "");
+        if (BySerial(Words.CleanSerial(v, Settings)) is { Asset: not "" } serial) return new(serial, "");
+        if (UnusedAsset(v) is { Length: > 0 } unused) return new(null, unused);
+        if (Words.AssetDigits(v) is { Length: > 0 } digits
+            && _cn.Rows("SELECT asset_id FROM tag WHERE ended_at IS NULL AND asset_id LIKE ?1", "%" + digits).Select(r => r[0]).Where(a => Words.AssetDigits(a) == digits).ToList() is [var only])
+            return new(ByAsset(only), "");
+        return new(null, "");
+    }
+
+    /// <summary>An asset ID from the list, or from an old list, that is on no device. "" when it isn't one.</summary>
+    string UnusedAsset(string v) => _cn.Scalar("""
+        SELECT asset_id FROM asset_id a WHERE a.asset_id = ?1 AND a.pool_order IS NOT NULL AND NOT EXISTS (SELECT 1 FROM tag t WHERE t.asset_id = a.asset_id AND t.ended_at IS NULL)
+        UNION SELECT asset_id FROM old_list_waiting WHERE asset_id = ?1 LIMIT 1
+        """, v) as string ?? "";
+
+    // An ID an old list has on a device nobody has scanned yet is not free, nor is one on hold.
+    const string FreeIdSql = """
+        SELECT a.asset_id, a.pool_order, a.hold FROM asset_id a WHERE a.pool_order IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM tag t WHERE t.asset_id = a.asset_id AND t.ended_at IS NULL)
+          AND NOT EXISTS (SELECT 1 FROM old_list_waiting o WHERE o.asset_id = a.asset_id)
+        """;
+
+    /// <summary>The asset IDs on no device, in order. One on hold is listed, but never used.</summary>
+    public List<FreeId> FreeIds() => [.. _cn.Rows(FreeIdSql + " ORDER BY a.pool_order").Select(r => new FreeId(r[0], long.Parse(r[1]), r[2]))];
+
+    /// <summary>The asset ID the next tagged device gets ("" when there are none), and how many are left.</summary>
+    public (string Next, int Left) NextId()
+    {
+        const string free = FreeIdSql + " AND a.hold IS NULL";
+        return (_cn.Scalar(free + " ORDER BY a.pool_order LIMIT 1") as string ?? "", Convert.ToInt32(_cn.Scalar($"SELECT count(*) FROM ({free})")));
+    }
+
+    /// <summary>The next device to hand out: the first in the list that is in service, here, and nobody's (Get-NextFreeDevice).</summary>
+    public Device? NextFree() => ReadDevices("""
+        WHERE t.id IS NOT NULL AND c.id IS NULL AND d.condition = 'InService' AND d.flag_note IS NULL AND d.is_loaner = 0 AND m.id IS NULL AND cs.device_id IS NULL
+          AND NOT EXISTS (SELECT 1 FROM import_followup f WHERE f.needs_hand_out = 1 AND (f.asset_text = t.asset_id OR f.serial_text = d.serial COLLATE NOCASE))
+        """ + " " + ListOrder + " LIMIT 1") is [var d] ? d : null;
+
+    public IReadOnlyList<string> Buildings() => [.. _cn.Rows("SELECT name FROM building WHERE listed = 1 ORDER BY name").Select(r => r[0])];
+
+    /// <summary>On an old list with a serial and no asset ID, so it may have a label nobody wrote down.</summary>
+    bool WaitingSerial(string serial) => _cn.Scalar("SELECT 1 FROM old_list_waiting WHERE serial = ?1", serial) != null;
+    bool WaitingAsset(string asset) => _cn.Scalar("SELECT 1 FROM old_list_waiting WHERE asset_id = ?1", asset) != null;
+
+    /// <summary>" Last handed out to Jane Doe (100234), checked in 2026-12-10 8:15 AM." or "".</summary>
+    public string LastHolderText(Device d) => LastHandOut(d) is { } h ? $" Last handed out to {h.Name} ({h.Key}){(h.Ended == "" ? "" : $", checked in {Words.LocalTime(h.Ended)}")}." : "";
+
+    (string Key, string Name, string Ended)? LastHandOut(Device d) =>
+        _cn.Rows("SELECT p.external_id, p.name, c.ended_at FROM checkout c JOIN person p ON p.id = c.person_id WHERE c.device_id = ?1 AND c.kind = 'assigned' AND (c.end_reason IS NULL OR c.end_reason <> 'undone') ORDER BY c.started_at DESC, c.id DESC LIMIT 1", d.Id)
+            .Select(r => ((string, string, string)?)(r[0], r[1], r[2])).FirstOrDefault();
+
+    // ------------------------------------------------------------ history
+
+    /// <summary>Everything that happened to a device, the newest first.</summary>
+    public List<TimelineEntry> Timeline(long deviceId, int max = 200) => [.. _cn.Rows("""
+        SELECT e.at, e.operator, e.action, e.note, p.name, p.external_id, json_extract(e.data, '$.AssetID'), json_extract(e.data, '$.detail'),
+          EXISTS (SELECT 1 FROM event u WHERE u.undoes IS NOT NULL AND u.undoes = coalesce(json_extract(e.data, '$.action'), e.id)), json_extract(e.data, '$.Type'), json_extract(e.data, '$.Reason')
+        FROM event e LEFT JOIN person p ON p.id = e.person_id WHERE e.device_id = ?1 ORDER BY e.seq DESC LIMIT ?2
+        """, deviceId, max).Select(r => new TimelineEntry(r[0], r[1], Describe(r[2], r[4] == "" ? "" : r[5].StartsWith("no-id:", StringComparison.Ordinal) ? r[4] : $"{r[4]} ({r[5]})", r[6] != "" ? r[6] : r[7], r[9]), r[2] == "return-reason" && r[10] != "" ? r[10] : r[3], r[8] == "1"))];
+
+    static string Describe(string action, string who, string detail, string type) => action switch
+    {
+        "tag.assigned" => $"Tagged {detail}",
+        "tag.void" => $"Untagged {detail}",
+        "tag.reprint" => "Label printed again",
+        "tag.labelled" => "Label put on",
+        "handout.issued" => $"Handed out to {who}",
+        "handout.returned" => $"Checked in from {who}",
+        "return-reason" => "Why it came back",
+        "condition.spare" => "Back in service",
+        "condition.broken" => "Marked broken",
+        "condition.decommissioned" => "Decommissioned",
+        "condition.notcollected" => "Not collected yet",
+        "condition.inrepair" => "Went for repair",
+        "condition.stolen" => "Reported lost or stolen",
+        "loan.out" => $"Lent to {who}",
+        "loan.back" => $"Loaner back from {who}",
+        "loan.due" => "Loan due date changed",
+        "loaner-pool.added" => "Added to the loaners",
+        "loaner-pool.removed" => "Taken out of the loaners",
+        "missing.missing" => "Marked missing",
+        "missing.found" => "Found",
+        "place" => "Location recorded",
+        "staged" => "Set aside for a school",
+        "type" => $"Type set: {type}",
+        "maintenance" => $"Maintenance: {type}",
+        "maintenance-ticket" => "Maintenance ticket",
+        "undo" => detail == "" ? "Undone" : detail,
+        _ when action.StartsWith("repair.", StringComparison.Ordinal) => $"Repair: {action[7..]}",
+        _ when action.StartsWith("cart.", StringComparison.Ordinal) => action == "cart.in" ? "Put in a cart" : "Taken out of a cart",
+        _ => action,
+    };
+
+    [GeneratedRegex(@"^(?:mailto:)?<?\s*([^@\s<>]+)@([^\s<>]+?)\s*>?$", RegexOptions.IgnoreCase)] private static partial Regex Email();
+    [GeneratedRegex(@"\(([^()\s]+)\)$")] private static partial Regex InBrackets();
+    [GeneratedRegex(@"^(\S+)\s+\D")] private static partial Regex IdFirst();
+    [GeneratedRegex(@"\s+")] private static partial Regex Spaces();
+}

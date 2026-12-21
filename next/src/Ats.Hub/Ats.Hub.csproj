@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <AssemblyName>ats</AssemblyName>
+    <WebDir>$(MSBuildThisFileDirectory)../../web/</WebDir>
+    <StaticWebAssetsEnabled>false</StaticWebAssetsEnabled>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Ats.Core/Ats.Core.csproj" />
+    <EmbeddedResource Include="../../../demo/data/*.csv" LogicalName="demo/%(Filename)%(Extension)" />
+    <WebSource Include="$(WebDir)src/**;$(WebDir)index.html;$(WebDir)package-lock.json;$(WebDir)vite.config.ts;$(WebDir)tsconfig.json" />
+  </ItemGroup>
+  <!-- The screens (next/web), built when they have changed and carried inside the program. -->
+  <Target Name="BuildWeb" BeforeTargets="EmbedWeb" Inputs="@(WebSource)" Outputs="$(WebDir)dist/index.html">
+    <Exec Command="npm ci --no-audit --no-fund" WorkingDirectory="$(WebDir)" Condition="!Exists('$(WebDir)node_modules/.package-lock.json')" />
+    <Exec Command="npm run build" WorkingDirectory="$(WebDir)" />
+    <Touch Files="$(WebDir)dist/index.html" />
+  </Target>
+  <Target Name="EmbedWeb" BeforeTargets="AssignTargetPaths">
+    <ItemGroup>
+      <WebFile Include="$(WebDir)dist/**" />
+      <EmbeddedResource Include="@(WebFile)" LogicalName="web/$([System.String]::Copy('%(RecursiveDir)').Replace('\', '/'))%(Filename)%(Extension)" />
+    </ItemGroup>
+  </Target>
+</Project>

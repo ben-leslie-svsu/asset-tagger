@@ -1,0 +1,115 @@
+import { useEffect, useRef, useState, type RefObject } from 'react';
+import { people, type Everything, type Person, type State } from './api';
+import type { Send } from './App';
+import { useTyping } from './typing';
+
+function prompt(s: State): string {
+  if (s.lock) return 'Scans are locked: choose a button below';
+  if (s.mode === 'Tag') return 'Scan the serial number on the box';
+  if (s.mode === 'CheckIn') return s.options.bulkReturn ? 'Bulk return: scan each device coming back' : s.hold ? `Now scan the student returning ${s.hold.name}` : 'Scan the device, then the student';
+  return s.hold?.kind === 'person' ? `Now scan the device for ${s.hold.name}` : s.hold ? `Now scan the student for ${s.hold.name}` : 'Scan the student card, then the device';
+}
+
+export function ScanBar({ state, all, box, send, blocked }: { state: State; all: Everything; box: RefObject<HTMLInputElement | null>; send: Send; blocked: boolean }) {
+  const [text, setText] = useState('');
+  const [focused, setFocused] = useState(true);
+  const [found, setFound] = useState<Person[]>([]);
+  const [pick, setPick] = useState(-1);
+  const typing = useTyping(all.typedGapMs);
+  const latest = useRef(0);
+
+  // Several people fit: what was typed comes back, to go on with.
+  useEffect(() => { if (state.keepText) setText((t) => t || state.keepText); }, [state.keepText, state.banner.id]);
+
+  // Names to pick from, for somebody typing. A scan is over before this starts.
+  const suggest = state.mode !== 'Tag' && !state.options.bulkReturn && text.trim().length >= 2;
+  useEffect(() => {
+    const n = ++latest.current;
+    setPick(-1);
+    if (!suggest) { setFound([]); return; }
+    const t = setTimeout(() => { people(text).then((p) => { if (n === latest.current) setFound(p); }).catch(() => {}); }, 140);
+    return () => clearTimeout(t);
+  }, [text, suggest]);
+
+  const submit = (value: string, typed: boolean) => {
+    latest.current++;
+    setText(''); setFound([]); typing.reset();
+    if (value.trim()) void send('scan', { text: value, typed });
+  };
+  const choose = (p: Person) => submit(`${p.name} (${p.id})`, true);
+
+  return (
+    <section className={`scan ${focused || blocked ? '' : 'away'}`} aria-label="Scan">
+      <div className="entry">
+        <label htmlFor="scan">{focused || blocked ? prompt(state) : 'Not ready: click the box to scan'}</label>
+        <input
+          id="scan" ref={box} value={text} autoComplete="off" spellCheck={false} disabled={blocked}
+          role="combobox" aria-expanded={found.length > 0} aria-controls="people" aria-activedescendant={pick >= 0 ? `person-${pick}` : undefined}
+          onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+          onChange={(e) => { setText(e.target.value); if (e.target.value === '') typing.reset(); }}
+          onKeyDown={(e) => {
+            typing.key(e);
+            if (e.key === 'Enter') { e.preventDefault(); if (pick >= 0) choose(found[pick]); else submit(e.currentTarget.value, typing.typed()); }
+            else if (e.key === 'Escape') { e.preventDefault(); if (text) { setText(''); typing.reset(); } else void send('cancel'); }
+            else if (e.key === 'ArrowDown' && found.length) { e.preventDefault(); setPick((pick + 1) % found.length); }
+            else if (e.key === 'ArrowUp' && found.length) { e.preventDefault(); setPick((pick <= 0 ? found.length : pick) - 1); }
+          }}
+        />
+        {found.length > 0 && (
+          <ul id="people" role="listbox" aria-label="Students and staff">
+            {found.map((p, i) => (
+              <li key={p.id} id={`person-${i}`} role="option" aria-selected={i === pick} onMouseDown={(e) => { e.preventDefault(); choose(p); }}>
+                <b>{p.name}</b><span className="tag">{p.id}</span><small>{p.info}</small>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      {state.hold && <Hold key={`${state.banner.id}`} hold={state.hold} cancel={() => void send('cancel')} />}
+      <Options state={state} all={all} send={send} />
+    </section>
+  );
+}
+
+function Hold({ hold, cancel }: { hold: NonNullable<State['hold']>; cancel: () => void }) {
+  const [left, setLeft] = useState(hold.seconds);
+  useEffect(() => { const t = setInterval(() => setLeft((s) => Math.max(0, s - 1)), 1000); return () => clearInterval(t); }, []);
+  return (
+    <div className="hold">
+      <span>{hold.kind === 'person' ? 'Waiting for a device' : 'Waiting for a student'}{hold.seconds > 0 && <time className={left <= 15 ? 'short' : ''}>{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</time>}</span>
+      <b>{hold.name}</b><small>{hold.detail}</small>
+      <button onClick={cancel} aria-label={`Stop waiting for ${hold.name}`}>Cancel<kbd>Esc</kbd></button>
+    </div>
+  );
+}
+
+function Options({ state, all, send }: { state: State; all: Everything; send: Send }) {
+  const o = state.options;
+  const set = (name: string, value: string) => void send('option', { name, value });
+  return (
+    <div className="options">
+      {state.mode === 'HandOut' && <Switch text="Bulk swap" hint="Check a student's old device off without asking, and mark it not collected" on={o.bulkSwap} set={(v) => set('bulkSwap', v)} />}
+      {state.mode === 'CheckIn' && <Switch text="Bulk return" hint="Check devices in without scanning the student" on={o.bulkReturn} set={(v) => set('bulkReturn', v)} />}
+      {state.mode === 'Tag' && <Field text="Serial must contain" value={o.serialMustContain} set={(v) => set('serialMustContain', v)} />}
+      {state.mode === 'Tag' && <Choice text="Type" value={o.tagType} from={all.types} set={(v) => set('tagType', v)} />}
+      {state.mode === 'Tag' && all.buildings.length > 0 && <Choice text="School" value={o.tagBuilding} from={['', ...all.buildings]} set={(v) => set('tagBuilding', v)} />}
+      <Field text="Batch / PO" value={o.batch} set={(v) => set('batch', v)} />
+    </div>
+  );
+}
+
+function Switch({ text, hint, on, set }: { text: string; hint: string; on: boolean; set: (v: string) => void }) {
+  return <button className="switch" role="switch" aria-checked={on} title={hint} onClick={() => set(String(!on))}><i />{text}</button>;
+}
+
+/** Saved when you leave the box or press Enter. */
+function Field({ text, value, set }: { text: string; value: string; set: (v: string) => void }) {
+  const [now, setNow] = useState(value);
+  useEffect(() => setNow(value), [value]);
+  const save = () => { if (now !== value) set(now); };
+  return <label className="field">{text}<input value={now} spellCheck={false} autoComplete="off" onChange={(e) => setNow(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); save(); document.getElementById('scan')?.focus(); } else if (e.key === 'Escape') setNow(value); }} /></label>;
+}
+
+function Choice({ text, value, from, set }: { text: string; value: string; from: string[]; set: (v: string) => void }) {
+  return <label className="field">{text}<select value={value} onChange={(e) => { set(e.target.value); document.getElementById('scan')?.focus(); }}>{from.map((f) => <option key={f} value={f}>{f || 'Not set'}</option>)}</select></label>;
+}

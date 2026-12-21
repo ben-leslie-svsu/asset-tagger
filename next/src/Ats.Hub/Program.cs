@@ -1,0 +1,71 @@
+using System.Diagnostics;
+using Ats.Core;
+using Ats.Data.Import;
+using Ats.Hub;
+using Microsoft.Data.Sqlite;
+
+// ats [--db <ats.db>] [--port <n>] [--demo] [--no-browser]
+string? db = null; var port = 5280; var demo = false; var browser = true;
+for (var i = 0; i < args.Length; i++)
+    switch (args[i])
+    {
+        case "--db" when i + 1 < args.Length: db = args[++i]; break;
+        case "--port" when i + 1 < args.Length && ushort.TryParse(args[i + 1], out var n): port = n; i++; break;
+        case "--demo": demo = true; break;
+        case "--no-browser": browser = false; break;
+        default: Console.WriteLine("ats [--db <the database>] [--port <number>] [--demo] [--no-browser]"); return 2;
+    }
+var address = $"http://localhost:{port}/";
+
+// Already running: show it, rather than start a second one on the same records.
+if (await Running(address)) { Console.WriteLine($"ATS is already running at {address}"); if (browser) Open(address); return 0; }
+
+try
+{
+    if (!demo && db == null)
+    {
+        db = Path.Combine(OperatingSystem.IsWindows() ? @"C:\ATS-next" : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "ATS-next"), ImportRun.DatabaseName);
+        if (!File.Exists(db))
+        {
+            Console.WriteLine($"There is no database at {db}. Run ats-import first to make one from the station's records.\n");
+            Console.Write("Type where the database is, or just press Enter to try ATS with made-up records: ");
+            db = Console.ReadLine()?.Trim().Trim('"');
+            demo = string.IsNullOrEmpty(db);
+        }
+    }
+    if (demo) db = Demo.Create(port);
+    if (Directory.Exists(db)) db = Path.Combine(db, ImportRun.DatabaseName);
+    if (!File.Exists(db)) { Console.WriteLine($"There is no database at {db}."); Wait(); return 2; }
+
+    // Two programs on one database would each think they were the only one scanning.
+    using var only = ImportRun.Claim(db);
+    using var station = new Station(db, Environment.MachineName, Environment.UserName);
+    if (!station.Settings.Practice) { Console.WriteLine($"{db} is not a practice database. This version only opens practice ones."); Wait(); return 2; }
+
+    var app = Web.Build(station, port, demo);
+    await app.StartAsync();
+    Console.WriteLine($"ATS (practice{(demo ? ", made-up records" : "")}) is running at {address}\nKeep this window open. Close it to stop ATS.");
+    if (browser) Open(address);
+    await app.WaitForShutdownAsync();
+    return 0;
+}
+catch (Exception e) when (e is IOException or UnauthorizedAccessException or ImportException or InvalidOperationException or SqliteException)
+{
+    Console.WriteLine($"\nATS can't start: {e.Message}");
+    Wait();
+    return 1;
+}
+
+static async Task<bool> Running(string address)
+{
+    try { using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(1) }; return await http.GetStringAsync(address + "api/hello") == "ATS"; }
+    catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { return false; }
+}
+
+static void Open(string address)
+{
+    try { Process.Start(new ProcessStartInfo(address) { UseShellExecute = true }); }
+    catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or PlatformNotSupportedException) { Console.WriteLine($"Open {address} in a browser."); }
+}
+
+static void Wait() { if (Console.IsInputRedirected) return; Console.WriteLine("\nPress Enter to close."); Console.ReadLine(); }

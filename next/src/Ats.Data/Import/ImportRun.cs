@@ -24,6 +24,7 @@ public sealed class ImportRun
         output = Path.TrimEndingDirectorySeparator(Path.GetFullPath(output));
         CheckOutput(source, output);
         Directory.CreateDirectory(output);
+        using var only = Claim(Path.Combine(output, DatabaseName));
 
         var snap = Snapshot.Take(source, Path.Combine(output, "snapshot"));
         snap.Unknown.RemoveAll(u => (leaveOut ?? []).Contains(u, StringComparer.OrdinalIgnoreCase));
@@ -48,6 +49,16 @@ public sealed class ImportRun
         var outcome = problems.Exists(p => p.Severity == Severity.Unknown) ? Outcome.Stopped : cmp.Matches ? Outcome.Match : Outcome.Different;
         var run = new ImportRun { Outcome = outcome, Problems = problems, Checks = cmp.Checks, Report = Describe(source, snap, rec, outcome, problems, cmp) };
         return Finish(output, run, PrivateDetails(cmp));
+    }
+
+    /// <summary>
+    /// Keeps a database to one program for as long as it's held: two scanning at once would each think they were the
+    /// only one, and an import would replace the records underneath ATS.
+    /// </summary>
+    public static IDisposable Claim(string db)
+    {
+        try { return new FileStream(db + ".in-use", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose); }
+        catch (IOException) { throw new ImportException($"{db} is open in ATS or being imported. Close that first, then try again."); }
     }
 
     static void CheckOutput(string source, string output)

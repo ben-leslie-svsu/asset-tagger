@@ -1,0 +1,637 @@
+using System.Text.RegularExpressions;
+
+namespace Ats.Core;
+
+public enum ScanMode { HandOut, CheckIn, Tag }
+
+/// <summary>A button on the banner. Style: main, plain or danger.</summary>
+public sealed record BannerButton(string Text, string Style, Action Run);
+
+/// <summary>What the last scan or button did. Kind: info, ok, warn, error or idle.</summary>
+public sealed record Banner(int Id, string Main, string Sub, string Kind, IReadOnlyList<BannerButton> Buttons);
+
+/// <summary>
+/// A question that has to be answered before anything else. Kind: yesno, reason (pick or type one), or retype.
+/// Then gets the answer; null is No, Cancel or Skip.
+/// </summary>
+public sealed record Ask(int Id, string Kind, string Title, string Text, string Yes, string No, bool Required, IReadOnlyList<string> Suggestions, Action<string?> Then);
+
+public sealed record DupLock(Person Person, Device New, Device Old, TimeSpan Ago, DateTimeOffset Until);
+
+/// <summary>
+/// The scan desk: which mode it is in, who or what it is holding, and what a scan means because of that. The screen
+/// shows what this says and sends back scans, clicks and answers; it decides nothing itself. Follows ATS's
+/// 12-Scanning.ps1, 12b-DupGuard.ps1 and 14-Tagging.ps1, in the same words.
+/// </summary>
+public sealed class Desk
+{
+    readonly Station _st;
+    readonly List<(string Id, string What)> _undo = [];
+    int _next = 1;
+    Person? _expiredPerson; Device? _expiredDevice;
+    DateTimeOffset _heldAt;
+
+    public ScanMode Mode { get; private set; } = ScanMode.HandOut;
+    public Banner Banner { get; private set; } = null!;
+    public Ask? Ask { get; private set; }
+    public DupLock? Lock { get; private set; }
+    public Person? HeldPerson { get; private set; }
+    public Device? HeldDevice { get; private set; }
+    public bool BulkSwap { get; private set; }
+    public bool BulkReturn { get; private set; }
+    public int BulkReturnCount { get; private set; }
+    public string Batch { get; private set; } = "";
+    public string TagType { get; private set; }
+    public string TagBuilding { get; private set; } = "";
+    /// <summary>The row to show in the list.</summary>
+    public string Select { get; private set; } = "";
+    /// <summary>Goes up each time a scan is refused by the lock, so the screen sounds the alarm again.</summary>
+    public int Alarms { get; private set; }
+    /// <summary>What was typed, to put back in the box: it fits several people.</summary>
+    public string KeepText { get; private set; } = "";
+    /// <summary>Scans thrown away because a question was open.</summary>
+    public int Ignored { get; private set; }
+    public string LastUndo => _undo.Count == 0 ? "" : _undo[^1].What;
+    public int SecondsHeldLeft => (HeldPerson != null || HeldDevice != null) && _st.Settings.StudentHoldSeconds > 0
+        ? Math.Max(0, (int)Math.Ceiling((_heldAt.AddSeconds(_st.Settings.StudentHoldSeconds) - _st.Now).TotalSeconds)) : 0;
+    public int LockSecondsLeft => Lock == null ? 0 : Math.Max(0, (int)Math.Ceiling((Lock.Until - _st.Now).TotalSeconds));
+
+    public Desk(Station station)
+    {
+        _st = station;
+        TagType = station.Settings.DefaultDeviceType;
+        ShowMode();
+    }
+
+    // ------------------------------------------------------------ the banner and questions
+
+    void Say(string main, string sub, string kind, params BannerButton[] buttons) => Banner = new(_next++, main, sub.Trim(), kind, buttons);
+
+    void Say(Result r, string before = "", string after = "", params BannerButton[] buttons)
+    {
+        if (r.Undo != "") _undo.Add((r.Undo, r.Main));
+        Say(r.Main, before + r.Sub + after, r.Kind, [.. r.Undo == "" ? [] : new[] { new BannerButton("Undo", "main", () => UndoAction(r.Undo)) }, .. buttons]);
+    }
+
+    void AskFor(string kind, string title, string text, string yes, string no, Action<string?> then, bool required = false, IReadOnlyList<string>? suggestions = null) =>
+        (Ignored, Ask) = (0, new(_next++, kind, title, text, yes, no, required, suggestions ?? [], then));
+
+    void AskYesNo(string title, string text, string yes, Action then, Action no) => AskFor("yesno", title, text, yes, "No", a => { if (a != null) then(); else no(); });
+
+    void AskReason(string title, string text, string button, string[] suggestions, Action<string> then) =>
+        AskFor("reason", title, text, button, "Cancel", a => { if (a != null) Try("NOT CHANGED", () => then(a)); }, true, suggestions);
+
+    /// <summary>Runs a change; when it is refused, says why.</summary>
+    void Try(string title, Action change, string after = "")
+    {
+        try { change(); }
+        catch (RefusedException e) { Say(title, e.Message + after, "error"); }
+    }
+
+    /// <summary>The answer to the question on the screen. An old answer, or an empty one that is required, does nothing.</summary>
+    public void Answer(int id, string? value)
+    {
+        if (Ask is not { } q || q.Id != id) return;
+        value = value?.Trim();
+        if (value == "") { if (q.Required) return; value = null; }
+        Ask = null;
+        q.Then(value);
+    }
+
+    /// <summary>A button on the banner. One from a banner that has gone does nothing.</summary>
+    public void Press(int bannerId, int button)
+    {
+        if (Ask != null || Banner.Id != bannerId || button < 0 || button >= Banner.Buttons.Count) return;
+        if (Lock != null && LockSecondsLeft > 0) return;
+        Banner.Buttons[button].Run();
+    }
+
+    /// <summary>Something broke while saving. Nothing of that action was kept.</summary>
+    public void Failed(string message)
+    {
+        Ask = null; Lock = null; Drop();
+        Say("NOT SAVED", $"{message} That action was not saved. Check the device in the list, then scan again.", "error");
+    }
+
+    // ------------------------------------------------------------ modes and options
+
+    /// <summary>Nothing else can be done while a question or the duplicate lock is waiting.</summary>
+    bool Busy => Ask != null || Lock != null;
+
+    public void SetMode(ScanMode mode)
+    {
+        if (Busy) return;
+        Mode = mode;
+        Drop();
+        ShowMode();
+    }
+
+    void ShowMode()
+    {
+        if (Mode == ScanMode.HandOut)
+            Say("HAND OUT", "Scan a student's card, then the asset tag (or serial) of their device. One device per student."
+                + (BulkSwap ? " Bulk swap is on: a student's old device is checked off them without asking, and marked not collected." : "")
+                + (_st.People.Count == 0 ? " There is no student list yet: import the station's records again." : ""), BulkSwap ? "warn" : "info");
+        else if (Mode == ScanMode.CheckIn && BulkReturn)
+            Say("BULK RETURN", "Scan each device coming back. The student isn't scanned, so nobody checks that it is the right one. Turn it off for normal check-in.", "warn");
+        else if (Mode == ScanMode.CheckIn)
+            Say("CHECK IN", "Scan or type the asset tag (or serial) of the device being returned, then the card, ID or name of the student returning it. It is checked in only if that student has it.", "info");
+        else Say("TAG NEW DEVICES", "Scan the serial number on each box. It gets the next asset ID. No label prints yet: each one is listed as needing a label.", "idle");
+    }
+
+    public void SetBulkSwap(bool on) { if (Busy) return; BulkSwap = on; ShowMode(); }
+    public void SetBulkReturn(bool on) { if (Busy) return; BulkReturn = on; BulkReturnCount = 0; Drop(); ShowMode(); }
+    public void SetBatch(string text) => Batch = Words.Clean(text);
+    public void SetTagType(string type) { if (_st.Settings.DeviceTypes.FirstOrDefault(t => t.Equals(type, StringComparison.OrdinalIgnoreCase)) is { } t) TagType = t; }
+    public void SetTagBuilding(string name) => TagBuilding = _st.Buildings().FirstOrDefault(b => b.Equals(name, StringComparison.OrdinalIgnoreCase)) ?? "";
+
+    public void SetSerialMustContain(string text)
+    {
+        if (Busy) return;
+        var tidy = string.Join(", ", text.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        if (tidy == _st.Settings.SerialMustContain) return;
+        _st.Settings.SerialMustContain = tidy;
+        Say("Ready", tidy == "" ? "Any serial is accepted." : $"Only serials containing {Qualifiers} will be tagged.", "idle");
+    }
+
+    string Qualifiers => string.Join(" or ", _st.Settings.SerialQualifiers.Select(q => $"'{q}'"));
+
+    // ------------------------------------------------------------ who or what is waiting
+
+    void Hold(Person p) { (HeldPerson, HeldDevice, _heldAt) = (p, null, _st.Now); }
+    void Hold(Device d) { (HeldDevice, HeldPerson, _heldAt) = (d, null, _st.Now); }
+    void Drop() { HeldPerson = null; HeldDevice = null; }
+
+    /// <summary>True when the hold had run out: it is dropped, and this scan does nothing, because it may not belong with it.</summary>
+    bool Expired()
+    {
+        if ((HeldPerson == null && HeldDevice == null) || _st.Settings.StudentHoldSeconds <= 0 || (_st.Now - _heldAt).TotalSeconds <= _st.Settings.StudentHoldSeconds) return false;
+        (_expiredPerson, _expiredDevice) = (HeldPerson, HeldDevice);
+        Drop();
+        return true;
+    }
+
+    /// <summary>Esc.</summary>
+    public void Cancel()
+    {
+        if (Lock != null) return;
+        if (Ask is { } q) { Answer(q.Id, null); return; }
+        if (HeldPerson is { } p) { Drop(); Say("HAND OUT", $"No longer holding {p}. Scan the next student's card.", "info"); }
+        else if (HeldDevice is { } d)
+        {
+            Drop();
+            if (Mode == ScanMode.CheckIn) Say("CHECK IN", $"{d.Asset} was not checked in. Scan the next device.", "info");
+            else Say("HAND OUT", $"{d.Asset} was not handed out. Scan the next student's card.", "info");
+        }
+    }
+
+    // ------------------------------------------------------------ undo
+
+    void UndoAction(string id, string why = "")
+    {
+        if (Busy) return;
+        try
+        {
+            var r = _st.Undo(id, why);
+            _undo.RemoveAll(u => u.Id == id);
+            Drop();
+            Say(r);
+        }
+        catch (RefusedException e) { _undo.RemoveAll(u => u.Id == id); Say("CAN'T UNDO", e.Message, "error"); }
+    }
+
+    /// <summary>The newest thing done since the program started that isn't undone yet.</summary>
+    public void UndoLast()
+    {
+        if (Busy) return;
+        if (_undo.Count == 0) Say("NOTHING TO UNDO", "Nothing has been done here since the program was opened.", "warn");
+        else UndoAction(_undo[^1].Id);
+    }
+
+    // ------------------------------------------------------------ a scan
+
+    /// <param name="typed">Keyed in by hand, going by the gaps between the keys.</param>
+    public void Scan(string raw, bool typed)
+    {
+        if (Lock != null) { Alarms++; ShowLock(" A scan was refused."); return; }
+        if (Ask != null) { Ignored++; return; }
+        KeepText = "";
+        var text = Words.Clean(raw);
+        if (text == "") return;
+        if (Mode != ScanMode.Tag)
+        {
+            var who = _st.FindPerson(text) == null ? _st.MatchPeople(text) : [];
+            if (who.Count == 1) text = who[0].Key;
+            else if (who.Count > 1)
+            {
+                KeepText = text;
+                Say("WHICH STUDENT?", $"'{text}' fits {who.Count} people: {string.Join("; ", who.Take(4))}{(who.Count > 4 ? "; ..." : "")}. Keep typing, or pick one from the list under the box.", "warn", ExceptionButtons(text));
+                return;
+            }
+            else if (!text.Any(char.IsAsciiDigit) && text.Length >= 2 && _st.People.Count > 0 && _st.FindPerson(text) == null && _st.Find(text) is { Device: null, UnusedAsset: "" })
+            {
+                var waiting = Mode == ScanMode.CheckIn && HeldDevice != null && !Expired() ? $" {HeldDevice.Asset} is still waiting: use Exception to check it in anyway (it will be flagged red)." : "";
+                Say("NO SUCH STUDENT", $"Nobody on the student or staff list has a name starting '{text}'. Check the spelling, or scan their card. Nothing was done.{waiting}", "error", ExceptionButtons($"'{text}' (not on the list)"));
+                return;
+            }
+        }
+        var value = Words.CleanSerial(text, _st.Settings);
+        if (value == "") return;
+
+        var found = _st.Find(value);
+        if (found.Device is { } d)
+        {
+            Select = "d" + d.Id;
+            if (d.Condition is "Stolen" or "Lost") { ShowStolen(d); return; }
+            var before = d.MissingSince == "" ? "" : _st.MarkFound(d, "scanned");
+            if (before != "") d = _st.GetDevice(d.Id);
+            if (d.Loaner || d.Holder is { Loan: true }) LoanerScan(d); else ModeScan(value, new(d, ""), typed);
+            if (before != "" && Ask == null) Banner = Banner with { Sub = before + Banner.Sub };
+            return;
+        }
+        ModeScan(value, found, typed);
+    }
+
+    void ModeScan(string value, Found found, bool typed)
+    {
+        switch (Mode)
+        {
+            case ScanMode.HandOut: HandOutScan(value, found); break;
+            case ScanMode.CheckIn when BulkReturn: BulkReturnScan(value, found); break;
+            case ScanMode.CheckIn: CheckInScan(value, found); break;
+            default: TagScan(value, found, typed); break;
+        }
+    }
+
+    void ShowStolen(Device d) =>
+        Say($"REPORTED {Station.LostOrStolen(d).ToUpperInvariant()} {d.Asset}", $"{d.Tagged} was reported {Station.LostOrStolen(d)}{(d.ConditionAt == "" ? "" : $" on {Words.LocalTime(d.ConditionAt)}")}{(d.ConditionBy == "" ? "" : $" by {d.ConditionBy}")}.{(d.ConditionNote.Trim() == "" ? "" : $" {d.ConditionNote.Trim().TrimEnd('.')}.")} Keep it aside. Recovered puts it back in service as a spare.", "error",
+            new BannerButton("Recovered...", "main", () => AskCondition(d.Id, "InService")));
+
+    void NotADevice(string value, string tail) => Say("NOT A TAGGED DEVICE", $"'{value}' is not an asset tag or serial of a device in the records. {tail}", "error");
+
+    // ------------------------------------------------------------ hand out
+
+    void HandOutScan(string value, Found found)
+    {
+        if (Expired())
+        {
+            Say("STUDENT HOLD EXPIRED", $"Nothing was done. {_expiredPerson?.ToString() ?? _expiredDevice?.Asset} was waiting for more than {_st.Settings.StudentHoldSeconds} seconds. Scan the student's card again, then the device.", "warn");
+            return;
+        }
+        if (_st.FindPerson(value) is { } p)
+        {
+            // The device was picked with its Hand out button: this is who gets it.
+            if (HeldDevice is { } picked) { Hold(p); GiveScanned(_st.GetDevice(picked.Id)); return; }
+            var owned = _st.DevicesOf(p);
+            var loans = _st.DevicesOf(p, loans: true) is [var l, ..] ? $" They have loaner {l.Asset}, {Words.Due(l.Holder!.Due, _st.Now)}." : "";
+            var info = p.Info == "" ? "" : $" ({p.Info})";
+            Hold(p);
+            if (owned.Count > 0 && !p.Staff)
+            {
+                Select = "d" + owned[0].Id;
+                var names = Station.Names(owned);
+                if (BulkSwap) Say($"STUDENT: {p.Name}", $"{p.Key}{info} has {names}. Scan the new device - {names} is checked off them without asking and marked not collected (bulk swap is on). Esc cancels.", "info");
+                else Say("ALREADY HAS A DEVICE", $"{p}{info} has {names}. To swap it for another device, scan the new one - you'll be asked to check {names} in first. To lend a loaner for the day, scan the loaner. Esc cancels.{loans}", "warn", DeviceButtons(owned[0]));
+                return;
+            }
+            Say($"{(p.Staff ? "STAFF" : "STUDENT")}: {p.Name}", $"Now scan the asset tag (or serial) of the device for {p.Key}{info}.{(owned.Count > 0 ? $" They already have {Station.Names(owned)}." : "")} Scanning a loaner lends it instead. Esc cancels.{loans}", "info");
+            return;
+        }
+        if (found.UnusedAsset != "") { Say("NOT TAGGED YET", $"{found.UnusedAsset} is an asset ID that is not on any device yet. Nothing was done.", "error"); return; }
+        if (found.Device is not { } d)
+        {
+            if (_st.LooksLikeStudent(value)) Say("UNKNOWN STUDENT", $"'{value}' looks like a student ID, but that student is not on the list. Nothing was done.", "error");
+            else NotADevice(value, "Nothing was done. Tag new boxes in Tag new devices first.");
+            return;
+        }
+        if (HeldPerson == null)
+        {
+            Drop();
+            var with = d.Holder != null ? $"It is with {d.Holder}."
+                : d.Condition == "NotCollected" ? $"It is {d.ConditionText}. To give it back to the student it was swapped from, scan their card, then this device."
+                : !d.InService ? $"It is {d.ConditionText} - it can't be handed out."
+                : d.Cart != "" ? $"Nobody has it: it is in {d.Cart}." : d.Returned ? "Nobody has it: it is a spare." : "Nobody has it.";
+            Say("SCAN THE STUDENT FIRST", $"{d.Tagged}. {with} Scan the student's card first, then the device.", "warn", DeviceButtons(d));
+            return;
+        }
+        GiveScanned(d);
+    }
+
+    /// <summary>The held person gets this device. Each question's answer comes back in here with one more thing settled.</summary>
+    void GiveScanned(Device d, bool allowRecent = false, bool swapOk = false, bool takeOk = false, string reason = "")
+    {
+        if (HeldPerson is not { } p) return;
+        d = _st.GetDevice(d.Id);
+        var still = $" Still holding {p}.";
+        if (d.Holder?.PersonId == p.Id) { Drop(); Say("ALREADY HAS IT", $"{p} already has {d.Asset}. Nothing to change.", "warn"); return; }
+        var back = _st.CanHandBack(p, d);
+        if (d.Holder == null && !d.InService && !back) { Say("NOT HANDED OUT", _st.OutOfServiceText(d) + still, "error"); return; }
+        var owned = p.Staff ? [] : _st.DevicesOf(p);
+        var names = Station.Names(owned);
+        if (owned.Count > 0)
+        {
+            if (!allowRecent && !back && _st.RecentHandOut(owned) is { } recent)
+            {
+                Lock = new(p, d, recent.Device, recent.Ago, _st.Now.AddSeconds(Math.Max(0, _st.Settings.DupLockSeconds)));
+                Drop(); Alarms++; ShowLock();
+                return;
+            }
+            if (!swapOk && back)
+            {
+                AskYesNo("Hand back their old device", $"{d.Asset} is {p}'s old device, not collected yet.\n\nThey have {names} now. Check {names} in (it becomes a spare) and give {d.Asset} back to them?", "Yes, give it back",
+                    () => GiveScanned(d, true, true, takeOk, "Handed back their old device"),
+                    () => { Drop(); Say("NOT HANDED BACK", $"{p} keeps {names}. {d.Asset} is still Not collected.", "warn"); });
+                return;
+            }
+            if (!swapOk && !BulkSwap)
+            {
+                AskYesNo("Student already has a device", $"{p} already has {names}.\n\nCheck {names} in (returned and unassigned from them) and hand out {d.Asset} instead?", "Yes, swap it",
+                    () => GiveScanned(d, true, true, takeOk, reason),
+                    () => { Drop(); Say("NOT HANDED OUT", $"{p} keeps {names}. {d.Asset} was not handed out.", "warn"); });
+                return;
+            }
+        }
+        if (d.Holder is { } h && !takeOk)
+        {
+            AskYesNo("Device is checked out", $"{d.Asset} is checked out to {h} since {Words.LocalTime(h.Since).Split(' ')[0]}.\n\nCheck it in from {h.Name} and hand it out to {p}?", "Yes, hand it out",
+                () => GiveScanned(d, true, true, true, reason),
+                () => Say("NOT HANDED OUT", $"{d.Asset} stays with {h}{(owned.Count > 0 ? $", and {p} keeps {names}: nothing was checked in" : "")}. Still holding {p} for their device.", "warn"));
+            return;
+        }
+        if (owned.Count > 0 && !BulkSwap && reason == "")
+        {
+            AskFor("reason", "Why is it being swapped?", $"{names} is coming back from {p} and {d.Asset} goes out in its place.\n\nWhy is {names} being swapped out?", "Swap", "Cancel", why =>
+            {
+                if (why == null) Say("NOT HANDED OUT", $"No reason was given, so nothing was swapped: {p} keeps {names}. Still holding {p} for their device.", "warn");
+                else GiveScanned(d, true, true, takeOk, why);
+            }, true, _st.Settings.CheckInReasons);
+            return;
+        }
+        Try("NOT HANDED OUT", () =>
+        {
+            var r = _st.HandOut(p, d, owned.Count > 0, takeOk, reason, BulkSwap && !back, Batch);
+            Drop();
+            Say(r, after: NextFreeText());
+            if (_st.NextFree() is { } next) Select = "d" + next.Id;
+        }, still);
+    }
+
+    string NextFreeText() => _st.NextFree() is { } n ? $" Next free device: {n.Asset}." : "";
+
+    // ------------------------------------------------------------ the duplicate guard
+
+    void ShowLock(string extra = "")
+    {
+        if (Lock is not { } l) return;
+        var ago = l.Ago.TotalMinutes < 1 ? "less than a minute ago" : $"{(int)l.Ago.TotalMinutes} min ago";
+        Say("DUPLICATE ASSIGNMENT", $"{l.Person} was just given {l.Old.Asset}, {ago}. Scanned twice?{extra} Scans are locked: choose Give {l.New.Asset} instead or Cancel - keep {l.Old.Asset}.", "error",
+            new BannerButton($"Give {l.New.Asset} instead", "plain", () => { Lock = null; Hold(l.Person); GiveScanned(l.New, allowRecent: true); }),
+            new BannerButton($"Cancel - keep {l.Old.Asset}", "main", () => { Lock = null; Say("NOT HANDED OUT", $"{l.Person} keeps {l.Old.Asset}. {l.New.Asset} was not handed out. Scan the next student.", "warn"); }));
+    }
+
+    // ------------------------------------------------------------ check in
+
+    void CheckInScan(string value, Found found)
+    {
+        if (Expired())
+        {
+            Say("CHECK-IN EXPIRED", $"Nothing was checked in. {_expiredDevice?.Asset} waited more than {_st.Settings.StudentHoldSeconds} seconds for the student. Scan the device again, then the student.", "warn");
+            return;
+        }
+        var held = HeldDevice;
+        if (_st.FindPerson(value) is { } p)
+        {
+            if (held == null) Say("SCAN THE DEVICE FIRST", $"Check in starts with the device: scan or type its asset tag or serial, then {p.Name}'s card, ID or name. Nothing was done.", "warn");
+            else ReturnedBy(held, p);
+            return;
+        }
+        if (found.Device is not { } d)
+        {
+            if (held == null) { NotADevice(value, "Nothing was checked in."); return; }
+            var what = _st.LooksLikeStudent(value) ? $"'{value}' looks like a student ID, but that student is not on the list." : $"'{value}' is not somebody on the list or a tagged device.";
+            Say("STUDENT NOT FOUND", $"{what} {held.Asset} was not checked in. Scan the student's card, or use Exception to check it in anyway (it will be flagged red).", "error", ExceptionButtons($"'{value}' (not on the list)"));
+            return;
+        }
+        var dropped = held != null && held.Id != d.Id ? $" {held.Asset} was not checked in." : "";
+        if (d.Holder == null)
+        {
+            Drop();
+            if (d.Condition == "NotCollected") Try("NOT CHANGED", () => Say(_st.SetCondition(d, "InService", "collected at check-in"), after: dropped, buttons: ConditionButtons(d)));
+            else Say("NOT CHECKED OUT", $"{d.Tagged} was not handed out to anyone.{_st.LastHolderText(d)} Nothing changed.{dropped}", "warn", d.InService ? ConditionButtons(d) : DeviceButtons(d));
+            return;
+        }
+        Hold(d);
+        Say($"RETURNING {d.Asset}", $"Serial {d.Serial}. Who is returning it? Scan their card, or type their student ID or name.{dropped} Esc cancels.", "info");
+    }
+
+    /// <summary>The device is checked in only when this is who has it. Otherwise their name stays unsaid.</summary>
+    void ReturnedBy(Device held, Person p)
+    {
+        var d = _st.GetDevice(held.Id);
+        if (d.Holder is not { Loan: false } h) { Drop(); Say("NOT CHECKED OUT", $"{d.Asset} is no longer checked out to anyone. Nothing changed.", "warn"); return; }
+        if (h.PersonId != p.Id)
+        {
+            Say("WRONG STUDENT", $"{d.Asset} is not checked out to {p}. Nothing was checked in. Check the card, or use Exception to check it in anyway (it will be flagged red).", "error", ExceptionButtons(p.ToString()));
+            return;
+        }
+        Try("NOT CHECKED IN", () =>
+        {
+            var r = _st.CheckIn(d, Batch);
+            Drop();
+            Say(r, after: $" Verified: {p} is the {(p.Staff ? "person" : "student")} it was checked out to.", buttons: ConditionButtons(d));
+            if (!_st.Settings.AskCheckInReason) return;
+            AskFor("reason", "Why is it coming back?", $"{d.Asset} is checked in from {p}.\n\nWhy did it come back? Skip if there's no particular reason.", "Save reason", "Skip", why =>
+            {
+                if (why == null) return;
+                _st.SetReturnReason(d, h, why);
+                Banner = Banner with { Id = _next++, Sub = $"{Banner.Sub} Reason: {why}." };
+            }, false, _st.Settings.CheckInReasons);
+        });
+    }
+
+    /// <summary>With a device waiting: check it in anyway, or let it go.</summary>
+    BannerButton[] ExceptionButtons(string by) => Mode != ScanMode.CheckIn || HeldDevice is not { } d ? [] :
+    [
+        new("Exception: check in", "danger", () => Try("NOT CHECKED IN", () => { var r = _st.CheckIn(d, Batch, by); Drop(); Say(r, buttons: ConditionButtons(d)); })),
+        new("Cancel", "plain", Cancel),
+    ];
+
+    void BulkReturnScan(string value, Found found)
+    {
+        if (found.Device is not { } d)
+        {
+            if (_st.FindPerson(value) is { } p) Say("SCAN THE DEVICE", $"Bulk return needs only the device. {p} was not used. Nothing changed.", "warn");
+            else NotADevice(value, "Nothing was checked in.");
+            return;
+        }
+        if (d.Holder is { } h)
+        {
+            if (Words.Parse(h.Since)?.ToLocalTime().Date == _st.Now.ToLocalTime().Date)
+            {
+                Say("HANDED OUT TODAY", $"{d.Tagged} went to {h} today - it looks like a new device, not one coming back. Nothing was checked in. To check it in, turn Bulk return off and scan it with the student.", "error");
+                return;
+            }
+            Try("NOT CHECKED IN", () => { var r = _st.CheckIn(d, "bulk return: student not scanned"); BulkReturnCount++; Say(r, after: $" The student was not scanned (bulk return). Checked in this session: {BulkReturnCount}.", buttons: ConditionButtons(d)); });
+        }
+        else if (d.Condition == "NotCollected")
+            Try("NOT CHANGED", () => { var r = _st.SetCondition(d, "InService", "collected in bulk return"); BulkReturnCount++; Say(r, after: $" Checked in this session: {BulkReturnCount}.", buttons: ConditionButtons(d)); });
+        else if (!d.InService) Say("NOTHING TO CHECK IN", $"{d.Tagged} is {d.ConditionText}. Nothing changed.", "warn", DeviceButtons(d));
+        else Say("ALREADY IN", $"{d.Tagged} {(d.Returned ? "is already a spare" : "was not handed out to anyone")}.{_st.LastHolderText(d)} Nothing changed.", "warn", ConditionButtons(d));
+    }
+
+    // ------------------------------------------------------------ loaners
+
+    /// <summary>A loaner is lent, taken back or shown, whatever the mode.</summary>
+    void LoanerScan(Device d)
+    {
+        if (d.Holder is { Loan: true } l)
+        {
+            if (Mode == ScanMode.CheckIn) { Drop(); Try("LOANER NOT CHANGED", () => Say(_st.LoanBack(d))); return; }
+            var due = Words.Due(l.Due, _st.Now); var late = due.StartsWith("OVERDUE", StringComparison.Ordinal);
+            Say($"{(late ? "OVERDUE LOANER" : "LOANER")} {d.Asset}", $"{d.Tagged} is on loan to {l}, {due}. Check in takes it back.", late ? "error" : "warn", new BannerButton("Check loaner in", "main", () => Try("LOANER NOT CHANGED", () => Say(_st.LoanBack(d)))));
+            return;
+        }
+        // In the loaner pool, but handed out as somebody's own.
+        if (d.Holder != null) { ModeScan(d.Asset, new(d, ""), false); return; }
+        if (Mode == ScanMode.HandOut && HeldPerson is { } p)
+        {
+            if (Expired()) { HandOutScan(d.Asset, new(d, "")); return; }
+            Try("LOANER NOT CHANGED", () => { var r = _st.Lend(p, d, Batch); Drop(); Say(r); }, $" Still holding {p}.");
+            return;
+        }
+        Say($"LOANER {d.Asset}", $"{d.Tagged} is a loaner, in the pool. {(d.InService ? "To lend it, go to Hand out, scan the student, then this loaner. The student keeps their own device." : $"It is {d.ConditionText}, so it can't be lent.")}", "info");
+    }
+
+    // ------------------------------------------------------------ tag
+
+    void TagScan(string value, Found found, bool typed)
+    {
+        // A printed asset tag first: an ID such as 33917 looks like a serial, and would be tagged as a new device.
+        if (found.Device is { } d)
+        {
+            var with = d.Holder == null ? "" : $" It is with {d.Holder}.";
+            if (value.Equals(d.Serial, StringComparison.OrdinalIgnoreCase)) Say("ALREADY TAGGED", $"{d.Serial} is already assigned to {d.Asset}.{with} It is selected in the list.", "warn", DeviceButtons(d));
+            else Say("ASSET TAG SCANNED", $"{d.Asset} is the asset tag on serial {d.Serial}.{with} It is selected in the list.", "warn", DeviceButtons(d));
+            return;
+        }
+        if (found.UnusedAsset != "")
+        {
+            Say("ASSET TAG, NOT A SERIAL", $"{found.UnusedAsset} is an asset ID from your list that is not on any device yet. Scan the serial number on the device or its box. No ID was used.", "error");
+            return;
+        }
+        if (_st.FindPerson(value) is { } p) { Say("STUDENT CARD", $"That is {p}'s card. Nothing was done. To give them a device, click Hand out first.", "warn"); return; }
+        var must = _st.Settings.SerialQualifiers;
+        var fits = must.Length == 0 || must.Any(q => value.Contains(q, StringComparison.OrdinalIgnoreCase));
+        if (_st.LooksLikeStudent(value) && !(must.Length > 0 && fits))
+        {
+            Say("UNKNOWN STUDENT", $"Scanned '{value}' - it looks like a student ID, but that student is not on the list. Nothing was done. If this really is a device's serial, type a few of its characters into Serial must contain.", "error");
+            return;
+        }
+        if (!Regex.IsMatch(value, _st.Settings.SerialPattern))
+        {
+            Say("NOT A SERIAL NUMBER", $"Scanned '{value}' - it does not match the expected serial format. You may have hit the UPC or part-number barcode. No ID was used.", "error");
+            return;
+        }
+        if (!fits)
+        {
+            Say("WRONG BARCODE", $"Scanned '{value}' - it does not contain {Qualifiers}, which every serial in this batch has. No ID was used. Find the S/N barcode and scan that one.", "error");
+            return;
+        }
+        if (typed && _st.Settings.ConfirmTypedSerials)
+        {
+            AskFor("retype", "Confirm a typed serial", "This serial number was typed, not scanned. Type it again, reading it from the device or box - not from the screen. Watch for O and 0, I and 1, S and 5, B and 8.", "Confirm", "Cancel", again =>
+            {
+                if (again != null && Words.CleanSerial(again, _st.Settings).Equals(value, StringComparison.OrdinalIgnoreCase)) TagNow(value);
+                else Say("NOT CONFIRMED", $"{value} was typed, and the second entry did not match. No ID was used. Scan the barcode if you can.", "warn");
+            });
+            return;
+        }
+        TagNow(value);
+    }
+
+    void TagNow(string serial) => Try("NOT TAGGED", () =>
+    {
+        var r = _st.Tag(serial, TagType, TagBuilding, Batch);
+        Say(r);
+        if (_st.Find(serial).Device is { } d) Select = "d" + d.Id;
+    }, " Nothing was changed.");
+
+    // ------------------------------------------------------------ one device's buttons
+
+    BannerButton[] DeviceButtons(Device d) => [.. DeviceActions(d).Where(a => a.Main).Select(a => new BannerButton(a.Text, "main", () => Do(d.Id, a.Name)))];
+
+    /// <summary>After a check-in: it came in as a spare; these mark it otherwise.</summary>
+    BannerButton[] ConditionButtons(Device d) =>
+        [new("Broken...", "plain", () => AskCondition(d.Id, "Broken")), new("Decommission...", "plain", () => AskCondition(d.Id, "Decommissioned"))];
+
+    /// <summary>What can be done with a device now, for its panel and the banner.</summary>
+    public static IReadOnlyList<(string Name, string Text, bool Main)> DeviceActions(Device d)
+    {
+        var list = new List<(string, string, bool)>();
+        if (d.Asset == "") return list;
+        if (d.Holder is { Loan: true }) list.Add(("loanback", "Check loaner in", true));
+        else if (d.Holder != null) list.Add(("checkin", "Check in...", true));
+        else if (d.Condition == "NotCollected") list.Add(("service", "Collected...", true));
+        else if (d.Condition is "Stolen" or "Lost") list.Add(("service", "Recovered...", true));
+        else if (!d.InService) list.Add(("service", "Back in service...", true));
+        else
+        {
+            if (!d.Loaner) list.Add(("handout", "Hand out...", true));
+            list.Add(("broken", "Broken...", false));
+            list.Add(("decommission", "Decommission...", false));
+        }
+        if (d.LabelNeeded) list.Add(("labelled", "It has a label now", false));
+        if (d.Holder is not { Loan: true }) list.Add(("untag", "Untag...", false));
+        return list;
+    }
+
+    /// <summary>A button on a device's panel.</summary>
+    public void Do(long deviceId, string action)
+    {
+        if (Busy) return;
+        var d = _st.GetDevice(deviceId);
+        if (!DeviceActions(d).Any(a => a.Name == action)) return;
+        Select = "d" + d.Id;
+        switch (action)
+        {
+            case "handout":
+                // Somebody is waiting for a device already: this one is for them.
+                if (Mode == ScanMode.HandOut && HeldPerson != null) { HandOutScan(d.Asset, new(d, "")); break; }
+                SetMode(ScanMode.HandOut); Hold(d);
+                Say($"HANDING OUT {d.Asset}", $"{d.Tagged}. Who is it for? Scan their card, or type their student ID or name. Esc cancels.", "info");
+                break;
+            // The student is still verified, as for a scan.
+            case "checkin":
+                if (BulkReturn) BulkReturn = false;
+                SetMode(ScanMode.CheckIn); Hold(d);
+                Say($"RETURNING {d.Asset}", $"Serial {d.Serial}. Who is returning it? Scan their card, or type their student ID or name. Esc cancels.", "info");
+                break;
+            case "loanback": Try("LOANER NOT CHANGED", () => Say(_st.LoanBack(d))); break;
+            case "service": AskCondition(d.Id, "InService"); break;
+            case "broken": AskCondition(d.Id, "Broken"); break;
+            case "decommission": AskCondition(d.Id, "Decommissioned"); break;
+            case "labelled": Try("NOT CHANGED", () => Say(_st.LabelDone(d))); break;
+            case "untag":
+                AskReason("Untag this device?", $"Take {d.Asset} off serial {d.Serial}? The asset ID goes back on the list and the serial can be tagged again.{(d.Holder == null ? "" : $"\n\nIt is handed out to {d.Holder}: it will be checked in.")}", "Untag",
+                    ["Wrong serial scanned", "Tagged by mistake", "Label destroyed"], why => Say(_st.Untag(d, why)));
+                break;
+        }
+    }
+
+    void AskCondition(long id, string condition)
+    {
+        var d = _st.GetDevice(id);
+        var back = condition == "InService";
+        var (title, text, button, ideas) = condition switch
+        {
+            "Broken" => ("Mark as broken", $"Mark {d.Tagged} as broken?\n\nIt stays in the list but can't be handed out until you put it back in service.", "Mark broken",
+                new[] { "Cracked screen", "Will not power on", "Will not charge", "Keyboard or trackpad", "Hinge or case damage", "Water damage" }),
+            "Decommissioned" => ("Decommission", $"Decommission {d.Tagged}?\n\nIt will never be handed out again. Its records are kept.", "Decommission",
+                ["Beyond repair", "End of life", "Lost", "Stolen", "Kept for parts", "Sent for recycling"]),
+            _ when d.Condition == "NotCollected" => ("Collected", $"Mark {d.Tagged} as collected? It becomes a spare.\n\nIt is marked {d.ConditionText}.\n\nTo collect many at once, use Bulk return and scan them.", "Collected", ["Collected", "Found", "Returned to the office"]),
+            _ when d.Condition is "Stolen" or "Lost" => ("Recovered", $"Put {d.Tagged} back in service as a spare?\n\nIt is marked {d.ConditionText}.", "Recovered", ["Recovered", "Found", "Marked by mistake"]),
+            _ => ("Back in service", $"Put {d.Tagged} back in service as a spare?\n\nIt is marked {d.ConditionText}.", "Back in service", ["Repaired", "Marked by mistake", "Found"]),
+        };
+        AskReason(title, text, button, ideas, why => Say(_st.SetCondition(d, back ? "InService" : condition, why)));
+    }
+}

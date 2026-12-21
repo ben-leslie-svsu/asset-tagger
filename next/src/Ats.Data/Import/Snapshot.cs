@@ -9,6 +9,14 @@ public sealed class ImportException(string message) : Exception(message);
 /// <summary>The few settings that change how the station reads its records.</summary>
 public sealed record LegacyConfig(string AssetIdColumn = "AssetID", string DefaultDeviceType = "Chromebook")
 {
+    /// <summary>The scanning settings that carry over, by name. Lists are kept as JSON.</summary>
+    static readonly string[] Carried =
+    [
+        "SerialPattern", "StripPrefixes", "SerialMustContain", "LowStockWarning", "StudentHoldSeconds", "TypedKeyGapMs", "ConfirmTypedSerials",
+        "DupWindowMinutes", "DupLockSeconds", "DupAlarmVolume", "StudentEmailDomain", "AskCheckInReason", "CheckInReasons", "DeviceTypes",
+    ];
+    public IReadOnlyDictionary<string, string> Station { get; private init; } = new Dictionary<string, string>();
+
     public static LegacyConfig Read(string path)
     {
         if (!File.Exists(path)) return new();
@@ -17,7 +25,11 @@ public sealed record LegacyConfig(string AssetIdColumn = "AssetID", string Defau
             using var doc = JsonDocument.Parse(File.ReadAllText(path));
             string Get(string name, string fallback) =>
                 doc.RootElement.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String && v.GetString()!.Trim() is { Length: > 0 } s ? s : fallback;
-            return new(Get("AssetIdColumn", "AssetID"), Get("DefaultDeviceType", "Chromebook"));
+            var station = new Dictionary<string, string>();
+            foreach (var k in Carried)
+                if (doc.RootElement.TryGetProperty(k, out var v) && v.ValueKind != JsonValueKind.Null)
+                    station[k] = v.ValueKind == JsonValueKind.String ? v.GetString()! : v.GetRawText();
+            return new(Get("AssetIdColumn", "AssetID"), Get("DefaultDeviceType", "Chromebook")) { Station = station };
         }
         catch (JsonException) { throw new ImportException($"{path} can't be read as settings (JSON)."); }
     }
