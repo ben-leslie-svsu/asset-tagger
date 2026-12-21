@@ -146,6 +146,27 @@ if ($free.Count) {
     Invoke-Scan $L
     Invoke-Scan $L; Clear-PendingStudent
     XCheck '  Esc cancels a loaner scanned first' (-not $script:OfficeLoanerFirst -and -not (Get-DeviceLoan $L))
+    # A spare (not a loaner) lent once from the main window, with a reason.
+    $gc = ${function:Get-GoogleCopyBySerial}
+    ${function:Get-GoogleCopyBySerial} = { param($s) $true }
+    $sp = @($script:AssignedById.Keys | Where-Object { -not (Test-LoanerDevice $_) -and -not (Test-OneTimeLoaner $_) } | Sort-Object | Select-Object -First 1)
+    if ($sp.Count) {
+        $sp = [string]$sp[0]
+        Invoke-Scan $A; Invoke-Scan $sp
+        $act = @($script:BannerActions | Where-Object { $_.Kind -eq 'officeonce' })
+        XCheck 'one-time: student then a spare offers Lend once, nothing lent yet' ($act.Count -and -not (Get-DeviceLoan $sp) -and -not (Get-OpenRepair $sp)) (Main)
+        $script:DialogAnswers.Enqueue('test lend once')
+        Invoke-LoanerBannerAction @{ Kind = 'officeonce'; AssetId = $sp }
+        XCheck '  Lend once holds it and asks for their device' ($script:OfficeLoanHold -and $script:OfficeLoanHold.OneTime -and $script:OfficeLoanHold.Loaner -eq $sp) (Main)
+        Invoke-LoanerBannerAction @{ Kind = 'officeskip'; AssetId = $sp }
+        $l = Get-DeviceLoan $sp
+        XCheck '  Skip lends it, marked one-time, the pool unchanged' ($l -and (Test-OneTimeLoan $l) -and -not (Test-LoanerDevice $sp) -and @(Get-LoanerRows | Where-Object { $_.AssetId -eq $sp -and $_.OneTime }).Count) "$(Main) $($lblStatusSub.Text)"
+        Invoke-Scan $sp
+        XCheck '  scanned alone it comes back, not sent for repair' (-not (Get-DeviceLoan $sp) -and -not (Get-OpenRepair $sp) -and (Main) -like 'LOANER BACK*') (Main)
+        $script:DialogAnswers.Clear()
+    } else { XCheck 'one-time: a spare to test with (none)' $true }
+    ${function:Get-GoogleCopyBySerial} = $gc
+    Clear-PendingStudent
     # The Loaners button and the banner's Loaners...: the main list, no window.
     $script:LoanerWindowOpened = $false
     function Show-LoanerWindow { $script:LoanerWindowOpened = $true }

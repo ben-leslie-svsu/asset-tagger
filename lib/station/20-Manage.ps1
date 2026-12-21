@@ -1858,6 +1858,8 @@ function Get-DeviceStatusChoices([string]$AssetId) {
 function Get-DeviceLoanerChoice([string]$AssetId) {
     # The loaner line of Status... (43-Loaners.ps1).
     if (-not ${function:Test-LoanerDevice}) { return @() }
+    # Only IT's station adds and removes loaners.
+    if (${function:Test-OfficeMode} -and (Test-OfficeMode)) { return @() }
     if (Test-LoanerDevice $AssetId) {
         $l = Get-DeviceLoan $AssetId
         return @{ Key = 'NotLoaner'; Text = $(if ($l) { 'Take out of the loaner pool (check the loaner in first)' } else { 'Take out of the loaner pool' }); Enabled = (-not $l) }

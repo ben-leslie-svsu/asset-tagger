@@ -196,7 +196,7 @@ function Show-OfficeMissing {
     Set-Status 'MISSING DEVICES' "$(if ($n) { "$n device$(if ($n -ne 1) { 's' }) marked missing (misplaced), shown below." } else { 'No device is marked missing.' }) Scan one that turns up to mark it found. Click Loaners to go back to the loaners." 'info'
 }
 
-function Start-OfficeLoanHold([string]$AssetId, [string]$StudentId, $Due = $null) {
+function Start-OfficeLoanHold([string]$AssetId, [string]$StudentId, $Due = $null, [switch]$OneTime, [string]$OnceWhy = '') {
     $s = Find-Student $StudentId
     $why = ''
     if (-not $s) { $why = "'$StudentId' is not a student in the roster." }
@@ -204,7 +204,7 @@ function Start-OfficeLoanHold([string]$AssetId, [string]$StudentId, $Due = $null
     elseif (Get-DeviceCondition $AssetId) { $why = "$AssetId is $(Format-DeviceCondition (Get-DeviceCondition $AssetId)): it can't be lent." }
     Clear-PendingStudent
     if ($why) { Set-Status 'LOANER NOT LENT' $why 'error'; return }
-    $script:OfficeLoanHold = @{ Loaner = $AssetId; StudentId = $s.Id; Name = $s.Name; At = Get-Date; Due = $Due }
+    $script:OfficeLoanHold = @{ Loaner = $AssetId; StudentId = $s.Id; Name = $s.Name; At = Get-Date; Due = $Due; OneTime = [bool]$OneTime; Why = "$OnceWhy".Trim() }
     $own = @(Get-StudentDevices $s.Id)
     $hint = if ($own.Count) { " (theirs: $($own -join ', '))" } else { '' }
     Set-Status "LOANER $AssetId FOR $($s.Name)" "Now scan $($s.Name)'s device that needs repair$hint - it is marked In repair. No device with them (lost, at home)? Click Skip (no device). Esc cancels." 'info'
@@ -225,7 +225,7 @@ function Complete-OfficeLoan {
         # the student). No device turned in: due in 3 days. A due date picked
         # in the Loaners window wins.
         $due = if ($null -ne $h.Due) { $h.Due } elseif ($RepairId) { $null } else { (Get-Date).AddDays(3) }
-        $r = Invoke-Lend -AssetId $h.Loaner -StudentId $h.StudentId -Note $note -Due $due
+        $r = Invoke-Lend -AssetId $h.Loaner -StudentId $h.StudentId -Note $note -Due $due -OneTime:([bool]$h.OneTime) -Why "$($h.Why)"
         $pre = if ($RepairId) { "$RepairId is In repair. " } else { 'No device turned in (noted on the loan). ' }
         Set-Status $r.Main "$pre$($r.Sub)" $r.Kind
     } catch { Set-Status 'LOANER NOT LENT' "$($_.Exception.Message)" 'error' }
@@ -257,6 +257,13 @@ function Invoke-OfficeDeviceScan([string]$Value) {
     if ($sid -and $held -and $held -ne $sid) {
         Set-Status 'NOT THEIR DEVICE' "$a is handed out to someone else, not the student you scanned. Nothing was done. Scan the student's own device, or a loaner." 'warn'
         if (${function:Clear-PendingStudent}) { Clear-PendingStudent }
+        return $true
+    }
+    # A student held and a spare scanned (not a loaner, nobody's device): it
+    # can be lent this once, with a reason. The student stays held.
+    if ($sid -and -not $held -and -not (Get-OpenRepair $a) -and ${function:Test-OneTimeLoaner} -and -not (Test-LoanerDevice $a) -and -not (Test-OneTimeLoaner $a)) {
+        Set-Status "$a IS NOT A LOANER" "$a is a spare, not in the loaner pool. To lend it to this student once anyway, click Lend once... and type why (IT sees it marked one-time). Or scan a loaner. Esc cancels." 'warn'
+        Set-BannerActions @(@{ Text = 'Lend once...'; Kind = 'officeonce'; AssetId = $a })
         return $true
     }
     # Repaired and kept for its student (IT's Back from repair > Hold): handed

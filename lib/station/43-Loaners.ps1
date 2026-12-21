@@ -49,6 +49,27 @@ function ConvertFrom-LoanerUtc([string]$Utc) {
     return $null
 }
 
+# A one-time loan's note starts with this (Invoke-Lend -OneTime).
+$script:OneTimeLoanTag = 'One-time loaner:'
+
+function Test-OneTimeLoan($Loan) { return [bool]($Loan -and "$($Loan.Note)".StartsWith($script:OneTimeLoanTag)) }
+
+function Test-OneTimeLoaner([string]$AssetId) {
+    # Why this device can't be lent once ('' when it can): a spare nobody has,
+    # in service, not in a cart, not on loan - and in the office, one of the
+    # office school's Chromebooks.
+    $a = "$AssetId".Trim()
+    if (-not $script:AssignedById.ContainsKey($a)) { return "$a is not on a tagged device." }
+    if ($script:IssuedByAsset.ContainsKey($a)) { $h = $script:IssuedByAsset[$a]; return "$a is $($h.Name)'s device ($($h.StudentId)). Only a spare can be lent." }
+    if ($script:CartByAsset -and $script:CartByAsset.ContainsKey($a)) { return "$a is in a cart. Only a spare can be lent." }
+    $l = Get-DeviceLoan $a
+    if ($l) { return "$a is already on loan to $($l.Name) ($($l.StudentId))." }
+    $c = Get-DeviceCondition $a
+    if ($c) { return "$a is $((Format-DeviceCondition $c)): it can't be lent." }
+    if (${function:Test-OfficeMode} -and (Test-OfficeMode) -and ${function:Get-GoogleCopyBySerial} -and -not (Get-GoogleCopyBySerial ([string]$script:AssignedById[$a]))) { return "$a is not one of this school's Chromebooks." }
+    return ''
+}
+
 function Test-LoanerDevice([string]$AssetId) {
     # In the loaner pool - tied to the serial, so a reused asset ID doesn't carry it.
     $a = "$AssetId".Trim()
@@ -170,9 +191,18 @@ function Remove-LoanerFromPool {
 
 function Invoke-Lend {
     # Lends a loaner to a student until -Due (local). No -Due: open-ended (no due date).
-    param([string]$AssetId, [string]$StudentId, $Due = $null, [string]$Note = '')
+    # -OneTime (front office): lend a device that isn't in the pool, this once,
+    # with a reason (-Why). The pool doesn't change; the loan is marked one-time.
+    param([string]$AssetId, [string]$StudentId, $Due = $null, [string]$Note = '', [switch]$OneTime, [string]$Why = '')
     $a = "$AssetId".Trim()
-    if (-not (Test-LoanerDevice $a)) { throw "$a is not a loaner. Make it one first (Manage > Device > Status..., or the Loaners window)." }
+    if ($OneTime -and -not (Test-LoanerDevice $a)) {
+        $why = "$Why".Trim()
+        if (-not $why) { throw 'Type why this device is lent once (it is not in the loaner pool).' }
+        $ok = Test-OneTimeLoaner $a
+        if ($ok) { throw $ok }
+        $Note = (@("$($script:OneTimeLoanTag) $why", "$Note".Trim()) | Where-Object { $_ }) -join '; '
+    }
+    elseif (-not (Test-LoanerDevice $a)) { throw "$a is not a loaner. Make it one first (Manage > Device > Status..., or the Loaners window)." }
     $l = Get-DeviceLoan $a
     if ($l) { throw "$a is already on loan to $($l.Name) ($($l.StudentId)), $(Format-LoanDue $l). Check it in first." }
     $c = Get-DeviceCondition $a
@@ -193,12 +223,13 @@ function Invoke-Lend {
     if (-not (Test-Path -LiteralPath $script:LoansPath)) { Set-Content -LiteralPath $script:LoansPath -Value 'LoanId,Event,AssetID,Serial,StudentID,StudentName,DueUtc,TimestampUtc,Operator,Notes' -Encoding UTF8 }
     Add-LogLines $script:LoansPath @(((@($id, 'Out', $a, $sn, $s.Id, $s.Name, $dueUtc, $now, $script:OperatorName, "$Note".Trim()) | ForEach-Object { ConvertTo-CsvField "$_" }) -join ','))
     $loan = @{ LoanId = $id; AssetId = $a; Serial = $sn; StudentId = $s.Id; Name = $s.Name; DueUtc = $dueUtc; At = $now; Note = "$Note".Trim(); By = $script:OperatorName; DueBy = '' }
+    $once = if (Test-OneTimeLoan $loan) { ' One-time loaner (not in the pool).' } else { '' }
     $script:LoanByAsset[$a] = $loan
     Update-LoanerViews $a
     $own = @(Get-StudentDevices $s.Id)
     $keeps = if ($own.Count) { " They keep their own $($own -join ', ')." } else { '' }
     if (${function:Request-SolarWindsSync}) { $keeps += (Request-SolarWindsSync @($a)) }
-    return @{ Main = "LOANED $a"; Sub = "$a (serial $sn) is lent to $(Format-Student $s), $(Format-LoanDue $loan).$keeps"; Kind = 'ok'; Loan = $loan }
+    return @{ Main = "LOANED $a"; Sub = "$a (serial $sn) is lent to $(Format-Student $s), $(Format-LoanDue $loan).$once$keeps"; Kind = 'ok'; Loan = $loan }
 }
 
 function Set-LoanDue {
@@ -230,21 +261,24 @@ function Invoke-LoanReturn {
     $script:LoanByAsset.Remove($a) | Out-Null
     Update-LoanerViews $a
     if (${function:Request-SolarWindsSync}) { $lateText += (Request-SolarWindsSync @($a)) }
-    return @{ Main = "LOANER BACK $a"; Sub = "$a (serial $sn) is back from $($l.Name) ($($l.StudentId)) and in the loaner pool again.$lateText"; Kind = $(if ($late) { 'warn' } else { 'ok' }); Late = $late }
+    $where = if (Test-LoanerDevice $a) { 'and in the loaner pool again' } else { '(it was a one-time loaner, not in the pool)' }
+    return @{ Main = "LOANER BACK $a"; Sub = "$a (serial $sn) is back from $($l.Name) ($($l.StudentId)) $where.$lateText"; Kind = $(if ($late) { 'warn' } else { 'ok' }); Late = $late }
 }
 
 function Get-LoanerRows {
     # One row per loaner: @{ AssetId; Serial; School; State; StudentId; Name; Out; Due; Overdue; Loan }.
     $now = Get-Date
-    $out = @(foreach ($a in @($script:LoanerPool.Keys)) {
-        if (-not (Test-LoanerDevice $a)) { continue }
+    $once = @(@($script:LoanByAsset.Keys) | Where-Object { -not (Test-LoanerDevice $_) })
+    $out = @(foreach ($a in (@($script:LoanerPool.Keys) + $once)) {
+        if (-not (Test-LoanerDevice $a) -and $a -notin $once) { continue }
         $l = Get-DeviceLoan $a
         $c = Get-DeviceCondition $a
         $over = Test-LoanOverdue $l $now
         $state = if ($l -and $over) { 'Overdue' } elseif ($l) { 'On loan' } elseif ($c) { Get-ConditionLabel $c.Status } else { 'In' }
         @{ AssetId = $a; Serial = [string]$script:AssignedById[$a]; School = (Get-LoanerSchool $a); State = $state
            StudentId = $(if ($l) { $l.StudentId } else { '' }); Name = $(if ($l) { $l.Name } else { '' })
-           Out = $(if ($l) { Format-LocalTime $l.At } else { '' }); Due = $(if ($l) { Format-LoanDue $l $now } else { '' }); Overdue = $over; Loan = $l }
+           Out = $(if ($l) { Format-LocalTime $l.At } else { '' }); Due = $(if ($l) { Format-LoanDue $l $now } else { '' }); Overdue = $over; Loan = $l
+           OneTime = [bool]($l -and (Test-OneTimeLoan $l)) }
     })
     $rank = @{ Overdue = 0; 'On loan' = 1; In = 2 }
     return @($out | Sort-Object @{ Expression = { if ($rank.ContainsKey($_.State)) { $rank[$_.State] } else { 3 } } }, @{ Expression = { $_.School } }, @{ Expression = { $_.AssetId } })
@@ -286,7 +320,8 @@ function Test-LoanerScan([string]$Value) {
     # mode. Hand out with a student held lends it; Check in takes it back;
     # otherwise the banner says where it is. $true when it was a loaner.
     $d = Resolve-Device $Value
-    if ($d.State -ne 'tagged' -or -not (Test-LoanerDevice $d.AssetId)) { return $false }
+    # A one-time loan (not in the pool) is handled here too, so it comes back.
+    if ($d.State -ne 'tagged' -or -not ((Test-LoanerDevice $d.AssetId) -or (Get-DeviceLoan $d.AssetId))) { return $false }
     $a = $d.AssetId
     if (${function:Select-DeviceRow}) { try { Select-DeviceRow $a } catch { } }
     $l = Get-DeviceLoan $a
@@ -346,6 +381,17 @@ function Invoke-LoanerBannerAction($Action) {
         }
         'loaners' { if ((Test-OfficeMode)) { Show-OfficeLoaners } else { $null = Show-LoanerWindow -Owner $form } }
         'officeskip' { if (${function:Complete-OfficeLoan}) { Complete-OfficeLoan -NoDevice } }
+        'officeonce' {
+            # Front office: lend a spare once (Invoke-OfficeDeviceScan offers it).
+            $a = [string]$Action.AssetId
+            $s = if ($script:PendingStudent) { Get-PendingStudent } else { $null }
+            if (-not $s) { Set-Status 'LOANER NOT LENT' 'Scan the student first, then the device.' 'warn'; return }
+            $no = Test-OneTimeLoaner $a
+            if ($no) { Set-Status 'LOANER NOT LENT' $no 'error'; return }
+            $why = Read-Reason -Owner $form -Title 'Lend once' -Message "$a is not in the loaner pool. Lend it to $(Format-Student $s) this once? IT sees the loan marked one-time." -Button 'Lend once' -Prompt 'Why lend it once (required)'
+            if (-not $why) { Set-Status 'NOT LENT' "$a was not lent. Scan a loaner, or Esc to cancel." 'info'; return }
+            Start-OfficeLoanHold -AssetId $a -StudentId ([string]$s.Id) -OneTime -OnceWhy $why
+        }
     }
 }
 
@@ -417,6 +463,13 @@ function Show-LoanerWindow {
     # waits for the student's broken device (In repair) or Skip.
     $u.Office = [bool](${function:Test-OfficeMode} -and (Test-OfficeMode))
     if ($u.Office) { foreach ($c in @($dlg.Controls)) { if ($c -in $u.Pool, $u.Add, $u.Remove -or ($c -is [System.Windows.Forms.Label] -and $c.Text -eq 'Pool:')) { $c.Visible = $false } } }
+    # Office: a device that isn't a loaner can be lent once, with a reason.
+    $u.OnceLabel = Add-DialogControl $dlg 'Label' 'lblLoanOnce' 'Why lend it once:' 12 152 110 20
+    $u.OnceWhy = Add-DialogControl $dlg 'TextBox' 'txtLoanOnceWhy' '' 124 148 240 24
+    $u.Once = Add-DialogControl $dlg 'Button' 'btnLoanOnce' 'Lend once' 370 146 90 28
+    foreach ($c in @($u.OnceLabel, $u.OnceWhy, $u.Once)) { $c.Visible = $false }
+    $u.OnceAsset = ''
+    $u.ShowOnce = { param($u, [string]$AssetId) $u.OnceAsset = $AssetId; foreach ($c in @($u.OnceLabel, $u.OnceWhy, $u.Once)) { $c.Visible = [bool]$AssetId }; if (-not $AssetId) { $u.OnceWhy.Clear() } }
     $u.Close = Add-DialogControl $dlg 'Button' 'btnLoanClose' 'Close' 868 580 100 30
     $u.Close.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
     $dlg.CancelButton = $u.Close
@@ -447,7 +500,8 @@ function Show-LoanerWindow {
         foreach ($r in $u.Rows) {
             $it = New-Object System.Windows.Forms.ListViewItem([string]$r.AssetId)
             $who = if ($r.StudentId) { "$($r.Name) ($($r.StudentId))" } else { '' }
-            foreach ($v in @($r.Serial, $r.School, $r.State, $who, $r.Out, $r.Due)) { [void]$it.SubItems.Add([string]$v) }
+            $st = if ($r.OneTime) { "$($r.State), one-time" } else { $r.State }
+            foreach ($v in @($r.Serial, $r.School, $st, $who, $r.Out, $r.Due)) { [void]$it.SubItems.Add([string]$v) }
             $it.Tag = $r
             if ($r.Overdue) { $it.ForeColor = [System.Drawing.Color]::Firebrick }
             elseif ($r.State -notin 'In', 'On loan') { $it.ForeColor = [System.Drawing.Color]::Gray }
@@ -482,7 +536,17 @@ function Show-LoanerWindow {
             $u.Skip.Visible = [bool]$script:OfficeLoanHold
             & $u.Refresh $u; return
         }
-        if (-not (Test-LoanerDevice $d.AssetId)) { & $u.Tell $u $(if ($u.Office) { "$($d.AssetId) is not a loaner. IT's station adds loaners to the pool." } else { "$($d.AssetId) is not a loaner. Type or scan it in Pool and click Make a loaner to add it." }) 'error'; return }
+        if (-not (Test-LoanerDevice $d.AssetId) -and -not (Get-DeviceLoan $d.AssetId)) {
+            if ($u.Office -and $u.Student) {
+                $no = Test-OneTimeLoaner $d.AssetId
+                if ($no) { & $u.Tell $u "$($d.AssetId) is not a loaner, and can't be lent once: $no" 'error'; return }
+                & $u.ShowOnce $u $d.AssetId
+                & $u.Tell $u "$($d.AssetId) is not a loaner. To lend it to $(Format-Student $u.Student) this once anyway, type why and click Lend once. IT sees it marked one-time." 'warn'
+                $u.OnceWhy.Focus() | Out-Null
+                return
+            }
+            & $u.Tell $u $(if ($u.Office) { "$($d.AssetId) is not a loaner. IT's station adds loaners to the pool. (Scan the student first to lend it once.)" } else { "$($d.AssetId) is not a loaner. Type or scan it in Pool and click Make a loaner to add it." }) 'error'; return
+        }
         try {
             if (Get-DeviceLoan $d.AssetId) { $r = Invoke-LoanReturn -AssetId $d.AssetId }
             elseif ($u.Student -and $u.Office) {
@@ -495,6 +559,21 @@ function Show-LoanerWindow {
             else { & $u.Tell $u "$($d.AssetId) is in the pool. Scan the student first, then the loaner." 'warn'; return }
             & $u.Tell $u "$($r.Main): $($r.Sub)" $r.Kind
         } catch { & $u.Tell $u "NOT DONE: $($_.Exception.Message)" 'error' }
+        & $u.Refresh $u
+    }
+    $u.DoOnce = {
+        param($u)
+        $a = $u.OnceAsset
+        if (-not $a -or -not $u.Student) { & $u.ShowOnce $u ''; & $u.Tell $u 'Scan the student, then the device.' 'warn'; return }
+        $why = "$($u.OnceWhy.Text)".Trim()
+        if (-not $why) { & $u.Tell $u 'Type why this device is lent once.' 'warn'; $u.OnceWhy.Focus() | Out-Null; return }
+        $no = Test-OneTimeLoaner $a
+        if ($no) { & $u.ShowOnce $u ''; & $u.Tell $u "NOT DONE: $no" 'error'; return }
+        Start-OfficeLoanHold -AssetId $a -StudentId $u.Student.Id -Due $(if ($u.Due.Checked) { $u.Due.Value } else { $null }) -OneTime -OnceWhy $why
+        $u.Student = $null
+        & $u.ShowOnce $u ''
+        $u.Skip.Visible = [bool]$script:OfficeLoanHold
+        & $u.Tell $u $(if ($script:OfficeLoanHold) { "$a is held for $($script:OfficeLoanHold.Name) (one-time). Now scan their device that needs repair (it goes In repair), or click Skip (no device) if they don't have it." } else { "$($lblStatus.Text): $($lblStatusSub.Text)" }) $(if ($script:OfficeLoanHold) { 'ok' } else { 'error' })
         & $u.Refresh $u
     }
     $u.DoPool = {
@@ -537,6 +616,8 @@ function Show-LoanerWindow {
     $u.Add.Add_Click({ $x = $this.FindForm().Tag; & $x.DoPool $x $true })
     $u.Remove.Add_Click({ $x = $this.FindForm().Tag; & $x.DoPool $x $false })
     $u.Back.Add_Click({ $x = $this.FindForm().Tag; & $x.DoBack $x })
+    $u.Once.Add_Click({ $x = $this.FindForm().Tag; & $x.DoOnce $x; $x.Scan.Focus() | Out-Null })
+    $u.OnceWhy.Add_KeyDown({ param($s, $e) if ($e.KeyCode -eq 'Enter') { $e.SuppressKeyPress = $true; $x = $s.FindForm().Tag; & $x.DoOnce $x; $x.Scan.Focus() | Out-Null } })
     $u.Export.Add_Click({ $x = $this.FindForm().Tag; & $x.DoExport $x })
     $u.Today.Add_Click({ $x = $this.FindForm().Tag; $x.Due.Value = Get-LoanerDefaultDue; $x.Due.Checked = $true; $x.Scan.Focus() | Out-Null })
     $u.Days.Add_Click({ $x = $this.FindForm().Tag; $n = $x.Due.Value.AddDays(1); while ($n.DayOfWeek -in 'Saturday', 'Sunday') { $n = $n.AddDays(1) }; $x.Due.Value = $n; $x.Due.Checked = $true; $x.Scan.Focus() | Out-Null })
