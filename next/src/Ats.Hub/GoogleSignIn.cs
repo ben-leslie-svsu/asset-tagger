@@ -29,8 +29,8 @@ sealed class GoogleSignIn(string folder)
     string? File => Directory.Exists(folder) ? Directory.GetFiles(folder, "client_secret*.json").Order(StringComparer.Ordinal).FirstOrDefault() : null;
     public bool Ready => File != null;
 
-    /// <summary>Google's own address, or with the tests' client file, the stand-in on this computer.</summary>
-    public string Origin(string real) => new Uri(Read().TokenUri) is { IsLoopback: true } u ? u.GetLeftPart(UriPartial.Authority) : real;
+    /// <summary>Google's own address, or in a test build with the tests' client file, the stand-in on this computer.</summary>
+    public string Origin(string real) => StandIn && new Uri(Read().TokenUri) is { IsLoopback: true } u ? u.GetLeftPart(UriPartial.Authority) : real;
 
     internal Client Read()
     {
@@ -49,7 +49,16 @@ sealed class GoogleSignIn(string folder)
         catch (Exception e) when (e is JsonException or InvalidOperationException or IOException or UnauthorizedAccessException) { throw new RefusedException($"The Google client file can't be read: {System.IO.Path.GetFileName(file)}."); }
     }
 
-    static bool Safe(string uri) => Uri.TryCreate(uri, UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttps || (u.Scheme == Uri.UriSchemeHttp && u.IsLoopback));
+    /// <summary>
+    /// https only. The tests' stand-in for Google, on this computer, is allowed only in a test (Debug) build: in the
+    /// program itself, a client file that points there can't be used to sign in as anybody.
+    /// </summary>
+    static bool Safe(string uri) => Uri.TryCreate(uri, UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttps || (StandIn && u.Scheme == Uri.UriSchemeHttp && u.IsLoopback));
+#if DEBUG
+    internal const bool StandIn = true;
+#else
+    internal const bool StandIn = false;
+#endif
     static string Random(int bytes) => Base64Url(RandomNumberGenerator.GetBytes(bytes));
     static string Base64Url(byte[] b) => Convert.ToBase64String(b).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 

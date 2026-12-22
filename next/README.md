@@ -220,6 +220,8 @@ Needs the .NET 10 SDK, and Node 22 for the screen (the build runs it).
 dotnet test tests/Ats.Data.Tests
 dotnet test tests/Ats.Core.Tests
 dotnet run --project src/Ats.Hub -- --demo
+npm ci --prefix tests/screen
+npx --prefix tests/screen playwright install chromium
 node --test tests/screen/*.test.cjs
 ```
 

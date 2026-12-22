@@ -84,10 +84,15 @@ public static partial class LegacyFiles
         "config.json", "version.json",
     };
 
-    [GeneratedRegex(@"\.(dat|lock|tmp|bak|log)$|^(Thumbs\.db|desktop\.ini|\.DS_Store)$", RegexOptions.IgnoreCase)]
+    // Saved sign-ins and locks, and Google's client file: the new version is given its own copy of that (README, "Sign in").
+    [GeneratedRegex(@"\.(dat|lock|tmp|bak|log)$|^(Thumbs\.db|desktop\.ini|\.DS_Store)$|^client_secret.*\.json$", RegexOptions.IgnoreCase)]
     private static partial Regex SkippedPattern();
 
-    static readonly HashSet<string> SkippedFolders = new(StringComparer.OrdinalIgnoreCase) { "backups", ".preview-cache" };
+    /// <summary>Backups, and what the station saves for people to open: exports and reports are made again from the records.</summary>
+    static readonly HashSet<string> SkippedFolders = new(StringComparer.OrdinalIgnoreCase) { "backups", ".preview-cache", "exports", "reports" };
+
+    /// <summary>How a file is named in the report, which is shared: the client file's name has the Cloud project's client ID in it.</summary>
+    public static string Shown(string name) => name.StartsWith("client_secret", StringComparison.OrdinalIgnoreCase) ? "the Google client file" : name;
     public static readonly string[] ListFolders = ["audits", "recycle", "collections"];
 
     public static LegacySpec? Find(string name)

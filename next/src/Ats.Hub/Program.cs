@@ -18,7 +18,8 @@ for (var i = 0; i < args.Length; i++)
         case "--leave-office": leave = true; break;    // the front office's PIN is lost
         default: Console.WriteLine("ats [--db <the database>] [--port <number>] [--demo [--office]] [--leave-office] [--no-browser]"); return 2;
     }
-var address = $"http://localhost:{port}/";
+// Not "localhost": a browser tries [::1] for that first, where another program could be listening.
+var address = $"http://127.0.0.1:{port}/";
 
 // Already running: show it, rather than start a second one on the same records.
 if (await Running(address)) { Console.WriteLine($"ATS is already running at {address}"); if (browser) Open(address); return 0; }

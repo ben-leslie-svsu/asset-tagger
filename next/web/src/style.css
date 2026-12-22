@@ -1,7 +1,7 @@
 /* ATS's own colours (08b-Theme.ps1): each mode has one, and the scan bar wears it. */
 :root {
   --ink: #1e2328; --slate: #56606c; --rule: #cdd3da; --mist: #e9edf1; --paper: #fff; --ground: #f5f7f9;
-  --cobalt: #1f5fbf; --violet: #6b3fc9; --green: #17733f; --amber: #a86a00; --red: #b3261e; --teal: #0e7480; --yellow: #e6ac00;
+  --cobalt: #1f5fbf; --violet: #6b3fc9; --green: #17733f; --amber: #9e6400; --red: #b3261e; --teal: #0e7480; --yellow: #e6ac00;
   --mode: var(--cobalt); --mono: "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace;
   color-scheme: light;
 }

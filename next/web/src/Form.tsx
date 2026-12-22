@@ -74,7 +74,7 @@ export function FormBody({ ask, gapMs, cuts, lost, send }: { ask: Question; gapM
 
   return (
     <div className="veil">
-      <div className="dialog form" role="dialog" aria-modal="true" aria-labelledby="ask-title" aria-describedby="ask-text" tabIndex={-1} ref={box} onKeyDownCapture={keys}>
+      <div className="dialog form" role="dialog" aria-modal="true" aria-labelledby="ask-title" aria-describedby="ask-text" tabIndex={-1} ref={box} onKeyDownCapture={keys} onPasteCapture={() => typing.mark()}>
         <h2 id="ask-title">{ask.title}</h2>
         <p id="ask-text">{ask.text}</p>
         {fields.map((f) => <Entry key={f.name} field={f} values={values} set={set} off={missed} fresh={() => typing.reset()} left={() => { if (typing.typed()) typed.current.add(f.name); typing.reset(); }} />)}

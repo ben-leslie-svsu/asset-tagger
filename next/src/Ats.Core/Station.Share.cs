@@ -226,10 +226,13 @@ public sealed partial class Station
     // ------------------------------------------------------------ cards
 
     static readonly string CardSql = """
-        SELECT d.serial, t.asset_id, d.type, b.name, d.condition, d.condition_note, d.condition_at, d.condition_by, d.returned, d.flag_note, d.is_loaner,
-          c.key, p.external_id, p.name, p.kind, c.kind, c.one_per_person, c.started_at, c.started_by, c.note, c.due_at,
-          m.started_at, m.started_by, m.note, mp.external_id,
-          r.key, rp.external_id, rp.name, rp.kind, r.problem, r.ticket, ld.serial, r.loaner_back, r.warranty, r.opened_at, r.opened_by, r.ready_at
+        SELECT d.serial AS v_serial, t.asset_id AS v_asset, d.type AS v_type, b.name AS v_school, d.condition AS v_condition, d.condition_note AS v_condition_note,
+          d.condition_at AS v_condition_at, d.condition_by AS v_condition_by, d.returned AS v_returned, d.flag_note AS v_flag_note, d.is_loaner AS v_is_loaner,
+          c.key AS v_c_key, p.external_id AS v_p_id, p.name AS v_p_name, p.kind AS v_p_kind, c.kind AS v_c_kind, c.one_per_person AS v_c_one,
+          c.started_at AS v_c_since, c.started_by AS v_c_by, c.note AS v_c_note, c.due_at AS v_c_due,
+          m.started_at AS v_m_since, m.started_by AS v_m_by, m.note AS v_m_note, mp.external_id AS v_m_person,
+          r.key AS v_r_key, rp.external_id AS v_r_person, rp.name AS v_r_name, rp.kind AS v_r_kind, r.problem AS v_r_problem, r.ticket AS v_r_ticket,
+          ld.serial AS v_r_loaner, r.loaner_back AS v_r_loaner_back, r.warranty AS v_r_warranty, r.opened_at AS v_r_opened_at, r.opened_by AS v_r_opened_by, r.ready_at AS v_r_ready_at
         FROM device d
         JOIN tag t ON t.device_id = d.id AND t.ended_at IS NULL
         LEFT JOIN building b ON b.id = d.building_id
@@ -239,10 +242,13 @@ public sealed partial class Station
 
         """;
 
-    IEnumerable<DeviceCard> Cards(string where, params object?[] args) => _cn.Rows(CardSql + where, args).Select(r => new DeviceCard(r[0], r[1], r[2], r[3], r[4], Short(r[5]), r[6], r[7], r[8] == "1", Short(r[9]), r[10] == "1",
-        r[11] == "" ? null : new(r[11], r[12], r[13], r[14], r[15] == "loan", r[16] == "1", r[17], r[18], Short(r[19]), r[20]),
-        r[21] == "" ? null : new(r[21], r[22], Short(r[23]), r[24]),
-        r[25] == "" ? null : new(r[25], r[26], r[27], r[28], Short(r[29]), r[30], r[31], r[32] == "1", r[33] == "1", r[34], r[35], r[36])));
+    IEnumerable<DeviceCard> Cards(string where, params object?[] args) => _cn.Named(CardSql + where, args).Select(r => new DeviceCard(
+        r["v_serial"], r["v_asset"], r["v_type"], r["v_school"], r["v_condition"], Short(r["v_condition_note"]), r["v_condition_at"], r["v_condition_by"], r["v_returned"] == "1",
+        Short(r["v_flag_note"]), r["v_is_loaner"] == "1",
+        r["v_c_key"] == "" ? null : new(r["v_c_key"], r["v_p_id"], r["v_p_name"], r["v_p_kind"], r["v_c_kind"] == "loan", r["v_c_one"] == "1", r["v_c_since"], r["v_c_by"], Short(r["v_c_note"]), r["v_c_due"]),
+        r["v_m_since"] == "" ? null : new(r["v_m_since"], r["v_m_by"], Short(r["v_m_note"]), r["v_m_person"]),
+        r["v_r_key"] == "" ? null : new(r["v_r_key"], r["v_r_person"], r["v_r_name"], r["v_r_kind"], Short(r["v_r_problem"]), r["v_r_ticket"], r["v_r_loaner"], r["v_r_loaner_back"] == "1",
+            r["v_r_warranty"] == "1", r["v_r_opened_at"], r["v_r_opened_by"], r["v_r_ready_at"])));
 
     static string Hash(object card) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(card, ShareJson))), 0, 12);
 }

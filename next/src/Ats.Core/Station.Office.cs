@@ -26,8 +26,28 @@ public sealed partial class Station
 
     // ------------------------------------------------------------ turning it on and off
 
-    /// <summary>As the current ATS keeps it, so the PIN stays the same when its settings are imported.</summary>
-    static string PinHash(string pin) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"ATS-office|{pin}")));
+    /// <summary>Salted and slow (PBKDF2), so the PIN can't be found from what is kept by trying every PIN.</summary>
+    static string PinHash(string pin)
+    {
+        var salt = RandomNumberGenerator.GetBytes(16);
+        return $"pbkdf2${PinRounds}${Convert.ToHexStringLower(salt)}${Convert.ToHexStringLower(Rfc2898DeriveBytes.Pbkdf2(pin, salt, PinRounds, HashAlgorithmName.SHA256, 32))}";
+    }
+    const int PinRounds = 210_000;
+
+    /// <summary>The current ATS keeps one SHA-256 of it. That still works, and is replaced by the slow kind once the PIN is used.</summary>
+    static bool PinFits(string pin, string kept)
+    {
+        try
+        {
+            if (kept.Split('$') is ["pbkdf2", var n, var salt, var hash] && int.TryParse(n, out var rounds))
+            {
+                var want = Convert.FromHexString(hash);
+                return CryptographicOperations.FixedTimeEquals(Rfc2898DeriveBytes.Pbkdf2(pin, Convert.FromHexString(salt), rounds, HashAlgorithmName.SHA256, want.Length), want);
+            }
+            return CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"ATS-office|{pin}")))), Encoding.ASCII.GetBytes(kept.ToLowerInvariant()));
+        }
+        catch (FormatException) { return false; }
+    }
 
     public bool OfficePin => Settings.OfficePinHash != "";
 
@@ -44,9 +64,9 @@ public sealed partial class Station
     public Result LeaveOffice(string pin)
     {
         if (!Office) throw new RefusedException("This is not a front office desk.");
-        if (OfficePin && !CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(PinHash(pin)), Encoding.ASCII.GetBytes(Settings.OfficePinHash.ToLowerInvariant()))) throw new RefusedException("That is not the PIN.");
+        if (OfficePin && !PinFits(pin, Settings.OfficePinHash)) throw new RefusedException("That is not the PIN.");
         if (Shares().Count > 0) throw new RefusedException("These are the front office's records, shared with IT. Disconnect the Google Sheet first.");
-        SaveMode("Full", Settings.OfficePinHash, "tech desk");
+        SaveMode("Full", OfficePin && !Settings.OfficePinHash.StartsWith("pbkdf2$", StringComparison.Ordinal) ? PinHash(pin) : Settings.OfficePinHash, "tech desk");
         return new("TECH DESK", "This computer does everything again: hand-outs, check-ins, tagging and the rest.", "ok");
     }
 

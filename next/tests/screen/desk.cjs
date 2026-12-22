@@ -8,7 +8,7 @@ const { chromium } = require('playwright');
 
 /** Each file has a port of its own, so they can run side by side. */
 module.exports = function desk(offset, schools = false, more = []) {
-  const port = Number(process.env.ATS_TEST_PORT ?? 5290) + offset, at = `http://localhost:${port}/`;
+  const port = Number(process.env.ATS_TEST_PORT ?? 5290) + offset, at = `http://127.0.0.1:${port}/`;
   const t = { at, folder: () => path.join(os.tmpdir(), `ats-demo-${os.userInfo().username}-${port}`, 'new') };
   let hub, errors;
   t.startHub = async (from = ['--demo', ...(schools ? [] : ['--no-schools']), ...more]) => {

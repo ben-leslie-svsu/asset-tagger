@@ -267,6 +267,12 @@ public sealed class OfficeTests : IDisposable
         using var r = new Room("""{"SerialMustContain":"CND","StationMode":"Office","OfficePinHash":"HASH"}""".Replace("HASH", Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData("ATS-office|2468"u8))));
         Assert.True(r.Station.Office); Assert.Equal(ScanMode.Desk, r.Desk.Mode); r.Desk.Start(); r.Fill(("school", "North School")); Assert.Equal("FRONT OFFICE", r.Main); Assert.Equal("North School", r.Station.Here);
         Assert.Throws<RefusedException>(() => r.Station.LeaveOffice("2469")); r.Station.LeaveOffice("2468"); Assert.False(r.Station.Office);
+        // Used once, it is kept the slow, salted way from then on.
+        string Kept() => (string)r.Sql("SELECT value FROM setting WHERE key = 'station.OfficePinHash'")!;
+        Assert.StartsWith("pbkdf2$", Kept()); Assert.DoesNotContain("2468", Kept());
+        r.Station.UseOffice("1357"); var first = Kept(); Assert.StartsWith("pbkdf2$", first);
+        Assert.Throws<RefusedException>(() => r.Station.LeaveOffice("2468")); r.Station.LeaveOffice("1357"); Assert.False(r.Station.Office);
+        r.Station.UseOffice("1357"); Assert.NotEqual(first, Kept());   // salted: the same PIN is kept differently each time
     }
 
     // ------------------------------------------------------------ late ones

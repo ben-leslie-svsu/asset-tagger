@@ -102,7 +102,7 @@ public sealed class ImportRun
     {
         var sb = Head(source, snap).AppendLine("RESULT: STOPPED. Nothing was imported.").AppendLine()
             .AppendLine("The importer doesn't know these files, so it can't tell whether they matter:");
-        foreach (var u in snap.Unknown) sb.AppendLine($"  {u}");
+        foreach (var u in snap.Unknown) sb.AppendLine($"  {LegacyFiles.Shown(u)}");
         return sb.AppendLine().AppendLine("If one isn't the station's (a copy somebody made), move it out of the data folder, or run again with")
             .AppendLine("--leave-out \"its name\". If it is the station's, the importer has to learn it first.").ToString();
     }
@@ -150,7 +150,7 @@ public sealed class ImportRun
             }
         }
         sb.AppendLine().AppendLine($"Read: {string.Join(", ", rec.All.Select(f => $"{f.Name} ({f.Rows.Count})"))}");
-        if (snap.Skipped.Count > 0) sb.AppendLine($"Left out on purpose (lists read again from Google and Jamf, sign-ins, locks): {string.Join(", ", snap.Skipped)}");
+        if (snap.Skipped.Count > 0) sb.AppendLine($"Left out on purpose (lists read again from Google and Jamf, sign-ins, locks, exports and reports, the Google client file): {string.Join(", ", snap.Skipped.Select(LegacyFiles.Shown))}");
         return sb.ToString();
     }
 

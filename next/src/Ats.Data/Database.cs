@@ -56,6 +56,22 @@ public static class Database
         }
     }
 
+    /// <summary>
+    /// Rows with each value by its column's name (give every column an AS name). Adding a column can't shift the others,
+    /// and two columns with the same name, or a name that isn't there, stop with an error rather than mixing them up.
+    /// </summary>
+    public static IEnumerable<Dictionary<string, string>> Named(this SqliteConnection cn, string sql, params object?[] args)
+    {
+        using var cmd = Command(cn, sql, args);
+        using var rd = cmd.ExecuteReader();
+        while (rd.Read())
+        {
+            var row = new Dictionary<string, string>(rd.FieldCount, StringComparer.Ordinal);
+            for (var i = 0; i < rd.FieldCount; i++) row.Add(rd.GetName(i), rd.IsDBNull(i) ? "" : rd.GetValue(i).ToString()!);
+            yield return row;
+        }
+    }
+
     /// <summary>One whole row, by column name, or null.</summary>
     public static Dictionary<string, object?>? Record(this SqliteConnection cn, string sql, params object?[] args)
     {

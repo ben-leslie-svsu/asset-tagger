@@ -59,7 +59,7 @@ public sealed class SignInTests : IAsyncLifetime
     {
         var ask = await Start(); Assert.Equal(("openid email", "S256", "the-client"), (ask["scope"], ask["code_challenge_method"], ask["client_id"])); Assert.StartsWith("http://127.0.0.1:", ask["redirect_uri"]);
         Assert.DoesNotContain("shh", string.Join('&', ask.Values));                                            // the secret isn't in the address
-        var r = await Send(HttpMethod.Get, $"signed-in?state={ask["state"]}&code=good"); Assert.Equal(HttpStatusCode.Redirect, r.StatusCode); Assert.Equal($"http://localhost:{_at.Port}/", r.Headers.Location!.ToString());
+        var r = await Send(HttpMethod.Get, $"signed-in?state={ask["state"]}&code=good"); Assert.Equal(HttpStatusCode.Redirect, r.StatusCode); Assert.Equal($"http://127.0.0.1:{_at.Port}/", r.Headers.Location!.ToString());
         Assert.Equal("kim@example.org", _r.Station.Operator); _r.Scan("1000006");
         await Send(HttpMethod.Get, $"signed-in?state={ask["state"]}&code=good"); Assert.Equal(1, _asked);          // good for one answer
     }

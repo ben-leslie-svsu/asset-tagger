@@ -58,7 +58,8 @@ public static class Web
             {
                 h.CacheControl = "no-store";
                 // One person at a time: the newest window has it, and an older one is told so.
-                if (ctx.Request.Path != "/api/hello" && ctx.Request.Path != "/api/open" && (session == "" || ctx.Request.Headers[SessionHeader] != session))
+                string now; lock (gate) now = session;
+                if (ctx.Request.Path != "/api/hello" && ctx.Request.Path != "/api/open" && (now == "" || ctx.Request.Headers[SessionHeader] != now))
                 {
                     ctx.Response.StatusCode = 409;
                     return;
@@ -103,7 +104,7 @@ public static class Web
             catch (RefusedException e) { done = d => d.SignInFailed(e.Message); }
             lock (gate) Send(done);
             ctx.Response.Headers.CacheControl = "no-store";
-            return Results.Redirect($"http://localhost:{ctx.Connection.LocalPort}/");
+            return Results.Redirect($"http://127.0.0.1:{ctx.Connection.LocalPort}/");
         });
         app.MapPost("/api/sign-out", () => { lock (gate) return Results.Json(view.After(d => d.SignOut())); });
         app.MapGet("/api/settings", () => { lock (gate) return Results.Json(view.Settings()); });

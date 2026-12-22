@@ -30,7 +30,7 @@ export function ScanBar({ state, all, box, send, blocked }: { state: State; all:
   useEffect(() => { if (state.ask) { setText(''); typing.reset(); } }, [state.ask?.id]);
 
   // Several people fit: what was typed comes back, to go on with.
-  useEffect(() => { if (state.keepText) setText((t) => t || state.keepText); }, [state.keepText, state.banner.id]);
+  useEffect(() => { if (state.keepText) { setText((t) => t || state.keepText); typing.mark(); } }, [state.keepText, state.banner.id]);
 
   // Names to pick from, for somebody typing. A scan is over before this starts.
   const suggest = (state.mode === 'HandOut' || state.mode === 'CheckIn' || state.mode === 'Desk') && !state.options.bulkReturn && text.trim().length >= 2;
@@ -56,7 +56,7 @@ export function ScanBar({ state, all, box, send, blocked }: { state: State; all:
         <input
           id="scan" ref={box} value={text} autoComplete="off" spellCheck={false} disabled={blocked}
           role="combobox" aria-expanded={found.length > 0} aria-controls="people" aria-activedescendant={pick >= 0 ? `person-${pick}` : undefined}
-          onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+          onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onPaste={() => typing.mark()}
           onChange={(e) => { setText(e.target.value); if (e.target.value === '') typing.reset(); }}
           onKeyDown={(e) => {
             typing.key(e);

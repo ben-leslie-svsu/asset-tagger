@@ -7,18 +7,17 @@ param([Parameter(Mandatory)][string]$Station, [Parameter(Mandatory)][string]$Dat
 $ErrorActionPreference = 'Stop'
 $lib = Join-Path (Join-Path $Station 'lib') 'station'
 
-# Only the function definitions: the rest of each part starts the program.
-foreach ($part in '02-Records', '02b-Native', '03-OldList', '04-Devices', '18-Carts', '21-Workspace', '25-DeviceTypes', '31-Repairs', '34-NoDevice', '43-Loaners', '45-SolarWindsSync', '46-Staff', '50-Missing') {
+# What it writes holds student IDs when it is run on real records: never inside the repository, where it could be committed.
+$full = [System.IO.Path]::GetFullPath($Out); $repo = [System.IO.Path]::GetFullPath($Station).TrimEnd('\', '/') + [System.IO.Path]::DirectorySeparatorChar
+if ($full.StartsWith($repo, [System.StringComparison]::OrdinalIgnoreCase)) { throw "-Out is inside $Station. Put it outside the repository: it holds student IDs." }
+
+# Only the function definitions, from every part, so a part that is renamed or split is still found. The rest of each
+# part starts the program.
+foreach ($file in Get-ChildItem -LiteralPath $lib -Filter *.ps1 | Sort-Object Name) {
     $e = $null; $t = $null
-    $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $lib "$part.ps1"), [ref]$t, [ref]$e)
+    $ast = [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$t, [ref]$e)
     foreach ($f in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $false)) { . ([scriptblock]::Create($f.Extent.Text)) }
     foreach ($s in $ast.EndBlock.Statements) { if ($s.Extent.Text -match '^\$script:ConditionStatuses\s*=') { . ([scriptblock]::Create($s.Extent.Text)) } }
-}
-if (-not ${function:Initialize-ImportFollowUps}) {
-    foreach ($p in Get-ChildItem -LiteralPath $lib -Filter *.ps1) {
-        $ast = [System.Management.Automation.Language.Parser]::ParseFile($p.FullName, [ref]$null, [ref]$null)
-        foreach ($f in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Initialize-ImportFollowUps' }, $false)) { . ([scriptblock]::Create($f.Extent.Text)) }
-    }
 }
 
 $p = { param($n) Join-Path $Data $n }

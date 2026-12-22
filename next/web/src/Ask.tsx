@@ -37,6 +37,8 @@ function Simple({ ask, gapMs, cuts, send }: { ask: Question; gapMs: number; cuts
         onKeyDown={(e) => {
           if (e.key === 'Escape') { e.preventDefault(); answer(null); return; }
           if (e.key === 'Tab') e.preventDefault();
+          // A scanner never holds Alt, so this is somebody at the keyboard.
+          if (yesNo && e.altKey && e.key.toLowerCase() === 'y') { e.preventDefault(); answer('yes'); return; }
           if (yesNo) { e.preventDefault(); if (e.key.length === 1) setIgnored(true); }
         }}
       >
@@ -52,7 +54,7 @@ function Simple({ ask, gapMs, cuts, send }: { ask: Question; gapMs: number; cuts
           </label>
         )}
         <div className="answers">
-          <p className={ignored ? 'ignored' : ''}>{ignored ? 'A scan was ignored. Answer this first, then scan again.' : yesNo ? 'Click an answer. Scans are ignored until you do.' : ''}</p>
+          <p className={ignored ? 'ignored' : ''}>{ignored ? 'A scan was ignored. Answer this first, then scan again.' : yesNo ? 'Click an answer, or press Alt+Y for yes and Esc for no. Scans are ignored until you do.' : ''}</p>
           <button tabIndex={-1} onClick={() => answer(null)}>{ask.no}</button>
           <button tabIndex={-1} className="main" disabled={!yesNo && !text.trim()} onClick={() => (yesNo ? answer('yes') : submit())}>{ask.yes}</button>
         </div>

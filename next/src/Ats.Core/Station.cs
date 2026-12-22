@@ -132,13 +132,16 @@ public sealed partial class Station : IDisposable
 
     // Each look into import_followup is on its own: with an OR, SQLite reads the whole table for every device.
     const string DeviceSql = """
-        SELECT d.id, d.serial, t.asset_id, d.type, b.name, d.condition, d.condition_note, d.condition_at, d.condition_by, d.returned, d.flag_note, d.is_loaner,
-          c.id, c.key, c.person_id, p.external_id, p.name, c.kind, c.started_at, c.due_at, m.started_at,
-          ct.code, cs.slot, t.label_needed, t.started_at, a.pool_order,
+        SELECT d.id AS v_id, d.serial AS v_serial, t.asset_id AS v_asset, d.type AS v_type, b.name AS v_school, d.condition AS v_condition,
+          d.condition_note AS v_condition_note, d.condition_at AS v_condition_at, d.condition_by AS v_condition_by, d.returned AS v_returned,
+          d.flag_note AS v_flag_note, d.is_loaner AS v_is_loaner,
+          c.id AS v_c_id, c.key AS v_c_key, c.person_id AS v_c_person, p.external_id AS v_p_id, p.name AS v_p_name, c.kind AS v_c_kind,
+          c.started_at AS v_c_since, c.due_at AS v_c_due, m.started_at AS v_missing_since,
+          ct.code AS v_cart, cs.slot AS v_slot, t.label_needed AS v_label_needed, t.started_at AS v_tagged_at, a.pool_order AS v_pool_order,
           CASE WHEN c.id IS NULL THEN coalesce(
             (SELECT f.problem FROM import_followup f WHERE f.asset_text = t.asset_id AND f.asset_text <> '' AND f.needs_hand_out = 1 LIMIT 1),
-            (SELECT f.problem FROM import_followup f WHERE f.serial_text = d.serial COLLATE NOCASE AND f.serial_text <> '' AND f.needs_hand_out = 1 LIMIT 1)) END,
-          (SELECT max(r.id) FROM repair r WHERE r.device_id = d.id AND r.closed_at IS NULL)
+            (SELECT f.problem FROM import_followup f WHERE f.serial_text = d.serial COLLATE NOCASE AND f.serial_text <> '' AND f.needs_hand_out = 1 LIMIT 1)) END AS v_followup,
+          (SELECT max(r.id) FROM repair r WHERE r.device_id = d.id AND r.closed_at IS NULL) AS v_repair
         FROM device d
         LEFT JOIN tag t ON t.device_id = d.id AND t.ended_at IS NULL
         LEFT JOIN asset_id a ON a.asset_id = t.asset_id
@@ -151,10 +154,13 @@ public sealed partial class Station : IDisposable
 
         """;
 
-    List<Device> ReadDevices(string where, params object?[] args) => [.. _cn.Rows(DeviceSql + where, args).Select(r => new Device(
-        long.Parse(r[0]), r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9] == "1", r[10], r[11] == "1",
-        r[12] == "" ? null : new(long.Parse(r[12]), r[13], long.Parse(r[14]), r[15].StartsWith("no-id:", StringComparison.Ordinal) ? "no ID" : r[15], r[16], r[17] == "loan", r[18], r[19] == "" ? null : r[19]),
-        r[20], r[21] == "" ? "" : r[22] == "" ? r[21] : $"{r[21]} slot {r[22]}", r[26], r[23] == "1", r[24], r[25] == "" ? null : long.Parse(r[25]), r[27] == "" ? null : long.Parse(r[27])))];
+    List<Device> ReadDevices(string where, params object?[] args) => [.. _cn.Named(DeviceSql + where, args).Select(r => new Device(
+        long.Parse(r["v_id"]), r["v_serial"], r["v_asset"], r["v_type"], r["v_school"], r["v_condition"], r["v_condition_note"], r["v_condition_at"], r["v_condition_by"],
+        r["v_returned"] == "1", r["v_flag_note"], r["v_is_loaner"] == "1",
+        r["v_c_id"] == "" ? null : new(long.Parse(r["v_c_id"]), r["v_c_key"], long.Parse(r["v_c_person"]), r["v_p_id"].StartsWith("no-id:", StringComparison.Ordinal) ? "no ID" : r["v_p_id"],
+            r["v_p_name"], r["v_c_kind"] == "loan", r["v_c_since"], r["v_c_due"] == "" ? null : r["v_c_due"]),
+        r["v_missing_since"], r["v_cart"] == "" ? "" : r["v_slot"] == "" ? r["v_cart"] : $"{r["v_cart"]} slot {r["v_slot"]}", r["v_followup"], r["v_label_needed"] == "1",
+        r["v_tagged_at"], r["v_pool_order"] == "" ? null : long.Parse(r["v_pool_order"]), r["v_repair"] == "" ? null : long.Parse(r["v_repair"])))];
 
     const string ListOrder = "ORDER BY a.pool_order IS NULL, a.pool_order, t.asset_id";
 

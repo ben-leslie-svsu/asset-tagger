@@ -9,12 +9,16 @@ export const scanLength = 6;
  */
 export function useTyping(gapMs: number) {
   const keys = useRef<{ at: number; back: boolean }[]>([]);
+  const person = useRef(false);
   return {
     key(e: { key: string; timeStamp: number }) {
       if (e.key.length === 1 || e.key === 'Backspace') keys.current.push({ at: e.timeStamp, back: e.key === 'Backspace' });
     },
     /** Whether what was entered since the last reset was typed. */
+    /** Pasted, or put back in the box: a person did that, not a scanner. */
+    mark() { person.current = true; },
     typed(): boolean {
+      if (person.current) return true;
       const k = keys.current;
       if (k.length < 3) return false;
       if (k.some((x) => x.back)) return true;
@@ -30,7 +34,7 @@ export function useTyping(gapMs: number) {
       while (n && n < k.length && k[k.length - n].at - k[k.length - n - 1].at <= gapMs) n++;
       return n;
     },
-    reset() { keys.current = []; },
+    reset() { keys.current = []; person.current = false; },
   };
 }
 

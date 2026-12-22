@@ -69,7 +69,7 @@ export function Table<T extends { key: string }>({ rows, columns: given, tint, s
         <tbody>
           {from > 0 && <tr style={{ height: from * height }} aria-hidden="true"><td colSpan={columns.length} /></tr>}
           {shown.slice(from, to).map((r) => (
-            <tr key={r.key} className={[tint(r), r.key === select ? 'selected' : '', r.key === open ? 'open' : ''].join(' ')} onClick={() => onOpen(r)}>
+            <tr key={r.key} className={[tint(r), r.key === select ? 'selected' : '', r.key === open ? 'open' : ''].join(' ')} tabIndex={0} onClick={() => onOpen(r)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); onOpen(r); } }}>
               {columns.map((c) => <td key={c.id} className={`${c.id} ${c.mono ? 'tag' : ''}`} title={c.cell ? undefined : String(c.value(r))}>{c.cell ? c.cell(r) : c.value(r)}</td>)}
             </tr>
           ))}

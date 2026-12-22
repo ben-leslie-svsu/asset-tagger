@@ -1,0 +1,8 @@
+{
+  "name": "ats-screen-tests",
+  "private": true,
+  "description": "The screen in a real browser: npm ci here, then npx playwright install chromium (README, Work on it).",
+  "devDependencies": {
+    "playwright": "1.66.1"
+  }
+}
