@@ -85,6 +85,7 @@ public sealed partial class Station
     {
         var place = building == "" ? null : _cn.Scalar("SELECT id FROM building WHERE name = ?1 AND listed = 1", building) ?? throw new RefusedException($"'{building}' is not one of the schools.");
         c.Set("device", d.Id, ("building_id", place));
+        if (d.Loaner) c.Set("device", d.Id, ("loaner_building_id", place));
         c.Log("staged", d, null, building == "" ? "no school" : "", building);
     }
 

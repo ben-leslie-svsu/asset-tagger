@@ -26,6 +26,7 @@ public sealed partial class Station
         if (d.Holder is { } h) throw new RefusedException(h.Loan ? $"{d.Asset} is already on loan to {h}, {Words.Due(h.Due, Now)}. Check it in first." : $"{d.Asset} is with {h}. Check it in first.");
         if (!d.InService) throw new RefusedException($"{d.Asset} is {d.ConditionText}: it can't be lent.");
         if (DevicesOf(p, loans: true) is [var has, ..]) throw new RefusedException($"{p} already has loaner {has.Asset}, {Words.Due(has.Holder!.Due, Now)}. Check it in first.");
+        NeedHere(p);
         var dueAt = due == null ? null : Utc(Later(due.Value));
         using var c = new Change(this, _cn);
         c.Insert("checkout", ("key", c.Id), ("device_id", d.Id), ("person_id", p.Id), ("kind", "loan"), ("one_per_person", p.Staff ? 0 : 1), ("started_at", c.At), ("started_by", Operator), ("note", note), ("due_at", dueAt));

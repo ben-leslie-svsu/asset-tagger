@@ -46,10 +46,10 @@ public sealed partial class Station
     }
 
     /// <summary>Why a device should be looked at before it goes, or "" (Get-RecycleHolds).</summary>
-    public static string RecycleHold(Device d) => d.Holder is { } h ? $"{(h.Loan ? "On loan to" : "With")} {h}" : d.RepairId != null ? "Away for repair" : d.Cart != "" ? $"In cart {d.Cart}" : "";
+    public string RecycleHold(Device d) => AtOther(d) ? $"Belongs to {d.Building}" : d.Holder is { } h ? $"{(h.Loan ? "On loan to" : "With")} {h}" : d.RepairId != null ? "Away for repair" : d.Cart != "" ? $"In cart {d.Cart}" : "";
 
     /// <summary>A device here that nothing stops: it can be marked with the rest.</summary>
-    public static bool RecycleReady(Device? d) => d is { Condition: not "Decommissioned", Gone: false } && RecycleHold(d) == "";
+    public bool RecycleReady(Device? d) => d is { Condition: not "Decommissioned", Gone: false } && RecycleHold(d) == "";
 
     string RecycleRefusal(Found found, string scanned) =>
         found.Device is { } d ? d.Gone ? $"{d.Asset} was reported {d.LostOrStolen}. Keep it aside." : ""
@@ -89,7 +89,7 @@ public sealed partial class Station
                 : new($"ON THE LIST {one.Asset}", $"{one.Tagged}. {(hold == "" ? $"{AtStation(one)}." : $"{hold}: look at that first.")}{left}", hold != "" || no.Count > 0 ? "warn" : "ok", c.Id);
         }
         int unknown = add.Count(x => x.Device == null), look = add.Count(x => x.Device is { } d && RecycleHold(d) != "");
-        return new($"{add.Count:N0} ON THE LIST", $"{add.Count:N0} added.{(look == 0 ? "" : $" {look:N0} to look at first: with somebody, in a cart or away for repair.")}{(unknown == 0 ? "" : $" {unknown:N0} {(unknown == 1 ? "is" : "are")} not tagged here.")}{left}", look + unknown + no.Count > 0 ? "warn" : "ok", c.Id);
+        return new($"{add.Count:N0} ON THE LIST", $"{add.Count:N0} added.{(look == 0 ? "" : $" {look:N0} to look at first: with somebody, in a cart, away for repair or at another school.")}{(unknown == 0 ? "" : $" {unknown:N0} {(unknown == 1 ? "is" : "are")} not tagged here.")}{left}", look + unknown + no.Count > 0 ? "warn" : "ok", c.Id);
     }
 
     List<RecycleRow> RecycleTicked(long listId, IReadOnlyCollection<long> rows) => [.. RecycleRows(listId).Where(r => rows.Contains(r.Id))];
@@ -104,6 +104,7 @@ public sealed partial class Station
             if (d == null || d.Asset == "") left.Add($"{(r.Serial == "" ? r.Asset : r.Serial)} is not tagged here");
             else if (d.Condition == "Decommissioned") left.Add($"{d.Asset} is decommissioned already");
             else if (d.Gone) left.Add($"{d.Asset} was reported {d.LostOrStolen}");
+            else if (AtOther(d)) left.Add($"{d.Asset} belongs to {d.Building}: move it here first");
             else if (d.Holder is { } h) left.Add($"{d.Asset} is {(h.Loan ? "on loan to" : "with")} {h}: check it in first");
             else if (d.RepairId != null) left.Add($"{d.Asset} is away for repair: finish that first");
             else go.Add(d);

@@ -34,7 +34,7 @@ public sealed partial class Station
         foreach (var d in GetDevices(ids))
         {
             // The same rule as for a scan: Chromebooks and iPads are never done together.
-            var why = d.Asset == "" ? $"{d.Serial} has no asset tag now" : d.Type != Settings.WorkingType ? $"is recorded as {d.Type}, and the station is working on {Settings.WorkingType}" : action switch
+            var why = d.Asset == "" ? $"{d.Serial} has no asset tag now" : d.Type != Settings.WorkingType ? $"is recorded as {d.Type}, and the station is working on {Settings.WorkingType}" : action != "school" && AtOther(d) ? $"belongs to {d.Building}: move it here first" : action switch
             {
                 "cartin" => NotForCarts(d) is { Why: not "" } no ? no.Why : there.GetValueOrDefault(d.Id) > 0 ? $"is in {d.Cart} already" : go.Count >= free ? "doesn't fit: the cart is full" : "",
                 "cartout" => d.Cart == "" ? "is in no cart" : "",

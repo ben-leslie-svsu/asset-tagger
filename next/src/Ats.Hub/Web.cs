@@ -29,7 +29,8 @@ public static class Web
         builder.WebHost.ConfigureKestrel(k => { k.Listen(IPAddress.Loopback, port); k.AddServerHeader = false; k.Limits.MaxRequestBodySize = 100_000_000; });
         builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
         var app = builder.Build();
-        var view = new View(station, new Desk(station), demo);
+        var desk = new Desk(station); desk.Start();
+        var view = new View(station, desk, demo);
         var gate = new Lock();
         var session = "";
         var google = new GoogleSignIn(station.Folder);
@@ -93,7 +94,7 @@ public static class Web
         app.MapGet("/api/schools", () => { lock (gate) return Results.Json(view.Schools()); });
         app.MapGet("/api/recycles", () => { lock (gate) return Results.Json(view.Recycles()); });
         app.MapGet("/api/ping", () => Results.NoContent());
-        app.MapGet("/api/people", (string q) => { lock (gate) return Results.Json(station.Suggest(q, 8).Select(p => new { id = p.Key, name = p.Name, info = p.Info })); });
+        app.MapGet("/api/people", (string q) => { lock (gate) return Results.Json(station.Suggest(q, 8).Select(p => new { id = p.Key, name = p.Name, info = station.AtOther(p) ? $"{p.Info}{(p.Info == "" ? "" : ", ")}{station.SchoolOf(p)}" : p.Info })); });
         void Look(string path, Func<long, object> read) => app.MapGet(path, (long id) => { lock (gate) { try { return Results.Json(read(id)); } catch (RefusedException) { return Results.NotFound(); } } });
         Look("/api/devices/{id:long}", view.Detail);
         Look("/api/person/{id:long}", view.Person);
@@ -108,7 +109,7 @@ public static class Web
         Look("/api/carts/{id:long}/labels", view.Labels);
         app.MapGet("/api/cards", (string? grade, bool? without) => { lock (gate) return Results.Json(view.Cards(grade ?? "", without == true)); });
         app.MapPost("/api/name-label", (NameLabelBody b) => Results.Json(View.NameLabel(b.Name, b.Id, b.Copies)));
-        app.MapGet("/api/report", (string key, DateOnly from, DateOnly to, string? grade, long? before, long? after) => { lock (gate) { try { return Results.Json(view.Report(key, from, to, grade ?? "", before ?? 0, after ?? 0)); } catch (RefusedException) { return Results.NotFound(); } } });
+        app.MapGet("/api/report", (string key, DateOnly from, DateOnly to, string? grade, long? before, long? after, bool? everywhere) => { lock (gate) { try { return Results.Json(view.Report(key, from, to, grade ?? "", before ?? 0, after ?? 0, everywhere == true)); } catch (RefusedException) { return Results.NotFound(); } } });
         app.MapGet("/api/backups", () => { lock (gate) return Results.Json(view.Backups()); });
 
         // A list to import: read, looked at as often as needed, then brought in. Only the last one read is kept.
@@ -146,6 +147,7 @@ public static class Web
                 case "slot" when int.TryParse(b.Value, out var n): d.PickSlot(n); break;
                 case "loansDue": d.SetLoansDue(b.Value == "true"); break;
                 case "workingOn": d.SetWorkingOn(b.Value); break;
+                case "school": d.SetSchool(b.Value); break;
                 case "tagType": d.SetTagType(b.Value); break;
                 case "tagBuilding": d.SetTagBuilding(b.Value); break;
                 case "serialMustContain": d.SetSerialMustContain(b.Value); break;

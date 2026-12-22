@@ -23,6 +23,7 @@ public sealed partial class Station
         if (d.Holder?.PersonId == p.Id) throw new RefusedException($"{p} already has {d.Asset}. Nothing to change.");
         var handBack = CanHandBack(p, d);
         if (d.Holder == null && !d.InService && !handBack) throw new RefusedException(OutOfServiceText(d));
+        if (!handBack) NeedHere(p);
         var owned = p.Staff ? [] : DevicesOf(p);
         if (owned.Count > 0 && !swap) throw new RefusedException($"{p} already has {Names(owned)}. One device per student: check that one in first.");
         if (d.Holder is { } h && !takeOver) throw new RefusedException($"{d.Tagged} is with {h}. Check it in first, then hand it out to {p}.");
@@ -50,6 +51,8 @@ public sealed partial class Station
     {
         c.Insert("checkout", ("key", c.NewKey()), ("device_id", d.Id), ("person_id", p.Id), ("kind", "assigned"), ("one_per_person", p.Staff ? 0 : 1), ("started_at", c.At), ("started_by", Operator), ("note", note));
         c.Set("device", d.Id, ("returned", 0), ("flag_note", null));
+        // Where it is handed out is where it belongs, when nothing else says so.
+        if (c.KeepSteps && d.Building == "" && Here != "") c.Set("device", d.Id, ("building_id", Settings.School));
         c.Log("handout.issued", d, p.Id, note, d.Asset, main);
     }
 
@@ -191,7 +194,8 @@ public sealed partial class Station
         if (type == "") type = Settings.DefaultDeviceType;
         var place = building == "" ? null : _cn.Scalar("SELECT id FROM building WHERE name = ?1 AND listed = 1", building) ?? throw new RefusedException($"'{building}' is not one of the schools.");
 
-        using var c = new Change(this, _cn);
+        // New devices are often tagged here for another school.
+        using var c = new Change(this, _cn) { AnySchool = true };
         var id = known?.Id ?? c.Insert("device", ("serial", serial), ("type", type));
         c.Set("device", id, ("type", type), ("returned", 0), ("flag_note", null));
         if (place != null) c.Set("device", id, ("building_id", place));

@@ -25,7 +25,7 @@ public sealed class RecycleTests : IDisposable
     public void Some_are_to_be_looked_at_first(string asset, string why)
     {
         Start(); _r.Scan(asset); Assert.Equal(($"ON THE LIST {asset}", "warn"), (_r.Main, _r.Desk.Banner.Kind)); Assert.Contains(why, _r.Sub);
-        Assert.Equal(why, Station.RecycleHold(_r.Device(asset))); Assert.False(Station.RecycleReady(_r.Device(asset)));
+        Assert.Equal(why, _r.Station.RecycleHold(_r.Device(asset))); Assert.False(_r.Station.RecycleReady(_r.Device(asset)));
     }
 
     [Theory] [InlineData("1000001", "Ada Lark (1000001)'s card")] [InlineData("9999999", "looks like a student ID")] [InlineData("31015", "not on any device")] [InlineData("31016", "not on any device")] [InlineData("12", "does not look like a serial")]

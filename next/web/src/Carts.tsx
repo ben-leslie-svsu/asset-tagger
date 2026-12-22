@@ -4,6 +4,7 @@ import type { Send } from './App';
 import { dot } from './DeviceList';
 import { useLatest, type ListProps } from './Lists';
 import { Bars, usePaper } from './paper';
+import { within } from './school';
 import { Find, Nothing, Table, type Column } from './Table';
 
 const columns: Column<CartRow>[] = [
@@ -19,7 +20,7 @@ export function CartList({ state, send, ...list }: ListProps & { state: State; s
   const [find, setFind] = useState('');
   const all = useLatest(carts, [list.stamp]);
   if (state.mode === 'Cart' && state.cart) return <CartView id={state.cart.id} state={state} send={send} {...list} />;
-  const q = find.trim().toLowerCase(), shown = (all ?? []).filter((c) => !q || `${c.code}\n${c.name}\n${c.building}`.toLowerCase().includes(q));
+  const q = find.trim().toLowerCase(), shown = within(all ?? [], list.scope, find).filter((c) => !q || `${c.code}\n${c.name}\n${c.building}`.toLowerCase().includes(q));
   return (
     <>
       <div className="tools"><Find value={find} set={setFind} focusScan={list.focusScan} hint="Find a cart" /><button onClick={() => void send('do', { key: 'c0', action: 'edit' })}>Add a cart</button></div>

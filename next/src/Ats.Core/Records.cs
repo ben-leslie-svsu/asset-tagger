@@ -1,7 +1,7 @@
 namespace Ats.Core;
 
 /// <summary>A student or a member of staff.</summary>
-public sealed record Person(long Id, string Key, string Name, bool Staff, string Info)
+public sealed record Person(long Id, string Key, string Name, bool Staff, string Info, string Ou = "")
 {
     public override string ToString() => $"{Name} ({Key})";
 }
@@ -39,7 +39,7 @@ public sealed record Device(long Id, string Serial, string Asset, string Type, s
 
 /// <summary>A repair, open or finished. Person: whose device it is. LoanerOut: they still have the one lent meanwhile.</summary>
 public sealed record Repair(long Id, long DeviceId, string Asset, string Serial, long? PersonId, string PersonKey, string PersonName, string Problem, string Ticket,
-    long? LoanerId, string Loaner, bool LoanerOut, bool Warranty, string Opened, string OpenedBy, string Ready, string Closed, string Outcome)
+    long? LoanerId, string Loaner, bool LoanerOut, bool Warranty, string Opened, string OpenedBy, string Ready, string Closed, string Outcome, string Building = "")
 {
     public bool Open => Closed == "";
     public string State => !Open ? Outcome : Ready != "" ? "Ready" : "In repair";
@@ -72,7 +72,7 @@ public sealed record Found(Device? Device, string UnusedAsset);
 public sealed record Result(string Main, string Sub, string Kind, string Undo = "");
 
 /// <summary>Something that can't be done. The message is shown as it is.</summary>
-public sealed class RefusedException(string message) : Exception(message);
+public class RefusedException(string message) : Exception(message);
 
 /// <summary>An asset ID that isn't on a device.</summary>
 public sealed record FreeId(string Asset, long PoolOrder, string Hold);

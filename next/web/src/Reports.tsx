@@ -13,7 +13,7 @@ const Pick = ({ text, value, set, from }: { text: string; value: number; set: (i
   <label className="field side">{text}<select value={value} onChange={(e) => set(Number(e.target.value))}>{from.map((a) => <option key={a.list.id} value={a.list.id}>{a.list.name}</option>)}</select></label>
 );
 
-export function Reports({ all, grades, stamp, open, onOpen, focusScan, toBatch }: ListProps & { toBatch: (keys: string[]) => void; all: ReportInfo[]; grades: string[] }) {
+export function Reports({ scope, all, grades, stamp, open, onOpen, focusScan, toBatch }: ListProps & { toBatch: (keys: string[]) => void; all: ReportInfo[]; grades: string[] }) {
   const [key, setKey] = useState('');
   const [from, setFrom] = useState(day()), [to, setTo] = useState(day());
   const [grade, setGrade] = useState('');
@@ -27,9 +27,9 @@ export function Reports({ all, grades, stamp, open, onOpen, focusScan, toBatch }
   useEffect(() => {
     if (!key || (dates && (!from || !to))) return;
     let current = true;
-    report(key, from || day(), to || day(), byGrade ? grade : '', before, after).then((table) => { if (current) setGot({ key, table }); }).catch(() => {});
+    report(key, from || day(), to || day(), byGrade ? grade : '', before, after, scope.all).then((table) => { if (current) setGot({ key, table }); }).catch(() => {});
     return () => { current = false; };
-  }, [key, from, to, grade, before, after, stamp]);
+  }, [key, from, to, grade, before, after, stamp, scope]);
   const table = got && got.key === key ? got.table : null;
   const rows = useMemo<Line[]>(() => (table?.rows ?? []).map((cells, i) => ({ key: `${i}`, about: table!.keys[i], cells })), [table]);
   const columns = useMemo<Column<Line>[]>(() => (table?.columns ?? []).map((c, i) => ({

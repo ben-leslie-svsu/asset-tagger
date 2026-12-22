@@ -69,7 +69,7 @@ sealed class View(Station st, Desk desk, bool demo)
                 fields = a.Fields?.Select(f => new { name = f.Name, kind = f.Kind, label = f.Label, value = f.Value, required = f.Required, options = (f.Options ?? []).Select(x => new { value = x.Value, text = x.Text, when = x.When }) }) } : null,
             @lock = desk.Lock == null ? null : new { seconds = desk.LockSecondsLeft, alarms = desk.Alarms },
             options = new { bulkSwap = desk.BulkSwap, bulkReturn = desk.BulkReturn, batch = desk.Batch, tagType = desk.TagType, tagBuilding = desk.TagBuilding, serialMustContain = st.Settings.SerialMustContain, loansDue = desk.LoansDue, checkLabels = desk.CheckLabels, workingOn = desk.WorkingOn },
-            repairs, late, backupProblem = BackupProblem,
+            here = st.Here, repairs, late, backupProblem = BackupProblem,
             cart = desk.Cart is { } c ? new { id = c, slot = desk.Slot, counting = desk.Counted != null } : null, collection = desk.Collection ?? 0, audit = desk.AuditId ?? 0, recycle = desk.RecycleId ?? 0,
             undo = desk.LastUndo, select = desk.Select, keepText = desk.KeepText,
             nextId = next, idsLeft = left, idsLow = left <= st.Settings.LowStockWarning, nextFree = st.NextFree() is { } f ? new { key = "d" + f.Id, asset = f.Asset } : null,
@@ -118,12 +118,12 @@ sealed class View(Station st, Desk desk, bool demo)
     object Row(Repair r) => new
     {
         id = r.Id, key = "d" + r.DeviceId, asset = r.Asset, serial = r.Serial, who = r.Who, problem = r.Problem, ticket = r.Ticket, warranty = r.Warranty, opened = r.Opened, by = r.OpenedBy,
-        days = (int?)r.Days(st.Now), loaner = r.Loaner == "" ? "" : r.LoanerOut ? r.Loaner : $"{r.Loaner} (back)", state = r.State, open = r.Open, closed = r.Closed,
+        building = r.Building, days = (int?)r.Days(st.Now), loaner = r.Loaner == "" ? "" : r.LoanerOut ? r.Loaner : $"{r.Loaner} (back)", state = r.State, open = r.Open, closed = r.Closed,
     };
 
     public object Repairs(bool finished) => st.Repairs(finished).Select(Row).Concat(st.InRepairWithoutRecord().Select(d => (object)new
     {
-        id = -d.Id, key = "d" + d.Id, asset = d.Asset, serial = d.Serial, who = "", problem = d.ConditionNote.Trim(), ticket = "", warranty = false, opened = d.ConditionAt, by = "",
+        id = -d.Id, key = "d" + d.Id, asset = d.Asset, serial = d.Serial, who = "", problem = d.ConditionNote.Trim(), ticket = "", warranty = false, building = d.Building, opened = d.ConditionAt, by = "",
         days = Words.Parse(d.ConditionAt) is { } at ? (int?)Math.Floor((st.Now - at).TotalDays) : null, loaner = "", state = "Status only", open = true, closed = "",
     }));
 
@@ -216,7 +216,7 @@ sealed class View(Station st, Desk desk, bool demo)
                 return new
                 {
                     key = "r" + r.Id, id = r.Id, device = d == null ? "" : "d" + d.Id, at = r.At, asset = d?.Asset ?? r.Asset, serial = r.Serial, then = r.AtStation, now = d == null ? "Not tagged here" : d.Status, done = r.Done, note = r.Note, by = r.By, google = r.Google,
-                    hold = d == null ? "Not tagged here" : d.Condition == "Decommissioned" ? "" : d.Gone ? $"Reported {d.LostOrStolen}" : Station.RecycleHold(d), ready = Station.RecycleReady(d),
+                    hold = d == null ? "Not tagged here" : d.Condition == "Decommissioned" ? "" : d.Gone ? $"Reported {d.LostOrStolen}" : st.RecycleHold(d), ready = st.RecycleReady(d),
                 };
             }),
         };
@@ -229,9 +229,9 @@ sealed class View(Station st, Desk desk, bool demo)
 
     public object Settings() => Station.SettingList.Select(s => new { key = s.Key, group = s.Group, text = s.Text, kind = s.Kind, min = s.Min, max = s.Max, about = s.About, value = st.Settings.Shown(s.Key) });
 
-    public object Report(string key, DateOnly from, DateOnly to, string grade, long before, long after)
+    public object Report(string key, DateOnly from, DateOnly to, string grade, long before, long after, bool everywhere)
     {
-        var t = st.Report(key, from, to, grade, before, after);
+        var t = st.Report(key, from, to, grade, before, after, everywhere);
         return new { title = t.Title, totals = t.Totals.Select(x => new { text = x.Text, value = x.Value }), columns = t.Columns.Select(c => new { text = c.Text, kind = c.Kind }), rows = t.Rows, keys = t.Keys };
     }
 
@@ -268,7 +268,7 @@ sealed class View(Station st, Desk desk, bool demo)
         var p = st.GetPerson(id);
         return new
         {
-            row = Row(p), active = p.Active, actions = Actions(Desk.PersonActions(p)),
+            row = Row(p), active = p.Active, actions = Actions(desk.PersonActions(p)),
             had = st.Had(id).Select(h => new { key = "d" + h.DeviceId, asset = h.Asset, serial = h.Serial, loan = h.Loan, from = h.From, fromBy = h.FromBy, to = h.To, toBy = h.ToBy, note = h.Note, reason = h.Reason }),
             repairs = st.RepairsOf(id).Select(Row),
         };

@@ -47,7 +47,10 @@ techs seeing and picking devices that aren't in their building.
       flagged "in <other> OU", and audits can still catch strays. If the read
       itself is narrowed, a scanned device not in the copy gets a live
       one-device Google lookup by serial or asset ID, so wrong-OU devices
-      are not lost. Decide before building.
+      are not lost.
+      **Decided 2026-12-22:** search and details cover every building. Keep
+      the wide read and narrow what is shown, as above. Built in the new
+      version (`next/`); its Google and Jamf half comes with step 4.
 - [ ] Loaner pool: only loaner OUs under the building.
 - [ ] Jamf device copy: only the building's Jamf building (each building in
       schools.csv gets its Jamf building, chosen once). Today it reads
@@ -60,9 +63,10 @@ techs seeing and picking devices that aren't in their building.
 
 ### What the building limits
 - [ ] **Students:** looked up and handed devices only in the selected building.
-      No student lookups across buildings. A student not in the building's
-      list is refused (SIS and Google moves happen before a transfer
-      student asks for a device).
+      A student not in the building's list is refused (SIS and Google moves
+      happen before a transfer student asks for a device).
+      *Changed 2026-12-22:* a student of another building can be found, with
+      their details, but not handed or lent a device there.
 - [ ] **Staff outside the building:** "Find staff" looks up one person at
       a time by name or email in the Google directory (staff accounts only).
 - [ ] **A device in hand from another building:** a status message flashes

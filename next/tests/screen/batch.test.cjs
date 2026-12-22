@@ -35,7 +35,7 @@ test('a list from Devices, a report and a paste; school and type', async () => {
   await tab('Devices'); await chip('All devices').click(); await many(row('DEMO1007'), 0); await page.getByLabel('Working on').selectOption('iPad'); await row('DEMO1007').waitFor(); await many(page.locator('tbody tr'), 2);
 
   // From another mode, the list is still there, but scans do what they always do.
-  await page.getByLabel('Working on').selectOption('Chromebook'); await page.keyboard.press('F2'); await tab('Batch'); await scan('DEMO1004'); await many(page.locator('tbody tr'), 2); await click('Scan onto this list'); await scan('DEMO1004'); await banner('3: DEMO1004');
+  await page.getByLabel('Working on').selectOption('Chromebook'); await page.keyboard.press('F2'); await page.locator('.app.mode-HandOut').waitFor(); await tab('Batch'); await scan('DEMO1004'); await many(page.locator('tbody tr'), 2); await click('Scan onto this list'); await scan('DEMO1004'); await banner('3: DEMO1004');
 });
 
 test('schools: add, change, take off, undo', async () => {

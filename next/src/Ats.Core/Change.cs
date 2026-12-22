@@ -29,6 +29,8 @@ sealed class Change : IDisposable
 
     /// <summary>False for a whole list at once: it is taken back another way, and thousands of steps would only fill the history.</summary>
     public bool KeepSteps { get; init; } = true;
+    /// <summary>True when it may be done to a device of another school.</summary>
+    public bool AnySchool { get; init; }
     void Keep(string table, long id, string col, Func<JsonElement> was, Func<JsonElement> now) { if (KeepSteps) _steps.Add(new(table, id, col, was(), now())); }
 
     public Change(Station st, SqliteConnection cn, bool always = false)
@@ -83,10 +85,16 @@ sealed class Change : IDisposable
     /// <summary>A line of history. The main one is the action itself: it keeps the steps.</summary>
     public void Log(string action, Device? device, long? person, string note = "", object? detail = null, bool main = false, string? undoes = null)
     {
+        // Whatever asked for it: only this school's own devices are changed here.
+        if (device != null && KeepSteps && !AnySchool && Limited(action) && _st.AtOther(device)) throw new ElsewhereException(device, _st.Here);
         if (main) _main = _entries.Count;
         _entries.Add(new(action, device?.Id, person, note, undoes, detail));
         if (device != null) _st.Touched.Add(device.Id);
     }
+
+    /// <summary>Not among them: being seen in an audit, marked missing or found, set aside for a school, or undone.</summary>
+    static bool Limited(string action) => action is "handout.issued" or "handout.returned" or "return-reason" or "type" or "tag.void" or "maintenance" or "repair.opened" or "repair.ready" or "repair.closed" or "repair.ticket"
+        || new[] { "condition.", "cart.", "loan.", "loaner-pool." }.Any(p => action.StartsWith(p, StringComparison.Ordinal));
 
     public void Commit()
     {

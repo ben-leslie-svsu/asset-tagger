@@ -46,7 +46,7 @@ public sealed partial class Desk
 
     List<Option> Groups(bool schools) =>
     [
-        .. _st.Grades().Select(g => new Option($"Grade:{g}", g, "kind=Grade")), .. _st.Homerooms().Select(h => new Option($"Homeroom:{h}", h, "kind=Homeroom")),
+        .. _st.Grades(true).Select(g => new Option($"Grade:{g}", g, "kind=Grade")), .. _st.Homerooms().Select(h => new Option($"Homeroom:{h}", h, "kind=Homeroom")),
         .. schools ? _st.Buildings().Select(b => new Option($"School:{b}", b, "kind=School")) : [],
     ];
 
@@ -156,7 +156,7 @@ public sealed partial class Desk
         var r = _st.Audit(_st.GetList("audit", id), d, value, label);
         Label = null; if (d != null) Select = "d" + d.Id;
         // What was flagged can often be put right on the spot.
-        Say(r, buttons: d == null || r.Undo == "" ? [] : [.. DeviceActions(d).Where(a => a.Name is "found" or "service" or "repairdone").Select(a => new BannerButton(a.Text, "plain", () => Do(d.Id, a.Name)))]);
+        Say(r, buttons: d == null || r.Undo == "" ? [] : [.. DeviceActions(d).Where(a => a.Name is "movehere" or "found" or "service" or "repairdone").Select(a => new BannerButton(a.Text, "plain", () => Do(d.Id, a.Name)))]);
     });
 
     // ------------------------------------------------------------ recycling

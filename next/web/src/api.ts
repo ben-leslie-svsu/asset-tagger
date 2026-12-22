@@ -24,6 +24,8 @@ export interface State {
   hold: { kind: 'person' | 'device' | 'label' | 'sticker'; name: string; detail: string; seconds: number } | null;
   ask: Question | null;
   lock: { seconds: number; alarms: number } | null;
+  /** The school being worked at, or "". */
+  here: string;
   options: { bulkSwap: boolean; bulkReturn: boolean; batch: string; tagType: string; tagBuilding: string; serialMustContain: string; loansDue: boolean; workingOn: string; checkLabels: boolean };
   repairs: number; late: number; backupProblem: string;
   cart: { id: number; slot: number; counting: boolean } | null; collection: number; audit: number; recycle: number;
@@ -37,7 +39,7 @@ export interface Reply { state: State; rows: Row[]; gone: string[]; reload: bool
 export interface Person { id: string; name: string; info: string }
 export interface Action { name: string; text: string; main: boolean; more: boolean }
 export interface Repair {
-  id: number; key: string; asset: string; serial: string; who: string; problem: string; ticket: string; warranty: boolean; opened: string; by: string;
+  id: number; key: string; asset: string; serial: string; who: string; problem: string; ticket: string; warranty: boolean; building: string; opened: string; by: string;
   days: number | null; loaner: string; state: string; open: boolean; closed: string;
 }
 export interface Loaner { key: string; asset: string; serial: string; state: string; who: string; since: string; due: string; dueText: string; building: string; type: string; pool: boolean }
@@ -111,7 +113,7 @@ export const cartLabels = (id: number) => call<{ code: string; name: string; bui
 export const cards = (grade: string, without: boolean) => call<Card[]>('GET', `cards?grade=${encodeURIComponent(grade)}&without=${without}`);
 export interface NameLabel { name: string; id: string; copies: number; barcode: string }
 export const nameLabel = (name: string, id: string, copies: number) => call<{ error: string; label: NameLabel | null }>('POST', 'name-label', { name, id, copies });
-export const report = (key: string, from: string, to: string, grade: string, before = 0, after = 0) => call<ReportTable>('GET', `report?key=${key}&from=${from}&to=${to}&grade=${encodeURIComponent(grade)}&before=${before}&after=${after}`);
+export const report = (key: string, from: string, to: string, grade: string, before = 0, after = 0, everywhere = false) => call<ReportTable>('GET', `report?key=${key}&from=${from}&to=${to}&grade=${encodeURIComponent(grade)}&before=${before}&after=${after}&everywhere=${everywhere}`);
 export const collections = () => call<{ key: string; list: ListRow; total: number; back: number }[]>('GET', 'collections');
 export const collection = (id: number) => call<CollectionDetail>('GET', `collections/${id}`);
 export const audits = () => call<{ key: string; list: ListRow; scanned: number; flagged: number; expected: number; missing: number }[]>('GET', 'audits');

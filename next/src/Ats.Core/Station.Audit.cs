@@ -78,6 +78,7 @@ public sealed partial class Station
         if (d.Condition is "Decommissioned" or "InRepair" or "NotCollected") f.Add($"Marked {Words.Condition(d.Condition).ToLowerInvariant()}");
         if (d.MissingSince != "") f.Add("Was marked missing");
         if (d.Flag != "") f.Add("Exception at its last check-in");
+        if (AtOther(d)) f.Add($"Belongs to {d.Building}");
         if (audit.Info.Expected.Count > 0 && !audit.Info.Expected.Any(e => e.AssetId.Equals(d.Asset, StringComparison.OrdinalIgnoreCase) || e.Serial.Equals(d.Serial, StringComparison.OrdinalIgnoreCase))) f.Add("Not expected in this audit");
         return f;
     }

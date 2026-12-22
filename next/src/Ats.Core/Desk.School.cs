@@ -1,0 +1,51 @@
+namespace Ats.Core;
+
+/// <summary>Which school is being worked at, and what happens when a device from another one turns up.</summary>
+public sealed partial class Desk
+{
+    /// <summary>
+    /// Asked each time ATS opens, with the last one picked already. There is no way past it without a school. With only
+    /// one in the list there is nothing to ask.
+    /// </summary>
+    public void Start()
+    {
+        var all = _st.Buildings();
+        if (all.Count == 0 || Busy) return;
+        if (all.Count == 1) { _st.WorkAt(all[0]); TagBuilding = all[0]; return; }
+        var last = _st.Here;
+        AskForm("Which school are you at?", "Hand-outs, check-ins and changes are for this school's devices. You can still look up any device or person.", "Start",
+            [new("school", "choice", "School", last, true, Ideas(all))], f => SetSchool(f["school"]));
+        Ask = Ask! with { No = "" };
+    }
+
+    public void SetSchool(string name)
+    {
+        if (Busy || _st.Buildings().FirstOrDefault(b => b.Equals(name, StringComparison.OrdinalIgnoreCase)) is not { } school) return;
+        _st.WorkAt(school); TagBuilding = school; _pileLeft.Clear();
+        Drop();
+        Say($"WORKING AT: {school}", $"Hand out and Check in take {school}'s devices, and the lists show those. A search still finds everything.", "info");
+    }
+
+    /// <summary>After the list of schools changed: the one being worked at may have gone.</summary>
+    void SchoolsChanged(string was) { SetTagBuilding(TagBuilding); Reload = true; if (was != "" && _st.Here == "") Start(); }
+
+    /// <summary>Again: what to do once it has been moved here, when something was being done with it.</summary>
+    void ShowElsewhere(Device d, Action? again = null)
+    {
+        Select = "d" + d.Id;
+        var who = d.Holder != null ? $"It is with {d.Holder}." : d.InService ? "Nobody has it." : $"It is {d.ConditionText}.";
+        Say($"BELONGS TO {d.Building}", $"{d.Tagged} belongs to {d.Building}, and this station is working at {_st.Here}. {who} Nothing was done.", "warn",
+            new BannerButton($"Move to {_st.Here}", "main", () => MoveHere(d, again)),
+            new BannerButton($"Keep in {d.Building}", "plain", () => Say($"KEPT IN {d.Building}", $"Nothing about {d.Asset} was changed. Open it in the list to see its details.{(HeldPerson is { } p ? $" Still holding {p}." : "")}", "info")));
+    }
+
+    void MoveHere(Device d, Action? again = null) => Try("NOT MOVED", () =>
+    {
+        var r = _st.MoveHere(d); var before = Banner.Id;
+        Say(r);
+        if (again == null) return;
+        again();
+        // A question that came up is asked over what was just said.
+        if (Ask == null && Banner.Id > before + 1) Banner = Banner with { Sub = $"{d.Asset} belongs to {_st.Here} now. {Banner.Sub}" };
+    });
+}

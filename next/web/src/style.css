@@ -82,7 +82,7 @@ header > button { flex: none; } header > .undo { flex: 0 1 auto; min-width: 104p
 
 main { flex: 1; min-height: 0; display: flex; }
 .list { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--paper); }
-.tools { display: flex; align-items: center; gap: 14px; padding: 9px 16px; }
+.tools { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 9px 16px; }
 .tools > input { flex: 0 0 270px; height: 34px; padding: 0 10px; border: 1px solid #b2bbc5; border-radius: 6px; }
 .tools > p { margin-left: auto; white-space: nowrap; } .tools > p.low { color: var(--red); font-weight: 600; }
 .chips { display: flex; flex-wrap: wrap; gap: 5px; }
@@ -103,7 +103,7 @@ td button { min-height: 0; padding: 0; border: 0; background: none; font: inheri
 td .dot { margin-right: 8px; } td .nolabel { color: var(--slate); } td em { margin-left: 8px; padding: 1px 7px; border-radius: 9px; font: 12px "Segoe UI", system-ui, sans-serif; background: #dee9fa; color: #174a96; }
 td.tagged, td.opened, td.since, td.due, td.days { font-variant-numeric: tabular-nums; font-size: 13.5px; color: var(--slate); }
 tbody tr[class]:hover { background: #f3f6fa; cursor: pointer; }
-.tabs { display: flex; gap: 2px; padding: 6px 16px 0; border-bottom: 1px solid var(--rule); background: var(--ground); }
+.tabs { display: flex; flex-wrap: wrap; gap: 2px; padding: 6px 16px 0; border-bottom: 1px solid var(--rule); background: var(--ground); }
 .tabs button { display: flex; align-items: center; gap: 8px; min-height: 36px; margin-bottom: -1px; border: 1px solid transparent; border-bottom: 0; border-radius: 6px 6px 0 0; background: transparent; }
 .tabs button[aria-selected=true] { background: var(--paper); border-color: var(--rule); font-weight: 600; }
 .tabs b { padding: 1px 8px; border-radius: 9px; font-size: 12.5px; background: var(--mist); } .tabs b.late { background: var(--red); color: #fff; }
@@ -185,3 +185,7 @@ a { color: var(--cobalt); } .operator .link { font-weight: 400; margin-left: 8px
 .form textarea { font: 15px/1.5 var(--mono, monospace); padding: 8px 10px; border: 1px solid #b2bbc5; border-radius: 6px; resize: vertical; }
 .name-labels .make { margin: 0 0 20px; padding-bottom: 14px; border-bottom: 1px solid #bbb; font-size: 14px; } .name-labels .fields button { height: 34px; } .name-labels .fields { display: grid; grid-template-columns: 1fr 1fr 80px auto; gap: 10px; align-items: end; } .name-labels input { width: 100%; min-width: 0; } .name-labels ul { margin: 12px 0 0; padding: 0; list-style: none; } .name-labels li { padding: 3px 0; }
 @media print { .name-labels .make { display: none; } }
+.tabs .tick { margin-left: auto; padding-left: 12px; white-space: nowrap; font-size: 14px; } .away { color: #8a4b00; }
+header > .field select { max-width: 150px; }
+/* What is picked says what it is. The name is still there for a screen reader. */
+@media (max-width: 1500px) { header { gap: 9px; } header > .field { font-size: 0; gap: 0; } }

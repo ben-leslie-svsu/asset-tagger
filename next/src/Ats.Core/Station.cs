@@ -46,11 +46,11 @@ public sealed partial class Station : IDisposable
     {
         Settings = new(_cn);
         _people = _cn.Rows("""
-            SELECT p.id, p.external_id, p.name, p.kind, p.grade, p.homeroom, p.role, b.name
+            SELECT p.id, p.external_id, p.name, p.kind, p.grade, p.homeroom, p.role, b.name, p.ou
             FROM person p LEFT JOIN building b ON b.id = p.building_id WHERE p.active = 1 AND p.kind <> 'unknown'
             """).Select(r => new Person(long.Parse(r[0]), r[1], r[2], r[3] == "staff", r[3] == "staff"
                 ? string.Join(", ", new[] { "staff", r[6], r[7] }.Where(x => x != ""))
-                : string.Join(", ", new[] { r[4] == "" ? "" : Words.Grade(r[4]), r[5] == "" ? "" : $"homeroom {r[5]}" }.Where(x => x != ""))))
+                : string.Join(", ", new[] { r[4] == "" ? "" : Words.Grade(r[4]), r[5] == "" ? "" : $"homeroom {r[5]}" }.Where(x => x != "")), r[8]))
             .ToDictionary(p => p.Key, StringComparer.OrdinalIgnoreCase);
         // When nearly every student ID is digits of one length, an unknown number of that length is a card the
         // list is missing, not a serial to tag.
@@ -107,7 +107,7 @@ public sealed partial class Station : IDisposable
     {
         var t = Words.Clean(text);
         if (t.Length < 2) return [];
-        return [.. (t.Any(char.IsAsciiDigit) ? _people.Values.Where(p => p.Key.StartsWith(t, StringComparison.OrdinalIgnoreCase)).OrderBy(p => p.Key, StringComparer.OrdinalIgnoreCase) : (IEnumerable<Person>)MatchPeople(t)).Take(max)];
+        return [.. (t.Any(char.IsAsciiDigit) ? _people.Values.Where(p => p.Key.StartsWith(t, StringComparison.OrdinalIgnoreCase)).OrderBy(p => p.Key, StringComparer.OrdinalIgnoreCase) : (IEnumerable<Person>)MatchPeople(t)).OrderBy(AtOther).Take(max)];
     }
 
     /// <summary>Jane Mary Doe; Mary Doe, Jane; Mary Doe Jane; Doe, Jane Mary; Doe Jane Mary.</summary>
@@ -211,7 +211,7 @@ public sealed partial class Station : IDisposable
         WHERE t.id IS NOT NULL AND c.id IS NULL AND d.condition = 'InService' AND d.flag_note IS NULL AND d.is_loaner = 0 AND d.type = ?1 COLLATE NOCASE AND m.id IS NULL AND cs.device_id IS NULL
           AND NOT EXISTS (SELECT 1 FROM import_followup f WHERE f.asset_text = t.asset_id AND f.needs_hand_out = 1)
           AND NOT EXISTS (SELECT 1 FROM import_followup f WHERE f.serial_text = d.serial COLLATE NOCASE AND f.needs_hand_out = 1)
-        """ + " " + ListOrder + " LIMIT 1", Settings.WorkingType) is [var d] ? d : null;
+        """ + HereSql() + " " + ListOrder + " LIMIT 1", Settings.WorkingType) is [var d] ? d : null;
 
     public IReadOnlyList<string> Buildings() => [.. _cn.Rows("SELECT name FROM building WHERE listed = 1 ORDER BY name").Select(r => r[0])];
 

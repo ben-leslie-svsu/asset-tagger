@@ -127,8 +127,9 @@ public sealed partial class Desk
         {
             var r = _st.Restore(name);
             // What was waiting, and what could be undone, belongs to records that are gone.
-            Drop(); _undo.Clear(); Cart = null; Slot = 0; _counted = null; _unknown.Clear(); Collection = null; AuditId = null; RecycleId = null; ClearPile(); TagType = _st.Settings.WorkingType; TagBuilding = "";
+            Drop(); _undo.Clear(); Cart = null; Slot = 0; _counted = null; _unknown.Clear(); Collection = null; AuditId = null; RecycleId = null; ClearPile(); TagType = _st.Settings.WorkingType; TagBuilding = _st.Here;
             Say(r); Reload = true;
+            if (_st.Here == "") Start();
         }), () => Say("Ready", "Nothing was put back.", "idle"));
     }
 
@@ -171,6 +172,7 @@ public sealed partial class Desk
     void Try(string title, Action change, string after = "")
     {
         try { change(); }
+        catch (ElsewhereException e) { ShowElsewhere(e.Device); }
         catch (RefusedException e) { Say(title, e.Message + after, "error"); }
     }
 
@@ -185,7 +187,7 @@ public sealed partial class Desk
         if (Ask is not { } q || q.Id != id) return;
         value = value?.Trim();
         if (value == "") { if (q.Required) return; value = null; }
-        if (q.ThenForm != null && value != null) return;
+        if ((q.ThenForm != null && value != null) || (q.No == "" && value == null)) return;
         Ask = null;
         q.Then(value);
     }
@@ -307,13 +309,14 @@ public sealed partial class Desk
     void UndoAction(string id, string why = "")
     {
         if (Busy) return;
+        var was = _st.Here;
         try
         {
             var r = _st.Undo(id, why);
             _undo.RemoveAll(u => u.Id == id);
             Drop(); _pileLeft.Clear();
-            if (_st.SchoolsUndone) { SetTagBuilding(TagBuilding); Reload = true; }
             Say(r);
+            if (_st.SchoolsUndone) SchoolsChanged(was);
         }
         catch (RefusedException e) { _undo.RemoveAll(u => u.Id == id); Say("CAN'T UNDO", e.Message, "error"); }
     }
@@ -371,7 +374,9 @@ public sealed partial class Desk
             if (d.Gone) { ShowStolen(d); return; }
             var before = d.MissingSince == "" ? "" : _st.MarkFound(d, "scanned").Sub + " ";
             if (before != "") d = _st.GetDevice(d.Id);
-            if (Mode is not (ScanMode.Cart or ScanMode.Collect or ScanMode.Recycle or ScanMode.Batch) && (d.Loaner || d.Holder is { Loan: true })) LoanerScan(d);
+            // Tagging and Batch only show or list it, and so does a count.
+            if (_st.AtOther(d) && (Mode is ScanMode.HandOut or ScanMode.CheckIn || Mode == ScanMode.Cart && Cart != null && _counted == null || Mode == ScanMode.Collect && Collection != null)) ShowElsewhere(d, () => Scan(d.Asset, false));
+            else if (Mode is not (ScanMode.Cart or ScanMode.Collect or ScanMode.Recycle or ScanMode.Batch) && (d.Loaner || d.Holder is { Loan: true })) LoanerScan(d);
             else if ((Mode is ScanMode.HandOut or ScanMode.CheckIn or ScanMode.Batch || Mode == ScanMode.Cart && Cart != null && _counted == null) && d.Type != WorkingOn)
                 Say("WRONG DEVICE TYPE", $"{d.Asset} is recorded as {d.Type}, and the station is working on {WorkingOn}. Nothing was done.", "error", new BannerButton($"Work on {d.Type}", "main", () => SetWorkingOn(d.Type)));
             else ModeScan(value, new(d, ""), typed);
@@ -413,6 +418,12 @@ public sealed partial class Desk
         }
         if (_st.FindPerson(value) is { } p)
         {
+            if (_st.AtOther(p))
+            {
+                if (_st.DevicesOf(p) is [var theirs, ..]) Select = "d" + theirs.Id;
+                Say($"STUDENT AT {_st.SchoolOf(p)}", $"{p}{(p.Info == "" ? "" : $" ({p.Info})")} is at {_st.SchoolOf(p)}, and this station is working at {_st.Here}. Nothing was done. If they have moved here, that has to be in Google and in the student list first.{(HeldDevice is { } w ? $" {w.Asset} is still waiting for its student." : HeldPerson is { } h ? $" Still holding {h}." : "")}", "warn");
+                return;
+            }
             // The device was picked with its Hand out button: this is who gets it.
             if (HeldDevice is { } picked) { Hold(p); GiveScanned(_st.GetDevice(picked.Id)); return; }
             var owned = _st.DevicesOf(p);
@@ -842,6 +853,8 @@ public sealed partial class Desk
     {
         var list = new List<DeskAction>();
         if (d.Asset == "") return list;
+        // Another school's: to look at, or to move here.
+        if (_st.AtOther(d)) return [new("movehere", $"Move to {_st.Here}", true)];
         var free = d.Holder == null;
         if (d.Holder is { Loan: true }) { list.Add(new("loanback", "Check loaner in", true)); list.Add(new("due", "Due date...")); }
         else if (d.Holder != null) list.Add(new("checkin", "Check in...", true));
@@ -877,7 +890,7 @@ public sealed partial class Desk
     }
 
     /// <summary>A button on somebody's panel.</summary>
-    public static IReadOnlyList<DeskAction> PersonActions(PersonRow p) => p.Staff || !p.Active ? [] : p.NoDevice == ""
+    public IReadOnlyList<DeskAction> PersonActions(PersonRow p) => p.Staff || !p.Active || _st.AtOther(p) ? [] : p.NoDevice == ""
         ? p.Devices == "" ? [new("nodevice", "Doesn't need a device...")] : []
         : [new("needsdevice", "Needs a device after all"), new("nodevice", "Change the reason...")];
 
@@ -946,6 +959,7 @@ public sealed partial class Desk
         Select = "d" + d.Id;
         switch (action)
         {
+            case "movehere": MoveHere(d); break;
             case "handout":
                 // Somebody is waiting for a device already: this one is for them.
                 if (Mode == ScanMode.HandOut && HeldPerson != null) { HandOutScan(d.Asset, new(d, "")); break; }

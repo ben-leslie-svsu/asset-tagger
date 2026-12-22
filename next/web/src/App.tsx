@@ -12,6 +12,7 @@ import { Paper, Sheet } from './paper';
 import { Records } from './Records';
 import { RecycleList } from './Recycling';
 import { Reports } from './Reports';
+import type { Scope } from './school';
 import { Choice, ScanBar } from './ScanBar';
 import { SettingsPage } from './SettingsPage';
 import { TicketUrl } from './Ticket';
@@ -30,6 +31,8 @@ const modes: { mode: Mode; text: string; key: string }[] = [
 
 const tabs = ['Devices', 'Repairs', 'Loaners', 'People', 'Carts', 'Collections', 'Audits', 'Recycling', 'Batch', 'Reports', 'Records', 'Settings'] as const;
 /** These are worked on in their own list. */
+/** These show one school's, or everything. */
+const bySchool: string[] = ['Devices', 'Repairs', 'Loaners', 'People', 'Carts', 'Reports'];
 const listOf: Partial<Record<Mode, (typeof tabs)[number]>> = { Cart: 'Carts', Collect: 'Collections', Audit: 'Audits', Recycle: 'Recycling', Batch: 'Batch' };
 
 export type Send = (path: string, body?: unknown) => Promise<void>;
@@ -41,6 +44,7 @@ export function App() {
   const [away, setAway] = useState<'elsewhere' | 'off' | null>(null);
   const [panel, setPanel] = useState<string | null>(null);
   const [tab, setTab] = useState<(typeof tabs)[number]>('Devices');
+  const [everywhere, setEverywhere] = useState(false);
   const [sheet, setSheet] = useState<ReactNode>(null);
   const scanBox = useRef<HTMLInputElement>(null);
   const queue = useRef<Promise<void>>(Promise.resolve());
@@ -111,13 +115,16 @@ export function App() {
   }, [send, focusScan]);
 
   const list = useMemo(() => [...rows.values()], [rows]);
+  const here = state?.here ?? '';
+  useEffect(() => setEverywhere(false), [here]);
+  const scope = useMemo<Scope>(() => ({ here, all: everywhere }), [here, everywhere]);
   const openPanel = useCallback((k: string) => { setPanel(k); focusScan(); }, [focusScan]);
   const closePanel = () => { setPanel(null); focusScan(); };
   // Linked or taken off the list: there is nothing left to show.
   const shownPanel = panel?.[0] === 'o' && !rows.has(panel) ? null : panel;
 
   if (!state || !all) return away ? <Away why={away} retry={start} /> : <p className="loading">Opening the records...</p>;
-  const shared = { stamp: state.banner.id, select: state.select, open: shownPanel, onOpen: openPanel, focusScan };
+  const shared = { stamp: state.banner.id, select: state.select, open: shownPanel, onOpen: openPanel, focusScan, scope };
   return (
     <Paper.Provider value={setSheet}>
     <TicketUrl.Provider value={all.ticketUrl}>
@@ -136,6 +143,7 @@ export function App() {
             </button>
           ))}
         </nav>
+        {all.buildings.length > 1 && <Choice text="At" value={here} from={here ? all.buildings : ['', ...all.buildings]} set={(v) => void send('option', { name: 'school', value: v })} />}
         {all.types.length > 1 && <Choice text="Working on" value={state.options.workingOn} from={all.types} set={(v) => void send('option', { name: 'workingOn', value: v })} />}
         <button className="undo" disabled={!state.undo || !!state.lock} onClick={() => { void send('undo'); focusScan(); }} title={state.undo ? `Undo: ${state.undo}` : 'Nothing to undo'}>
           Undo last{state.undo && <span>{state.undo}</span>}
@@ -153,8 +161,9 @@ export function App() {
                 {t}{t === 'Repairs' && state.repairs > 0 && <b>{state.repairs}</b>}{t === 'Loaners' && state.late > 0 && <b className="late">{state.late} overdue</b>}{t === 'Records' && state.backupProblem && <b className="late">No backup</b>}
               </button>
             ))}
+            {here && all.buildings.length > 1 && bySchool.includes(tab) && <label className="tick" title={`Off: only ${here}, and what has no school. A search looks everywhere either way`}><input type="checkbox" checked={everywhere} onChange={(e) => { setEverywhere(e.target.checked); focusScan(); }} />All schools</label>}
           </div>
-          {tab === 'Devices' ? <DeviceList rows={list} state={state} defaultType={all.defaultType} open={shownPanel} onOpen={openPanel} focusScan={focusScan} toBatch={toBatch} />
+          {tab === 'Devices' ? <DeviceList scope={scope} rows={list} state={state} defaultType={all.defaultType} open={shownPanel} onOpen={openPanel} focusScan={focusScan} toBatch={toBatch} />
             : tab === 'Repairs' ? <RepairList {...shared} /> : tab === 'Loaners' ? <LoanerList {...shared} /> : tab === 'People' ? <PeopleList {...shared} send={send} />
             : tab === 'Carts' ? <CartList {...shared} state={state} send={send} /> : tab === 'Collections' ? <CollectionList {...shared} at={state.mode === 'Collect' ? state.collection : 0} send={send} /> : tab === 'Audits' ? <AuditList {...shared} at={state.mode === 'Audit' ? state.audit : 0} send={send} />
             : tab === 'Recycling' ? <RecycleList {...shared} at={state.mode === 'Recycle' ? state.recycle : 0} send={send} />

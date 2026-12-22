@@ -126,6 +126,11 @@ rethink; almost nothing has been spent.
       and old-list imports.
 - [x] Batch actions (what changes Google or Jamf comes with step 4) and the list
       of schools.
+- [x] One school per station: it asks which one at the start. Search and details
+      cover every school, changes only the station's own. A device from another
+      school can be moved in or kept there. Still to come: moving its OU or Jamf
+      building and a loaner OU per school (step 4), and locking the front office
+      to its school, with a Sheet for each (below).
 - [ ] Front office mode with its own database, syncing through the test Sheet.
 - [ ] **Rehearsal 3:** the front office lends, takes back and takes in a repair,
       including with the internet unplugged.

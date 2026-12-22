@@ -115,7 +115,7 @@ public sealed partial class Desk
         AskForm(s == null ? "Add a school" : $"Change {s.Name}", s == null ? "" : "With a new name, everything at this school goes by that name.", "Save",
             [new("name", "text", "Name", s?.Name ?? "", true), new("ou", "text", "Its OU in Google, for example /Students/North Elementary (optional)", s?.Ou ?? ""),
              new("grades", "lines", "Grades with an OU of their own (optional), one to a line: 3 = /Students/North Elementary/3rd Grade", s == null ? "" : string.Join('\n', s.Grades.Select(g => $"{g.Grade} = {g.Ou}")))],
-            f => { var here = s != null && TagBuilding == s.Name; Say(_st.SaveSchool(id, f["name"], f["ou"], f["grades"])); if (here) SetTagBuilding(_st.GetSchool(id!.Value).Name); Reload = true; });
+            f => { var here = s != null && TagBuilding == s.Name; var at = _st.Here; Say(_st.SaveSchool(id, f["name"], f["ou"], f["grades"])); if (here) SetTagBuilding(_st.GetSchool(id!.Value).Name); SchoolsChanged(at); });
     }
 
     void AskRemoveSchool(long id)
@@ -123,6 +123,6 @@ public sealed partial class Desk
         var s = _st.GetSchool(id);
         var at = new[] { (s.Devices, "device"), (s.People, "person"), (s.Carts, "cart") }.Where(x => x.Item1 > 0).Select(x => $"{x.Item1:N0} {(x.Item1 == 1 ? x.Item2 : x.Item2 == "person" ? "people" : x.Item2 + "s")}").ToList();
         AskYesNo("Take it off the list?", $"Take {s.Name} off the list of schools? It can't be picked any more.{(at.Count == 0 ? "" : $"\n\n{string.Join(", ", at)} {(s.Devices + s.People + s.Carts == 1 ? "is" : "are")} at it. The records go on saying so until you change them.")}", "Yes, take it off",
-            () => Try("NOT CHANGED", () => { Say(_st.RemoveSchool(id)); SetTagBuilding(TagBuilding); Reload = true; }), () => Say("Nothing done", $"{s.Name} is still in the list.", "idle"));
+            () => Try("NOT CHANGED", () => { var at = _st.Here; Say(_st.RemoveSchool(id)); SchoolsChanged(at); }), () => Say("Nothing done", $"{s.Name} is still in the list.", "idle"));
     }
 }

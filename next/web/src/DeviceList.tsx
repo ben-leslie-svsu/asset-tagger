@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { localTime, type Row, type State } from './api';
+import { School, within, type Scope } from './school';
 import { Chips, Find, Nothing, Table, type Column } from './Table';
 
 const statuses = ['Assigned', 'Available', 'In cart', 'On loan', 'Loaner', 'Not collected', 'Broken', 'In repair', 'Missing', 'Stolen', 'Lost', 'Check import', 'On old list', 'Decommissioned'];
@@ -15,7 +16,7 @@ const views: Record<string, (r: Row) => boolean> = {
   'Asset IDs left': free,
 };
 
-export function DeviceList({ rows, state, defaultType, open, onOpen, focusScan, toBatch }: { rows: Row[]; state: State; defaultType: string; open: string | null; onOpen: (key: string) => void; focusScan: () => void; toBatch: (keys: string[]) => void }) {
+export function DeviceList({ scope, rows, state, defaultType, open, onOpen, focusScan, toBatch }: { scope: Scope; rows: Row[]; state: State; defaultType: string; open: string | null; onOpen: (key: string) => void; focusScan: () => void; toBatch: (keys: string[]) => void }) {
   const [view, setView] = useState('All devices');
   const [find, setFind] = useState('');
   const tagging = state.mode === 'Tag', working = state.options.workingOn;
@@ -24,7 +25,8 @@ export function DeviceList({ rows, state, defaultType, open, onOpen, focusScan, 
   useEffect(() => { setView(tagging ? 'Asset IDs left' : 'All devices'); setFind(''); }, [tagging]);
 
   // One type at a time. What has none yet goes with the usual one.
-  const mine = useMemo(() => rows.filter((r) => (r.type || defaultType) === working).sort(byOrder), [rows, working, defaultType]);
+  const ofType = useMemo(() => rows.filter((r) => (r.type || defaultType) === working).sort(byOrder), [rows, working, defaultType]);
+  const mine = useMemo(() => within(ofType, scope, ''), [ofType, scope]);
   const counts = useMemo(() => {
     const n: Record<string, number> = {};
     for (const name of Object.keys(views)) n[name] = 0;
@@ -37,8 +39,8 @@ export function DeviceList({ rows, state, defaultType, open, onOpen, focusScan, 
   }, [mine]);
   const shown = useMemo(() => {
     const q = find.trim().toLowerCase();
-    return mine.filter((r) => views[view](r) && (!q || `${r.asset}\n${r.serial}\n${r.who}\n${r.status}`.toLowerCase().includes(q)));
-  }, [mine, view, find]);
+    return within(ofType, scope, find, state.select).filter((r) => views[view](r) && (!q || `${r.asset}\n${r.serial}\n${r.who}\n${r.status}`.toLowerCase().includes(q)));
+  }, [ofType, scope, view, find, state.select]);
 
   const next = tagging ? `a${state.nextId}` : state.mode === 'HandOut' ? state.nextFree?.key : undefined;
   // No schools in the records: no column for them.
@@ -49,9 +51,9 @@ export function DeviceList({ rows, state, defaultType, open, onOpen, focusScan, 
     { id: 'status', text: 'Status', width: '18%', value: (r) => r.status, cell: (r) => <><i className={dot(r.status)} />{r.status}{r.label && <em>No label</em>}{r.key === next && <em>Next</em>}</> },
     { id: 'who', text: 'Issued to', value: (r) => r.who },
     { id: 'type', text: 'Type', width: '118px', value: (r) => r.type },
-    ...(schools ? [{ id: 'building', text: 'School', width: '13%', value: (r: Row) => r.building }] : []),
+    ...(schools ? [{ id: 'building', text: 'School', width: '13%', value: (r: Row) => r.building, cell: (r: Row) => <School name={r.building} scope={scope} /> }] : []),
     { id: 'tagged', text: 'Tagged', width: '122px', value: (r) => r.tagged, plain: (r) => r.tagged && localTime(r.tagged, true), cell: (r) => r.tagged && localTime(r.tagged, true) },
-  ], [schools, next, onOpen]);
+  ], [schools, next, onOpen, scope]);
   const chips = Object.keys(views).filter((v) => counts[v] > 0 || v === 'All devices' || v === view);
   const clear = () => { setFind(''); focusScan(); };
 

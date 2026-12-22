@@ -4,14 +4,15 @@ using Ats.Data.Import;
 using Ats.Hub;
 using Microsoft.Data.Sqlite;
 
-// ats [--db <ats.db>] [--port <n>] [--demo] [--no-browser]
-string? db = null; var port = 5280; var demo = false; var browser = true;
+// ats [--db <ats.db>] [--port <n>] [--demo] [--no-browser]. For the tests: --no-schools leaves them out of the made-up records.
+string? db = null; var port = 5280; var demo = false; var schools = true; var browser = true;
 for (var i = 0; i < args.Length; i++)
     switch (args[i])
     {
         case "--db" when i + 1 < args.Length: db = args[++i]; break;
         case "--port" when i + 1 < args.Length && ushort.TryParse(args[i + 1], out var n): port = n; i++; break;
         case "--demo": demo = true; break;
+        case "--no-schools": schools = false; break;
         case "--no-browser": browser = false; break;
         default: Console.WriteLine("ats [--db <the database>] [--port <number>] [--demo] [--no-browser]"); return 2;
     }
@@ -33,7 +34,7 @@ try
             demo = string.IsNullOrEmpty(db);
         }
     }
-    if (demo) db = Demo.Create(port);
+    if (demo) db = Demo.Create(port, schools);
     if (Directory.Exists(db)) db = Path.Combine(db, ImportRun.DatabaseName);
     if (!File.Exists(db)) { Console.WriteLine($"There is no database at {db}."); Wait(); return 2; }
 

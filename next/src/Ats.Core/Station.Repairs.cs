@@ -14,9 +14,10 @@ public sealed partial class Station
         SELECT r.id, r.device_id, coalesce(t.asset_id, (SELECT x.asset_id FROM tag x WHERE x.device_id = r.device_id ORDER BY x.started_at DESC LIMIT 1)), d.serial, r.person_id, p.external_id, p.name,
           r.problem, r.ticket, r.loaner_device_id, coalesce(lt.asset_id, ld.serial),
           r.loaner_back = 0 AND EXISTS (SELECT 1 FROM checkout c WHERE c.device_id = r.loaner_device_id AND c.person_id = r.person_id AND c.ended_at IS NULL),
-          r.warranty, r.opened_at, r.opened_by, r.ready_at, r.closed_at, r.outcome
+          r.warranty, r.opened_at, r.opened_by, r.ready_at, r.closed_at, r.outcome, b.name
         FROM repair r JOIN device d ON d.id = r.device_id
         LEFT JOIN tag t ON t.device_id = d.id AND t.ended_at IS NULL
+        LEFT JOIN building b ON b.id = d.building_id
         LEFT JOIN person p ON p.id = r.person_id
         LEFT JOIN device ld ON ld.id = r.loaner_device_id
         LEFT JOIN tag lt ON lt.device_id = ld.id AND lt.ended_at IS NULL
@@ -24,7 +25,7 @@ public sealed partial class Station
         """;
 
     List<Repair> ReadRepairs(string where, params object?[] args) => [.. _cn.Rows(RepairSql + where, args).Select(r => new Repair(
-        long.Parse(r[0]), long.Parse(r[1]), r[2], r[3], r[4] == "" ? null : long.Parse(r[4]), r[5], r[6], r[7], r[8], r[9] == "" ? null : long.Parse(r[9]), r[10], r[11] == "1", r[12] == "1", r[13], r[14], r[15], r[16], r[17]))];
+        long.Parse(r[0]), long.Parse(r[1]), r[2], r[3], r[4] == "" ? null : long.Parse(r[4]), r[5], r[6], r[7], r[8], r[9] == "" ? null : long.Parse(r[9]), r[10], r[11] == "1", r[12] == "1", r[13], r[14], r[15], r[16], r[17], r[18]))];
 
     /// <summary>The open repairs and, when asked, the ones finished in the last year; the oldest first.</summary>
     public List<Repair> Repairs(bool finished = false) => finished
@@ -42,11 +43,11 @@ public sealed partial class Station
     /// <summary>A few devices free to lend during a repair.</summary>
     public IReadOnlyList<string> Spares(int max = 5) => [.. ReadDevices("""
         WHERE t.id IS NOT NULL AND c.id IS NULL AND d.condition = 'InService' AND d.returned = 1 AND d.flag_note IS NULL AND d.is_loaner = 0 AND m.id IS NULL AND cs.device_id IS NULL
-        """ + $" ORDER BY t.asset_id LIMIT {max}").Select(d => d.Asset)];
+        """ + HereSql() + $" ORDER BY t.asset_id LIMIT {max}").Select(d => d.Asset)];
 
     /// <summary>For the tabs: devices in repair, and loans that are late.</summary>
-    public (long Repairs, long Late) Waiting() => ((long)_cn.Scalar("SELECT count(*) FROM device d WHERE d.condition = 'InRepair' AND EXISTS (SELECT 1 FROM tag t WHERE t.device_id = d.id AND t.ended_at IS NULL)")!,
-        (long)_cn.Scalar("SELECT count(*) FROM checkout WHERE ended_at IS NULL AND kind = 'loan' AND due_at < ?1", Now.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture))!);
+    public (long Repairs, long Late) Waiting() => ((long)_cn.Scalar("SELECT count(*) FROM device d WHERE d.condition = 'InRepair' AND EXISTS (SELECT 1 FROM tag t WHERE t.device_id = d.id AND t.ended_at IS NULL)" + HereSql())!,
+        (long)_cn.Scalar("SELECT count(*) FROM checkout c JOIN device d ON d.id = c.device_id WHERE c.ended_at IS NULL AND c.kind = 'loan' AND c.due_at < ?1" + HereSql(), Now.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture))!);
 
     // ------------------------------------------------------------ a repair, from start to finish
 
@@ -108,6 +109,7 @@ public sealed partial class Station
         if (r.PersonId == null) throw new RefusedException($"No student is on the repair of {r.Asset}, so there's no one to lend to.");
         if (r.LoanerOut) throw new RefusedException($"{r.Who} already has {r.Loaner} as a loaner.");
         var p = FindPerson(r.PersonKey) ?? throw new RefusedException($"{r.Who} is no longer on the list.");
+        NeedHere(p);
         var found = Find(text);
         if (found.Device is not { } d) throw new RefusedException(found.UnusedAsset != "" ? $"{found.UnusedAsset} is not on any device yet." : $"'{Words.Clean(text)}' is not a tagged device. Scan the loaner's asset tag.");
         if (d.Id == r.DeviceId) throw new RefusedException($"{d.Asset} is the device in repair. Scan another one as the loaner.");

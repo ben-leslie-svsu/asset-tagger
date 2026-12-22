@@ -8,7 +8,8 @@ namespace Ats.Core.Tests;
 
 public sealed class HubTests : IAsyncLifetime
 {
-    readonly Room _r = new();
+    /// <summary>No schools: nothing is asked at the start.</summary>
+    readonly Room _r = new(more: ("schools.csv", "School,Grade,OU\n"));
     WebApplication _app = null!;
     Uri _at = null!;
 

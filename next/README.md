@@ -55,6 +55,7 @@ Only this PC can open it, in one window at a time. What works:
 
 | Where | What |
 |---|---|
+| **School** | Asks which school you're at each time it starts, with the last one picked. Changes are for that school's devices. Search and details cover every school |
 | **Hand out, Check in, Tag** | Swaps, bulk swap, bulk return, exceptions, the duplicate lock, "Working on" one type, devices waiting on an old list, undo |
 | **Devices** | Broken, lost, stolen, missing, reassign or untag, type and school, maintenance, tickets, history |
 | **Repairs, Loaners** | Send for repair with or without a loaner, ready, back or beyond repair. Loans with a due date, and what's overdue |
@@ -91,6 +92,23 @@ It asks Google for the address only, keeps no password or key, and stays signed 
 on that computer until **Sign out**. Tested against a stand-in for Google, not the
 real one yet.
 
+### One school at a time
+
+With two or more schools in the list, ATS asks **Which school are you at?** when it starts.
+Change it during the day at the top of the page. With one school, or none, nothing is asked.
+
+- **Lists, counts and reports** show the school you're at. A search also finds the other
+  schools' devices and people, after your own. **All schools** shows everything.
+- **A device from another school** opens with all its details and history. To change it,
+  press **Move to** your school first. Scanned, it says "BELONGS TO", with
+  **Move to** and **Keep in**.
+- **A student of another school** can be found, and can hand a device in, but can't be given
+  or lent one until the student list has them at your school. Their school comes from their OU,
+  using the OUs in the list of schools. Staff can be given one anywhere.
+- **Not limited:** audits, finding a missing device, tagging for another school, imports and Undo.
+- **No school recorded** counts as yours, so older records aren't locked. Handing a device out
+  records your school.
+
 **On purpose, not the same as the station:**
 
 - **No labels on the Brother.** Tagging puts a device on the "Needs a label" list instead,
@@ -125,8 +143,8 @@ real one yet.
 - Label printing on the Brother.
 - Command barcodes, and backups to a second place.
 - The "check the records" report, and a student's own printed history.
-- School and OU checks, and everything that talks to Google, Jamf, SolarWinds or
-  email.
+- Moving a device in Google or Jamf when it changes school, OU checks, and everything else that
+  talks to Google, Jamf, SolarWinds or email.
 
 ## Work on it
 

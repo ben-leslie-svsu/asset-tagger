@@ -33,6 +33,9 @@ public sealed class Settings(SqliteConnection cn)
     /// <summary>The device type being worked on: hand-outs and check-ins take only these (27-WorkType.ps1).</summary>
     public string WorkingType { get => DeviceTypes.FirstOrDefault(t => t.Equals(Text("WorkingType", "").Trim(), StringComparison.OrdinalIgnoreCase)) ?? DefaultDeviceType; set => Save("WorkingType", value); }
 
+    /// <summary>The school this station is working at, by its ID. 0: none picked.</summary>
+    public long School { get => long.TryParse(Text("School", ""), NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : 0; set => Save("School", value.ToString(CultureInfo.InvariantCulture)); }
+
     /// <summary>When a loan for the day is due back: 15:30 unless the setting is a time.</summary>
     public TimeOnly LoanerDueTime => TimeOnly.TryParseExact(Text("LoanerDueTime", "").Trim(), ["H:mm", "HH:mm"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var t) ? t : new(15, 30);
     public int RepeatRepairCount => Number("RepeatRepairCount", 3) is >= 2 and var n ? n : 3;

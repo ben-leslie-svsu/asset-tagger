@@ -12,13 +12,17 @@ public sealed partial class Station
         SELECT p.id, p.external_id, p.name, p.kind = 'staff', p.active, p.grade, p.homeroom, b.name,
           (SELECT group_concat(coalesce(t.asset_id, d.serial), ', ') FROM checkout c JOIN device d ON d.id = c.device_id LEFT JOIN tag t ON t.device_id = d.id AND t.ended_at IS NULL WHERE c.person_id = p.id AND c.ended_at IS NULL AND c.kind = 'assigned'),
           (SELECT group_concat(coalesce(t.asset_id, d.serial), ', ') FROM checkout c JOIN device d ON d.id = c.device_id LEFT JOIN tag t ON t.device_id = d.id AND t.ended_at IS NULL WHERE c.person_id = p.id AND c.ended_at IS NULL AND c.kind = 'loan'),
-          n.reason
+          n.reason, p.ou
         FROM person p LEFT JOIN building b ON b.id = p.building_id LEFT JOIN no_device n ON n.person_id = p.id
 
         """;
 
-    List<PersonRow> ReadPeople(string where, params object?[] args) => [.. _cn.Rows(PersonSql + where, args).Select(r => new PersonRow(long.Parse(r[0]), r[1].StartsWith("no-id:", StringComparison.Ordinal) ? "no ID" : r[1], r[2], r[3] == "1", r[4] == "1",
-        int.TryParse(r[5], NumberStyles.None, CultureInfo.InvariantCulture, out var g) ? g.ToString(CultureInfo.InvariantCulture) : r[5], r[6], r[7], r[8], r[9], r[10]))];
+    List<PersonRow> ReadPeople(string where, params object?[] args)
+    {
+        var ous = SchoolOus();
+        return [.. _cn.Rows(PersonSql + where, args).Select(r => new PersonRow(long.Parse(r[0]), r[1].StartsWith("no-id:", StringComparison.Ordinal) ? "no ID" : r[1], r[2], r[3] == "1", r[4] == "1",
+        int.TryParse(r[5], NumberStyles.None, CultureInfo.InvariantCulture, out var g) ? g.ToString(CultureInfo.InvariantCulture) : r[5], r[6], r[7] != "" || r[3] == "1" ? r[7] : SchoolByOu(ous, r[11]), r[8], r[9], r[10]))];
+    }
 
     /// <summary>Everybody on the list now, and anybody who has left and still has a device.</summary>
     public List<PersonRow> PeopleRows() => ReadPeople("WHERE (p.active = 1 AND p.kind <> 'unknown') OR EXISTS (SELECT 1 FROM checkout c WHERE c.person_id = p.id AND c.ended_at IS NULL) ORDER BY p.name COLLATE NOCASE, p.external_id");

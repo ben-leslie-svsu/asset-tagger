@@ -30,7 +30,7 @@ export function FormBody({ ask, gapMs, cuts, lost, send }: { ask: Question; gapM
   useEffect(() => {
     if (missed) { box.current?.focus(); return; }
     const first = fields.find((f) => (f.kind === 'text' || f.kind === 'digits' || f.kind === 'scan' || f.kind === 'lines') && !f.value && (f.required || fields.length === 1));
-    (first ? box.current?.querySelector<HTMLElement>(`[name="${first.name}"]`) : box.current)?.focus();
+    (first ? box.current?.querySelector<HTMLElement>(`[name="${first.name}"]`) : fields.length === 1 && box.current?.querySelector<HTMLElement>('input[type=radio]:checked') || box.current)?.focus();
   }, [missed]);
   useEffect(() => { if (lost.current && inTurn) setMissed(true); lost.current = false; }, [ask]);
   const before = useRef(cuts);
@@ -83,7 +83,7 @@ export function FormBody({ ask, gapMs, cuts, lost, send }: { ask: Question; gapM
         {ask.error && !missed && <p className="refused" role="alert">{ask.error}</p>}
         <div className="answers">
           <p className={ignored ? 'ignored' : ''}>{ignored && !missed ? 'A scan was ignored. Finish this first, then scan again.' : ''}</p>
-          <button onClick={() => void send('answer', { id: ask.id, value: null })}>{ask.no}</button>
+          {ask.no && <button onClick={() => void send('answer', { id: ask.id, value: null })}>{ask.no}</button>}
           {missed ? <button className="main" onClick={again}>Start again</button> : <button className="main" disabled={missing} onClick={submit}>{ask.yes}</button>}
         </div>
       </div>
