@@ -57,7 +57,7 @@ test('a wrong passphrase, a wrong link, and the box left empty on Google\'s page
   // Google takes the permission away: it says so, and what to do.
   g.revoked = true; await of.stopHub(); await of.startHub(['--db', of.folder()]); await of.page.reload(); await of.shows(state(), /^Not shared/); await of.tab('Settings'); await of.page.getByText('Allow Google Sheets again').waitFor(); g.revoked = false; await of.click('Use another account...'); await of.banner('GOOGLE SHEETS ALLOWED');
   // What opens it is in a file of its own, for this user only, and in no backup.
-  const f = path.join(of.folder(), 'google-sheets.key'); assert.equal((await fs.stat(f)).mode & 0o777, 0o600); const db = await fs.readFile(path.join(of.folder(), 'ats.db'), 'latin1'); assert.ok(!db.includes(words)); assert.ok(!(await fs.readFile(f, 'utf8')).includes(words)); assert.ok(!db.includes('refresh'));
+  const f = path.join(of.folder(), 'google-sheets.key'); if (process.platform !== 'win32') assert.equal((await fs.stat(f)).mode & 0o777, 0o600);   // on Windows, DPAPI keeps it to this user const db = await fs.readFile(path.join(of.folder(), 'ats.db'), 'latin1'); assert.ok(!db.includes(words)); assert.ok(!(await fs.readFile(f, 'utf8')).includes(words)); assert.ok(!db.includes('refresh'));
   await of.tab('Settings'); await of.click('Disconnect...'); await of.page.getByRole('button', { name: 'Yes, disconnect' }).click(); await of.banner('DISCONNECTED'); await many(state(), 0); assert.ok(!(await fs.readFile(f, 'utf8')).includes('keep'));
 });
 const many = (l, n) => of.many(l, n);
