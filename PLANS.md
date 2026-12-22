@@ -237,6 +237,11 @@ Small changes to the new version's screens, gathered here and built together lat
       with its count. The button shows the filter that is on. Keep "Next ID …,
       only N left" where it is. Check whether the other lists (People, Repairs,
       Loaners) have chip rows that should change the same way.
+- [ ] **All the device window's buttons in its bottom bar.** The bar shows Hand out,
+      Send for repair and Broken, then More, with most of the bar empty. Show every
+      action there (Decommission, Lost or stolen, Mark missing, Make it a loaner, Log
+      maintenance, Device type, Wrong serial, Untag…) and drop More. Keep the main
+      action first. Only if they don't fit on two lines, put the least used behind More.
 
 ## New version: admin log (idea, 2026-12-22)
 
