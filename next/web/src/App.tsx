@@ -127,8 +127,10 @@ export function App() {
     const down = (e: KeyboardEvent) => {
       const at = document.activeElement;
       const writing = at instanceof HTMLInputElement && at.type !== 'checkbox' || at instanceof HTMLSelectElement || at instanceof HTMLTextAreaElement;
-      if (e.key === 'F2' || e.key === 'F3') { e.preventDefault(); if (!office) void send('mode', { mode: e.key === 'F2' ? 'HandOut' : 'CheckIn' }); focusScan(); return; }
-      if (e.key === 'F4') { e.preventDefault(); if (!office) { void send('mode', { mode: 'Look' }); setTab('Devices'); } focusScan(); return; }
+      if (e.key === 'F2' || e.key === 'F3') { e.preventDefault(); if (!office) { void send('mode', { mode: e.key === 'F2' ? 'HandOut' : 'CheckIn' }); setPanel(null); } focusScan(); return; }
+      // Esc closes the device or person that is open (in the scan box too, when it is empty: ScanBar).
+      if (e.key === 'Escape' && !writing) { setPanel(null); focusScan(); return; }
+      if (e.key === 'F4') { e.preventDefault(); if (!office) { void send('mode', { mode: 'Look' }); setTab('Devices'); setPanel(null); } focusScan(); return; }
       if (e.key.toLowerCase() === 'z' && (e.ctrlKey || e.metaKey) && !e.shiftKey && (!writing || (at === scanBox.current && !scanBox.current?.value))) { e.preventDefault(); void send('undo'); return; }
       // A scan goes to the scan box wherever the cursor was left, unless somebody is writing in another box.
       if (!writing && (e.key.length === 1 || e.key === 'Enter') && !e.ctrlKey && !e.metaKey && !e.altKey) focusScan();
@@ -168,7 +170,7 @@ export function App() {
   // What needs somebody, shown on Manage while checking devices out or in.
   const needs = [state.late > 0 && `${state.late} overdue`, clashes > 0 && `${clashes} to decide`, state.shares.some((s) => s.problem) && 'not shared', state.backupProblem && 'no backup'].filter(Boolean).join(', ');
   const on = (i: Item) => state.mode === i.mode && (i.mode !== 'Look' || tab === i.tab);
-  const go = (i: Item) => { if (state.mode !== i.mode) void send('mode', { mode: i.mode }); setTab(i.tab); focusScan(); };
+  const go = (i: Item) => { if (state.mode !== i.mode) void send('mode', { mode: i.mode }); setTab(i.tab); setPanel(null); focusScan(); };
   const tick = here && !office && all.buildings.length > 1 && bySchool.includes(tab) && <label className="tick" title={`Off: only ${here}, and what has no school. A search looks everywhere either way`}><input type="checkbox" checked={everywhere} onChange={(e) => { setEverywhere(e.target.checked); focusScan(); }} />All schools</label>;
   return (
     <Paper.Provider value={setSheet}>
@@ -183,11 +185,11 @@ export function App() {
       <header>
         {office ? <h1 className="desk">Front office{here && <small>{here}</small>}</h1> : <nav aria-label="Scan mode">
           {modes.map((m) => (
-            <button key={m.mode} className={`mode ${m.mode}`} aria-pressed={state.mode === m.mode} disabled={!!state.lock} onClick={() => { void send('mode', { mode: m.mode }); focusScan(); }}>
+            <button key={m.mode} className={`mode ${m.mode}`} aria-pressed={state.mode === m.mode} disabled={!!state.lock} onClick={() => { void send('mode', { mode: m.mode }); setPanel(null); focusScan(); }}>
               {m.text}<kbd>{m.key}</kbd>
             </button>
           ))}
-          <button className="mode Manage" aria-pressed={managing} disabled={!!state.lock} title={needs ? `Needs looking at: ${needs}` : 'Devices, people, carts, audits, new asset setup, repairs, loaners and the rest'} onClick={() => { if (!managing) { void send('mode', { mode: 'Look' }); setTab('Devices'); } focusScan(); }}>
+          <button className="mode Manage" aria-pressed={managing} disabled={!!state.lock} title={needs ? `Needs looking at: ${needs}` : 'Devices, people, carts, audits, new asset setup, repairs, loaners and the rest'} onClick={() => { if (!managing) { void send('mode', { mode: 'Look' }); setTab('Devices'); setPanel(null); } focusScan(); }}>
             Manage<kbd>F4</kbd>{!managing && needs && <b className="late">{needs}</b>}
           </button>
         </nav>}
@@ -200,7 +202,7 @@ export function App() {
         <div className="operator">{state.operator}<small>{state.station}{state.signIn.email && <button className="link" onClick={() => void send('sign-out')}>Sign out</button>}</small></div>
         {state.signIn.ready && !state.signIn.email && <button className={state.signIn.needed ? 'main' : ''} onClick={() => void toGoogle()}>Sign in with Google</button>}
       </header>
-      <ScanBar state={state} all={all} box={scanBox} send={send} blocked={blocked} />
+      <ScanBar state={state} all={all} box={scanBox} send={send} blocked={blocked} onCancel={() => setPanel(null)} />
       <Banner state={state} volume={all.alarmVolume} send={send} />
       {managing && (
         <div className="tabs manage" role="tablist" aria-label="Manage">
@@ -214,7 +216,7 @@ export function App() {
         <section className="list" aria-label={tab}>
           {office ? (
             <div className="tabs" role="tablist" aria-label="Lists">
-              {officeTabs.map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => { setTab(t); focusScan(); }}>{t}{badge(t)}</button>)}
+              {officeTabs.map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => { setTab(t); setPanel(null); focusScan(); }}>{t}{badge(t)}</button>)}
             </div>
           ) : !managing && tick && <div className="tabs">{tick}</div>}
           {tab === 'Devices' ? <DeviceList scope={scope} rows={list} state={state} defaultType={all.defaultType} open={shownPanel} onOpen={openPanel} focusScan={focusScan} toBatch={toBatch} />

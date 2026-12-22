@@ -60,9 +60,15 @@ The top bar has three buttons: **Check out** (F2), **Check in** (F3) and **Manag
 Manage opens its own toolbar: Devices, People, Carts, Audit, New asset setup, Repairs
 and Loaners, then the less used Collection day, Recycle, Batch, Reports, Records,
 Settings and Front office. Under Manage → Devices (and People, Repairs, Loaners, Reports,
-Records, Settings), a scan only looks up: the device or person opens on the right, and
+Records, Settings), a scan only looks up: the device or person opens, and
 nothing is changed. The other Manage pages scan the way they always have. While you check
 devices out or in, Manage shows anything overdue, a front office clash or a missing backup.
+
+A device or person opens in a window over the middle of the list. For a device, ATS's
+record is on the left, and Google, Jamf and SolarWinds are on the right when ATS was
+started with the station's sign-ins (looked up as it opens, read-only). What can be done
+with it is in a bar along the bottom. Esc or Close shuts it. The list around it can still
+be clicked, and a scan goes on as usual.
 
 What works:
 

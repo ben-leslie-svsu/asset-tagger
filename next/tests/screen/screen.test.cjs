@@ -124,7 +124,7 @@ test('people: who has what, and who needs nothing', async () => {
   await act("Doesn't need a device..."); await page.getByRole('dialog').getByRole('button', { name: 'Family opted out' }).click(); await banner("DOESN'T NEED ONE");
   await panel().getByText('Family opted out').first().waitFor(); assert.equal(await page.locator('tbody tr').count(), 0);
   await page.keyboard.press('Control+z'); await banner('UNDONE'); await page.locator('tbody tr', { hasText: '9100009' }).waitFor();
-  await page.getByRole('searchbox').fill('9100001'); await page.locator('.chips button', { hasText: 'Everyone' }).click(); await page.locator('tbody tr').click();
+  await page.keyboard.press('Escape'); await t.many(panel(), 0); await page.getByRole('searchbox').fill('9100001'); await page.locator('.chips button', { hasText: 'Everyone' }).click(); await page.locator('tbody tr').click();
   await panel().locator('ol button').first().click(); await panel().locator('h2.tag').waitFor();
 });
 

@@ -245,7 +245,7 @@ public sealed partial class Desk
         else if (Mode == ScanMode.Audit) ShowAudit();
         else if (Mode == ScanMode.Recycle) ShowRecycle();
         else if (Mode == ScanMode.Batch) ShowPile();
-        else if (Mode == ScanMode.Look) Say("LOOK UP", "Scan or type an asset tag, a serial, a student's card or a name. It opens on the right. A scan here changes nothing.", "idle");
+        else if (Mode == ScanMode.Look) Say("LOOK UP", "Scan or type an asset tag, a serial, a student's card or a name. It opens over the list. A scan here changes nothing.", "idle");
         else Say("TAG NEW DEVICES", "Scan the serial number on each box. It gets the next asset ID. No label prints yet: each one is listed as needing a label.", "idle");
     }
 
@@ -382,7 +382,7 @@ public sealed partial class Desk
             if (Mode == ScanMode.Desk) { DeskDevice(d); return; }
             var turnedUp = d.MissingSince == "" ? null : _st.MarkFound(d, "scanned"); var before = turnedUp == null ? "" : turnedUp.Sub + " ";
             if (before != "") d = _st.GetDevice(d.Id);
-            if (Mode == ScanMode.Look) { Say(d.Asset == "" ? d.Serial : $"ASSET {d.Asset}", $"{before}{d.Type}{(d.Holder is { } h ? $", with {h.Name}" : "")}. It is open on the right.{(before == "" ? " Nothing was changed." : "")}", before == "" ? "info" : "warn"); return; }
+            if (Mode == ScanMode.Look) { Say(d.Asset == "" ? d.Serial : $"ASSET {d.Asset}", $"{before}{d.Type}{(d.Holder is { } h ? $", with {h.Name}" : "")}. It is open over the list.{(before == "" ? " Nothing was changed." : "")}", before == "" ? "info" : "warn"); return; }
             // Tagging and Batch only show or list it, and so does a count.
             if (_st.AtOther(d) && (Mode is ScanMode.HandOut or ScanMode.CheckIn || Mode == ScanMode.Cart && Cart != null && _counted == null || Mode == ScanMode.Collect && Collection != null)) ShowElsewhere(d, () => Scan(d.Asset, false));
             else if (Mode is not (ScanMode.Cart or ScanMode.Collect or ScanMode.Recycle or ScanMode.Batch) && (d.Loaner || d.Holder is { Loan: true })) LoanerScan(d);
@@ -395,10 +395,10 @@ public sealed partial class Desk
         ModeScan(value, found, typed);
     }
 
-    /// <summary>Manage's look-up: a person opens on the right, and nothing is done.</summary>
+    /// <summary>Manage's look-up: a person opens over the list, and nothing is done.</summary>
     void LookScan(string value, Found found)
     {
-        if (_st.FindPerson(value) is { } p) { Select = "p" + p.Id; Say(p.Name.ToUpperInvariant(), $"{p.Key}{(p.Staff ? ", staff" : "")}. Open on the right. Nothing was changed.", "info"); }
+        if (_st.FindPerson(value) is { } p) { Select = "p" + p.Id; Say(p.Name.ToUpperInvariant(), $"{p.Key}{(p.Staff ? ", staff" : "")}. Open over the list. Nothing was changed.", "info"); }
         else if (found.UnusedAsset != "") { Select = ""; Say("NOT TAGGED YET", $"{found.UnusedAsset} is an asset ID that is not on any device yet.", "warn"); }
         else { Select = ""; Say("NOT FOUND", $"'{value}' is not an asset tag, a serial, a student or a staff member in the records.", "error"); }
     }

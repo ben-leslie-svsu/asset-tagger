@@ -19,7 +19,7 @@ function prompt(s: State): string {
   return s.hold?.kind === 'person' ? `Now scan the device for ${s.hold.name}` : s.hold ? `Now scan the student for ${s.hold.name}` : 'Scan the student card, then the device';
 }
 
-export function ScanBar({ state, all, box, send, blocked }: { state: State; all: Everything; box: RefObject<HTMLInputElement | null>; send: Send; blocked: boolean }) {
+export function ScanBar({ state, all, box, send, blocked, onCancel }: { state: State; all: Everything; box: RefObject<HTMLInputElement | null>; send: Send; blocked: boolean; onCancel?: () => void }) {
   const [text, setText] = useState('');
   const [focused, setFocused] = useState(true);
   const [found, setFound] = useState<Person[]>([]);
@@ -62,7 +62,7 @@ export function ScanBar({ state, all, box, send, blocked }: { state: State; all:
           onKeyDown={(e) => {
             typing.key(e);
             if (e.key === 'Enter') { e.preventDefault(); if (pick >= 0) choose(found[pick]); else submit(e.currentTarget.value, typing.typed()); }
-            else if (e.key === 'Escape') { e.preventDefault(); if (text) { setText(''); typing.reset(); } else void send('cancel'); }
+            else if (e.key === 'Escape') { e.preventDefault(); if (text) { setText(''); typing.reset(); } else { void send('cancel'); onCancel?.(); } }
             else if (e.key === 'ArrowDown' && found.length) { e.preventDefault(); setPick((pick + 1) % found.length); }
             else if (e.key === 'ArrowUp' && found.length) { e.preventDefault(); setPick((pick <= 0 ? found.length : pick) - 1); }
           }}

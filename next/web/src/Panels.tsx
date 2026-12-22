@@ -16,13 +16,24 @@ function useDetail<T>(id: string, stamp: number, read: (id: string) => Promise<T
   return now?.id === id ? now.is : null;
 }
 
-function Frame({ title, sub, mono, onClose, children }: { title: string; sub: string; mono?: boolean; onClose: () => void; children: ReactNode }) {
+/** A window over the list, in the middle. The list around it can still be clicked, and a scan goes on as usual. */
+function Frame({ title, sub, mono, wide, quick, onClose, children }: { title: string; sub: string; mono?: boolean; wide?: boolean; quick?: ReactNode; onClose: () => void; children: ReactNode }) {
   return (
-    <aside className="panel" aria-label={`${title} ${sub}`}>
-      <div className="head"><div><h2 className={mono ? 'tag' : ''}>{title}</h2><p className="tag">{sub}</p></div><button onClick={onClose} aria-label="Close this panel">Close</button></div>
-      {children}
-    </aside>
+    <div className="popout">
+      <aside className={`panel${wide ? ' wide' : ''}`} aria-label={`${title} ${sub}`}>
+        <div className="head"><div><h2 className={mono ? 'tag' : ''}>{title}</h2><p className="tag">{sub}</p></div><button onClick={onClose} aria-label="Close this panel" title="Close (Esc)">Close</button></div>
+        {children}
+        {quick && <div className="quick">{quick}</div>}
+      </aside>
+    </div>
   );
+}
+
+/** Whether ATS was started with the station's sign-ins. */
+function useLinked() {
+  const [linked, setLinked] = useState(false);
+  useEffect(() => { let on = true; void outsideLinked().then((l) => on && setLinked(l)); return () => { on = false; }; }, []);
+  return linked;
 }
 
 function Actions({ of, actions, locked, send }: { of: string; actions: Action[]; locked: boolean; send: Send }) {
@@ -44,9 +55,12 @@ const About = ({ r }: { r: Repair }) => <><b>{r.problem}</b>{r.ticket && <>, tic
 /** One device: what it is now, what can be done with it, and everything that happened to it. */
 export function DevicePanel({ id, stamp, locked, send, onOpen, onClose }: Props) {
   const d = useDetail<Detail>(id, stamp, detail);
-  if (!d) return <aside className="panel" />;
+  const linked = useLinked();
+  if (!d) return <div className="popout"><aside className="panel" /></div>;
   return (
-    <Frame title={d.row.asset || 'No asset tag'} sub={d.row.serial} mono onClose={onClose}>
+    <Frame title={d.row.asset || 'No asset tag'} sub={d.row.serial} mono wide={linked} onClose={onClose} quick={<Actions of={id} actions={d.actions} locked={locked} send={send} />}>
+      <div className="cols">
+      <section>
       <p className="now"><i className={dot(d.row.status)} />{d.row.status}</p>
       {d.holder && <p>{d.holder.loan ? 'Lent to' : 'With'} <button className="link" onClick={() => onOpen(d.holder!.key)}>{d.holder.name}</button> <span className="tag">{d.holder.id}</span><br /><small>since {localTime(d.holder.since)}{d.holder.loan && `, ${d.holder.due}`}</small></p>}
       {d.missing && <p className="flagged">Missing since {localTime(d.missing)}. Any scan finds it.</p>}
@@ -55,14 +69,12 @@ export function DevicePanel({ id, stamp, locked, send, onOpen, onClose }: Props)
       ) : d.condition && <p>{d.condition}{d.conditionAt && <><br /><small>since {localTime(d.conditionAt)}</small></>}</p>}
       {d.flag && <p className="flagged">{d.flag}</p>}
       {d.label && <p className="needs">No label printed yet. Labels aren't in the new version yet.</p>}
-      <Actions of={id} actions={d.actions} locked={locked} send={send} />
       <dl>
         <dt>Type</dt><dd>{d.row.type}{d.loaner && ', loaner'}</dd>
         {d.row.building && <><dt>School</dt><dd>{d.row.building}</dd></>}
         {d.cart && <><dt>Cart</dt><dd>{d.cart}</dd></>}
         {d.row.tagged && <><dt>Tagged</dt><dd>{localTime(d.row.tagged)}</dd></>}
       </dl>
-      <Outside key={d.id} id={d.id} />
       {d.maintenance.length > 0 && <>
         <h3>Maintenance</h3>
         <ol>{d.maintenance.map((m) => (
@@ -75,6 +87,9 @@ export function DevicePanel({ id, stamp, locked, send, onOpen, onClose }: Props)
         {d.timeline.map((t, i) => <li key={i} className={t.undone ? 'undone' : ''}><span>{t.text}{t.undone && <em> (undone)</em>}</span>{t.note && <q>{t.note}</q>}<small>{localTime(t.at)}{t.by && `, ${t.by}`}</small></li>)}
         {d.timeline.length === 0 && <li>Nothing recorded yet.</li>}
       </ol>
+      </section>
+      {linked && <section className="theirs"><Outside key={d.id} id={d.id} /></section>}
+      </div>
     </Frame>
   );
 }
@@ -83,11 +98,10 @@ export function DevicePanel({ id, stamp, locked, send, onOpen, onClose }: Props)
 function Outside({ id }: { id: number }) {
   const [answers, setAnswers] = useState<OutsideAnswer[] | null>(null);
   const [busy, setBusy] = useState(false);
-  const [linked, setLinked] = useState(false);
-  useEffect(() => { let on = true; void outsideLinked().then((l) => on && setLinked(l)); return () => { on = false; }; }, []);
   const look = () => { setBusy(true); outside(id).then((r) => setAnswers(r.answers)).catch(problem).finally(() => setBusy(false)); };
+  // Looked up as it opens: it only reads.
+  useEffect(look, [id]);
   const differs = (f: { theirs: string; ours: string }) => f.ours !== '' && f.theirs.trim().toLowerCase() !== f.ours.trim().toLowerCase();
-  if (!linked) return null;
   return (
     <>
       <h3>In Google, Jamf and SolarWinds <small>(read-only)</small></h3>
@@ -107,14 +121,13 @@ function Outside({ id }: { id: number }) {
 /** One student or staff member: what they have, and every device they have had. */
 export function PersonPanel({ id, stamp, locked, send, onOpen, onClose }: Props) {
   const p = useDetail<PersonDetail>(id, stamp, person);
-  if (!p) return <aside className="panel" />;
+  if (!p) return <div className="popout"><aside className="panel" /></div>;
   const { row } = p;
   return (
-    <Frame title={row.name || row.id} sub={row.id} onClose={onClose}>
+    <Frame title={row.name || row.id} sub={row.id} onClose={onClose} quick={<Actions of={id} actions={p.actions} locked={locked} send={send} />}>
       <p className="now"><i className={dot(row.status)} />{row.status}</p>
       {row.noDevice && <p>{row.noDevice}</p>}
       {!p.active && <p className="flagged">No longer on the student or staff list.</p>}
-      <Actions of={id} actions={p.actions} locked={locked} send={send} />
       <dl>
         <dt>Grade</dt><dd>{row.staff ? 'Staff' : row.grade || 'Not set'}</dd>
         {row.homeroom && <><dt>Room</dt><dd>{row.homeroom}</dd></>}
@@ -136,11 +149,10 @@ export function PersonPanel({ id, stamp, locked, send, onOpen, onClose }: Props)
 /** A device the old list only half knows. */
 export function OldPanel({ row, locked, send, onClose }: { row: Row; locked: boolean; send: Send; onClose: () => void }) {
   return (
-    <Frame title={row.asset || 'No asset ID known'} sub={row.serial || 'No serial known'} mono onClose={onClose}>
+    <Frame title={row.asset || 'No asset ID known'} sub={row.serial || 'No serial known'} mono onClose={onClose} quick={<Actions of={row.key} actions={[{ name: 'remove', text: 'Take it off the old list...', main: false, more: false }]} locked={locked} send={send} />}>
       <p className="now"><i className={dot(row.status)} />On old list</p>
       {row.who && <p>The old list has it with <b>{row.who}</b>.</p>}
       <p>{row.asset ? 'Its serial isn\'t recorded. In Tag new devices, scan this label and then the serial number on the device.' : 'Its asset ID isn\'t recorded. In Tag new devices, scan its serial: if it has a label already, link it there, and if not it gets the next asset ID.'}</p>
-      <Actions of={row.key} actions={[{ name: 'remove', text: 'Take it off the old list...', main: false, more: false }]} locked={locked} send={send} />
     </Frame>
   );
 }

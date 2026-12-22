@@ -206,3 +206,14 @@ header .desk { display: flex; align-items: baseline; gap: 10px; margin: 0 auto 0
 /* Which device or person this is stays in sight while the rest scrolls. */
 .panel .head { position: sticky; top: 0; z-index: 1; margin: -14px -18px 0; padding: 14px 18px 8px; background: #fafbfc; border-bottom: 1px solid var(--rule); }
 .tabs.manage { background: var(--paper); } .tabs.manage button { padding-inline: 8px; } .tabs.manage button[aria-selected=true] { background: var(--ground); }
+
+/* A device or person opens in a window over the list, in the middle. The list around it can still be clicked. */
+main { position: relative; }
+.popout { position: absolute; inset: 10px 16px 12px; z-index: 4; display: flex; justify-content: center; align-items: flex-start; pointer-events: none; }
+.popout .panel { pointer-events: auto; flex: 0 1 760px; max-height: 100%; border: 1px solid var(--rule); border-radius: 10px; box-shadow: 0 18px 50px rgb(20 30 45 / .3); }
+.popout .panel.wide { flex-basis: 1200px; }
+.panel .head { border-radius: 10px 10px 0 0; }
+.panel .cols { display: grid; gap: 12px 30px; } .panel.wide .cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.panel .cols > section { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.panel .theirs { padding-left: 30px; margin-left: -15px; border-left: 1px solid var(--rule); } .panel .theirs h3 { margin-top: 0; }
+.panel .quick { position: sticky; bottom: -24px; z-index: 1; margin: auto -18px -24px; padding: 12px 18px 16px; background: #fafbfc; border-top: 1px solid var(--rule); border-radius: 0 0 10px 10px; }
