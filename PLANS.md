@@ -227,7 +227,7 @@ techs seeing and picking devices that aren't in their building.
 - Student data rule: the preferred name stays in ATS and the district
   Google Sheet only.
 
-## New version: screen tidy-up list (started 2026-12-22, nothing built yet)
+## New version: GUI tweak list (started 2026-12-22, nothing built yet)
 
 Small changes to the new version's screens, gathered here and built together later.
 - [ ] **Device list filters in one button.** The row of filter chips (All devices,
