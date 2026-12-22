@@ -12,7 +12,7 @@ export function SettingsPage(props: Props) {
 }
 
 /** The front office changes nothing about how ATS works. */
-function OfficeSettings({ state, send, allow }: Props) {
+function OfficeSettings({ stamp, state, send, allow }: Props) {
   return (
     <div className="settings"><div>
       <section aria-label="Front office">
@@ -21,7 +21,7 @@ function OfficeSettings({ state, send, allow }: Props) {
         <p>{state.officePin ? 'Changing it back to a tech desk takes the PIN.' : 'There is no PIN: anyone can change it back to a tech desk.'}</p>
         <div><button onClick={() => void send('do', { key: 'f0', action: 'change' })}>Change it back...</button></div>
       </section>
-      <SharingSettings state={state} send={send} allow={allow} />
+      <SharingSettings stamp={stamp} state={state} send={send} allow={allow} />
       <section>
         <h2>Backups</h2>
         <p>All the records are copied when ATS starts and stops, and every few minutes when something has changed.</p>
@@ -53,10 +53,10 @@ function AllSettings({ stamp, state, send, allow }: Props) {
           </section>
         ))}
         <Schools stamp={stamp} send={send} />
-        <SharingSettings state={state} send={send} allow={allow} />
+        <SharingSettings stamp={stamp} state={state} send={send} allow={allow} />
         <section aria-label="Front office">
           <h2>Front office</h2>
-          <p>For the computer at a school's front office: it only lends loaners and takes them back, sends broken devices for repair, and shows what is marked missing.</p>
+          <p>For the computer at a school's front office: it only lends loaners and takes them back, sends broken devices for repair, and shows what is marked missing. With Google Sheets allowed here first, the same step connects it to IT, with the link and passphrase IT gave you.</p>
           <div><button onClick={() => void send('do', { key: 'f0', action: 'change' })}>Make this the front office desk...</button></div>
         </section>
       </div></div>

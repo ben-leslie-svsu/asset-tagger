@@ -27,6 +27,27 @@ public sealed class SchoolTests : IDisposable
     }
 
     [Fact]
+    public void Its_OU_is_suggested_from_where_the_students_are()
+    {
+        _r.Sql("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 30) INSERT INTO person(kind, external_id, name, grade, ou, active) SELECT 'student', 9100000 + i, 'Made Up ' || i, '6', CASE WHEN i <= 20 THEN '/Kids/East/6' ELSE '/Kids/West' END, 1 FROM n");
+        _r.Sql("INSERT INTO person(kind, external_id, name, ou, active) VALUES('staff', '9800001', 'Made Up Staff', '/Staff/Office', 1)"); _r.Restart();
+        Edit(null); var ideas = _r.Desk.Ask!.Fields!.Single(f => f.Name == "ou").Options!.Select(o => o.Value).ToList();
+        Assert.Equal(["/Kids/East", "/Kids/East/6", "/Kids/West"], ideas.Where(i => i.StartsWith("/Kids")).ToList()); Assert.DoesNotContain("/Staff/Office", ideas);
+        _r.Fill(("name", "East"), ("ou", "/Kids/East"), ("grades", "")); Edit(null); Assert.DoesNotContain(_r.Desk.Ask!.Fields!.Single(f => f.Name == "ou").Options!, o => o.Value.StartsWith("/Kids/East"));
+    }
+
+    [Fact]
+    public void Connecting_a_front_office_says_what_is_missing()
+    {
+        _r.Desk.Do("g0", "connect"); Assert.Contains("Allow Google Sheets", _r.Sub);
+        _r.Desk.SheetsAllowed = () => true; var north = Get("North School");
+        _r.Desk.Do($"g{north.Id}", "connect"); Assert.Equal("Connect the front office of North School", _r.Desk.Ask!.Title); Assert.DoesNotContain(_r.Desk.Ask.Fields!, f => f.Name == "school");
+        Assert.Contains(north.Ou == "" ? "no OU" : "Paste the Sheet's link", _r.Desk.Ask.Text);
+        _r.Answer(null); _r.Sql("UPDATE building SET listed = 0"); _r.Restart(); _r.Desk.SheetsAllowed = () => true;
+        _r.Desk.Do("g0", "connect"); Assert.Equal("ADD A SCHOOL FIRST", _r.Main); Assert.Null(_r.Desk.Ask);
+    }
+
+    [Fact]
     public void Everything_at_it_follows_a_new_name()
     {
         _r.Station.SetBuilding(_r.Device("31003"), "North School"); _r.Desk.SetTagBuilding("North School"); _r.Station.SaveSchool(Get("North School").Id, "North School", "/North", "4 = /North/4\n5 = /North/5"); var was = _r.Everything();

@@ -18,6 +18,23 @@ public sealed partial class Station
             """).Select(r => new School(long.Parse(r[0]), r[1], r[2], [.. grades[long.Parse(r[0])]], int.Parse(r[3]), int.Parse(r[4]), int.Parse(r[5])))];
     }
 
+    /// <summary>
+    /// Where the students are in Google, one or two levels below the top, with the most students first: for a school's OU.
+    /// Not the ones another school has.
+    /// </summary>
+    public List<string> OuIdeas(string mine = "")
+    {
+        var taken = SchoolOus().Select(s => s.Item2).Where(o => !o.Equals(mine.TrimEnd('/'), StringComparison.OrdinalIgnoreCase)).ToList();
+        var count = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var r in _cn.Rows("SELECT ou, count(*) FROM person WHERE kind <> 'staff' AND active = 1 AND ou LIKE '/%' GROUP BY ou"))
+        {
+            var parts = r[0].Trim('/').Split('/');
+            for (var n = 2; n <= Math.Min(3, parts.Length); n++) { var ou = "/" + string.Join('/', parts[..n]); count[ou] = count.GetValueOrDefault(ou) + int.Parse(r[1]); }
+        }
+        return [.. count.Where(c => !taken.Exists(t => c.Key.Equals(t, StringComparison.OrdinalIgnoreCase) || c.Key.StartsWith(t + "/", StringComparison.OrdinalIgnoreCase)))
+            .OrderByDescending(c => c.Value).ThenBy(c => c.Key, StringComparer.OrdinalIgnoreCase).Take(8).Select(c => c.Key)];
+    }
+
     public School GetSchool(long id) => Schools().Find(s => s.Id == id) ?? throw new RefusedException("That school is not in the list.");
 
     static string CleanOu(string ou)

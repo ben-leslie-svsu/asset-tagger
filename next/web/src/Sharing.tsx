@@ -1,4 +1,4 @@
-import { clashes, localTime, type Share, type State } from './api';
+import { clashes, localTime, schools, type Share, type State } from './api';
 import type { Send } from './App';
 import { useLatest } from './Lists';
 
@@ -13,15 +13,29 @@ export function howItGoes(s: Share): { kind: 'ok' | 'wait' | 'bad'; text: string
   return { kind: 'ok', text: s.waiting ? waiting : 'Up to date', about: last };
 }
 
-export function SharingSettings({ state, send, allow }: { state: State; send: Send; allow: () => void }) {
+export function SharingSettings({ stamp, state, send, allow }: { stamp: number; state: State; send: Send; allow: () => void }) {
   const act = (id: number, action: string) => void send('do', { key: `g${id}`, action });
-  const more = state.office ? state.shares.length === 0 : true;
+  const all = useLatest(schools, [stamp]) ?? [];
+  // At IT, every school: connected or not. A Sheet of a school that left the list is still shown.
+  const rows = state.office ? [] : [...all.map((s) => ({ s, share: state.shares.find((x) => x.school === s.name) })), ...state.shares.filter((x) => !all.some((s) => s.name === x.school)).map((share) => ({ s: undefined, share }))];
   return (
     <section className="schools" aria-label="Google Sheet">
       <h2>{state.office ? 'Sharing with IT' : 'Sharing with front offices'}</h2>
       <p>{state.office ? 'What is done here goes to IT through a Google Sheet, and what IT does comes back. Without internet this desk keeps working, and catches up later.' : 'A front office has records of its own. A Google Sheet for each school carries what is new between here and there, and what is in it is encrypted.'}</p>
       {state.practice && <p>In practice this needs a Sheet of its own. The one the current ATS uses is refused.</p>}
-      {state.shares.length > 0 && <ul>{state.shares.map((s) => {
+      {!state.office && <ul>{rows.map(({ s, share }) => {
+        const how = share && howItGoes(share), name = s?.name ?? share?.school ?? '';
+        return (
+          <li key={share ? `g${share.id}` : `h${s!.id}`}>
+            <div><b>{name}</b>{share && <a href={share.link} target="_blank" rel="noreferrer">Open the Sheet</a>}
+              <small className={how ? how.kind : s?.ou ? '' : 'bad'}>{how ? `${how.text}. ${how.about}${/[.]$/.test(how.about) ? '' : '.'}` : s?.ou ? 'No front office connected.' : 'No OU: its front office would get no students. Change the school under Schools, and give it its OU.'}</small></div>
+            {share ? <button aria-label={`Disconnect ${name}...`} onClick={() => act(share.id, 'leave')}>Disconnect...</button>
+              : state.sheets && <button aria-label={`Connect the front office of ${name}...`} onClick={() => act(s!.id, 'connect')}>Connect a front office...</button>}
+          </li>
+        );
+      })}</ul>}
+      {!state.office && all.length === 0 && <p>There is no school in the list yet. A front office is for one school: add it under Schools first, with its OU.</p>}
+      {state.office && state.shares.length > 0 && <ul>{state.shares.map((s) => {
         const how = howItGoes(s);
         return (
           <li key={s.id}>
@@ -33,7 +47,7 @@ export function SharingSettings({ state, send, allow }: { state: State; send: Se
       <p>{!state.signIn.ready ? 'This is not set up on this computer: there is no Google client file (client_secret...json) beside the database.' : state.sheets ? `ATS uses ${state.sheets} for it.` : 'First Google has to allow it, once on this computer. Use an account that can open the Sheet.'}</p>
       <div className="row">
         {state.signIn.ready && <button onClick={allow}>{state.sheets ? 'Use another account...' : 'Allow Google Sheets...'}</button>}
-        {state.sheets && more && <button onClick={() => act(0, 'connect')}>{state.office ? 'Connect to IT...' : 'Connect a front office...'}</button>}
+        {state.sheets && state.office && state.shares.length === 0 && <button onClick={() => act(0, 'connect')}>Connect to IT...</button>}
         {state.shares.length > 0 && <button onClick={() => act(0, 'sync')}>Sync now</button>}
       </div>
     </section>

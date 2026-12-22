@@ -38,12 +38,20 @@ public sealed partial class Desk
         if (_st.Office)
             AskForm("Change this computer back to a tech desk", "Hand-outs, check-ins, tagging and everything else can be done on it again.", "Change it back", _st.OfficePin ? [new("pin", "pin", "The front office PIN", Required: true)] : [], f => Changed(_st.LeaveOffice(f["pin"])));
         else
-            AskForm("Make this the front office desk", $"{(_st.Here == "" ? "" : $"For {_st.Here}. ")}It lends loaners and takes them back, sends broken devices for repair, and shows what is marked missing. Everything else is hidden and refused until it is changed back here.\n\nWith a PIN, only somebody who knows it can change it back.", "Make it the front office",
-                [new("pin", "pin", "PIN, 4 characters or more (optional)"), new("again", "pin", "The PIN again")], f =>
+        {
+            // Connected to IT in the same step, when Google Sheets is allowed here.
+            var join = SheetsAllowed() && _st.Shares().Count == 0;
+            AskForm("Make this the front office desk", $"{(_st.Here == "" ? "" : $"For {_st.Here}. ")}It lends loaners and takes them back, sends broken devices for repair, and shows what is marked missing. Everything else is hidden and refused until it is changed back here.\n\n{(join ? "With the link and the passphrase IT gave you, it connects to IT too, and gets IT's records of its school. " : _st.Shares().Count > 0 ? "" : "To share with IT, allow Google Sheets first, in Settings. ")}With a PIN, only somebody who knows it can change it back.", "Make it the front office",
+                [.. join ? new Field[] { new("sheet", "text", "Link of IT's Google Sheet (optional)"), new("pass", "pin", "IT's passphrase") } : [], new("pin", "pin", "PIN, 4 characters or more (optional)"), new("again", "pin", "The PIN again")], f =>
                 {
                     if (f["pin"] != f["again"]) throw new RefusedException("The two PINs are not the same.");
+                    var link = f["sheet"]; var pass = f["pass"];
+                    if (link == "" && pass != "") throw new RefusedException("Paste the link of IT's Google Sheet too, or leave the passphrase empty.");
+                    if (link != "") { if (pass.Trim().Length < 8) throw new RefusedException("IT's passphrase has at least 8 characters."); SheetId(link); }
                     Changed(_st.UseOffice(f["pin"]));
+                    if (link != "") Try("NOT CONNECTED", () => StartJoin("", link, pass));
                 });
+        }
         void Changed(Result r) { MatchMode(); Say(r); Reload = true; }
     }
 

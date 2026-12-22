@@ -239,15 +239,23 @@ their own records and work without internet. **Tested only against a stand-in fo
 **Once, before connecting:**
 
 1. In the Cloud project ATS uses, turn on the **Google Sheets API**, if it isn't already.
-2. Make a new, empty Google Sheet for the school. Share it, as an editor, with the account the
-   front office uses. The Sheet the current ATS uses is refused.
-3. Put the `client_secret...json` beside `ats.db` on both computers (see Sign in).
-4. Think of a passphrase, and tell it to the front office in person. It isn't kept anywhere and
-   can't be looked up. If it's lost, make a new Sheet.
+2. Add the school under **Settings, Schools**, with its OU: the front office gets the students in
+   that OU. The OU box suggests where the students are in Google, from the student list.
+3. In the ATS-Next shared drive, make a folder for the school with limited access, and a new,
+   empty Google Sheet in it. Share the folder with the account the front office uses. The Sheet
+   the current ATS uses is refused.
+4. Put the `client_secret...json` beside `ats.db` on both computers (see Sign in).
 
-**On IT's computer, then on the front office's** (made the front office desk first): in
-**Settings**, press **Allow Google Sheets**, then **Connect**. Give it the Sheet's link and the
-passphrase.
+**On IT's computer:** in **Settings**, press **Allow Google Sheets**. Under **Sharing with front
+offices** every school is listed: connected or not, how the sync goes, and a warning when it has
+no OU. Press **Connect a front office...** beside the school, paste the Sheet's link, and type a
+passphrase (the dialog suggests one of four words). Tell it to the front office in person. It
+isn't kept anywhere and can't be looked up. If it's lost, make a new Sheet.
+
+**On the front office's computer:** press **Allow Google Sheets** in Settings, then **Make this
+the front office desk...**. Paste IT's link and type the passphrase there, with a PIN if you want
+one: that one step makes it the front office and connects it to IT. (A front office desk made
+before can still use **Connect to IT...**.)
 
 - **The front office's records are replaced** by IT's for that school, after a backup. It gets
   that school's students, loaners and devices, and nothing of the other schools.

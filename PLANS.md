@@ -286,6 +286,9 @@ Small changes to the new version's screens, gathered here and built together lat
       - A scan never leaves its text in the list's filter.
       - To settle when building: Manage, Devices (no scanning there, so keep its Find
         box); whether a half-typed filter is kept when a scan comes in.
+- [ ] **Front office mode plain in the header.** (2026-12-22) When the desk is a front office,
+      the header should say so clearly, for example a "FRONT OFFICE" label with the school,
+      in its own colour, so nobody mistakes it for a tech desk.
 
 ## New version: where the front office Sheets live (decided 2026-12-22)
 
@@ -318,17 +321,21 @@ Small changes to the new version's screens, gathered here and built together lat
       would need a Drive permission to make files, and it would turn on limited access for
       the new folder (Drive's inheritedPermissionsDisabled).
 
-## New version: easier front office setup (requested 2026-12-22, not started)
+## New version: easier front office setup (requested 2026-12-22, built 2026-12-22 apart from the Drive part)
 
 The user found connecting a front office too hard. On the first try, Connect was greyed out
 with no reason given: the IT copy had no listed schools (AMHS was known only from device
 records), so the dialog's School choice was empty. Ideas to make it one guided flow:
 
-- [ ] **Say why, never grey out silently.** With no listed school, Connect says "Add the
+- [x] **Say why, never grey out silently.** With no listed school, Connect says "Add the
       school to the list of schools first" and offers **Add a school...** right there.
       A school without an OU gets a warning: "No OU: the front office will get no
       students".
-- [ ] **"Set up a front office..." on IT's station, one dialog, in steps:**
+- [ ] **"Set up a front office..." on IT's station, one dialog, in steps:** Built: the steps are
+      in the Connect dialog, a passphrase of four words is suggested, and the OU box suggests
+      OUs from the student list (no new Google permission). Not built: ATS making the folder
+      and Sheet itself. With the drive.file permission Google lets ATS write only in folders it
+      made, so it would need full Drive permission; left for now.
       1. Pick the school, or add it. Pick its student OU from a list read from Google
          (read-only), rather than typing the path.
       2. ATS makes the school's folder (limited access) and empty Sheet in the ATS-Next
@@ -337,11 +344,14 @@ records), so the dialog's School choice was empty. Ideas to make it one guided f
       3. ATS suggests a passphrase of a few words, shows it once, and connects.
       4. It shows a **join code** for the office: one short code holding the Sheet and the
          school (never the passphrase), to type or scan on the office computer.
-- [ ] **"Make this a front office..." on the office computer, one dialog:** type the join
+- [x] **"Make this a front office..." on the office computer, one dialog:** Built in **Make
+      this the front office desk...**: IT's link and passphrase, an optional PIN, and it connects.
+      No join code: the Sheet's link is the code, and the office learns its school from IT's
+      records. type the join
       code and the passphrase. It turns on Front office mode and sets the school from the
       code, asks for an optional PIN, then connects. Today these are three separate steps
       in Settings (mode, school, Allow Google Sheets, Connect).
-- [ ] **One place on IT showing every school's front office:** connected or not, last
+- [x] **One place on IT showing every school's front office:** connected or not, last
       sync, waiting changes, clashes, with Set up / Disconnect beside each.
 - **Switching schools already exists:** the header's **At** choice, which shows once two
   or more schools are listed. FES wasn't on the list yet, so the user didn't see it. The
