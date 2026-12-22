@@ -101,4 +101,44 @@ export function Chips({ from, counts, value, set, mark }: { from: string[]; coun
   );
 }
 
+/**
+ * One Filter button in place of a row of chips: it shows the filter that is on and its count, and opens a menu of
+ * the choices, each with its count. Esc or a click elsewhere closes it; the arrow keys move through it.
+ */
+export function FilterMenu({ from, counts, value, set, mark }: { from: string[]; counts: Record<string, number>; value: string; set: (v: string) => void; mark?: (v: string) => string | undefined }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    box.current?.querySelector<HTMLElement>('[aria-checked=true]')?.focus();
+    const away = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener('mousedown', away);
+    return () => document.removeEventListener('mousedown', away);
+  }, [open]);
+  const close = () => { setOpen(false); button.current?.focus(); };
+  const keys = (e: React.KeyboardEvent) => {
+    if (!open) return;
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return; }
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    const items = [...(box.current?.querySelectorAll<HTMLElement>('[role=menuitemradio]') ?? [])];
+    const at = items.indexOf(document.activeElement as HTMLElement);
+    items[(at + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus();
+  };
+  const count = (v: string) => (counts[v] ?? 0).toLocaleString('en');
+  return (
+    <div className="filter" ref={box} onKeyDown={keys}>
+      <button ref={button} className={`filter-button${value === from[0] ? '' : ' on'}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span>Filter:</span>{mark?.(value) && <i className={mark(value)} />}{value}<b>{count(value)}</b><span aria-hidden="true" className="caret">▾</span>
+      </button>
+      {open && (
+        <div role="menu" aria-label="Filter" className="filter-menu">
+          {from.map((v) => <button key={v} role="menuitemradio" aria-checked={v === value} onClick={() => { close(); set(v); }}>{mark?.(v) ? <i className={mark(v)} /> : <i className="dot" style={{ visibility: 'hidden' }} />}<span>{v}</span><b>{count(v)}</b></button>)}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export const Nothing = ({ find, where, clear }: { find: string; where: string; clear: () => void }) => find ? <>Nothing matches "{find}" in {where}. <button onClick={clear}>Clear the search</button></> : <>Nothing here.</>;

@@ -25,14 +25,14 @@ test('a list goes in a cart, in the order scanned; what is left says why; undo',
 });
 
 test('a list from Devices, a report and a paste; school and type', async () => {
-  await school('North'); await tab('Devices'); await chip('Available').click(); const n = Number(await chip('Available').locator('b').innerText()); assert.ok(n > 2);
+  await school('North'); await tab('Devices'); await t.filter('Available'); const n = await t.filtered(); assert.ok(n > 2);
   await click('Put these in Batch'); await banner(`BATCH: ${n} devices`); await many(page.locator('tbody tr'), n); assert.equal(await page.getByRole('tab', { name: 'Batch' }).getAttribute('aria-selected'), 'true');
   await click('School...'); await dialog().getByText('North', { exact: true }).click(); await answer('Next'); await answer('Yes, do it'); await banner(`SCHOOL: ${n} DEVICES`); await shows(row('DEMO1007'), /North/);
 
   await tab('Reports'); await click('Every tagged device'); await click('Put these in Batch'); await page.locator('.banner', { hasText: 'BATCH: 25 devices' }).waitFor();
   await click('Clear the list'); await click('Paste a list...'); await dialog().locator('textarea').fill('DEMO1007 DEMO1009\nNOPE'); await answer('Add these'); await banner('BATCH: 2 devices'); await page.locator('.banner', { hasText: 'NOPE is not on any device here' }).waitFor();
   await click('Type...'); await dialog().getByText('iPad', { exact: true }).click(); await answer('Next'); await answer('Yes, do it'); await banner('TYPE: 2 DEVICES');
-  await tab('Devices'); await chip('All devices').click(); await many(row('DEMO1007'), 0); await page.getByLabel('Working on').selectOption('iPad'); await row('DEMO1007').waitFor(); await many(page.locator('tbody tr'), 2);
+  await tab('Devices'); await t.filter('All devices'); await many(row('DEMO1007'), 0); await page.getByLabel('Working on').selectOption('iPad'); await row('DEMO1007').waitFor(); await many(page.locator('tbody tr'), 2);
 
   // From Check out, Batch is under Manage, and scans there go onto the list.
   await page.keyboard.press('F2'); await page.locator('.app.mode-HandOut').waitFor(); await page.getByLabel('Working on').selectOption('Chromebook'); await many(page.getByRole('tab'), 0); await tab('Batch'); await scan('DEMO1004'); await banner('3: DEMO1004');

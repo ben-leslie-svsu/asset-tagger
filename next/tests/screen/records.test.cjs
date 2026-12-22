@@ -48,7 +48,7 @@ test('every report opens', async () => {
 });
 
 test('what is listed can be saved, all of it and only it', async () => {
-  await page.getByRole('button', { name: /^Assigned/ }).click(); const n = Number(await page.locator('.chips button[aria-pressed=true] b').innerText());
+  await t.filter('Assigned'); const n = await t.filtered();
   const f = await saved(() => click('Save as CSV')); const lines = f.text.trim().split('\r\n'); assert.equal(lines.length, n + 1); assert.ok(lines.slice(1).every((l) => l.includes('"Assigned"')));
 });
 
@@ -70,7 +70,7 @@ test('a file that is not a list says so', async () => {
 
 test('more asset IDs, and one staff member', async () => {
   await tab('Records'); await click('Make asset IDs'); await page.getByLabel('Starts with').fill('ZZ-'); await page.getByLabel('How many').fill('3'); await page.getByText(/ZZ-00001 to ZZ-00003: 3 new/).waitFor();
-  await click('Add these asset IDs'); await banner('ASSET IDS ADDED'); await tab('Devices'); await page.getByRole('button', { name: /^Asset IDs left/ }).click(); await row('ZZ-00002').waitFor();
+  await click('Add these asset IDs'); await banner('ASSET IDS ADDED'); await tab('Devices'); await t.filter('Asset IDs left'); await row('ZZ-00002').waitFor();
   await tab('People'); await click('Add staff'); await dialog().getByLabel('Email').fill('kai@example.org'); await dialog().getByLabel('Name').fill('Kai Poe'); await dialog().locator('button.main').click(); await banner('STAFF MEMBER ADDED');
   await page.getByLabel('Find in the list').fill('Kai Poe'); await row('Kai Poe').waitFor();
 });

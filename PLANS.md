@@ -230,7 +230,7 @@ techs seeing and picking devices that aren't in their building.
 ## New version: GUI tweak list (started 2026-12-22, nothing built yet)
 
 Small changes to the new version's screens, gathered here and built together later.
-- [ ] **Device list filters in one button.** The row of filter chips (All devices,
+- [x] **Device list filters in one button.** Built 2026-12-22 for the device list (Check out, Check in and Manage, Devices); People, Loaners, collection days, audits and Recycling still have chips. The row of filter chips (All devices,
       Assigned, Available, Loaner, Not collected, In repair, Check import, On old
       list, Decommissioned, Asset IDs left) takes a whole line. Make it one Filter
       button next to the search box, with those as choices in a drop-down, each

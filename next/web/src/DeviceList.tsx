@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { localTime, type Row, type State } from './api';
 import { School, within, type Scope } from './school';
-import { Chips, Find, Nothing, Table, type Column } from './Table';
+import { FilterMenu, Find, Nothing, Table, type Column } from './Table';
 
 const statuses = ['Assigned', 'Available', 'In cart', 'On loan', 'Loaner', 'Not collected', 'Broken', 'In repair', 'Missing', 'Stolen', 'Lost', 'Check import', 'On old list', 'Decommissioned'];
 const free = (r: Row) => r.key[0] === 'a';
@@ -61,7 +61,7 @@ export function DeviceList({ scope, rows, state, defaultType, open, onOpen, focu
     <>
       <div className="tools">
         <Find value={find} set={setFind} focusScan={focusScan} hint="Find an asset ID, serial or name" />
-        <Chips from={chips} counts={counts} value={view} set={(v) => { setView(v); focusScan(); }} mark={(v) => (statuses.includes(v) ? dot(v) : undefined)} />
+        <FilterMenu from={chips} counts={counts} value={view} set={(v) => { setView(v); focusScan(); }} mark={(v) => (statuses.includes(v) ? dot(v) : undefined)} />
         <p className={state.idsLow ? 'low' : ''}>{state.nextId ? <>Next ID <span className="tag">{state.nextId}</span></> : 'No asset IDs left'}{state.idsLow && state.nextId && `, only ${state.idsLeft} left`}</p>
       </div>
       <Table

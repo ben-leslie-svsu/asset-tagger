@@ -38,7 +38,7 @@ test('a serial that is typed is asked for twice, a scanned one is not', async ()
   await scan('5CD0000001'); await banner('DEMO1026');
   await type('5CD0000002'); const dialog = page.getByRole('dialog'); await dialog.waitFor();
   await type('5CD0000002'); await banner('DEMO1027');
-  await page.locator('.chips button', { hasText: 'Needs a label' }).click();
+  await t.filter('Needs a label');
   assert.equal(await page.locator('tbody tr').count(), 2);
 });
 

@@ -35,7 +35,7 @@ test('an older list of devices: look, import, and take it back', async () => {
   await page.getByText(/Row 5: asset ID DEMO1001 is already on serial/).waitFor(); await page.getByText(/Row 2: OLD-1: Avery Brooks .* already has DEMO1001/).waitFor(); await page.getByText(/'Nobody Known' is not on the student or staff list/).waitFor();
   await page.getByLabel(/^They are all/).selectOption('iPad'); await page.getByLabel(/^They are all/).selectOption('Chromebook'); await page.getByLabel(/^Who has it/).selectOption(''); await page.getByText(/1 left out/).waitFor(); await page.getByText(/Nobody Known/).waitFor({ state: 'detached' });
   await page.getByLabel(/^Who has it/).selectOption('Student'); await page.getByText(/Nobody Known/).waitFor(); await click('Import this list'); await banner('EXISTING DEVICES IMPORTED');
-  await tab('Devices'); await chip('All devices').click(); await page.getByPlaceholder(/Find/).first().fill('OLD-'); await shows(row('OLD-1'), /Check import/); await shows(row('OLD-2'), /Available/);
+  await tab('Devices'); await t.filter('All devices'); await page.getByPlaceholder(/Find/).first().fill('OLD-'); await shows(row('OLD-1'), /Check import/); await shows(row('OLD-2'), /Available/);
   await tab('Records'); await click('Existing devices'); await click('Undo the last import...'); await dialog().or(page.getByRole('alertdialog')).getByText(/old sheet.csv/).waitFor(); await click('Yes, undo it'); await banner('IMPORT UNDONE');
   await tab('Devices'); await page.getByPlaceholder(/Find/).first().fill('OLD-'); await many(row('OLD-1'), 0);
 });
@@ -48,7 +48,7 @@ test('one device by hand, and several with only the scanner', async () => {
 
   await click('Add several by scanning...'); await dialog().waitFor(); await scan('31'); await scan('OLDSER078'); await dialog().getByText(/31 is added: 1 so far/).waitFor();
   await scan('OLD-79'); await scan('OLDSER079'); await dialog().getByText(/OLD-79 is added: 2 so far/).waitFor(); await scan('OLD-79'); await scan('OLDSER080'); await dialog().getByText(/already on serial/).waitFor();
-  await click('Done'); await tab('Devices'); await chip('All devices').click(); await page.getByPlaceholder(/Find/).first().fill('OLDSER'); for (const n of ['OLDSER077', 'OLDSER078', 'OLDSER079']) await row(n).waitFor(); await many(page.locator('tbody tr'), 3);
+  await click('Done'); await tab('Devices'); await t.filter('All devices'); await page.getByPlaceholder(/Find/).first().fill('OLDSER'); for (const n of ['OLDSER077', 'OLDSER078', 'OLDSER079']) await row(n).waitFor(); await many(page.locator('tbody tr'), 3);
 });
 
 test('a lost scan stops the scanning, so no label is saved with the wrong serial', async () => {
@@ -62,7 +62,7 @@ test('a lost scan stops the scanning, so no label is saved with the wrong serial
   await dialog().getByText(/OLD-82 is added: 2 so far/).waitFor(); await stopped(); await click('Start again'); await scan('OLD-83'); await scan('OLDSER083'); await dialog().getByText(/OLD-83 is added: 3 so far/).waitFor();
   // The scan before the form is open at all goes nowhere either.
   await click('Done'); await dialog().waitFor({ state: 'detached' }); assert.equal(await page.locator('#scan').inputValue(), ''); await click('Add several by scanning...'); await scan('OLD-84'); await stopped(); await click('Done'); await dialog().waitFor({ state: 'detached' });
-  await tab('Devices'); await chip('All devices').click(); await page.getByPlaceholder(/Find/).first().fill('OLDSER08'); await row('OLDSER083').waitFor(); for (const n of [1, 2, 3]) await shows(row(`OLD-8${n}`), new RegExp(`OLDSER08${n}`)); await many(page.locator('tbody tr'), 3);
+  await tab('Devices'); await t.filter('All devices'); await page.getByPlaceholder(/Find/).first().fill('OLDSER08'); await row('OLDSER083').waitFor(); for (const n of [1, 2, 3]) await shows(row(`OLD-8${n}`), new RegExp(`OLDSER08${n}`)); await many(page.locator('tbody tr'), 3);
 });
 
 test('a scan into the Batch / PO box is a scan, and typing there still works', async () => {
@@ -71,4 +71,17 @@ test('a scan into the Batch / PO box is a scan, and typing there still works', a
   await page.waitForFunction(() => document.activeElement?.id === 'scan'); assert.equal(await po.inputValue(), '');
   await po.click(); await po.pressSequentially('PO-7', { delay: 150 }); await page.keyboard.press('Enter');
   await page.waitForFunction(() => document.activeElement?.id === 'scan'); assert.equal(await po.inputValue(), 'PO-7');
+});
+
+test('the device list filters through one Filter button, not a row of chips', async () => {
+  for (const key of ['F2', 'F3']) {
+    await page.keyboard.press(key); await many(page.locator('.tools .chips'), 0);
+    const button = page.locator('.filter-button'); await shows(button, /Filter:\s*All devices/);
+    await button.click(); await page.getByRole('menu', { name: 'Filter' }).waitFor();
+    await page.keyboard.press('ArrowDown'); await page.keyboard.press('Escape'); await many(page.getByRole('menu'), 0);   // Esc closes only the menu
+    await t.filter('Assigned'); await shows(button, /Filter:\s*Assigned/); assert.equal(await page.locator('tbody tr').count(), await t.filtered());
+    if (key === 'F2') await page.screenshot({ path: '../../ats-next-local/filter.png', clip: { x: 0, y: 0, width: 1280, height: 420 } });
+    await t.filter('All devices');
+  }
+  await page.locator('.filter-button').click(); await page.screenshot({ path: '../../ats-next-local/filter-open.png', clip: { x: 0, y: 0, width: 1280, height: 620 } }); await page.keyboard.press('Escape');
 });
