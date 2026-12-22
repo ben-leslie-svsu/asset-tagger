@@ -318,6 +318,35 @@ Small changes to the new version's screens, gathered here and built together lat
       would need a Drive permission to make files, and it would turn on limited access for
       the new folder (Drive's inheritedPermissionsDisabled).
 
+## New version: easier front office setup (requested 2026-12-22, not started)
+
+The user found connecting a front office too hard. On the first try, Connect was greyed out
+with no reason given: the IT copy had no listed schools (AMHS was known only from device
+records), so the dialog's School choice was empty. Ideas to make it one guided flow:
+
+- [ ] **Say why, never grey out silently.** With no listed school, Connect says "Add the
+      school to the list of schools first" and offers **Add a school...** right there.
+      A school without an OU gets a warning: "No OU: the front office will get no
+      students".
+- [ ] **"Set up a front office..." on IT's station, one dialog, in steps:**
+      1. Pick the school, or add it. Pick its student OU from a list read from Google
+         (read-only), rather than typing the path.
+      2. ATS makes the school's folder (limited access) and empty Sheet in the ATS-Next
+         drive, and shares the folder with the office account typed in. This needs a
+         Drive permission for ATS's sign-in (see the shared drive note above).
+      3. ATS suggests a passphrase of a few words, shows it once, and connects.
+      4. It shows a **join code** for the office: one short code holding the Sheet and the
+         school (never the passphrase), to type or scan on the office computer.
+- [ ] **"Make this a front office..." on the office computer, one dialog:** type the join
+      code and the passphrase. It turns on Front office mode and sets the school from the
+      code, asks for an optional PIN, then connects. Today these are three separate steps
+      in Settings (mode, school, Allow Google Sheets, Connect).
+- [ ] **One place on IT showing every school's front office:** connected or not, last
+      sync, waiting changes, clashes, with Set up / Disconnect beside each.
+- **Switching schools already exists:** the header's **At** choice, which shows once two
+  or more schools are listed. FES wasn't on the list yet, so the user didn't see it. The
+  set-up flow above should make adding the second school obvious.
+
 ## New version: admin log (idea, 2026-12-22)
 
 The device and person windows now show only what a tech needs. If the full detail is
