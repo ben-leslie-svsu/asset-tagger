@@ -65,13 +65,14 @@ function useLinked() {
 function Actions({ of, actions, locked, send }: { of: string; actions: Action[]; locked: boolean; send: Send }) {
   const [more, setMore] = useState(false);
   useEffect(() => setMore(false), [of]);
-  const button = (a: Action) => <button key={a.name} className={a.main ? 'main' : ''} disabled={locked} onClick={() => { void (a.name === 'print' ? send('label', { id: Number(of.replace(/^d/, '')) }) : send('do', { key: of, action: a.name })); document.getElementById('scan')?.focus(); }}>{a.text}</button>;
-  const first = actions.filter((a) => !a.more), rest = actions.filter((a) => a.more);
+  const button = (a: Action) => <button key={a.name} className={a.main ? 'main' : a.danger ? 'risky' : ''} disabled={locked} onClick={() => { void (a.name === 'print' ? send('label', { id: Number(of.replace(/^d/, '')) }) : send('do', { key: of, action: a.name })); document.getElementById('scan')?.focus(); }}>{a.text}</button>;
+  const first = actions.filter((a) => !a.more && !a.danger), rest = actions.filter((a) => a.more && !a.danger), danger = actions.filter((a) => a.danger);
   return (
     <div className="buttons">
       {first.map(button)}
       {more && rest.map(button)}
       {rest.length > 0 && <button aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'Less' : 'More'}</button>}
+      {danger.length > 0 && <div className="danger" role="group" aria-label="Danger area"><h4>Danger area <small>Hard to take back. Check the device first.</small></h4>{danger.map(button)}</div>}
     </div>
   );
 }
@@ -165,8 +166,12 @@ function Outside({ id, name }: { id: number; name: string }) {
 /** One student or staff member: what they have, and every device they have had. */
 export function PersonPanel({ id, stamp, locked, send, onOpen, onClose }: Props) {
   const p = useDetail<PersonDetail>(id, stamp, person);
+  // Two at first, what they have now first; See more shows the rest until the window opens again.
+  const [all, setAll] = useState(false);
+  useEffect(() => setAll(false), [id]);
   if (!p) return <div className="popout"><aside className="panel" /></div>;
   const { row } = p;
+  const had = [...p.had.filter((h) => !h.to), ...p.had.filter((h) => h.to)], shown = all ? had : had.slice(0, 2);
   return (
     <Frame title={row.name || row.id} sub={row.id} onClose={onClose} quick={<Actions of={id} actions={p.actions} locked={locked} send={send} />}>
       <p className="now"><i className={dot(row.status)} />{row.status}</p>
@@ -179,12 +184,13 @@ export function PersonPanel({ id, stamp, locked, send, onOpen, onClose }: Props)
       </dl>
       <h3>Devices</h3>
       <ol>
-        {p.had.map((h, i) => (
+        {shown.map((h, i) => (
           <li key={i}><span><button className="link tag" onClick={() => onOpen(h.key)}>{h.asset || h.serial}</button>{h.loan && ' (loaner)'}{!h.to && <em> has it now</em>}</span>
             <small>{h.to ? `${localTime(h.from)} to ${localTime(h.to)}` : `since ${localTime(h.from)}`}</small>{h.to && h.why && <q>Returned: {h.why}</q>}</li>
         ))}
         {p.had.length === 0 && <li>No device so far.</li>}
       </ol>
+      {had.length > 2 && <button className="link more" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'See fewer' : `See ${had.length - 2} more`}</button>}
       {p.repairs.length > 0 && <><h3>Repairs</h3><ol>{p.repairs.map((r) => <li key={r.id}><span><button className="link tag" onClick={() => onOpen(r.key)}>{r.asset}</button> <About r={r} /></span><small>{localTime(r.opened, true)}, {r.state.toLowerCase()}</small></li>)}</ol></>}
     </Frame>
   );

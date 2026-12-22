@@ -84,6 +84,9 @@ catch (Exception e) when (e is IOException or UnauthorizedAccessException or Imp
 
 static async Task<bool> Running(string address)
 {
+    // Nothing on the port: nothing to ask. Windows takes a second or more to refuse a connection, which every start waited for.
+    try { var free = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, new Uri(address).Port); free.Start(); free.Stop(); return false; }
+    catch (System.Net.Sockets.SocketException) { /* Something is there: is it ATS? */ }
     try { using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(1) }; return await http.GetStringAsync(address + "api/hello") == "ATS"; }
     catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { return false; }
 }

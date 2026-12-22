@@ -140,6 +140,10 @@ tr.selected td { border-block: 2px solid var(--mode); } tr.selected td:first-chi
 .flagged { padding: 8px 10px; border-radius: 6px; background: #fadedc; } .needs { padding: 8px 10px; border-radius: 6px; background: #dee9fa; }
 .link { min-height: 0; padding: 0; border: 0; background: none; color: var(--cobalt); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; white-space: normal; text-align: left; } .link:hover:not(:disabled) { background: none; color: var(--ink); } small .link { font-weight: 400; margin-left: 6px; }
 .panel .buttons { display: flex; flex-wrap: wrap; gap: 7px; }
+/* Apart from the everyday buttons: what is hard to take back. */
+.panel .buttons .danger { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--line, #d5dbe1); }
+.panel .buttons .danger h4 { flex: 1 0 100%; margin: 0; font-size: 13px; color: var(--red); } .panel .buttons .danger small { margin-left: 6px; color: var(--slate); font-size: 13px; font-weight: 400; }
+.panel button.risky { color: var(--red); border-color: var(--red); background: #fff; }
 dl { display: grid; grid-template-columns: 72px 1fr; gap: 3px 10px; } dt { color: var(--slate); }
 .outside dl > div { display: contents; } .outside .differs dt, .outside .differs dd { color: var(--amber); font-weight: 600; } .outside .differs small { font-weight: 400; }
 .panel h3 { font-size: 15px; margin-top: 4px; } .panel ol { list-style: none; padding: 0; }
@@ -261,3 +265,10 @@ main { position: relative; }
 
 /* A wide screen keeps the list in view: an ordinary device or person window sits at the right. */
 @media (min-width: 1600px) { .popout:not(:has(.panel.wide)) { justify-content: flex-end; } }
+/* The admin log: a plain table of every step. */
+.adminlog { padding: 12px 16px; overflow: auto; }
+.adminlog .tools { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; } .adminlog .tools input { width: 360px; } .adminlog .tools small { color: var(--slate); }
+.adminlog table { width: 100%; border-collapse: collapse; font-size: 13px; } .adminlog th { text-align: left; background: var(--paper); position: sticky; top: 0; }
+.adminlog th, .adminlog td { padding: 5px 8px; border-bottom: 1px solid #e3e7eb; vertical-align: top; } .adminlog td small { display: block; color: var(--slate); }
+.adminlog tr.undone td { text-decoration: line-through; color: var(--slate); } .adminlog .mono { font-family: var(--mono); }
+.adminlog > button { margin: 10px 0; }

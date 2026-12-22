@@ -176,6 +176,7 @@ public static class Web
             lock (gate) return Results.Json(Send(d => d.LabelOutcome(b.Id, done.Copies, done.Error)));
         });
         app.MapGet("/api/label/printers", async () => Results.Json(await labels.Printers()));
+        app.MapGet("/api/log", (string? q, long? before) => { lock (gate) return Results.Json(station.AdminLog(q ?? "", before ?? long.MaxValue)); });
         app.MapGet("/api/backups", () => { lock (gate) return Results.Json(view.Backups()); });
 
         // A list to import: read, looked at as often as needed, then brought in. Only the last one read is kept.

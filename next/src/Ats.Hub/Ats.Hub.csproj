@@ -3,6 +3,8 @@
     <AssemblyName>ats</AssemblyName>
     <WebDir>$(MSBuildThisFileDirectory)../../web/</WebDir>
     <StaticWebAssetsEnabled>false</StaticWebAssetsEnabled>
+    <!-- The station's exe: compiled ahead, so it starts and answers the first clicks sooner. -->
+    <PublishReadyToRun Condition="'$(PublishSingleFile)' == 'true'">true</PublishReadyToRun>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Ats.Core/Ats.Core.csproj" />

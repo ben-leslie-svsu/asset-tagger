@@ -75,7 +75,7 @@ and clicking the chip turns it off. A scan closes Options.
 Under Manage, the look-up box is one compact line. Manage's tabs go in three groups:
 every day (Devices, People, Carts, Repairs, Loaners), now and then (New asset setup,
 Audit, Collection day, Recycle, Batch), and at the right, looking after the station
-(Reports, Records, Settings). In a window narrower than 1280 px the last two groups fold
+(Reports, Records, Admin log, Settings). In a window narrower than 1280 px the last two groups fold
 into **More**. Narrower than 1240 px, the lists leave out the School and Tagged columns
 (a saved file or printout still has them). On a screen 1600 px or wider, a device or
 person window sits at the right, so the list stays in view.
@@ -90,10 +90,13 @@ In repair and the rest), with a count for each. Manage → Devices keeps its own
 A device or person opens in a window over the middle of the list. For a device, ATS's
 record is on the left, and Google, Jamf and SolarWinds are on the right when ATS was
 started with the station's sign-ins (looked up as it opens, read-only). What can be done
-with it is in a bar along the bottom. Esc or Close shuts it. The list around it can still
+with it is in a bar along the bottom: every action at once, with no More. Decommission,
+Lost or stolen, Wrong serial and Untag are apart at the end, under **Danger area**, in red
+outline, because they are hard to take back. Esc or Close shuts it. The list around it can still
 be clicked, and a scan goes on as usual. **History** and Google's **Recent users** (newest
 first, read-only, not kept) each open in a window of their own. A person's window lists only
-their device now (since when) and the ones before it (when each came back, and why if noted).
+their device now (since when) and the ones before it (when each came back, and why if noted):
+two at first, then **See 3 more** for the rest.
 
 What works:
 
@@ -111,6 +114,7 @@ What works:
 | **Batch** | Scan or paste a list, or press **Put these in Batch** under the device list or a report. Then one action for all of it: into a cart, out of their carts, a school, or a type. It says first which ones it can't be done for, and one Undo takes it all back |
 | **Reports** | 16 of them, by date or grade where it fits, with audits due, suspected missing, and two audits compared. Any list or report prints, or saves as a CSV |
 | **Records** | Bring in students, staff or asset IDs (CSV, text or `.xlsx`), or make a run of asset IDs. Bring in devices that already have labels: a whole list, one by hand, or several with only the scanner. Backups, and putting one back |
+| **Admin log** | Every step recorded, newest first: when, who and at which computer, the device, the person and the note. Undone steps are struck through. A Find box searches all of it, and **Show older** pages back |
 | **Settings** | The station's settings for what works so far, with the same limits. Saved together, or not at all. The list of schools is here too: add, rename or take one off, with its OUs |
 
 A list import says what it would do before it does it, and makes a backup first.

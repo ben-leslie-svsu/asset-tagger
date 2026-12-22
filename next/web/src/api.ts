@@ -45,7 +45,7 @@ export interface State {
 export interface Everything { session: string; state: State; rows: Row[]; types: string[]; defaultType: string; buildings: string[]; typedGapMs: number; alarmVolume: number; reports: ReportInfo[]; grades: string[]; ticketUrl: string }
 export interface Reply { state: State; rows: Row[]; gone: string[]; reload: boolean; printLabel?: number | null }
 export interface Person { id: string; name: string; info: string }
-export interface Action { name: string; text: string; main: boolean; more: boolean }
+export interface Action { name: string; text: string; main: boolean; more: boolean; danger?: boolean }
 export interface Repair {
   id: number; key: string; asset: string; serial: string; who: string; problem: string; ticket: string; warranty: boolean; building: string; opened: string; by: string;
   days: number | null; loaner: string; state: string; open: boolean; closed: string;
@@ -151,6 +151,8 @@ export interface LabelPrinters { ok: boolean; printers?: { name: string; online:
 export const labelPrinters = () => call<LabelPrinters>('GET', 'label/printers');
 /** Where to go to sign in, or nowhere: then the banner says why. */
 export const signIn = (sheets = false) => call<{ url: string }>('POST', sheets ? 'sign-in?sheets' : 'sign-in');
+export interface LogRow { seq: number; at: string; station: string; operator: string; action: string; asset: string; serial: string; person: string; note: string; undone: boolean; undo: boolean }
+export const adminLog = (q: string, before?: number) => call<LogRow[]>('GET', `log?q=${encodeURIComponent(q)}${before ? `&before=${before}` : ''}`);
 export const backups = () => call<{ name: string; at: string; mb: number }[]>('GET', 'backups');
 export const readList = (kind: string, file: File) => call<ListFile>('POST', `list/read?kind=${kind}&name=${encodeURIComponent(file.name)}`, file);
 export const planList = (body: { kind: string; values: Record<string, string>; replace: boolean }) => call<ListPlan>('POST', 'list/plan', body);

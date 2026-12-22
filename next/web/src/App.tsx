@@ -16,6 +16,7 @@ import type { Scope } from './school';
 import { Choice, ScanBar, type Matches } from './ScanBar';
 import { useMedia } from './Table';
 import { SettingsPage } from './SettingsPage';
+import { AdminLog } from './AdminLog';
 import { FrontOffice, howItGoes } from './Sharing';
 import { TicketUrl } from './Ticket';
 import { useCutScans, useScansElsewhere } from './typing';
@@ -27,7 +28,7 @@ const modes: { mode: Mode; text: string; key: string }[] = [
 ];
 const checking = (m: Mode) => m === 'HandOut' || m === 'CheckIn';
 
-const tabs = ['Devices', 'Repairs', 'Loaners', 'People', 'Carts', 'Collections', 'Audits', 'Recycling', 'Batch', 'Reports', 'Records', 'Settings', 'Front office', 'Missing'] as const;
+const tabs = ['Devices', 'Repairs', 'Loaners', 'People', 'Carts', 'Collections', 'Audits', 'Recycling', 'Batch', 'Reports', 'Records', 'Admin log', 'Settings', 'Front office', 'Missing'] as const;
 type Tab = (typeof tabs)[number];
 const officeTabs: Tab[] = ['Loaners', 'Repairs', 'Missing', 'Settings'];
 /** Manage's toolbar: the list each one shows, and what a scan does there. Look only opens what it finds. The less used ones come after a gap. */
@@ -46,6 +47,7 @@ const manage: Item[] = [
   { text: 'Batch', tab: 'Batch', mode: 'Batch', group: 1 },
   { text: 'Reports', tab: 'Reports', mode: 'Look', group: 2 },
   { text: 'Records', tab: 'Records', mode: 'Look', group: 2 },
+  { text: 'Admin log', tab: 'Admin log', mode: 'Look', group: 2 },
   { text: 'Settings', tab: 'Settings', mode: 'Look', group: 2 },
   { text: 'Front office', tab: 'Front office', mode: 'Look', group: 2 },
 ];
@@ -243,7 +245,7 @@ export function App() {
             : tab === 'Carts' ? <CartList {...shared} state={state} send={send} /> : tab === 'Collections' ? <CollectionList {...shared} at={state.mode === 'Collect' ? state.collection : 0} send={send} /> : tab === 'Audits' ? <AuditList {...shared} at={state.mode === 'Audit' ? state.audit : 0} send={send} />
             : tab === 'Recycling' ? <RecycleList {...shared} at={state.mode === 'Recycle' ? state.recycle : 0} send={send} />
             : tab === 'Batch' ? <BatchList {...shared} state={state} schools={all.buildings.length > 0} types={all.types.length} send={send} />
-            : tab === 'Settings' ? <SettingsPage stamp={stamp} state={state} send={send} allow={() => void toGoogle(true)} /> : tab === 'Front office' ? <FrontOffice stamp={stamp} state={state} send={send} /> : tab === 'Reports' ? <Reports {...shared} toBatch={toBatch} all={all.reports} grades={all.grades} /> : <Records stamp={stamp} problem={state.backupProblem} types={all.types} send={send} />}
+            : tab === 'Settings' ? <SettingsPage stamp={stamp} state={state} send={send} allow={() => void toGoogle(true)} /> : tab === 'Front office' ? <FrontOffice stamp={stamp} state={state} send={send} /> : tab === 'Reports' ? <Reports {...shared} toBatch={toBatch} all={all.reports} grades={all.grades} /> : tab === 'Admin log' ? <AdminLog stamp={stamp} /> : <Records stamp={stamp} problem={state.backupProblem} types={all.types} send={send} />}
         </section>
         {shownPanel?.[0] === 'd' && <DevicePanel key={shownPanel} id={shownPanel} stamp={stamp} locked={!!state.lock} send={send} onOpen={openPanel} onClose={closePanel} />}
         {shownPanel?.[0] === 'p' && <PersonPanel key={shownPanel} id={shownPanel} stamp={stamp} locked={!!state.lock} send={send} onOpen={openPanel} onClose={closePanel} />}

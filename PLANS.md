@@ -237,18 +237,21 @@ Small changes to the new version's screens, gathered here and built together lat
       with its count. The button shows the filter that is on. Keep "Next ID …,
       only N left" where it is. Check whether the other lists (People, Repairs,
       Loaners) have chip rows that should change the same way.
-- [ ] **All the device window's buttons in its bottom bar.** The bar shows Hand out,
+- [x] **All the device window's buttons in its bottom bar.** Built 2026-12-22. The bar shows Hand out,
       Send for repair and Broken, then More, with most of the bar empty. Show every
       action there (Decommission, Lost or stolen, Mark missing, Make it a loaner, Log
       maintenance, Device type, Wrong serial, Untag…) and drop More. Keep the main
       action first. Only if they don't fit on two lines, put the least used behind More.
-- [ ] **A danger area in the device window for Decommission and Lost or stolen.** They
+- [x] **A danger area in the device window for Decommission and Lost or stolen.** Built
+      2026-12-22, with Wrong serial and Untag in it too. They
       are used less often and have larger consequences, so keep them apart from the
       everyday buttons: their own row at the end of the bottom bar, set off with a
       line and a heading ("Danger area"), the buttons in red outline. Other actions
       that are hard to take back (Untag, Wrong serial) may belong there too: decide
       when building. Works with the item above: everything else stays in the bar.
 - [ ] **Repairs start at the front office; techs log maintenance and say when it's ready.**
+      On hold with the front office trial (2026-12-22): only schools with a front office could
+      start repairs this way, and the questions below need answers first.
       (2026-12-22)
       - The tech's device window drops **Send for repair...**. Techs record their work
         with **Log maintenance...** only.
@@ -261,13 +264,16 @@ Small changes to the new version's screens, gathered here and built together lat
       - To settle when building: a device a tech finds broken without the front office
         (does Log maintenance put it in repair, or only note the work?); repairs already
         open from the tech side; where the loaner and the Repairs list fit.
-- [ ] **Review later: Broken goes with the status changes.** (2026-12-22) Today Broken only
+- [x] **Review later: Broken goes with the status changes.** Reviewed 2026-12-22: Broken
+      stays with the everyday buttons. Back in service takes it back in one click, and it sends
+      nothing outside ATS, so it isn't a danger-area step. Revisit if Broken starts sending to
+      Google or SolarWinds. (2026-12-22) Today Broken only
       marks the device in ATS: it stays in the list but can't be handed out until it's put
       back in service. It sends nothing to Google or SolarWinds (the current ATS leaves the
       SolarWinds status alone for a broken device too). Consider one area, with the danger
       area above, for every choice that changes a device's status in ATS, Workspace and
       SolarWinds: Broken, Decommission, Lost or stolen, and what each would send.
-- [ ] **A person's Devices list shows two, then See more.** (2026-12-22) In the person
+- [x] **A person's Devices list shows two, then See more.** Built 2026-12-22. (2026-12-22) In the person
       window, list the first two devices (the current one first), then a **See more**
       button that shows the rest, with a count ("See 3 more"). It goes back to two when
       the window opens again.
@@ -363,7 +369,8 @@ records), so the dialog's School choice was empty. Ideas to make it one guided f
 
 The device and person windows now show only what a tech needs. If the full detail is
 wanted (import notes, who did each step, undone steps), it would go in an "admin log"
-area of its own, under Manage. Not started.
+area of its own, under Manage. Built 2026-12-22: **Admin log** under Manage, every step
+newest first, searchable, undone steps struck through.
 
 ## Enrollment stick (Pico)
 - [ ] After the Wi-Fi step (the SSID entry and whatever that window needs),
@@ -371,9 +378,12 @@ area of its own, under Manage. Not started.
       Enter. Change the stick's script (`enroll-stick\`) and its tests.
 
 ## Performance
-- [ ] Review sluggishness in the app (after the current front office and tech
-      station list is done): find what's slow at start-up, on scans and when
-      switching views, and speed it up.
+- [x] Review sluggishness in the app. Done 2026-12-22, timed on a copy of the real records:
+      every request answers in 7-60 ms, a look-up scan opens in about 130 ms, and tabs
+      switch in about 100-200 ms. Start-up was the slow part (3.3 s): the check for a copy
+      already running waited a second for Windows to refuse a connection (now skipped when
+      the port is free), and the exe is now compiled ahead (ReadyToRun). About 2.6 s now.
+      Look again if a station still feels slow, with what it was doing.
 
 ## After the AMHS and Fisher trial
 - [ ] Automatic setup for a new building (its Sheet, passphrase and OUs).

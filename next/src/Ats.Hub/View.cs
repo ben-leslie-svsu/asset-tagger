@@ -124,7 +124,7 @@ sealed class View(Station st, Desk desk, bool demo)
         };
     }
 
-    static object Actions(IEnumerable<DeskAction> list) => list.Select(a => new { name = a.Name, text = a.Text, main = a.Main, more = a.More });
+    static object Actions(IEnumerable<DeskAction> list) => list.Select(a => new { name = a.Name, text = a.Text, main = a.Main, more = a.More, danger = a.Danger });
 
     object Row(Repair r) => new
     {

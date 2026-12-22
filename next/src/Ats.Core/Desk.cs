@@ -35,8 +35,8 @@ public sealed class Form(IReadOnlyDictionary<string, string> values, IReadOnlyLi
     public bool Typed(string name) => typed.Contains(name);
 }
 
-/// <summary>Something that can be done with a device. Main: offered first. More: under More.</summary>
-public sealed record DeskAction(string Name, string Text, bool Main = false, bool More = false);
+/// <summary>Something that can be done with a device. Main: offered first. More: under More. Danger: hard to take back, set apart.</summary>
+public sealed record DeskAction(string Name, string Text, bool Main = false, bool More = false, bool Danger = false);
 
 public sealed record DupLock(Person Person, Device New, Device Old, TimeSpan Ago, DateTimeOffset Until);
 
@@ -920,17 +920,17 @@ public sealed partial class Desk
 
         if (d.RepairId == null && d.Holder is not { Loan: true } && d.Condition is "InService" or "Broken" or "NotCollected") list.Add(new("repair", "Send for repair..."));
         if (free && d.InService) list.Add(new("broken", "Broken..."));
-        if (free && d.RepairId == null && d.Condition != "Decommissioned" && !d.Gone) list.Add(new("decommission", "Decommission...", More: true));
-        if (!d.Gone && d.Holder is not { Loan: true }) list.Add(new("gone", "Lost or stolen...", More: true));
-        if (!d.Gone && d.MissingSince == "" && d.Condition != "Decommissioned") list.Add(new("missing", "Mark missing", More: true));
-        if (d.Loaner && d.Holder is not { Loan: true }) list.Add(new("notloaner", "Take out of the loaners", More: true));
-        else if (!d.Loaner && free && d.InService && d.Cart == "") list.Add(new("loaner", "Make it a loaner", More: true));
-        if (d.Cart != "") list.Add(new("uncart", "Take out of the cart", More: true));
-        list.Add(new("maintenance", "Log maintenance...", More: true));
-        list.Add(new("type", "Device type...", More: true));
-        if (_st.Buildings().Count > 0) list.Add(new("school", "School...", More: true));
-        list.Add(new("reassign", "Wrong serial...", More: true));
-        if (d.Holder is not { Loan: true } && d.RepairId == null) list.Add(new("untag", "Untag...", More: true));
+        if (free && d.RepairId == null && d.Condition != "Decommissioned" && !d.Gone) list.Add(new("decommission", "Decommission...", Danger: true));
+        if (!d.Gone && d.Holder is not { Loan: true }) list.Add(new("gone", "Lost or stolen...", Danger: true));
+        if (!d.Gone && d.MissingSince == "" && d.Condition != "Decommissioned") list.Add(new("missing", "Mark missing"));
+        if (d.Loaner && d.Holder is not { Loan: true }) list.Add(new("notloaner", "Take out of the loaners"));
+        else if (!d.Loaner && free && d.InService && d.Cart == "") list.Add(new("loaner", "Make it a loaner"));
+        if (d.Cart != "") list.Add(new("uncart", "Take out of the cart"));
+        list.Add(new("maintenance", "Log maintenance..."));
+        list.Add(new("type", "Device type..."));
+        if (_st.Buildings().Count > 0) list.Add(new("school", "School..."));
+        list.Add(new("reassign", "Wrong serial...", Danger: true));
+        if (d.Holder is not { Loan: true } && d.RepairId == null) list.Add(new("untag", "Untag...", Danger: true));
         return list;
     }
 
