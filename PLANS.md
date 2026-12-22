@@ -222,6 +222,15 @@ techs seeing and picking devices that aren't in their building.
       station list is done): find what's slow at start-up, on scans and when
       switching views, and speed it up.
 
+## To do: records to fix
+
+- [ ] **AMHS and Fisher (FES) devices mixed up (noted 2026-12-22).** A list with
+      both FES and AMHS devices on it was imported, and ATS seems to have put them
+      all in AMHS. Find the devices from that import (their history shows the
+      import), work out which are really FES (the list's own school column, or
+      Google's OU and location), and move those to FES. Fix it in the current ATS;
+      the new version picks it up at its next import.
+
 ## After the AMHS and Fisher trial
 - [ ] Automatic setup for a new building (its Sheet, passphrase and OUs).
 - [ ] Loaners enabled or disabled in Google (on hold: assume loaners are
