@@ -94,19 +94,26 @@ public sealed partial class Station
     public Result PutInCart(Device device, long cartId, int slot = 0)
     {
         var d = NeedTag(GetDevice(device.Id)); var cart = GetCart(cartId);
-        if (!d.InService) throw new RefusedException($"{d.Asset} is marked {d.ConditionText}. Put it back in service first.");
-        if (d.Loaner) throw new RefusedException($"{d.Asset} is a loaner. Take it out of the loaners first.");
+        if (NotForCarts(d) is { Why: not "" } no) throw new RefusedException($"{d.Asset} {no.Why}. {no.First}");
         var there = InCart(cartId); var mine = there.FirstOrDefault(x => x.Device.Id == d.Id);
         if (mine != null && (slot == 0 ? mine.Slot > 0 : slot == mine.Slot)) throw new RefusedException($"{d.Asset} is already in {d.Cart}.");
         if (slot == 0 && (slot = FreeSlot(cart)) == 0) throw new RefusedException($"Cart {cart.Code} is full ({cart.Slots} slots).");
         if (slot < 1 || slot > cart.Slots) throw new RefusedException($"Cart {cart.Code} has slots 1 to {cart.Slots}.");
         if (there.FirstOrDefault(x => x.Slot == slot) is { } other) throw new RefusedException($"{cart.Code} slot {slot} already has {other.Device.Asset}. Take it out first, or pick another slot.");
         using var c = new Change(this, _cn);
+        InCartStep(c, d, cart, slot);
+        c.Commit();
+        return new($"SLOT {slot}: {d.Asset}", $"{d.Tagged} is in {cart.Code} slot {slot}.{(d.Cart == "" ? "" : $" It was in {d.Cart}.")}{(d.Holder == null ? "" : $" It is still handed out to {d.Holder}.")}", "ok", c.Id);
+    }
+
+    /// <summary>Why a device can't go in any cart, or "", and what to do first.</summary>
+    static (string Why, string First) NotForCarts(Device d) => !d.InService ? ($"is marked {d.ConditionText}", "Put it back in service first.") : d.Loaner ? ("is a loaner", "Take it out of the loaners first.") : ("", "");
+
+    void InCartStep(Change c, Device d, Cart cart, int slot)
+    {
         if (d.Cart != "") c.Set("cart_slot", d.Id, ("cart_id", cart.Id), ("slot", slot), ("since", c.At));
         else c.Insert("cart_slot", ("device_id", d.Id), ("cart_id", cart.Id), ("slot", slot), ("since", c.At));
         c.Log("cart.in", d, d.Holder?.PersonId, d.Cart == "" ? "" : $"was in {d.Cart}", $"{cart.Code} slot {slot}");
-        c.Commit();
-        return new($"SLOT {slot}: {d.Asset}", $"{d.Tagged} is in {cart.Code} slot {slot}.{(d.Cart == "" ? "" : $" It was in {d.Cart}.")}{(d.Holder == null ? "" : $" It is still handed out to {d.Holder}.")}", "ok", c.Id);
     }
 
     public Result TakeOutOfCart(Device device)

@@ -36,6 +36,7 @@ nav { display: flex; gap: 6px; }
 .mode.HandOut { --mode: var(--cobalt); } .mode.CheckIn { --mode: var(--violet); } .mode.Tag { --mode: var(--green); }
 .mode[aria-pressed=true], .mode[aria-pressed=true]:hover:not(:disabled) { background: var(--mode); color: #fff; }
 .mode[aria-pressed=true] kbd { background: rgb(255 255 255 / .22); }
+@media (max-width: 1500px) { .mode { padding: 0 10px; } nav { gap: 5px; } }
 header > button { flex: none; } header > .undo { flex: 0 1 auto; min-width: 104px; }
 .undo { margin-left: auto; display: flex; gap: 8px; align-items: center; max-width: 340px; }
 .undo span { color: var(--slate); overflow: hidden; text-overflow: ellipsis; }
@@ -140,7 +141,7 @@ header > .field, .field.side { display: flex; align-items: center; gap: 8px; whi
 
 .mode-Cart { --mode: var(--teal); } .mode.Cart { --mode: var(--teal); }
 .foot { display: flex; align-items: center; gap: 8px; padding: 6px 16px; border-top: 1px solid var(--rule); background: var(--ground); } .foot span { margin-right: auto; color: var(--slate); font-size: 13.5px; } .foot button { min-height: 28px; padding: 2px 11px; font-size: 13.5px; }
-.tools .right { display: flex; gap: 7px; margin-left: auto; } .tools h2 { font-size: 18px; } .tools h2 .tag { margin-left: 6px; color: var(--slate); font-weight: 400; }
+.tools .right { display: flex; align-items: center; gap: 7px; margin-left: auto; } .tools h2 { font-size: 18px; } .tools h2 .tag { margin-left: 6px; color: var(--slate); font-weight: 400; }
 .slotgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 8px; padding: 6px 16px 18px; }
 .slot { display: grid; justify-items: start; align-content: start; gap: 1px; min-height: 76px; padding: 7px 10px; text-align: left; white-space: normal; border-color: var(--rule); } .slot b { font-size: 15.5px; } .slot span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 13.5px; } .slot .dot { margin-right: 6px; }
 .slot.empty { border-style: dashed; background: var(--ground); color: var(--slate); } .slot.empty[aria-pressed=true] { border: 2px solid var(--mode); background: #dbf0f2; color: var(--ink); font-weight: 600; }
@@ -166,6 +167,8 @@ a { color: var(--cobalt); } .operator .link { font-weight: 400; margin-left: 8px
 .settings { flex: 1; min-height: 0; overflow: auto; } .settings > div { columns: 2 400px; column-gap: 40px; max-width: 1200px; padding: 16px 20px 28px; }
 .settings section { break-inside: avoid; display: grid; gap: 12px; padding-bottom: 26px; } .settings h2 { font-size: 19px; } .settings p { color: var(--slate); }
 .settings .field.number, .settings .field.time { grid-template-columns: 1fr 96px; align-items: center; } .settings .number small { grid-column: 1 / -1; margin-top: -3px; }
+.schools ul { display: grid; margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--rule); }
+.schools li { display: flex; align-items: center; gap: 7px; padding: 8px 0; border-bottom: 1px solid var(--rule); } .schools li div { flex: 1; min-width: 0; } .schools small { display: block; color: var(--slate); overflow-wrap: anywhere; }
 .settings textarea { width: 100%; padding: 7px 9px; border: 1px solid #b2bbc5; border-radius: 6px; font: inherit; line-height: 1.4; resize: vertical; }
 .foot button.main { --mode: var(--cobalt); }
 

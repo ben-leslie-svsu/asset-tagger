@@ -124,7 +124,8 @@ rethink; almost nothing has been spent.
 - [x] Audits, collection days and settings.
 - [x] Recycling (marking devices here; Google and SolarWinds come with step 4)
       and old-list imports.
-- [ ] Batch actions, buildings.
+- [x] Batch actions (what changes Google or Jamf comes with step 4) and the list
+      of schools.
 - [ ] Front office mode with its own database, syncing through the test Sheet.
 - [ ] **Rehearsal 3:** the front office lends, takes back and takes in a repair,
       including with the internet unplugged.

@@ -19,6 +19,7 @@ public static class Web
     sealed record NameBody(string Name);
     sealed record NameLabelBody(string Name, string Id, int Copies);
     sealed record RecycleBody(long List, long[] Rows, string Action);
+    sealed record PileBody(long[] Devices);
     sealed record FillBody(int Id, Dictionary<string, string> Values, string[] Typed);
 
     public static WebApplication Build(Station station, int port, bool demo = false)
@@ -88,6 +89,8 @@ public static class Web
         app.MapGet("/api/settings", () => { lock (gate) return Results.Json(view.Settings()); });
         app.MapGet("/api/collections", () => { lock (gate) return Results.Json(view.Collections()); });
         app.MapGet("/api/audits", () => { lock (gate) return Results.Json(view.Audits()); });
+        app.MapGet("/api/batch", () => { lock (gate) return Results.Json(view.Pile()); });
+        app.MapGet("/api/schools", () => { lock (gate) return Results.Json(view.Schools()); });
         app.MapGet("/api/recycles", () => { lock (gate) return Results.Json(view.Recycles()); });
         app.MapGet("/api/ping", () => Results.NoContent());
         app.MapGet("/api/people", (string q) => { lock (gate) return Results.Json(station.Suggest(q, 8).Select(p => new { id = p.Key, name = p.Name, info = p.Info })); });
@@ -131,6 +134,7 @@ public static class Web
         Act<NameBody>("/api/restore", (d, b) => d.AskRestore(b.Name));
         app.MapPost("/api/backup", () => { lock (gate) return Results.Json(view.After(d => d.BackUpNow())); });
         Act<RecycleBody>("/api/recycle", (d, b) => d.Recycle(b.List, b.Rows, b.Action));
+        Act<PileBody>("/api/batch", (d, b) => d.Take(b.Devices));
         Act<OptionBody>("/api/option", (d, b) =>
         {
             switch (b.Name)

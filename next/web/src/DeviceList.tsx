@@ -15,7 +15,7 @@ const views: Record<string, (r: Row) => boolean> = {
   'Asset IDs left': free,
 };
 
-export function DeviceList({ rows, state, defaultType, open, onOpen, focusScan }: { rows: Row[]; state: State; defaultType: string; open: string | null; onOpen: (key: string) => void; focusScan: () => void }) {
+export function DeviceList({ rows, state, defaultType, open, onOpen, focusScan, toBatch }: { rows: Row[]; state: State; defaultType: string; open: string | null; onOpen: (key: string) => void; focusScan: () => void; toBatch: (keys: string[]) => void }) {
   const [view, setView] = useState('All devices');
   const [find, setFind] = useState('');
   const tagging = state.mode === 'Tag', working = state.options.workingOn;
@@ -64,7 +64,7 @@ export function DeviceList({ rows, state, defaultType, open, onOpen, focusScan }
       </div>
       <Table
         title={view} rows={shown} columns={columns} tint={(r) => `${tint(r)}${r.key === next ? ' next' : ''}`} select={state.select} stamp={state.banner.id} open={open} onOpen={(r) => { if (!free(r)) onOpen(r.key); }}
-        focusScan={focusScan} none={<Nothing find={find} where={view} clear={clear} />}
+        focusScan={focusScan} none={<Nothing find={find} where={view} clear={clear} />} toBatch={view === 'Asset IDs left' ? undefined : (list) => toBatch(list.map((r) => r.key))}
       />
     </>
   );

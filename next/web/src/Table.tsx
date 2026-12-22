@@ -20,8 +20,10 @@ const compare = (a: string | number, b: string | number) =>
   typeof a === 'number' && typeof b === 'number' ? a - b : (a === '') !== (b === '') ? (a === '' ? 1 : -1) : String(a).localeCompare(String(b), 'en', { numeric: true, sensitivity: 'base' });
 
 /** A long list, of which only the rows in sight are drawn. Rows come in their own order; a heading sorts them. */
-export function Table<T extends { key: string }>({ rows, columns: given, tint, select, stamp, open, onOpen, focusScan, none, title, about }: {
+export function Table<T extends { key: string }>({ rows, columns: given, tint, select, stamp, open, onOpen, focusScan, none, title, about, toBatch }: {
   title: string; about?: string; rows: T[]; columns: Column<T>[]; tint: (row: T) => string; select: string; stamp: number; open: string | null; onOpen: (row: T) => void; focusScan: () => void; none: ReactNode;
+  /** For a list of devices: puts what is listed on the Batch list, in this order. */
+  toBatch?: (rows: T[]) => void;
 }) {
   const [sort, setSort] = useState<{ by: string; down: boolean } | null>(null);
   const [top, setTop] = useState(0);
@@ -76,7 +78,7 @@ export function Table<T extends { key: string }>({ rows, columns: given, tint, s
       </table>
       {shown.length === 0 && <div className="none">{none}</div>}
     </div>
-    <div className="foot"><span>{shown.length.toLocaleString('en')} listed</span><button disabled={!shown.length} onClick={() => { saveCsv(grid(given)); focusScan(); }}>Save as CSV</button><button disabled={!shown.length} onClick={() => show(<GridSheet grid={grid(columns)} />)}>Print</button></div>
+    <div className="foot"><span>{shown.length.toLocaleString('en')} listed</span>{toBatch && <button disabled={!shown.length} onClick={() => toBatch(shown)}>Put these in Batch</button>}<button disabled={!shown.length} onClick={() => { saveCsv(grid(given)); focusScan(); }}>Save as CSV</button><button disabled={!shown.length} onClick={() => show(<GridSheet grid={grid(columns)} />)}>Print</button></div>
     </>
   );
 }

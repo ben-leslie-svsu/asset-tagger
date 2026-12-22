@@ -46,13 +46,12 @@ sealed class Change : IDisposable
 
     public void Set(string table, long id, params (string Col, object? Value)[] values)
     {
-        foreach (var (col, value) in values)
-        {
-            var was = _cn.Scalar($"SELECT {col} FROM {table} WHERE rowid = ?1", id);
-            if (Equals(was is DBNull ? null : was, value is int i ? (long)i : value)) continue;
-            _cn.Run($"UPDATE {table} SET {col} = ?2 WHERE rowid = ?1", id, value);
-            Keep(table, id, col, () => Json(was), () => Json(value));
-        }
+        var row = _cn.Record($"SELECT {string.Join(',', values.Select(v => v.Col))} FROM {table} WHERE rowid = ?1", id);
+        var changed = row == null ? [] : values.Where(v => !Equals(row[v.Col], v.Value is int i ? (long)i : v.Value)).ToList();
+        if (changed.Count == 0) return;
+        // All of them at once: a cart with a slot that belongs to the cart before could be taken.
+        _cn.Run($"UPDATE {table} SET {string.Join(", ", changed.Select((v, i) => $"{v.Col} = ?{i + 2}"))} WHERE rowid = ?1", [id, .. changed.Select(v => v.Value)]);
+        foreach (var (col, value) in changed) Keep(table, id, col, () => Json(row![col]), () => Json(value));
     }
 
     public long Insert(string table, params (string Col, object? Value)[] values)

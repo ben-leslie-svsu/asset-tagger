@@ -74,10 +74,18 @@ public sealed partial class Station
         type = Settings.DeviceTypes.FirstOrDefault(t => t.Equals(type.Trim(), StringComparison.OrdinalIgnoreCase)) ?? throw new RefusedException("Pick a device type.");
         if (type == d.Type) throw new RefusedException($"{d.Asset} is recorded as {type} already.");
         using var c = new Change(this, _cn);
-        c.Set("device", d.Id, ("type", type));
-        c.Log("type", d, null, $"was {d.Type}", type);
+        TypeStep(c, d, type);
         c.Commit();
         return new($"TYPE {d.Asset}", $"{d.Tagged} is recorded as {type} now (was {d.Type}).", "ok", c.Id);
+    }
+
+    static void TypeStep(Change c, Device d, string type) { c.Set("device", d.Id, ("type", type)); c.Log("type", d, null, $"was {d.Type}", type); }
+
+    void BuildingStep(Change c, Device d, string building)
+    {
+        var place = building == "" ? null : _cn.Scalar("SELECT id FROM building WHERE name = ?1 AND listed = 1", building) ?? throw new RefusedException($"'{building}' is not one of the schools.");
+        c.Set("device", d.Id, ("building_id", place));
+        c.Log("staged", d, null, building == "" ? "no school" : "", building);
     }
 
     /// <summary>The school a device belongs to, or is set aside for. "" for none (Set-DeviceStaging).</summary>
@@ -85,10 +93,8 @@ public sealed partial class Station
     {
         var d = GetDevice(device.Id);
         if (building.Equals(d.Building, StringComparison.OrdinalIgnoreCase)) throw new RefusedException(building == "" ? $"{d.Asset} has no school." : $"{d.Asset} is set aside for {d.Building} already.");
-        var place = building == "" ? null : _cn.Scalar("SELECT id FROM building WHERE name = ?1 AND listed = 1", building) ?? throw new RefusedException($"'{building}' is not one of the schools.");
         using var c = new Change(this, _cn);
-        c.Set("device", d.Id, ("building_id", place));
-        c.Log("staged", d, null, building == "" ? "no school" : "", building);
+        BuildingStep(c, d, building);
         c.Commit();
         return new($"SCHOOL {d.Asset}", building == "" ? $"{d.Tagged} is set aside for no school now." : $"{d.Tagged} is set aside for {building}.", "ok", c.Id);
     }

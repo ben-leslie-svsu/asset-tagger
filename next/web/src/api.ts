@@ -1,6 +1,6 @@
 // What the program sends, and how to ask it for things. The rules are all on its side.
 
-export type Mode = 'HandOut' | 'CheckIn' | 'Tag' | 'Cart' | 'Collect' | 'Audit' | 'Recycle';
+export type Mode = 'HandOut' | 'CheckIn' | 'Tag' | 'Cart' | 'Collect' | 'Audit' | 'Recycle' | 'Batch';
 export type Kind = 'info' | 'ok' | 'warn' | 'error' | 'idle';
 
 export interface Row {
@@ -62,6 +62,8 @@ export interface CollectionDetail {
 }
 export interface AuditItem { key: string; device: string; at: string; asset: string; serial: string; then: string; now: string; flags: string; label: string; by: string; missing: boolean }
 export interface AuditDetail { list: ListRow; expected: number; rows: AuditItem[] }
+export interface BatchItem { key: string; id: number; order: number; asset: string; serial: string; status: string; who: string; cart: string; building: string; type: string; left: string }
+export interface School { id: number; name: string; ou: string; grades: number; devices: number; people: number; carts: number }
 export interface RecycleItem { key: string; id: number; device: string; at: string; asset: string; serial: string; then: string; now: string; hold: string; ready: boolean; done: string; note: string; google: string; by: string }
 export interface Setting { key: string; group: string; text: string; kind: 'number' | 'check' | 'lines' | 'time' | 'text'; min: number; max: number; about: string; value: string }
 export interface ListFile { error: string; columns: string[]; rows: number; sample: string[][]; guess: Record<string, string>; asks: { name: string; text: string; required: boolean }[] }
@@ -114,6 +116,8 @@ export const collections = () => call<{ key: string; list: ListRow; total: numbe
 export const collection = (id: number) => call<CollectionDetail>('GET', `collections/${id}`);
 export const audits = () => call<{ key: string; list: ListRow; scanned: number; flagged: number; expected: number; missing: number }[]>('GET', 'audits');
 export const audit = (id: number) => call<AuditDetail>('GET', `audits/${id}`);
+export const batch = () => call<BatchItem[]>('GET', 'batch');
+export const schools = () => call<School[]>('GET', 'schools');
 export const recycles = () => call<{ key: string; list: ListRow; scanned: number; done: number }[]>('GET', 'recycles');
 export const recycle = (id: number) => call<{ list: ListRow; rows: RecycleItem[] }>('GET', `recycles/${id}`);
 export const settings = () => call<Setting[]>('GET', 'settings');

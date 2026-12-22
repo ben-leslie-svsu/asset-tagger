@@ -5,6 +5,9 @@ namespace Ats.Core;
 
 public sealed partial class Station
 {
+    /// <summary>The last undo changed the list of schools: names all over the screen may be different.</summary>
+    public bool SchoolsUndone { get; private set; }
+
     /// <summary>
     /// Puts back exactly what an action changed: a swap comes undone on both sides, a device goes back to who had it.
     /// If anything it changed has been changed again since, nothing is undone, and the message says what to do.
@@ -30,15 +33,17 @@ public sealed partial class Station
             var made = g.FirstOrDefault(s => s.Col == ""); var deleted = g.FirstOrDefault(s => s.Col == "*");
             bool Changed(string col) => made == null && g.Any(s => s.Col == col);
             if (deleted != null) c.Restore(table, deleted.Was);
+            var before = new Dictionary<string, object?>();
             foreach (var s in g.Where(s => s.Col is not ("" or "*")))
             {
-                if (_cn.Scalar($"SELECT 1 FROM {table} WHERE rowid = ?1", id) == null || !Change.Same(_cn.Scalar($"SELECT {s.Col} FROM {table} WHERE rowid = ?1", id), s.Now)) throw ChangedSince(table, id);
+                if (_cn.Scalar($"SELECT 1 FROM {table} WHERE rowid = ?1", id) == null || !Change.Same(before.TryGetValue(s.Col, out var then) ? then : _cn.Scalar($"SELECT {s.Col} FROM {table} WHERE rowid = ?1", id), s.Now)) throw ChangedSince(table, id);
                 if (table == "checkout" && s.Col == "ended_at") NeedFree(id);
                 // A pairing put right: what has ended on the device since stays there.
                 if (s.Col == "device_id" && _cn.Scalar($"SELECT {(table == "repair" ? "closed_at" : "ended_at")} FROM {table} WHERE id = ?1", id) is string) throw ChangedSince(table, id);
-                try { c.Set(table, id, (s.Col, Change.Value(s.Was))); }
-                catch (Microsoft.Data.Sqlite.SqliteException e) when (table == "cart_slot" && e.SqliteErrorCode == 19) { throw new RefusedException("Something else is in its slot now, so this can't be undone."); }
+                before[s.Col] = Change.Value(s.Was);
             }
+            if (before.Count > 0) try { c.Set(table, id, [.. before.Select(b => (b.Key, b.Value))]); }
+            catch (Microsoft.Data.Sqlite.SqliteException e) when (table == "cart_slot" && e.SqliteErrorCode == 19) { throw new RefusedException("Something else is in its slot now, so this can't be undone."); }
 
             if (table == "checkout")
             {
@@ -90,7 +95,8 @@ public sealed partial class Station
                 // What it made goes, but only as it was made: nothing done to it since is lost.
                 if (JsonSerializer.Serialize(Change.Row(_cn, table, id)) != JsonSerializer.Serialize(made.Now)) throw ChangedSince(table, id);
                 var on = DeviceOf(table, id) is { } dev ? GetDevice(dev) : null;
-                c.Delete(table, id);
+                try { c.Delete(table, id); }
+                catch (Microsoft.Data.Sqlite.SqliteException e) when (e.SqliteErrorCode == 19) { throw new RefusedException("Something else in the records belongs to it by now, so this can't be undone."); }
                 switch (table)
                 {
                     case "repair": Tell(on, null, $"The repair of {on!.Asset} is off the record.", "the repair"); break;
@@ -139,13 +145,15 @@ public sealed partial class Station
             if (!d.InService) throw new RefusedException($"{d.Asset} is marked {d.ConditionText} since. Put it back in service first.");
             Tell(d, p, $"{d.Asset} is with {who} again.", $"with {who} again");
         }
+        var school = steps.Exists(s => s.Table is "building" or "building_ou");
+        if (school) Tell(null, null, steps.Exists(s => s is { Table: "building", Col: "" }) ? $"{row[3]} is not in the list of schools." : "The list of schools is as it was.", "the list of schools");
         if (lines.Count == 0) throw new RefusedException("That can't be undone.");
         for (var i = 0; i < lines.Count; i++) c.Log("undo", lines[i].Device, lines[i].Person, why.Trim(), lines[i].Text, undoes: i == 0 ? actionId : null);
         // Something done to a pile at once is told as a pile.
         var many = lines.Where(l => l.Device != null).Select(l => l.Device!.Id).Distinct().Count() is > 3 and var n ? n : 0;
         var all = said.Distinct().ToList();
         var name = many > 0 ? $"{many:N0} DEVICES" : row[0] != "" ? Names([GetDevice(long.Parse(row[0]))]) : row[2] != "" ? GetPerson(long.Parse(row[2])).Name : row[3];
-        c.Commit();
+        c.Commit(); SchoolsUndone = school;
         return new($"UNDONE {name}", all.Count == 0 ? "It is off the record." : string.Join(' ', all.Take(6)) + (all.Count > 6 ? $" And {all.Count - 6:N0} more." : ""), "warn");
     }
 

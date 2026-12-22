@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 
 namespace Ats.Core;
 
-public enum ScanMode { HandOut, CheckIn, Tag, Cart, Collect, Audit, Recycle }
+public enum ScanMode { HandOut, CheckIn, Tag, Cart, Collect, Audit, Recycle, Batch }
 
 /// <summary>A button on the banner. Style: main, plain or danger.</summary>
 public sealed record BannerButton(string Text, string Style, Action Run);
@@ -127,7 +127,7 @@ public sealed partial class Desk
         {
             var r = _st.Restore(name);
             // What was waiting, and what could be undone, belongs to records that are gone.
-            Drop(); _undo.Clear(); Cart = null; Slot = 0; _counted = null; _unknown.Clear(); Collection = null; AuditId = null; RecycleId = null; TagType = _st.Settings.WorkingType; TagBuilding = "";
+            Drop(); _undo.Clear(); Cart = null; Slot = 0; _counted = null; _unknown.Clear(); Collection = null; AuditId = null; RecycleId = null; ClearPile(); TagType = _st.Settings.WorkingType; TagBuilding = "";
             Say(r); Reload = true;
         }), () => Say("Ready", "Nothing was put back.", "idle"));
     }
@@ -238,6 +238,7 @@ public sealed partial class Desk
         else if (Mode == ScanMode.Collect) ShowCollection();
         else if (Mode == ScanMode.Audit) ShowAudit();
         else if (Mode == ScanMode.Recycle) ShowRecycle();
+        else if (Mode == ScanMode.Batch) ShowPile();
         else Say("TAG NEW DEVICES", "Scan the serial number on each box. It gets the next asset ID. No label prints yet: each one is listed as needing a label.", "idle");
     }
 
@@ -310,7 +311,8 @@ public sealed partial class Desk
         {
             var r = _st.Undo(id, why);
             _undo.RemoveAll(u => u.Id == id);
-            Drop();
+            Drop(); _pileLeft.Clear();
+            if (_st.SchoolsUndone) { SetTagBuilding(TagBuilding); Reload = true; }
             Say(r);
         }
         catch (RefusedException e) { _undo.RemoveAll(u => u.Id == id); Say("CAN'T UNDO", e.Message, "error"); }
@@ -369,8 +371,8 @@ public sealed partial class Desk
             if (d.Gone) { ShowStolen(d); return; }
             var before = d.MissingSince == "" ? "" : _st.MarkFound(d, "scanned").Sub + " ";
             if (before != "") d = _st.GetDevice(d.Id);
-            if (Mode is not (ScanMode.Cart or ScanMode.Collect or ScanMode.Recycle) && (d.Loaner || d.Holder is { Loan: true })) LoanerScan(d);
-            else if (Mode is ScanMode.HandOut or ScanMode.CheckIn && d.Type != WorkingOn)
+            if (Mode is not (ScanMode.Cart or ScanMode.Collect or ScanMode.Recycle or ScanMode.Batch) && (d.Loaner || d.Holder is { Loan: true })) LoanerScan(d);
+            else if ((Mode is ScanMode.HandOut or ScanMode.CheckIn or ScanMode.Batch || Mode == ScanMode.Cart && Cart != null && _counted == null) && d.Type != WorkingOn)
                 Say("WRONG DEVICE TYPE", $"{d.Asset} is recorded as {d.Type}, and the station is working on {WorkingOn}. Nothing was done.", "error", new BannerButton($"Work on {d.Type}", "main", () => SetWorkingOn(d.Type)));
             else ModeScan(value, new(d, ""), typed);
             if (before != "" && Ask == null) Banner = Banner with { Sub = before + Banner.Sub };
@@ -389,6 +391,7 @@ public sealed partial class Desk
             case ScanMode.Cart: CartScan(value, found); break;
             case ScanMode.Collect: CollectScan(value, found); break;
             case ScanMode.Recycle: RecycleScan(value, found); break;
+            case ScanMode.Batch: PileScan(value, found); break;
             default: TagScan(value, found, typed); break;
         }
     }
@@ -913,6 +916,8 @@ public sealed partial class Desk
             case 'l': Try("NOT CHANGED", () => { if (action == "open") OpenCollection(id == 0 ? null : id); else if (action == "start") AskCollection(); }); break;
             case 'u': Try("NOT CHANGED", () => { if (action == "open") OpenAudit(id == 0 ? null : id); else if (action == "start") AskAudit(null); else if (action == "expect") AskAudit(id); }); break;
             case 'r': Try("NOT CHANGED", () => { if (action == "open") OpenRecycle(id == 0 ? null : id); else if (action == "start") AskRecycle(); else if (action == "paste") AskPaste(id); }); break;
+            case 'b': DoPile(id, action); break;
+            case 'h': Try("NOT CHANGED", () => { if (action == "edit") AskSchool(id == 0 ? null : id); else if (action == "remove") AskRemoveSchool(id); }); break;
             case 'i': Try("NOT CHANGED", () => { if (action == "add") AskExisting(); else if (action == "several") AskSeveral(); else if (action == "undo") AskUndoImport(); }); break;
             case 's' when action == "add":
                 AskForm("Add a staff member", "They can be handed devices straight away. If the email is on the staff list already, their name, school and role are changed.", "Save",

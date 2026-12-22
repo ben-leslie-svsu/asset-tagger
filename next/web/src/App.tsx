@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { act, all as readAll, open, ping, signIn, Unreachable, type Everything, type Mode, type Reply, type Row, type State } from './api';
 import { Ask } from './Ask';
 import { Banner } from './Banner';
+import { BatchList } from './Batch';
 import { CartList } from './Carts';
 import { AuditList, CollectionList } from './Collections';
 import { DeviceList } from './DeviceList';
@@ -24,11 +25,12 @@ const modes: { mode: Mode; text: string; key: string }[] = [
   { mode: 'Collect', text: 'Collection day', key: '' },
   { mode: 'Audit', text: 'Audit', key: '' },
   { mode: 'Recycle', text: 'Recycle', key: '' },
+  { mode: 'Batch', text: 'Batch', key: '' },
 ];
 
-const tabs = ['Devices', 'Repairs', 'Loaners', 'People', 'Carts', 'Collections', 'Audits', 'Recycling', 'Reports', 'Records', 'Settings'] as const;
+const tabs = ['Devices', 'Repairs', 'Loaners', 'People', 'Carts', 'Collections', 'Audits', 'Recycling', 'Batch', 'Reports', 'Records', 'Settings'] as const;
 /** These are worked on in their own list. */
-const listOf: Partial<Record<Mode, (typeof tabs)[number]>> = { Cart: 'Carts', Collect: 'Collections', Audit: 'Audits', Recycle: 'Recycling' };
+const listOf: Partial<Record<Mode, (typeof tabs)[number]>> = { Cart: 'Carts', Collect: 'Collections', Audit: 'Audits', Recycle: 'Recycling', Batch: 'Batch' };
 
 export type Send = (path: string, body?: unknown) => Promise<void>;
 
@@ -103,6 +105,11 @@ export function App() {
     try { const r = await signIn(); if (r.url) window.location.assign(r.url); else show(await readAll()); } catch (e) { setAway(e instanceof Unreachable ? e.why : 'off'); }
   };
 
+  /** What another page lists, onto the Batch list. */
+  const toBatch = useCallback((keys: string[]) => {
+    void send('batch', { devices: keys.filter((k) => k[0] === 'd').map((k) => Number(k.slice(1))) }).then(() => setTab('Batch')); focusScan();
+  }, [send, focusScan]);
+
   const list = useMemo(() => [...rows.values()], [rows]);
   const openPanel = useCallback((k: string) => { setPanel(k); focusScan(); }, [focusScan]);
   const closePanel = () => { setPanel(null); focusScan(); };
@@ -147,11 +154,12 @@ export function App() {
               </button>
             ))}
           </div>
-          {tab === 'Devices' ? <DeviceList rows={list} state={state} defaultType={all.defaultType} open={shownPanel} onOpen={openPanel} focusScan={focusScan} />
+          {tab === 'Devices' ? <DeviceList rows={list} state={state} defaultType={all.defaultType} open={shownPanel} onOpen={openPanel} focusScan={focusScan} toBatch={toBatch} />
             : tab === 'Repairs' ? <RepairList {...shared} /> : tab === 'Loaners' ? <LoanerList {...shared} /> : tab === 'People' ? <PeopleList {...shared} send={send} />
             : tab === 'Carts' ? <CartList {...shared} state={state} send={send} /> : tab === 'Collections' ? <CollectionList {...shared} at={state.mode === 'Collect' ? state.collection : 0} send={send} /> : tab === 'Audits' ? <AuditList {...shared} at={state.mode === 'Audit' ? state.audit : 0} send={send} />
             : tab === 'Recycling' ? <RecycleList {...shared} at={state.mode === 'Recycle' ? state.recycle : 0} send={send} />
-            : tab === 'Settings' ? <SettingsPage stamp={state.banner.id} state={state} send={send} /> : tab === 'Reports' ? <Reports {...shared} all={all.reports} grades={all.grades} /> : <Records stamp={state.banner.id} problem={state.backupProblem} types={all.types} send={send} />}
+            : tab === 'Batch' ? <BatchList {...shared} state={state} schools={all.buildings.length > 0} types={all.types.length} send={send} />
+            : tab === 'Settings' ? <SettingsPage stamp={state.banner.id} state={state} send={send} /> : tab === 'Reports' ? <Reports {...shared} toBatch={toBatch} all={all.reports} grades={all.grades} /> : <Records stamp={state.banner.id} problem={state.backupProblem} types={all.types} send={send} />}
         </section>
         {shownPanel?.[0] === 'd' && <DevicePanel id={shownPanel} stamp={state.banner.id} locked={!!state.lock} send={send} onOpen={openPanel} onClose={closePanel} />}
         {shownPanel?.[0] === 'p' && <PersonPanel id={shownPanel} stamp={state.banner.id} locked={!!state.lock} send={send} onOpen={openPanel} onClose={closePanel} />}

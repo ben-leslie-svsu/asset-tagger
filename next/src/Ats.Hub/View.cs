@@ -222,6 +222,11 @@ sealed class View(Station st, Desk desk, bool demo)
         };
     }
 
+    /// <summary>The Batch list, in the order it was scanned.</summary>
+    public object Pile() => st.GetDevices(desk.Pile).Select((d, i) => new { key = "d" + d.Id, id = d.Id, order = i + 1, asset = d.Asset, serial = d.Serial, status = d.Status, who = d.Holder?.ToString() ?? "", cart = d.Cart, building = d.Building, type = d.Type, left = desk.PileLeft.GetValueOrDefault(d.Id, "") });
+
+    public object Schools() => st.Schools().Select(s => new { id = s.Id, name = s.Name, ou = s.Ou, grades = s.Grades.Count, devices = s.Devices, people = s.People, carts = s.Carts });
+
     public object Settings() => Station.SettingList.Select(s => new { key = s.Key, group = s.Group, text = s.Text, kind = s.Kind, min = s.Min, max = s.Max, about = s.About, value = st.Settings.Shown(s.Key) });
 
     public object Report(string key, DateOnly from, DateOnly to, string grade, long before, long after)

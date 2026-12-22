@@ -46,6 +46,15 @@ public static partial class Words
     /// <summary>"grade 5" for 05; K and the like as they are.</summary>
     public static string Grade(string grade) => $"grade {(int.TryParse(grade, out var n) ? n.ToString(CultureInfo.InvariantCulture) : grade.Trim())}";
 
+    /// <summary>"4 to 7, 9 and 12" for numbers in order.</summary>
+    public static string Runs(IReadOnlyList<int> numbers)
+    {
+        var runs = new List<(int From, int To)>();
+        foreach (var n in numbers) if (runs.Count > 0 && runs[^1].To == n - 1) runs[^1] = (runs[^1].From, n); else runs.Add((n, n));
+        var texts = runs.Select(r => r.From == r.To ? $"{r.From}" : $"{r.From} to {r.To}").ToList();
+        return texts.Count < 2 ? string.Concat(texts) : $"{string.Join(", ", texts[..^1])} and {texts[^1]}";
+    }
+
     /// <summary>"due today 3:30 PM", "OVERDUE since yesterday 3:30 PM", "no due date" (Format-LoanDue).</summary>
     public static string Due(string? dueUtc, DateTimeOffset now)
     {

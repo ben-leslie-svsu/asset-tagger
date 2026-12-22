@@ -92,4 +92,17 @@ public sealed class CartTests : IDisposable
         PutsBack(() => { _r.Do("31013", "untag"); _r.Answer("Wrong"); });
         _r.Do("31013", "uncart"); _r.Desk.PickSlot(3); _r.Scan("31003"); _r.Desk.UndoLast(); _r.Desk.UndoLast(); Assert.Equal("C1 slot 3", Slot("31013"));
     }
+
+    /// <summary>The slot number it has now is taken in the other cart: that is only in the way for a moment, and mustn't stop it.</summary>
+    [Fact]
+    public void A_device_moves_to_another_cart_whatever_is_in_the_same_slot_there()
+    {
+        _r.Station.SaveCart(null, "C2", "Cart two", "North School", "", 5); var c2 = _r.Station.FindCart("C2")!.Id;
+        _r.Station.PutInCart(_r.Device("31003"), c2, 3); var was = _r.Everything();                    // 31013 is in C1 slot 3
+        _r.Station.PutInCart(_r.Device("31003"), C1.Id, 5); Assert.Equal("C1 slot 5", Slot("31003"));
+        _r.Station.PutInCart(_r.Device("31004"), c2, 5); _r.Station.TakeOutOfCart(_r.Device("31004"));
+        _r.Mode(ScanMode.Cart).Scan("CART-C2"); _r.Desk.PickSlot(3); _r.Scan("31013"); Assert.Equal("C2 slot 3", Slot("31013")); _r.Desk.UndoLast(); Assert.Equal("C1 slot 3", Slot("31013"));
+        // And back: C1 slot 5 is where it came from, and C2 slot 5 is taken by now.
+        _r.Station.PutInCart(_r.Device("31004"), c2, 5); _r.Mode(ScanMode.Cart).Scan("CART-C2"); _r.Desk.PickSlot(1); _r.Scan("31003"); Assert.Equal("C2 slot 1", Slot("31003")); _r.Desk.UndoLast(); Assert.Equal("C1 slot 5", Slot("31003"));
+    }
 }

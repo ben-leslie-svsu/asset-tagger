@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { settings, type Setting, type State } from './api';
+import { schools, settings, type Setting, type State } from './api';
 import type { Send } from './App';
 import { useLatest } from './Lists';
 
@@ -23,6 +23,7 @@ export function SettingsPage({ stamp, state, send }: { stamp: number; state: Sta
             {all.filter((s) => s.group === g).map((s) => <One key={s.key} setting={s} value={edits[s.key] ?? s.value} set={(v) => set(s.key, v)} />)}
           </section>
         ))}
+        <Schools stamp={stamp} send={send} />
       </div></div>
       <div className="foot">
         <span>{changed.length ? `${changed.length} not saved yet` : 'Everything is saved. Settings for Google, Jamf, SolarWinds, email and labels come with those parts.'}</span>
@@ -30,6 +31,25 @@ export function SettingsPage({ stamp, state, send }: { stamp: number; state: Sta
         <button className="main" disabled={!changed.length} onClick={() => void send('settings', Object.fromEntries(changed.map((s) => [s.key, edits[s.key]])))}>Save settings</button>
       </div>
     </>
+  );
+}
+
+/** Each is changed in a question of its own, and saved at once. */
+function Schools({ stamp, send }: { stamp: number; send: Send }) {
+  const all = useLatest(schools, [stamp]) ?? [];
+  const act = (id: number, action: string) => void send('do', { key: `h${id}`, action });
+  return (
+    <section className="schools" aria-label="Schools">
+      <h2>Schools</h2>
+      <p>The schools devices, carts and staff can be at. A change here is saved at once.</p>
+      {all.length > 0 && <ul>{all.map((s) => (
+        <li key={s.id}>
+          <div><b>{s.name}</b><small>{[s.ou || 'No OU', s.grades ? `${s.grades} ${s.grades === 1 ? 'grade has its' : 'grades have their'} own` : '', `${s.devices.toLocaleString('en')} ${s.devices === 1 ? 'device' : 'devices'}`].filter(Boolean).join(', ')}</small></div>
+          <button aria-label={`Change ${s.name}`} onClick={() => act(s.id, 'edit')}>Change...</button><button aria-label={`Take ${s.name} off the list`} onClick={() => act(s.id, 'remove')}>Remove...</button>
+        </li>
+      ))}</ul>}
+      <div><button onClick={() => act(0, 'edit')}>Add a school...</button></div>
+    </section>
   );
 }
 
