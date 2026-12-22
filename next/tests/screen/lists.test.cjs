@@ -11,7 +11,7 @@ const dialog = () => page.getByRole('dialog');
 const chip = (name) => page.locator('.chips button', { hasText: name });
 
 test('a collection day: start it, scan devices in, see who is left', async () => {
-  await click('Collection day'); await click('Start a collection day...'); await dialog().waitFor();
+  await tab('Collection day'); await click('Start a collection day...'); await dialog().waitFor();
   await dialog().getByRole('checkbox', { name: '9', exact: true }).check(); await dialog().getByRole('checkbox', { name: '10', exact: true }).check();
   await many(dialog().getByRole('checkbox', { name: 'Rivera, Ana' }), 0);              // homerooms, only when it goes by homeroom
   await dialog().getByLabel(/^Name/).fill('Ninth and tenth'); await scan('DEMO1001'); await dialog().getByText('A scan was ignored').waitFor();
@@ -26,7 +26,7 @@ test('a collection day: start it, scan devices in, see who is left', async () =>
 });
 
 test('an audit: what is expected, flagged, and missing', async () => {
-  await click('Audit'); await click('Start an audit...'); await dialog().getByRole('radio', { name: 'Devices handed out to homerooms' }).check(); await dialog().getByRole('checkbox', { name: 'Rivera, Ana' }).check();
+  await tab('Audit'); await click('Start an audit...'); await dialog().getByRole('radio', { name: 'Devices handed out to homerooms' }).check(); await dialog().getByRole('checkbox', { name: 'Rivera, Ana' }).check();
   await dialog().getByLabel(/^Name/).fill('Room 9'); await dialog().getByRole('button', { name: 'Start' }).click(); await banner('AUDIT: Room 9');
   const missing = Number(await chip('Missing').locator('b').innerText()); assert.ok(missing > 0);
   await scan('DEMO1001'); await banner('DEMO1001 IS FINE'); await shows(chip('Missing').locator('b'), String(missing - 1));
@@ -35,11 +35,11 @@ test('an audit: what is expected, flagged, and missing', async () => {
 
   await page.getByRole('switch', { name: 'Check labels' }).click(); await scan('DEMO1002'); await page.locator('.hold b', { hasText: 'DEMO1002' }).waitFor();
   await scan('DMX24103D'); await banner('WRONG LABEL DEMO1002'); await row('DEMO1003').waitFor();
-  await page.keyboard.press('F2'); await page.getByRole('tab', { name: 'Devices', selected: true }).waitFor();
+  await page.keyboard.press('F2'); await page.locator('.app.mode-HandOut').waitFor(); await row('DEMO1001').waitFor();
 });
 
 test('two audits side by side', async () => {
-  await click('Audit');
+  await tab('Audit');
   for (const [name, ...devices] of [['Before', 'DEMO1001', 'DEMO1002'], ['After', 'DEMO1001', 'DEMO1003']]) {
     if (name === 'After') await click('All audits');
     await click('Start an audit...'); await dialog().getByLabel(/^Name/).fill(name); await dialog().getByRole('button', { name: 'Start' }).click(); await banner(`AUDIT: ${name}`);

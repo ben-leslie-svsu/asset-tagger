@@ -14,6 +14,7 @@ function prompt(s: State): string {
   if (s.mode === 'Recycle') return s.recycle ? 'Scan each device in the pile' : 'Start or pick a recycling list below';
   if (s.mode === 'Audit') return s.hold ? `Now scan the serial on the maker's sticker of ${s.hold.name}` : !s.audit ? 'Start or pick an audit below' : s.options.checkLabels ? 'Scan the asset tag on the device' : 'Scan each device';
   if (s.mode === 'Tag') return 'Scan the serial number on the box';
+  if (s.mode === 'Look') return 'Scan or type an asset tag, serial, card or name to look it up';
   if (s.mode === 'CheckIn') return s.options.bulkReturn ? 'Bulk return: scan each device coming back' : s.hold ? `Now scan the student returning ${s.hold.name}` : 'Scan the device, then the student';
   return s.hold?.kind === 'person' ? `Now scan the device for ${s.hold.name}` : s.hold ? `Now scan the student for ${s.hold.name}` : 'Scan the student card, then the device';
 }
@@ -106,7 +107,7 @@ function Options({ state, all, send }: { state: State; all: Everything; send: Se
       {state.mode === 'Tag' && <Choice text="Type" value={o.tagType} from={all.types} set={(v) => set('tagType', v)} />}
       {state.mode === 'Tag' && all.buildings.length > 0 && <Choice text="School" value={o.tagBuilding} from={['', ...all.buildings]} set={(v) => set('tagBuilding', v)} />}
       {state.mode === 'Audit' && <Switch text="Check labels" hint="Two scans a device: its asset tag, then the serial on the maker's sticker, to see that the tag is on the right one" on={o.checkLabels} set={(v) => set('checkLabels', v)} />}
-      {!['Cart', 'Collect', 'Audit', 'Recycle', 'Batch'].includes(state.mode) && <Field text="Batch / PO" value={o.batch} set={(v) => set('batch', v)} />}
+      {!['Cart', 'Collect', 'Audit', 'Recycle', 'Batch', 'Look'].includes(state.mode) && <Field text="Batch / PO" value={o.batch} set={(v) => set('batch', v)} />}
     </div>
   );
 }

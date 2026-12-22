@@ -227,24 +227,6 @@ techs seeing and picking devices that aren't in their building.
 - Student data rule: the preferred name stays in ATS and the district
   Google Sheet only.
 
-## New version: simpler menus (requested 2026-12-22, not started)
-
-The new version's top bar is confusing: 8 modes, plus a second row of 12 tabs.
-- [ ] Top bar: just **Check out**, **Check in** and **Manage**. "Check out"
-      replaces "Hand out". Keep F2 and F3, and add a key for Manage.
-- [ ] **Manage** opens a second toolbar, like Manage in the current ATS:
-  - **Device:** scan or type an asset tag or serial. ATS's record is on the
-    left, Google, Jamf and SolarWinds on the right, as in today's Device tab.
-    This uses the new read-only look-ups.
-  - **People**, **Carts**, **Audit**, **New asset setup** (now "Tag new devices").
-  - Then decide where the rest goes: Collection day, Recycle, Batch, Repairs,
-    Loaners, Reports, Records, Settings. Most likely they go in Manage too, or
-    under a "More" menu.
-- [ ] Move "Working on", Bulk swap, Loans due today and Batch / PO so each shows
-      only in the mode that uses it.
-- [ ] Fix: the device panel's action buttons (Lost or stolen..., Mark missing)
-      sit over the tab row and are cut off at the top.
-
 ## Enrollment stick (Pico)
 - [ ] After the Wi-Fi step (the SSID entry and whatever that window needs),
       once the Chromebook is connected: wait 10 seconds, then press Tab and

@@ -19,20 +19,36 @@ import { FrontOffice, howItGoes } from './Sharing';
 import { TicketUrl } from './Ticket';
 import { useCutScans, useScansElsewhere } from './typing';
 
+/** The top bar: devices going out and coming in, and everything else under Manage. */
 const modes: { mode: Mode; text: string; key: string }[] = [
-  { mode: 'HandOut', text: 'Hand out', key: 'F2' },
+  { mode: 'HandOut', text: 'Check out', key: 'F2' },
   { mode: 'CheckIn', text: 'Check in', key: 'F3' },
-  { mode: 'Tag', text: 'Tag new devices', key: '' },
-  { mode: 'Cart', text: 'Carts', key: '' },
-  { mode: 'Collect', text: 'Collection day', key: '' },
-  { mode: 'Audit', text: 'Audit', key: '' },
-  { mode: 'Recycle', text: 'Recycle', key: '' },
-  { mode: 'Batch', text: 'Batch', key: '' },
 ];
+const checking = (m: Mode) => m === 'HandOut' || m === 'CheckIn';
 
 const tabs = ['Devices', 'Repairs', 'Loaners', 'People', 'Carts', 'Collections', 'Audits', 'Recycling', 'Batch', 'Reports', 'Records', 'Settings', 'Front office', 'Missing'] as const;
 type Tab = (typeof tabs)[number];
-const itTabs = tabs.filter((t) => t !== 'Missing'), officeTabs: Tab[] = ['Loaners', 'Repairs', 'Missing', 'Settings'];
+const officeTabs: Tab[] = ['Loaners', 'Repairs', 'Missing', 'Settings'];
+/** Manage's toolbar: the list each one shows, and what a scan does there. Look only opens what it finds. The less used ones come after a gap. */
+type Item = { text: string; tab: Tab; mode: Mode; later?: boolean };
+const manage: Item[] = [
+  { text: 'Devices', tab: 'Devices', mode: 'Look' },
+  { text: 'People', tab: 'People', mode: 'Look' },
+  { text: 'Carts', tab: 'Carts', mode: 'Cart' },
+  { text: 'Audit', tab: 'Audits', mode: 'Audit' },
+  { text: 'New asset setup', tab: 'Devices', mode: 'Tag' },
+  { text: 'Repairs', tab: 'Repairs', mode: 'Look' },
+  { text: 'Loaners', tab: 'Loaners', mode: 'Look' },
+  { text: 'Collection day', tab: 'Collections', mode: 'Collect', later: true },
+  { text: 'Recycle', tab: 'Recycling', mode: 'Recycle', later: true },
+  { text: 'Batch', tab: 'Batch', mode: 'Batch', later: true },
+  { text: 'Reports', tab: 'Reports', mode: 'Look', later: true },
+  { text: 'Records', tab: 'Records', mode: 'Look', later: true },
+  { text: 'Settings', tab: 'Settings', mode: 'Look', later: true },
+  { text: 'Front office', tab: 'Front office', mode: 'Look', later: true },
+];
+/** Where "Working on" matters: the device type is checked there, and the device list shows that type. */
+const typed: Mode[] = ['HandOut', 'CheckIn', 'Cart', 'Batch', 'Look', 'Tag'];
 /** These show one school's, or everything. */
 const bySchool: string[] = ['Devices', 'Repairs', 'Loaners', 'People', 'Carts', 'Reports'];
 /** These are worked on in their own list. */
@@ -56,7 +72,8 @@ export function App() {
   const scanBox = useRef<HTMLInputElement>(null);
   const queue = useRef<Promise<void>>(Promise.resolve());
 
-  const office = !!state?.office, tab = office ? (officeTabs.includes(picked) ? picked : 'Loaners') : picked === 'Missing' || (picked === 'Front office' && !state?.shares.length) ? 'Devices' : picked;
+  const office = !!state?.office, managing = !!state && !office && !checking(state.mode);
+  const tab = office ? (officeTabs.includes(picked) ? picked : 'Loaners') : !managing || picked === 'Missing' || (picked === 'Front office' && !state?.shares.length) ? 'Devices' : picked;
   const lost = useRef(false);
   const cuts = useCutScans(all?.typedGapMs ?? 0, state?.ask?.id ?? 0);
 
@@ -111,6 +128,7 @@ export function App() {
       const at = document.activeElement;
       const writing = at instanceof HTMLInputElement && at.type !== 'checkbox' || at instanceof HTMLSelectElement || at instanceof HTMLTextAreaElement;
       if (e.key === 'F2' || e.key === 'F3') { e.preventDefault(); if (!office) void send('mode', { mode: e.key === 'F2' ? 'HandOut' : 'CheckIn' }); focusScan(); return; }
+      if (e.key === 'F4') { e.preventDefault(); if (!office) { void send('mode', { mode: 'Look' }); setTab('Devices'); } focusScan(); return; }
       if (e.key.toLowerCase() === 'z' && (e.ctrlKey || e.metaKey) && !e.shiftKey && (!writing || (at === scanBox.current && !scanBox.current?.value))) { e.preventDefault(); void send('undo'); return; }
       // A scan goes to the scan box wherever the cursor was left, unless somebody is writing in another box.
       if (!writing && (e.key.length === 1 || e.key === 'Enter') && !e.ctrlKey && !e.metaKey && !e.altKey) focusScan();
@@ -128,8 +146,8 @@ export function App() {
 
   /** What another page lists, onto the Batch list. */
   const toBatch = useCallback((keys: string[]) => {
-    void send('batch', { devices: keys.filter((k) => k[0] === 'd').map((k) => Number(k.slice(1))) }).then(() => setTab('Batch')); focusScan();
-  }, [send, focusScan]);
+    void send('batch', { devices: keys.filter((k) => k[0] === 'd').map((k) => Number(k.slice(1))) }).then(() => { if (state?.mode !== 'Batch') void send('mode', { mode: 'Batch' }); setTab('Batch'); }); focusScan();
+  }, [send, focusScan, state?.mode]);
 
   const list = useMemo(() => [...rows.values()], [rows]);
   const here = state?.here ?? '';
@@ -137,12 +155,21 @@ export function App() {
   const scope = useMemo<Scope>(() => ({ here, all: everywhere }), [here, everywhere]);
   const openPanel = useCallback((k: string) => { setPanel(k); focusScan(); }, [focusScan]);
   const closePanel = () => { setPanel(null); focusScan(); };
+  // Manage's look-up opens whatever was scanned.
+  useEffect(() => { if (state?.mode === 'Look' && state.select) setPanel(state.select); }, [state?.banner.id]);
   // Linked or taken off the list: there is nothing left to show.
   const shownPanel = panel?.[0] === 'o' && !rows.has(panel) ? null : panel;
 
   if (!state || !all) return away ? <Away why={away} retry={start} /> : <p className="loading">Opening the records...</p>;
   const stamp = state.banner.id + state.news, sharing = state.shares[0] && howItGoes(state.shares[0]);
   const shared = { stamp, select: state.select, open: shownPanel, onOpen: openPanel, focusScan, scope, office };
+  const clashes = state.shares.reduce((n, s) => n + s.clashes, 0);
+  const badge = (t: Tab) => <>{t === 'Repairs' && state.repairs > 0 && <b>{state.repairs}</b>}{t === 'Front office' && clashes > 0 && <b className="late">{clashes} to decide</b>}{t === 'Front office' && state.shares.some((s) => s.problem) && <b className="late">Not shared</b>}{t === 'Loaners' && state.late > 0 && <b className="late">{state.late} overdue</b>}{t === (office ? 'Settings' : 'Records') && state.backupProblem && <b className="late">No backup</b>}</>;
+  // What needs somebody, shown on Manage while checking devices out or in.
+  const needs = [state.late > 0 && `${state.late} overdue`, clashes > 0 && `${clashes} to decide`, state.shares.some((s) => s.problem) && 'not shared', state.backupProblem && 'no backup'].filter(Boolean).join(', ');
+  const on = (i: Item) => state.mode === i.mode && (i.mode !== 'Look' || tab === i.tab);
+  const go = (i: Item) => { if (state.mode !== i.mode) void send('mode', { mode: i.mode }); setTab(i.tab); focusScan(); };
+  const tick = here && !office && all.buildings.length > 1 && bySchool.includes(tab) && <label className="tick" title={`Off: only ${here}, and what has no school. A search looks everywhere either way`}><input type="checkbox" checked={everywhere} onChange={(e) => { setEverywhere(e.target.checked); focusScan(); }} />All schools</label>;
   return (
     <Paper.Provider value={setSheet}>
     <TicketUrl.Provider value={all.ticketUrl}>
@@ -156,13 +183,16 @@ export function App() {
       <header>
         {office ? <h1 className="desk">Front office{here && <small>{here}</small>}</h1> : <nav aria-label="Scan mode">
           {modes.map((m) => (
-            <button key={m.mode} className={`mode ${m.mode}`} aria-pressed={state.mode === m.mode} disabled={!!state.lock} onClick={() => { void send('mode', { mode: m.mode }); setTab((t) => listOf[m.mode] ?? t); focusScan(); }}>
-              {m.text}{m.key && <kbd>{m.key}</kbd>}
+            <button key={m.mode} className={`mode ${m.mode}`} aria-pressed={state.mode === m.mode} disabled={!!state.lock} onClick={() => { void send('mode', { mode: m.mode }); focusScan(); }}>
+              {m.text}<kbd>{m.key}</kbd>
             </button>
           ))}
+          <button className="mode Manage" aria-pressed={managing} disabled={!!state.lock} title={needs ? `Needs looking at: ${needs}` : 'Devices, people, carts, audits, new asset setup, repairs, loaners and the rest'} onClick={() => { if (!managing) { void send('mode', { mode: 'Look' }); setTab('Devices'); } focusScan(); }}>
+            Manage<kbd>F4</kbd>{!managing && needs && <b className="late">{needs}</b>}
+          </button>
         </nav>}
         {!office && all.buildings.length > 1 && <Choice text="At" value={here} from={here ? all.buildings : ['', ...all.buildings]} set={(v) => void send('option', { name: 'school', value: v })} />}
-        {!office && all.types.length > 1 && <Choice text="Working on" value={state.options.workingOn} from={all.types} set={(v) => void send('option', { name: 'workingOn', value: v })} />}
+        {!office && all.types.length > 1 && typed.includes(state.mode) && <Choice text="Working on" value={state.options.workingOn} from={all.types} set={(v) => void send('option', { name: 'workingOn', value: v })} />}
         <button className="undo" disabled={!state.undo || !!state.lock} onClick={() => { void send('undo'); focusScan(); }} title={state.undo ? `Undo: ${state.undo}` : 'Nothing to undo'}>
           Undo last{state.undo && <span>{state.undo}</span>}
         </button>
@@ -172,16 +202,21 @@ export function App() {
       </header>
       <ScanBar state={state} all={all} box={scanBox} send={send} blocked={blocked} />
       <Banner state={state} volume={all.alarmVolume} send={send} />
+      {managing && (
+        <div className="tabs manage" role="tablist" aria-label="Manage">
+          {manage.filter((i) => i.tab !== 'Front office' || state.shares.length > 0).map((i, n, list) => (
+            <button key={i.text} role="tab" className={i.later && !list[n - 1]?.later ? 'gap' : ''} aria-selected={on(i)} onClick={() => go(i)}>{i.text}{badge(i.tab)}</button>
+          ))}
+          {tick}
+        </div>
+      )}
       <main>
         <section className="list" aria-label={tab}>
-          <div className="tabs" role="tablist" aria-label="Lists">
-            {(office ? officeTabs : itTabs.filter((t) => t !== 'Front office' || state.shares.length > 0)).map((t) => (
-              <button key={t} role="tab" aria-selected={tab === t} onClick={() => { setTab(t); focusScan(); }}>
-                {t}{t === 'Repairs' && state.repairs > 0 && <b>{state.repairs}</b>}{t === 'Front office' && state.shares.some((s) => s.clashes) && <b className="late">{state.shares.reduce((n, s) => n + s.clashes, 0)} to decide</b>}{t === 'Front office' && state.shares.some((s) => s.problem) && <b className="late">Not shared</b>}{t === 'Loaners' && state.late > 0 && <b className="late">{state.late} overdue</b>}{t === (office ? 'Settings' : 'Records') && state.backupProblem && <b className="late">No backup</b>}
-              </button>
-            ))}
-            {here && !office && all.buildings.length > 1 && bySchool.includes(tab) && <label className="tick" title={`Off: only ${here}, and what has no school. A search looks everywhere either way`}><input type="checkbox" checked={everywhere} onChange={(e) => { setEverywhere(e.target.checked); focusScan(); }} />All schools</label>}
-          </div>
+          {office ? (
+            <div className="tabs" role="tablist" aria-label="Lists">
+              {officeTabs.map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => { setTab(t); focusScan(); }}>{t}{badge(t)}</button>)}
+            </div>
+          ) : !managing && tick && <div className="tabs">{tick}</div>}
           {tab === 'Devices' ? <DeviceList scope={scope} rows={list} state={state} defaultType={all.defaultType} open={shownPanel} onOpen={openPanel} focusScan={focusScan} toBatch={toBatch} />
             : tab === 'Missing' ? <MissingList {...shared} rows={list} /> : tab === 'Repairs' ? <RepairList {...shared} /> : tab === 'Loaners' ? <LoanerList {...shared} /> : tab === 'People' ? <PeopleList {...shared} send={send} />
             : tab === 'Carts' ? <CartList {...shared} state={state} send={send} /> : tab === 'Collections' ? <CollectionList {...shared} at={state.mode === 'Collect' ? state.collection : 0} send={send} /> : tab === 'Audits' ? <AuditList {...shared} at={state.mode === 'Audit' ? state.audit : 0} send={send} />
@@ -189,9 +224,9 @@ export function App() {
             : tab === 'Batch' ? <BatchList {...shared} state={state} schools={all.buildings.length > 0} types={all.types.length} send={send} />
             : tab === 'Settings' ? <SettingsPage stamp={stamp} state={state} send={send} allow={() => void toGoogle(true)} /> : tab === 'Front office' ? <FrontOffice stamp={stamp} state={state} send={send} /> : tab === 'Reports' ? <Reports {...shared} toBatch={toBatch} all={all.reports} grades={all.grades} /> : <Records stamp={stamp} problem={state.backupProblem} types={all.types} send={send} />}
         </section>
-        {shownPanel?.[0] === 'd' && <DevicePanel id={shownPanel} stamp={stamp} locked={!!state.lock} send={send} onOpen={openPanel} onClose={closePanel} />}
-        {shownPanel?.[0] === 'p' && <PersonPanel id={shownPanel} stamp={stamp} locked={!!state.lock} send={send} onOpen={openPanel} onClose={closePanel} />}
-        {shownPanel?.[0] === 'o' && <OldPanel row={rows.get(shownPanel)!} locked={!!state.lock} send={send} onClose={closePanel} />}
+        {shownPanel?.[0] === 'd' && <DevicePanel key={shownPanel} id={shownPanel} stamp={stamp} locked={!!state.lock} send={send} onOpen={openPanel} onClose={closePanel} />}
+        {shownPanel?.[0] === 'p' && <PersonPanel key={shownPanel} id={shownPanel} stamp={stamp} locked={!!state.lock} send={send} onOpen={openPanel} onClose={closePanel} />}
+        {shownPanel?.[0] === 'o' && <OldPanel key={shownPanel} row={rows.get(shownPanel)!} locked={!!state.lock} send={send} onClose={closePanel} />}
       </main>
       {state.ask && !away && <Ask key={state.ask.id} ask={state.ask} gapMs={all.typedGapMs} cuts={cuts} lost={lost} send={send} />}
       {sheet && <Sheet close={() => setSheet(null)}>{sheet}</Sheet>}

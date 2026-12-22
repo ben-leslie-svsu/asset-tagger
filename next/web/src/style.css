@@ -198,3 +198,11 @@ header .desk { display: flex; align-items: baseline; gap: 10px; margin: 0 auto 0
 .clashes .sides { display: grid; gap: 6px; margin: 0; padding: 0 0 10px; list-style: none; border-bottom: 1px solid var(--rule); } .clashes .sides small { margin-left: 6px; }
 .clashes article { display: grid; gap: 12px; padding: 14px 16px; background: var(--paper); border: 1px solid var(--rule); border-radius: 8px; } .clashes dl { display: grid; grid-template-columns: 1fr; gap: 2px; } .clashes dt { color: var(--slate); font-size: 13px; } .clashes dd + dt { margin-top: 9px; } .clashes dd { font-size: 16px; }
 @media (max-width: 1500px) { .tabs button { padding-inline: 9px; } .tabs b { padding-inline: 6px; } }
+
+/* The top bar is Check out, Check in and Manage. Manage's toolbar takes the place of the list tabs. */
+.mode.Manage, .mode-Look { --mode: #3d4f66; }
+.mode b { margin-left: 8px; padding: 1px 8px; border-radius: 9px; font-size: 12.5px; background: var(--red); color: #fff; }
+.tabs.manage .gap { margin-left: 14px; position: relative; } .tabs.manage .gap::before { content: ''; position: absolute; left: -9px; top: 9px; bottom: 9px; border-left: 1px solid var(--rule); }
+/* Which device or person this is stays in sight while the rest scrolls. */
+.panel .head { position: sticky; top: 0; z-index: 1; margin: -14px -18px 0; padding: 14px 18px 8px; background: #fafbfc; border-bottom: 1px solid var(--rule); }
+.tabs.manage { background: var(--paper); } .tabs.manage button { padding-inline: 8px; } .tabs.manage button[aria-selected=true] { background: var(--ground); }

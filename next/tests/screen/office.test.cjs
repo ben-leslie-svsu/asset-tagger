@@ -35,17 +35,17 @@ test('a repaired device is for IT, only a loaner is lent, and the panel', async 
 test('nothing about labels', async () => {
   // Made at the tech desk, and still without a label.
   await tab('Settings'); await click('Change it back...'); await dialog().getByRole('button', { name: 'Change it back', exact: true }).click(); await banner('TECH DESK');
-  await click('Tag new devices'); await scan('DMX24999A'); await banner('DEMO1026');
+  await tab('New asset setup'); await scan('DMX24999A'); await banner('DEMO1026');
   await page.keyboard.press('F2'); await banner('HAND OUT'); await tab('Devices'); await row('DMX24999A').getByRole('button').click(); const panel = page.locator('.panel'); await panel.getByText('No label printed yet').waitFor();
   await tab('Settings'); await click('Make this the front office desk...'); await click('Make it the front office'); await banner('FRONT OFFICE'); await panel.getByText('DMX24999A').waitFor(); await many(panel.getByText(/label/i), 0); await many(page.getByText(/label/i), 0);
 });
 
 test('changing it back with the PIN, and to the front office again', async () => {
   await tab('Settings'); await many(page.locator('.foot'), 0); await click('Back up now'); await banner('BACKED UP'); await click('Change it back...'); await dialog().getByRole('button', { name: 'Change it back', exact: true }).click(); await banner('TECH DESK');
-  await many(page.getByRole('tab'), 12); await many(page.locator('nav[aria-label="Scan mode"] button'), 8); await tab('Settings'); await click('Make this the front office desk...');
+  await many(page.getByRole('tab'), 0); await many(page.locator('nav[aria-label="Scan mode"] button'), 3); await tab('Settings'); await click('Make this the front office desk...');
   const pins = dialog().locator('input'); await many(pins, 2); assert.equal(await pins.first().getAttribute('type'), 'password'); await pins.nth(0).fill('2468'); await pins.nth(1).fill('2469'); await click('Make it the front office'); await dialog().getByText('The two PINs are not the same.').waitFor(); await pins.nth(1).fill('2468'); await click('Make it the front office'); await banner('FRONT OFFICE');
   await tab('Settings'); await page.getByText('to a tech desk takes the PIN').waitFor(); await click('Change it back...'); await dialog().locator('input').fill('0000'); await dialog().getByRole('button', { name: 'Change it back', exact: true }).click(); await dialog().getByText('That is not the PIN.').waitFor(); await click('Cancel');
   // It stays the front office when ATS is started again; IT gets past a lost PIN at the computer itself.
   await t.stopHub(); await t.startHub(['--db', t.folder()]); await page.reload(); await page.getByRole('heading', { name: /Front office/ }).waitFor(); await many(dialog(), 0); assert.equal((await tabs()).length, 4);
-  await t.stopHub(); await t.startHub(['--db', t.folder(), '--leave-office']); await page.reload(); await dialog().getByText('Which school are you at?').waitFor(); await many(page.getByRole('tab'), 12);
+  await t.stopHub(); await t.startHub(['--db', t.folder(), '--leave-office']); await page.reload(); await dialog().getByText('Which school are you at?').waitFor(); await many(page.locator('nav[aria-label="Scan mode"] button'), 3);
 });

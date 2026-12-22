@@ -9,12 +9,12 @@ const chip = (name) => page.locator('.chips button', { hasText: name });
 const answer = async (name) => { await dialog().getByRole('button', { name, exact: true }).click(); };
 const school = async (name, ou = '') => { await tab('Settings'); await click('Add a school...'); await dialog().locator('[name=name]').fill(name); await dialog().locator('[name=ou]').fill(ou); await answer('Save'); await banner(`SCHOOL: ${name}`); };
 const cart = async (code, slots) => {
-  await click('Carts'); await click('Add a cart'); for (const [n, v] of [['code', code], ['name', `Cart ${code}`], ['slots', slots]]) await dialog().locator(`[name=${n}]`).fill(v);
+  await tab('Carts'); await click('Add a cart'); for (const [n, v] of [['code', code], ['name', `Cart ${code}`], ['slots', slots]]) await dialog().locator(`[name=${n}]`).fill(v);
   await answer('Save'); await banner(`CART ${code}`);
 };
 
 test('a list goes in a cart, in the order scanned; what is left says why; undo', async () => {
-  await cart('Z9', '2'); await click('Batch'); await banner('BATCH');
+  await cart('Z9', '2'); await tab('Batch'); await banner('BATCH');
   await scan('DEMO1009'); await scan('DEMO1007'); await scan('DEMO1001'); await banner('3: DEMO1001'); await many(page.locator('tbody tr'), 3); await shows(row('DEMO1001'), /Avery Brooks/);
   await click('Put in a cart...'); assert.ok(await dialog().getByRole('button', { name: 'Next' }).isDisabled()); await dialog().getByText(/Cart Z9.*2 empty/).click(); await answer('Next');
   await dialog().getByText(/1 will be left as it is: DEMO1001 doesn't fit/).waitFor(); await scan('DEMO1012'); await dialog().waitFor(); await many(page.locator('tbody tr'), 3);      // a scan answers nothing
@@ -34,8 +34,8 @@ test('a list from Devices, a report and a paste; school and type', async () => {
   await click('Type...'); await dialog().getByText('iPad', { exact: true }).click(); await answer('Next'); await answer('Yes, do it'); await banner('TYPE: 2 DEVICES');
   await tab('Devices'); await chip('All devices').click(); await many(row('DEMO1007'), 0); await page.getByLabel('Working on').selectOption('iPad'); await row('DEMO1007').waitFor(); await many(page.locator('tbody tr'), 2);
 
-  // From another mode, the list is still there, but scans do what they always do.
-  await page.getByLabel('Working on').selectOption('Chromebook'); await page.keyboard.press('F2'); await page.locator('.app.mode-HandOut').waitFor(); await tab('Batch'); await scan('DEMO1004'); await many(page.locator('tbody tr'), 2); await click('Scan onto this list'); await scan('DEMO1004'); await banner('3: DEMO1004');
+  // From Check out, Batch is under Manage, and scans there go onto the list.
+  await page.keyboard.press('F2'); await page.locator('.app.mode-HandOut').waitFor(); await page.getByLabel('Working on').selectOption('Chromebook'); await many(page.getByRole('tab'), 0); await tab('Batch'); await scan('DEMO1004'); await banner('3: DEMO1004');
 });
 
 test('schools: add, change, take off, undo', async () => {
@@ -45,7 +45,7 @@ test('schools: add, change, take off, undo', async () => {
   await page.getByRole('button', { name: 'Change North' }).click(); await dialog().locator('[name=name]').fill('South'); await answer('Save'); await dialog().getByText(/There is a school called South already/).waitFor();
   await dialog().locator('[name=name]').fill('North Academy'); await dialog().locator('[name=grades]').fill('3 = /Students/North/3\n4 = /Students/North/4'); await answer('Save'); await banner('SCHOOL: North Academy'); await shows(line('North Academy'), /2 grades have their own/);
   assert.equal(await page.locator('.settings .number input').first().inputValue(), '90');
-  await click('Tag new devices'); await many(page.getByLabel('School').locator('option'), 3); assert.deepEqual(await page.getByLabel('School').locator('option').allInnerTexts().then((x) => x.slice(1)), ['North Academy', 'South']);
+  await tab('New asset setup'); await many(page.getByLabel('School').locator('option'), 3); assert.deepEqual(await page.getByLabel('School').locator('option').allInnerTexts().then((x) => x.slice(1)), ['North Academy', 'South']);
   await tab('Settings'); await page.getByRole('button', { name: 'Take South off the list' }).click(); await answer('Yes, take it off'); await banner('SCHOOL: South'); await many(page.locator('.schools li'), 1);
   await page.keyboard.press('Control+z'); await banner('UNDONE South'); await many(page.locator('.schools li'), 2);
 });

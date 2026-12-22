@@ -29,7 +29,8 @@ module.exports = function desk(offset, schools = false, more = []) {
   t.scan = async (text) => { await t.page.keyboard.type(text); await t.page.keyboard.press('Enter'); };          // as fast as a scanner
   t.type = async (text) => { await t.page.keyboard.type(text, { delay: 70 }); await t.page.keyboard.press('Enter'); };
   t.click = (name) => t.page.getByRole('button', { name, exact: true }).click();
-  t.tab = (name) => t.page.getByRole('tab', { name }).click();
+  // Manage's toolbar shows only under Manage (F4). The front office has its own tabs, always there.
+  t.tab = async (name) => { const at = t.page.getByRole('tab', { name }); if (!(await at.isVisible())) { await t.many(t.page.getByRole('dialog'), 0); await t.page.keyboard.press('F4'); await t.page.getByRole('tablist', { name: 'Manage' }).waitFor(); } await at.click(); };
   t.row = (text) => t.page.locator('tbody tr', { hasText: text });
   // The lists are read again just after the banner changes, so what they show is waited for, never read at once.
   const until = async (read, ok, want) => { let v; for (const end = Date.now() + 4000; ;) { v = await read(); if (ok(v)) return; if (Date.now() > end) assert.fail(`Expected ${want}, still ${JSON.stringify(v)}`); await new Promise((r) => setTimeout(r, 40)); } };

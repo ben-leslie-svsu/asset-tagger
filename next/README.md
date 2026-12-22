@@ -54,12 +54,22 @@ Import with the `ats-import.exe` that came with it, because older ones didn't
 bring the scan settings across. Close ATS before importing. An import replaces the
 database, so practice work is thrown away.
 
-Only this PC can open it, in one window at a time. What works:
+Only this PC can open it, in one window at a time.
+
+The top bar has three buttons: **Check out** (F2), **Check in** (F3) and **Manage** (F4).
+Manage opens its own toolbar: Devices, People, Carts, Audit, New asset setup, Repairs
+and Loaners, then the less used Collection day, Recycle, Batch, Reports, Records,
+Settings and Front office. Under Manage → Devices (and People, Repairs, Loaners, Reports,
+Records, Settings), a scan only looks up: the device or person opens on the right, and
+nothing is changed. The other Manage pages scan the way they always have. While you check
+devices out or in, Manage shows anything overdue, a front office clash or a missing backup.
+
+What works:
 
 | Where | What |
 |---|---|
 | **School** | Asks which school you're at each time it starts, with the last one picked. Changes are for that school's devices. Search and details cover every school |
-| **Hand out, Check in, Tag** | Swaps, bulk swap, bulk return, exceptions, the duplicate lock, "Working on" one type, devices waiting on an old list, undo |
+| **Check out, Check in, New asset setup** | Swaps, bulk swap, bulk return, exceptions, the duplicate lock, "Working on" one type, devices waiting on an old list, undo |
 | **Devices** | Broken, lost, stolen, missing, reassign or untag, type and school, maintenance, tickets, history |
 | **Repairs, Loaners** | Send for repair with or without a loaner, ready, back or beyond repair. Loans with a due date, and what's overdue |
 | **People** | Who has what, who needs a device, who left with one. Add staff. Student IDs as barcodes, a homeroom to a page. Name labels with any name and ID, a preferred name say: nothing is checked or recorded |

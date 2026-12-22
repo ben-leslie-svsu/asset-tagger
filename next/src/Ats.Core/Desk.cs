@@ -3,7 +3,8 @@ using System.Text.RegularExpressions;
 
 namespace Ats.Core;
 
-public enum ScanMode { HandOut, CheckIn, Tag, Cart, Collect, Audit, Recycle, Batch, Desk }
+/// <summary>Look: Manage's look-up, where a scan only shows what it found.</summary>
+public enum ScanMode { HandOut, CheckIn, Tag, Cart, Collect, Audit, Recycle, Batch, Desk, Look }
 
 /// <summary>A button on the banner. Style: main, plain or danger.</summary>
 public sealed record BannerButton(string Text, string Style, Action Run);
@@ -244,6 +245,7 @@ public sealed partial class Desk
         else if (Mode == ScanMode.Audit) ShowAudit();
         else if (Mode == ScanMode.Recycle) ShowRecycle();
         else if (Mode == ScanMode.Batch) ShowPile();
+        else if (Mode == ScanMode.Look) Say("LOOK UP", "Scan or type an asset tag, a serial, a student's card or a name. It opens on the right. A scan here changes nothing.", "idle");
         else Say("TAG NEW DEVICES", "Scan the serial number on each box. It gets the next asset ID. No label prints yet: each one is listed as needing a label.", "idle");
     }
 
@@ -352,7 +354,7 @@ public sealed partial class Desk
         }
         // An audit looks at a device as it is: a missing one isn't marked found.
         if (Mode == ScanMode.Audit) { AuditScan(text); return; }
-        if (Mode is ScanMode.HandOut or ScanMode.CheckIn or ScanMode.Desk)
+        if (Mode is ScanMode.HandOut or ScanMode.CheckIn or ScanMode.Desk or ScanMode.Look)
         {
             var who = _st.FindPerson(text) == null ? _st.MatchPeople(text) : [];
             if (who.Count == 1) text = who[0].Key;
@@ -380,6 +382,7 @@ public sealed partial class Desk
             if (Mode == ScanMode.Desk) { DeskDevice(d); return; }
             var turnedUp = d.MissingSince == "" ? null : _st.MarkFound(d, "scanned"); var before = turnedUp == null ? "" : turnedUp.Sub + " ";
             if (before != "") d = _st.GetDevice(d.Id);
+            if (Mode == ScanMode.Look) { Say(d.Asset == "" ? d.Serial : $"ASSET {d.Asset}", $"{before}{d.Type}{(d.Holder is { } h ? $", with {h.Name}" : "")}. It is open on the right.{(before == "" ? " Nothing was changed." : "")}", before == "" ? "info" : "warn"); return; }
             // Tagging and Batch only show or list it, and so does a count.
             if (_st.AtOther(d) && (Mode is ScanMode.HandOut or ScanMode.CheckIn || Mode == ScanMode.Cart && Cart != null && _counted == null || Mode == ScanMode.Collect && Collection != null)) ShowElsewhere(d, () => Scan(d.Asset, false));
             else if (Mode is not (ScanMode.Cart or ScanMode.Collect or ScanMode.Recycle or ScanMode.Batch) && (d.Loaner || d.Holder is { Loan: true })) LoanerScan(d);
@@ -392,11 +395,20 @@ public sealed partial class Desk
         ModeScan(value, found, typed);
     }
 
+    /// <summary>Manage's look-up: a person opens on the right, and nothing is done.</summary>
+    void LookScan(string value, Found found)
+    {
+        if (_st.FindPerson(value) is { } p) { Select = "p" + p.Id; Say(p.Name.ToUpperInvariant(), $"{p.Key}{(p.Staff ? ", staff" : "")}. Open on the right. Nothing was changed.", "info"); }
+        else if (found.UnusedAsset != "") { Select = ""; Say("NOT TAGGED YET", $"{found.UnusedAsset} is an asset ID that is not on any device yet.", "warn"); }
+        else { Select = ""; Say("NOT FOUND", $"'{value}' is not an asset tag, a serial, a student or a staff member in the records.", "error"); }
+    }
+
     void ModeScan(string value, Found found, bool typed)
     {
         switch (Mode)
         {
             case ScanMode.HandOut: HandOutScan(value, found); break;
+            case ScanMode.Look: LookScan(value, found); break;
             case ScanMode.Desk: DeskScan(value, found); break;
             case ScanMode.CheckIn when BulkReturn: BulkReturnScan(value, found); break;
             case ScanMode.CheckIn: CheckInScan(value, found); break;

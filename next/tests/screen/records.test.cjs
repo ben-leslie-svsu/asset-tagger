@@ -10,7 +10,7 @@ const saved = async (act) => { const [d] = await Promise.all([page.waitForEvent(
 const list = async (name, text) => { await page.locator('input[type=file]').setInputFiles({ name, mimeType: 'text/csv', buffer: Buffer.from(text) }); };
 
 test('a new cart: add it, fill it, count it, print its labels', async () => {
-  await click('Carts'); await click('Add a cart'); await dialog().waitFor();
+  await tab('Carts'); await click('Add a cart'); await dialog().waitFor();
   await dialog().getByLabel(/^Cart ID/).fill('T1'); await dialog().getByLabel(/^Name/).fill('Test cart');
   if (await dialog().getByRole('radio').count()) await dialog().getByRole('radio').first().check();
   await dialog().getByLabel(/^Slots/).fill('4'); await dialog().getByRole('button', { name: 'Save' }).or(dialog().locator('button.main')).first().click(); await banner('CART T1');
@@ -31,7 +31,8 @@ test('a new cart: add it, fill it, count it, print its labels', async () => {
 
 test('daily activity shows what was just done, saves and prints', async () => {
   await tab('Reports'); await page.getByRole('button', { name: 'Daily activity' }).click(); await page.getByText('Nothing to list.').waitFor();
-  await scan('9100009'); await scan('DEMO1007'); await banner('HANDED OUT DEMO1007'); await row('DEMO1007').waitFor();
+  await page.keyboard.press('F2'); await page.locator('.app.mode-HandOut').waitFor(); await scan('9100009'); await scan('DEMO1007'); await banner('HANDED OUT DEMO1007');
+  await tab('Reports'); await page.getByRole('button', { name: 'Daily activity' }).click(); await row('DEMO1007').waitFor();
   const f = await saved(() => click('Save as CSV')); assert.match(f.name, /^Daily activity \d{4}-\d\d-\d\d\.csv$/);
   const [head, line] = f.text.split('\r\n'); assert.match(head, /^\uFEFF?"Time","What","Asset ID"/); assert.match(line, /^"\d{4}-\d\d-\d\d \d+:\d\d [AP]M","Handed out","DEMO1007"/);
   await click('Print'); await page.locator('.sheet td', { hasText: 'DEMO1007' }).waitFor(); await page.emulateMedia({ media: 'print' });
@@ -57,10 +58,10 @@ test('a new student list: look, change a column, bring it in, and go back', asyn
   await page.getByText(/NOT in this file/).first().waitFor();                                         // devices still with students who left
   await page.getByLabel(/^Student ID/).selectOption(''); await page.getByText('Pick the column with the Student ID.').waitFor(); await page.getByLabel(/^Student ID/).selectOption('Student Number');
   await click('Import this list'); await banner('STUDENT LIST IMPORTED');
-  await scan('9800001'); await banner('STUDENT: '); await page.keyboard.press('Escape');
+  await page.keyboard.press('F2'); await page.locator('.app.mode-HandOut').waitFor(); await scan('9800001'); await banner('STUDENT: '); await page.keyboard.press('Escape');
 
-  await page.locator('.records li').last().getByRole('button').click(); await dialog().waitFor(); await scan('yes'); await dialog().getByText('A scan was ignored').waitFor();
-  await dialog().getByRole('button', { name: 'Yes, put them back' }).click(); await banner('RECORDS PUT BACK'); await scan('9100009'); await banner('STUDENT:');
+  await tab('Records'); await page.locator('.records li').last().getByRole('button').click(); await dialog().waitFor(); await scan('yes'); await dialog().getByText('A scan was ignored').waitFor();
+  await dialog().getByRole('button', { name: 'Yes, put them back' }).click(); await banner('RECORDS PUT BACK'); await page.keyboard.press('F2'); await page.locator('.app.mode-HandOut').waitFor(); await scan('9100009'); await banner('STUDENT:');
 });
 
 test('a file that is not a list says so', async () => {
