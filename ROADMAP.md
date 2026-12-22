@@ -56,7 +56,7 @@ You can keep fixing and improving it.
 built without labels. The label test now has to pass before rehearsal 2, and running the importer on the tech PC does part of the
 second check.
 
-- [ ] A tiny program prints one real label on the PT-E550W.
+- [x] A tiny program prints one real label on the PT-E550W (`ats-print.exe`, 2026-12-22).
 - [ ] The same program runs on the tech PC and the front office PC without being
       blocked.
 - [ ] Settle: C#, and whether the tech PC is the hub with no other devices using
@@ -97,8 +97,8 @@ rethink; almost nothing has been spent.
 
 - [x] Scan box, device list, Hand out, Check in, Tag, bulk modes.
 - [x] Sign-in with Google (still to try against the real one).
-- [ ] Labels, on the Brother PT-E550W. **Put off on 2026-12-21.** Until then, devices tagged
-      in the new version are listed as needing one.
+- [x] Labels, on the Brother PT-E550W (2026-12-22): Print label, Reprint label, after tagging,
+      and a test label. Printed labels come off \"Needs a label\".
 - [ ] **Rehearsal 2:** a tech runs a practice hand-out with the real scanner and
       printer.
 

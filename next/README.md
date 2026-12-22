@@ -214,8 +214,8 @@ passphrase.
 
 **On purpose, not the same as the station:**
 
-- **No labels on the Brother.** Tagging puts a device on the "Needs a label" list instead,
-  and name labels print on paper from the browser, several to a page.
+- **Name labels print on paper** from the browser, several to a page. Asset labels go to the
+  Brother (see *Brother labels*).
 - **Undo puts back exactly what was there,** or says why it can't. It won't undo
   something that has changed since, or that was done in the old ATS.
 - **The next free device** is never a loaner, a cart device or a missing one.
