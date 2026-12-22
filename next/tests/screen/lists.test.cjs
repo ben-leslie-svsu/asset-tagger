@@ -33,7 +33,7 @@ test('an audit: what is expected, flagged, and missing', async () => {
   await scan('DEMO1020'); await banner('CHECK DEMO1020'); await chip('Flagged').click(); await shows(row('DEMO1020'), /decommissioned/i); await many(page.locator('tbody tr'), 1);
   await scan('DEMO1001'); await banner('ALREADY SCANNED');
 
-  await page.getByRole('switch', { name: 'Check labels' }).click(); await scan('DEMO1002'); await page.locator('.hold b', { hasText: 'DEMO1002' }).waitFor();
+  await click('Options'); await page.getByRole('switch', { name: 'Check labels' }).click(); await scan('DEMO1002'); await page.locator('.hold b', { hasText: 'DEMO1002' }).waitFor();
   await scan('DMX24103D'); await banner('WRONG LABEL DEMO1002'); await row('DEMO1003').waitFor();
   await page.keyboard.press('F2'); await page.locator('.app.mode-HandOut').waitFor(); await row('DEMO1001').waitFor();
 });

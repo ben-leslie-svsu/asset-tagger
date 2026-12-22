@@ -24,6 +24,13 @@ export function Banner({ state, volume, send }: { state: State; volume: number; 
     return () => clearInterval(t);
   }, [locked, alarms, volume]);
 
+  // Nothing has happened: one quiet line, and the list gets the room. News gets the full banner.
+  const slim = banner.kind === 'idle' && !locked && banner.buttons.length === 0;
+  if (slim) return (
+    <section className="banner idle slim" role="status" aria-live="polite" title={banner.sub}>
+      <div><h1>{sentence(banner.main)}</h1><p>{banner.sub}</p></div>
+    </section>
+  );
   return (
     <section className={`banner ${banner.kind} ${locked ? 'locked' : ''}`} role={banner.kind === 'error' ? 'alert' : 'status'} aria-live={banner.kind === 'error' ? 'assertive' : 'polite'}>
       <div><h1>{banner.main}</h1><p>{banner.sub}</p></div>
@@ -39,3 +46,6 @@ export function Banner({ state, volume, send }: { state: State; volume: number; 
     </section>
   );
 }
+
+/** "HAND OUT" reads "Hand out": capitals are for news. */
+const sentence = (s: string) => (s === s.toUpperCase() ? s.charAt(0) + s.slice(1).toLowerCase() : s);

@@ -64,6 +64,22 @@ Records, Settings), a scan only looks up: the device or person opens, and
 nothing is changed. The other Manage pages scan the way they always have. While you check
 devices out or in, Manage shows anything overdue, a front office clash or a missing backup.
 
+Under the scan bar, a banner shows what just happened, in green, amber or red. When
+nothing has happened yet it is one quiet line, so the list has the room.
+
+Settings for a stretch of work (Bulk swap, Loans due today, Bulk return, Batch / PO,
+and New asset setup's Type, School and Serial must contain) are behind **Options** at
+the right of the scan bar. Whatever is on shows as a chip beside it ("Bulk swap on ✕"),
+and clicking the chip turns it off. A scan closes Options.
+
+Under Manage, the look-up box is one compact line. Manage's tabs go in three groups:
+every day (Devices, People, Carts, Repairs, Loaners), now and then (New asset setup,
+Audit, Collection day, Recycle, Batch), and at the right, looking after the station
+(Reports, Records, Settings). In a window narrower than 1280 px the last two groups fold
+into **More**. Narrower than 1240 px, the lists leave out the School and Tagged columns
+(a saved file or printout still has them). On a screen 1600 px or wider, a device or
+person window sits at the right, so the list stays in view.
+
 In Check out and Check in, the scan box also finds in the device list. A scanner's input
 is a scan as always. Typing by hand narrows the list as you type, and the names of
 students who fit show under the box. Enter acts on what you typed only when it is one

@@ -1,8 +1,29 @@
 # New version: UI design review
 
 Reviewed 2026-12-22 on the made-up demo records, in a 1366 × 768 window (a typical
-station laptop) and a 1024 × 680 window. These are suggestions only: nothing here is
-built. Items worth doing can move to the GUI tweak list in PLANS.md.
+station laptop) and a 1024 × 680 window. This is for the new version (ATS-Next) only.
+
+## Built (2026-12-22)
+
+- [x] 1. The idle banner is one slim line; "All schools" shares the Next ID row; a
+      slimmer practice strip.
+- [x] 2. Session settings behind **Options**, with a chip for each one that's on. A scan
+      closes Options.
+- [x] 3. Manage's look-up is one compact line; tabs in three groups, folded into More
+      below 1280 px.
+- [x] 4. The narrow-window bug: School and Tagged are left out of the column list, not
+      hidden with CSS. The cause was the list's spacer rows, which still counted them.
+- [x] 5. The header's At and Working on labels stay, above the choice, in a narrow window.
+- [x] 6. The Next row keeps its tint without bold; "Next" is a chip in the mode's colour;
+      a darker yellow dot.
+- [x] 7. On a 1600 px or wider screen, a device or person window sits at the right. The
+      bottom bar order and danger area wait for GUI tweak list items 2 and 3.
+- [x] 8. The type scale: 13, 15, 18, 24, 30 (printed labels keep their own sizes).
+- [x] 9. Placeholder contrast, a draining bar on the hold card, a quiet Undo when there
+      is nothing to undo, and a focus ring in the mode's colour. Empty lists already say
+      what fills them, so they're unchanged.
+
+The notes below are the review as written.
 
 ## What to keep
 

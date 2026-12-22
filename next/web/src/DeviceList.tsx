@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type RefObject } from 'react';
+import { useEffect, useMemo, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { localTime, type Row, type State } from './api';
 import type { Matches } from './ScanBar';
@@ -21,7 +21,7 @@ const views: Record<string, (r: Row) => boolean> = {
 /** Check out and Check in find with the scan box, and their Filter button sits beside it. */
 export interface OutsideFind { find: string; slot: HTMLElement | null; matches: RefObject<Matches | null>; clear: () => void }
 
-export function DeviceList({ scope, rows, state, defaultType, open, onOpen, focusScan, toBatch, outside }: { scope: Scope; rows: Row[]; state: State; defaultType: string; open: string | null; onOpen: (key: string) => void; focusScan: () => void; toBatch: (keys: string[]) => void; outside?: OutsideFind }) {
+export function DeviceList({ scope, rows, state, defaultType, open, onOpen, focusScan, toBatch, outside, lead }: { scope: Scope; rows: Row[]; state: State; defaultType: string; open: string | null; onOpen: (key: string) => void; focusScan: () => void; toBatch: (keys: string[]) => void; outside?: OutsideFind; lead?: ReactNode }) {
   const [view, setView] = useState('All devices');
   const [own, setFind] = useState('');
   const find = outside ? outside.find : own;
@@ -60,7 +60,7 @@ export function DeviceList({ scope, rows, state, defaultType, open, onOpen, focu
   const columns = useMemo<Column<Row>[]>(() => [
     { id: 'asset', text: 'Asset ID', width: '15%', mono: true, value: (r) => r.asset, cell: (r) => (free(r) ? r.asset : <button onClick={() => onOpen(r.key)}>{r.asset || <span className="nolabel">Not known</span>}</button>) },
     { id: 'serial', text: 'Serial', width: '14%', mono: true, value: (r) => r.serial },
-    { id: 'status', text: 'Status', width: '18%', value: (r) => r.status, cell: (r) => <><i className={dot(r.status)} />{r.status}{r.label && <em>No label</em>}{r.key === next && <em>Next</em>}</> },
+    { id: 'status', text: 'Status', width: '18%', value: (r) => r.status, cell: (r) => <><i className={dot(r.status)} />{r.status}{r.label && <em>No label</em>}{r.key === next && <em className="next">Next</em>}</> },
     { id: 'who', text: 'Issued to', value: (r) => r.who },
     { id: 'type', text: 'Type', width: '118px', value: (r) => r.type },
     ...(schools ? [{ id: 'building', text: 'School', width: '13%', value: (r: Row) => r.building, cell: (r: Row) => <School name={r.building} scope={scope} /> }] : []),
@@ -73,6 +73,7 @@ export function DeviceList({ scope, rows, state, defaultType, open, onOpen, focu
   return (
     <>
       <div className="tools">
+        {lead}
         {outside ? outside.slot && createPortal(filter, outside.slot) : <><Find value={own} set={setFind} focusScan={focusScan} hint="Find an asset ID, serial or name" />{filter}</>}
         <p className={state.idsLow ? 'low' : ''}>{state.nextId ? <>Next ID <span className="tag">{state.nextId}</span></> : 'No asset IDs left'}{state.idsLow && state.nextId && `, only ${state.idsLeft} left`}</p>
       </div>

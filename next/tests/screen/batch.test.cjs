@@ -45,7 +45,7 @@ test('schools: add, change, take off, undo', async () => {
   await page.getByRole('button', { name: 'Change North' }).click(); await dialog().locator('[name=name]').fill('South'); await answer('Save'); await dialog().getByText(/There is a school called South already/).waitFor();
   await dialog().locator('[name=name]').fill('North Academy'); await dialog().locator('[name=grades]').fill('3 = /Students/North/3\n4 = /Students/North/4'); await answer('Save'); await banner('SCHOOL: North Academy'); await shows(line('North Academy'), /2 grades have their own/);
   assert.equal(await page.locator('.settings .number input').first().inputValue(), '90');
-  await tab('New asset setup'); await many(page.getByLabel('School').locator('option'), 3); assert.deepEqual(await page.getByLabel('School').locator('option').allInnerTexts().then((x) => x.slice(1)), ['North Academy', 'South']);
+  await tab('New asset setup'); await banner('TAG NEW DEVICES'); await click('Options'); await many(page.getByLabel('School').locator('option'), 3); assert.deepEqual(await page.getByLabel('School').locator('option').allInnerTexts().then((x) => x.slice(1)), ['North Academy', 'South']);
   await tab('Settings'); await page.getByRole('button', { name: 'Take South off the list' }).click(); await answer('Yes, take it off'); await banner('SCHOOL: South'); await many(page.locator('.schools li'), 1);
   await page.keyboard.press('Control+z'); await banner('UNDONE South'); await many(page.locator('.schools li'), 2);
 });

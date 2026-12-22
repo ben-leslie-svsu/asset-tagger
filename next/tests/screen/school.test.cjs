@@ -40,3 +40,12 @@ test('changing the school during the day, by keyboard at the start', async () =>
   await page.locator('header select').first().selectOption('North High'); await banner('WORKING AT: North High'); await row('DEMO1001').waitFor(); await many(row('DEMO1012'), 0);
   await tab('Settings'); await page.getByRole('button', { name: 'Take North High off the list' }).click(); await click('Yes, take it off'); await banner('SCHOOL: North High'); await many(page.getByLabel('At', { exact: true }), 0);
 });
+
+test('a narrow window leaves out School and Tagged, and the other columns fill the list', async () => {
+  await start('North High'); const heads = page.locator('thead th');
+  const fit = () => page.evaluate(() => { const t = document.querySelector('table'); return Math.abs([...t.querySelectorAll('thead th')].reduce((n, th) => n + th.getBoundingClientRect().width, 0) - t.getBoundingClientRect().width) < 2; });
+  await page.getByRole('columnheader', { name: 'School' }).waitFor(); assert.ok(await fit());
+  await page.setViewportSize({ width: 1024, height: 680 }); await many(page.getByRole('columnheader', { name: 'School' }), 0); await many(page.getByRole('columnheader', { name: 'Tagged' }), 0);
+  assert.equal(await heads.count(), 5); assert.ok(await fit());
+  await page.setViewportSize({ width: 1366, height: 768 }); await page.getByRole('columnheader', { name: 'Tagged' }).waitFor(); assert.ok(await fit());
+});

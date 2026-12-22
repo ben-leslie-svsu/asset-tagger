@@ -1,7 +1,18 @@
 import { GridSheet, saveCsv, usePaper, type Grid } from './paper';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 
 const height = 34;
+
+/**
+ * In a narrow window these columns are left out of the lists (a file and a printout still have them). Left out, not
+ * hidden with CSS: a hidden column keeps its place in the table, and the rest don't widen into it.
+ */
+const wideOnly = ['building', 'tagged'];
+/** Whether the window matches a CSS media query, kept up to date as it is resized. */
+export function useMedia(query: string): boolean {
+  return useSyncExternalStore((changed) => { const m = matchMedia(query); m.addEventListener('change', changed); return () => m.removeEventListener('change', changed); }, () => matchMedia(query).matches);
+}
+const useNarrow = () => useMedia('(max-width: 1240px)');
 
 export interface Column<T> {
   id: string; text: string; width?: string;
@@ -54,7 +65,7 @@ export function Table<T extends { key: string }>({ rows, columns: given, tint, s
     if (y < el.scrollTop || y > el.scrollTop + room) el.scrollTop = Math.max(0, y - room / 2);
   }, [stamp, select]);
 
-  const show = usePaper(), columns = given.filter((c) => !c.empty);
+  const show = usePaper(), narrow = useNarrow(), printable = given.filter((c) => !c.empty), columns = narrow ? printable.filter((c) => !wideOnly.includes(c.id)) : printable;
   const grid = (from: Column<T>[]): Grid => ({ title, about, columns: from.map((c) => c.text), rows: shown.map((r) => from.map((c) => c.plain?.(r) ?? String(c.value(r)))) });
   const from = Math.max(0, Math.floor(top / height) - 8), to = Math.min(shown.length, Math.ceil((top + tall) / height) + 8);
   return (
@@ -78,7 +89,7 @@ export function Table<T extends { key: string }>({ rows, columns: given, tint, s
       </table>
       {shown.length === 0 && <div className="none">{none}</div>}
     </div>
-    <div className="foot"><span>{shown.length.toLocaleString('en')} listed</span>{toBatch && <button disabled={!shown.length} onClick={() => toBatch(shown)}>Put these in Batch</button>}<button disabled={!shown.length} onClick={() => { saveCsv(grid(given)); focusScan(); }}>Save as CSV</button><button disabled={!shown.length} onClick={() => show(<GridSheet grid={grid(columns)} />)}>Print</button></div>
+    <div className="foot"><span>{shown.length.toLocaleString('en')} listed</span>{toBatch && <button disabled={!shown.length} onClick={() => toBatch(shown)}>Put these in Batch</button>}<button disabled={!shown.length} onClick={() => { saveCsv(grid(given)); focusScan(); }}>Save as CSV</button><button disabled={!shown.length} onClick={() => show(<GridSheet grid={grid(printable)} />)}>Print</button></div>
     </>
   );
 }

@@ -111,24 +111,57 @@ function Hold({ hold, cancel }: { hold: NonNullable<State['hold']>; cancel: () =
     <div className="hold">
       <span>{hold.kind === 'person' || hold.kind === 'loaner' ? 'Waiting for a device' : hold.kind === 'label' || hold.kind === 'sticker' ? 'Waiting for its serial' : 'Waiting for a student'}{hold.seconds > 0 && <time className={left <= 15 ? 'short' : ''}>{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</time>}</span>
       <b>{hold.name}</b><small>{hold.detail}</small>
+      {hold.seconds > 0 && <i className={`drain ${left <= 15 ? 'short' : ''}`} style={{ width: `${(left / hold.seconds) * 100}%` }} aria-hidden="true" />}
       <button onClick={cancel} aria-label={`Stop waiting for ${hold.name}`}>Cancel<kbd>Esc</kbd></button>
     </div>
   );
 }
 
+/**
+ * Settings for a stretch of work sit behind one Options button, out of the way of the scan box. Whatever is on, and
+ * so changes what every scan does, shows as a chip beside it: the chip turns it off.
+ */
 function Options({ state, all, send }: { state: State; all: Everything; send: Send }) {
-  const o = state.options;
+  const o = state.options, m = state.mode;
   const set = (name: string, value: string) => void send('option', { name, value });
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener('mousedown', away);
+    return () => document.removeEventListener('mousedown', away);
+  }, [open]);
+  // A scan, or anything else that brings news, closes it: the banner's buttons are under it.
+  useEffect(() => setOpen(false), [state.banner.id]);
+  const batch = !['Cart', 'Collect', 'Audit', 'Recycle', 'Batch', 'Look'].includes(m);
+  const items = [
+    m === 'HandOut' && <Switch key="swap" text="Bulk swap" hint="Check a student's old device off without asking, and mark it not collected" on={o.bulkSwap} set={(v) => set('bulkSwap', v)} />,
+    m === 'HandOut' && <Switch key="due" text="Loans due today" hint="A loaner lent now is due back at the end of the day. Off: no due date" on={o.loansDue} set={(v) => set('loansDue', v)} />,
+    m === 'CheckIn' && <Switch key="bulk" text="Bulk return" hint="Check devices in without scanning the student" on={o.bulkReturn} set={(v) => set('bulkReturn', v)} />,
+    m === 'Tag' && <Field key="must" text="Serial must contain" value={o.serialMustContain} set={(v) => set('serialMustContain', v)} />,
+    m === 'Tag' && <Choice key="type" text="Type" value={o.tagType} from={all.types} set={(v) => set('tagType', v)} />,
+    m === 'Tag' && all.buildings.length > 0 && <Choice key="school" text="School" value={o.tagBuilding} from={['', ...all.buildings]} set={(v) => set('tagBuilding', v)} />,
+    m === 'Audit' && <Switch key="labels" text="Check labels" hint="Two scans a device: its asset tag, then the serial on the maker's sticker, to see that the tag is on the right one" on={o.checkLabels} set={(v) => set('checkLabels', v)} />,
+    batch && <Field key="batch" text="Batch / PO" value={o.batch} set={(v) => set('batch', v)} />,
+  ].filter(Boolean);
+  if (!items.length) return null;
+  const chips: [string, (() => void) | null][] = [];
+  if (m === 'HandOut' && o.bulkSwap) chips.push(['Bulk swap on', () => set('bulkSwap', 'false')]);
+  if (m === 'HandOut' && o.loansDue) chips.push(['Loans due today', () => set('loansDue', 'false')]);
+  if (m === 'CheckIn' && o.bulkReturn) chips.push(['Bulk return on', () => set('bulkReturn', 'false')]);
+  if (m === 'Audit' && o.checkLabels) chips.push(['Checking labels', () => set('checkLabels', 'false')]);
+  if (m === 'Tag') chips.push([`Type: ${o.tagType}`, null]);
+  if (m === 'Tag' && o.tagBuilding) chips.push([`School: ${o.tagBuilding}`, null]);
+  if (m === 'Tag' && o.serialMustContain) chips.push([`Serial has ${o.serialMustContain}`, () => set('serialMustContain', '')]);
+  if (batch && o.batch) chips.push([`Batch / PO: ${o.batch}`, () => set('batch', '')]);
   return (
-    <div className="options">
-      {state.mode === 'HandOut' && <Switch text="Bulk swap" hint="Check a student's old device off without asking, and mark it not collected" on={o.bulkSwap} set={(v) => set('bulkSwap', v)} />}
-      {state.mode === 'HandOut' && <Switch text="Loans due today" hint="A loaner lent now is due back at the end of the day. Off: no due date" on={o.loansDue} set={(v) => set('loansDue', v)} />}
-      {state.mode === 'CheckIn' && <Switch text="Bulk return" hint="Check devices in without scanning the student" on={o.bulkReturn} set={(v) => set('bulkReturn', v)} />}
-      {state.mode === 'Tag' && <Field text="Serial must contain" value={o.serialMustContain} set={(v) => set('serialMustContain', v)} />}
-      {state.mode === 'Tag' && <Choice text="Type" value={o.tagType} from={all.types} set={(v) => set('tagType', v)} />}
-      {state.mode === 'Tag' && all.buildings.length > 0 && <Choice text="School" value={o.tagBuilding} from={['', ...all.buildings]} set={(v) => set('tagBuilding', v)} />}
-      {state.mode === 'Audit' && <Switch text="Check labels" hint="Two scans a device: its asset tag, then the serial on the maker's sticker, to see that the tag is on the right one" on={o.checkLabels} set={(v) => set('checkLabels', v)} />}
-      {!['Cart', 'Collect', 'Audit', 'Recycle', 'Batch', 'Look'].includes(state.mode) && <Field text="Batch / PO" value={o.batch} set={(v) => set('batch', v)} />}
+    <div className="options" ref={box} onKeyDown={(e) => { if (open && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setOpen(false); document.getElementById('scan')?.focus(); } }}>
+      {chips.map(([text, off]) => off
+        ? <button key={text} className="chip-on" title={`Turn off: ${text}`} onClick={() => { off(); document.getElementById('scan')?.focus(); }}>{text}<span aria-hidden="true">✕</span></button>
+        : <button key={text} className="chip-on fixed" title="Change it in Options" onClick={() => setOpen(true)}>{text}</button>)}
+      <button className="options-button" aria-haspopup="true" aria-expanded={open} onClick={() => setOpen(!open)}>Options<span aria-hidden="true" className="caret">▾</span></button>
+      {open && <div className="options-menu" role="group" aria-label="Options">{items}</div>}
     </div>
   );
 }

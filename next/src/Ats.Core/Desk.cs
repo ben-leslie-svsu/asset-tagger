@@ -238,11 +238,11 @@ public sealed partial class Desk
         if (Mode == ScanMode.HandOut)
             Say("HAND OUT", "Scan a student's card, then the asset tag (or serial) of their device. One device per student."
                 + (BulkSwap ? " Bulk swap is on: a student's old device is checked off them without asking, and marked not collected." : "")
-                + (_st.People.Count == 0 ? " There is no student list yet: import the station's records again." : ""), BulkSwap ? "warn" : "info");
+                + (_st.People.Count == 0 ? " There is no student list yet: import the station's records again." : ""), BulkSwap ? "warn" : _st.People.Count == 0 ? "info" : "idle");
         else if (Mode == ScanMode.CheckIn && BulkReturn)
             Say("BULK RETURN", "Scan each device coming back. The student isn't scanned, so nobody checks that it is the right one. Turn it off for normal check-in.", "warn");
         else if (Mode == ScanMode.CheckIn)
-            Say("CHECK IN", "Scan or type the asset tag (or serial) of the device being returned, then the card, ID or name of the student returning it. It is checked in only if that student has it.", "info");
+            Say("CHECK IN", "Scan or type the asset tag (or serial) of the device being returned, then the card, ID or name of the student returning it. It is checked in only if that student has it.", "idle");
         else if (Mode == ScanMode.Cart)
         {
             // Coming back to a count, it goes on.
@@ -250,7 +250,7 @@ public sealed partial class Desk
             else if (_counted != null) Say($"COUNTING {_st.GetCart(id).Code}", $"{_counted.Count} scanned so far. Scan the rest, then choose Finish count.", "info", CountButtons());
             else OpenCart(id);
         }
-        else if (Mode == ScanMode.Desk) Say("FRONT OFFICE", "To lend: scan the student's card, then a loaner. To take one back: scan the loaner on its own. A broken device: scan it on its own to send it for repair.", "info");
+        else if (Mode == ScanMode.Desk) Say("FRONT OFFICE", "To lend: scan the student's card, then a loaner. To take one back: scan the loaner on its own. A broken device: scan it on its own to send it for repair.", "idle");
         else if (Mode == ScanMode.Collect) ShowCollection();
         else if (Mode == ScanMode.Audit) ShowAudit();
         else if (Mode == ScanMode.Recycle) ShowRecycle();

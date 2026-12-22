@@ -14,6 +14,7 @@ import { RecycleList } from './Recycling';
 import { Reports } from './Reports';
 import type { Scope } from './school';
 import { Choice, ScanBar, type Matches } from './ScanBar';
+import { useMedia } from './Table';
 import { SettingsPage } from './SettingsPage';
 import { FrontOffice, howItGoes } from './Sharing';
 import { TicketUrl } from './Ticket';
@@ -30,22 +31,23 @@ const tabs = ['Devices', 'Repairs', 'Loaners', 'People', 'Carts', 'Collections',
 type Tab = (typeof tabs)[number];
 const officeTabs: Tab[] = ['Loaners', 'Repairs', 'Missing', 'Settings'];
 /** Manage's toolbar: the list each one shows, and what a scan does there. Look only opens what it finds. The less used ones come after a gap. */
-type Item = { text: string; tab: Tab; mode: Mode; later?: boolean };
+/** Group 0: every day. 1: now and then. 2: looking after the station, at the right. */
+type Item = { text: string; tab: Tab; mode: Mode; group?: 1 | 2 };
 const manage: Item[] = [
   { text: 'Devices', tab: 'Devices', mode: 'Look' },
   { text: 'People', tab: 'People', mode: 'Look' },
   { text: 'Carts', tab: 'Carts', mode: 'Cart' },
-  { text: 'Audit', tab: 'Audits', mode: 'Audit' },
-  { text: 'New asset setup', tab: 'Devices', mode: 'Tag' },
   { text: 'Repairs', tab: 'Repairs', mode: 'Look' },
   { text: 'Loaners', tab: 'Loaners', mode: 'Look' },
-  { text: 'Collection day', tab: 'Collections', mode: 'Collect', later: true },
-  { text: 'Recycle', tab: 'Recycling', mode: 'Recycle', later: true },
-  { text: 'Batch', tab: 'Batch', mode: 'Batch', later: true },
-  { text: 'Reports', tab: 'Reports', mode: 'Look', later: true },
-  { text: 'Records', tab: 'Records', mode: 'Look', later: true },
-  { text: 'Settings', tab: 'Settings', mode: 'Look', later: true },
-  { text: 'Front office', tab: 'Front office', mode: 'Look', later: true },
+  { text: 'New asset setup', tab: 'Devices', mode: 'Tag', group: 1 },
+  { text: 'Audit', tab: 'Audits', mode: 'Audit', group: 1 },
+  { text: 'Collection day', tab: 'Collections', mode: 'Collect', group: 1 },
+  { text: 'Recycle', tab: 'Recycling', mode: 'Recycle', group: 1 },
+  { text: 'Batch', tab: 'Batch', mode: 'Batch', group: 1 },
+  { text: 'Reports', tab: 'Reports', mode: 'Look', group: 2 },
+  { text: 'Records', tab: 'Records', mode: 'Look', group: 2 },
+  { text: 'Settings', tab: 'Settings', mode: 'Look', group: 2 },
+  { text: 'Front office', tab: 'Front office', mode: 'Look', group: 2 },
 ];
 /** Where "Working on" matters: the device type is checked there, and the device list shows that type. */
 const typed: Mode[] = ['HandOut', 'CheckIn', 'Cart', 'Batch', 'Look', 'Tag'];
@@ -126,6 +128,8 @@ export function App() {
   const [filterSlot, setFilterSlot] = useState<HTMLDivElement | null>(null);
   const [findClear, setFindClear] = useState(0);
   const matches = useRef<Matches | null>(null);
+  // A narrow window folds Manage's less used tabs into More.
+  const fold = useMedia('(max-width: 1280px)');
   const clearFind = useCallback(() => { setFindClear((n) => n + 1); focusScan(); }, [focusScan]);
   // Back to the scan box after each thing done, but not out of another box somebody is writing in (news from the other
   // computer changes the banner too).
@@ -180,6 +184,7 @@ export function App() {
   const badge = (t: Tab) => <>{t === 'Repairs' && state.repairs > 0 && <b>{state.repairs}</b>}{t === 'Front office' && clashes > 0 && <b className="late">{clashes} to decide</b>}{t === 'Front office' && state.shares.some((s) => s.problem) && <b className="late">Not shared</b>}{t === 'Loaners' && state.late > 0 && <b className="late">{state.late} overdue</b>}{t === (office ? 'Settings' : 'Records') && state.backupProblem && <b className="late">No backup</b>}</>;
   // What needs somebody, shown on Manage while checking devices out or in.
   const needs = [state.late > 0 && `${state.late} overdue`, clashes > 0 && `${clashes} to decide`, state.shares.some((s) => s.problem) && 'not shared', state.backupProblem && 'no backup'].filter(Boolean).join(', ');
+  const shownTabs = manage.filter((i) => i.tab !== 'Front office' || state.shares.length > 0);
   const on = (i: Item) => state.mode === i.mode && (i.mode !== 'Look' || tab === i.tab);
   const go = (i: Item) => { if (state.mode !== i.mode) void send('mode', { mode: i.mode }); setTab(i.tab); setPanel(null); focusScan(); };
   const tick = here && !office && all.buildings.length > 1 && bySchool.includes(tab) && <label className="tick" title={`Off: only ${here}, and what has no school. A search looks everywhere either way`}><input type="checkbox" checked={everywhere} onChange={(e) => { setEverywhere(e.target.checked); focusScan(); }} />All schools</label>;
@@ -217,9 +222,10 @@ export function App() {
       <Banner state={state} volume={all.alarmVolume} send={send} />
       {managing && (
         <div className="tabs manage" role="tablist" aria-label="Manage">
-          {manage.filter((i) => i.tab !== 'Front office' || state.shares.length > 0).map((i, n, list) => (
-            <button key={i.text} role="tab" className={i.later && !list[n - 1]?.later ? 'gap' : ''} aria-selected={on(i)} onClick={() => go(i)}>{i.text}{badge(i.tab)}</button>
+          {(fold ? manage.filter((i) => !i.group) : shownTabs).map((i, n, list) => (
+            <button key={i.text} role="tab" className={i.group !== list[n - 1]?.group ? `gap g${i.group}` : ''} aria-selected={on(i)} onClick={() => go(i)}>{i.text}{badge(i.tab)}</button>
           ))}
+          {fold && <MoreTabs items={shownTabs.filter((i) => i.group)} on={on} go={go} badge={badge} alert={clashes > 0 || state.shares.some((s) => s.problem) || !!state.backupProblem} />}
           {tick}
         </div>
       )}
@@ -229,8 +235,8 @@ export function App() {
             <div className="tabs" role="tablist" aria-label="Lists">
               {officeTabs.map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => { setTab(t); setPanel(null); focusScan(); }}>{t}{badge(t)}</button>)}
             </div>
-          ) : !managing && tick && <div className="tabs">{tick}</div>}
-          {tab === 'Devices' ? <DeviceList scope={scope} rows={list} state={state} defaultType={all.defaultType} open={shownPanel} onOpen={openPanel} focusScan={focusScan} toBatch={toBatch} outside={oneBox ? { find: listFind, slot: filterSlot, matches, clear: clearFind } : undefined} />
+          ) : null}
+          {tab === 'Devices' ? <DeviceList scope={scope} rows={list} state={state} defaultType={all.defaultType} open={shownPanel} onOpen={openPanel} focusScan={focusScan} toBatch={toBatch} lead={!managing ? tick : undefined} outside={oneBox ? { find: listFind, slot: filterSlot, matches, clear: clearFind } : undefined} />
             : tab === 'Missing' ? <MissingList {...shared} rows={list} /> : tab === 'Repairs' ? <RepairList {...shared} /> : tab === 'Loaners' ? <LoanerList {...shared} /> : tab === 'People' ? <PeopleList {...shared} send={send} />
             : tab === 'Carts' ? <CartList {...shared} state={state} send={send} /> : tab === 'Collections' ? <CollectionList {...shared} at={state.mode === 'Collect' ? state.collection : 0} send={send} /> : tab === 'Audits' ? <AuditList {...shared} at={state.mode === 'Audit' ? state.audit : 0} send={send} />
             : tab === 'Recycling' ? <RecycleList {...shared} at={state.mode === 'Recycle' ? state.recycle : 0} send={send} />
@@ -281,4 +287,26 @@ function writingElsewhere(scan: HTMLInputElement | null): boolean {
   const at = document.activeElement;
   // Picking from a menu, such as the Filter button's, counts too.
   return at !== scan && ((at instanceof HTMLInputElement && at.type !== 'checkbox') || at instanceof HTMLSelectElement || at instanceof HTMLTextAreaElement || !!at?.closest('[role=menu]'));
+}
+
+/** Manage's less used tabs, in a narrow window: one tab that opens a menu of them, and names the one that is open. */
+function MoreTabs({ items, on, go, badge, alert }: { items: Item[]; on: (i: Item) => boolean; go: (i: Item) => void; badge: (t: Tab) => ReactNode; alert: boolean }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    box.current?.querySelector<HTMLElement>('[role=menuitemradio]')?.focus();
+    const away = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener('mousedown', away);
+    return () => document.removeEventListener('mousedown', away);
+  }, [open]);
+  const current = items.find(on);
+  return (
+    <div className="more-tabs filter" ref={box} onKeyDown={(e) => { if (open && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setOpen(false); } }}>
+      <button role="tab" className="gap" aria-selected={!!current} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {current?.text ?? 'More'}{alert && !open && <b className="late">!</b>}<span aria-hidden="true" className="caret">▾</span>
+      </button>
+      {open && <div role="menu" aria-label="More" className="filter-menu">{items.map((i) => <button key={i.text} role="menuitemradio" aria-checked={on(i)} onClick={() => { setOpen(false); go(i); }}>{i.text}{badge(i.tab)}</button>)}</div>}
+    </div>
+  );
 }
