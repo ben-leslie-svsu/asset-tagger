@@ -1,4 +1,5 @@
 using Ats.Core;
+using Ats.Data;
 using Microsoft.Data.Sqlite;
 
 namespace Ats.Hub;
@@ -7,6 +8,10 @@ namespace Ats.Hub;
 sealed class View(Station st, Desk desk, bool demo)
 {
     HashSet<string> _old = [];
+    TableFile? _list;
+
+    /// <summary>Why the last copy couldn't be made, or "".</summary>
+    public string BackupProblem { get; set; } = "";
 
     public object Everything(string session)
     {
@@ -16,6 +21,7 @@ sealed class View(Station st, Desk desk, bool demo)
         {
             session, state = State(), rows = st.TaggedDevices().Select(Row).Concat(Free(old).Select(Row)).Concat(old.Select(Row)),
             types = st.Settings.DeviceTypes, defaultType = st.Settings.DefaultDeviceType, buildings = st.Buildings(), typedGapMs = st.Settings.TypedKeyGapMs, alarmVolume = st.Settings.DupAlarmVolume,
+            reports = Station.ReportList.Select(r => new { key = r.Key, group = r.Group, title = r.Title, about = r.About, asks = r.Asks }), grades = st.Grades(),
         };
     }
 
@@ -34,7 +40,8 @@ sealed class View(Station st, Desk desk, bool demo)
             foreach (var a in st.TouchedIds) if (free.TryGetValue(a, out var f)) rows.Add(Row(f)); else gone.Add("a" + a);
         }
         st.Touched.Clear(); st.TouchedIds.Clear();
-        return new { state = State(), rows, gone };
+        var reload = desk.Reload; desk.Reload = false;
+        return new { state = State(), rows, gone, reload };
     }
 
     /// <summary>The asset IDs to use. One waiting on the old list is on a device somewhere, and is listed as that.</summary>
@@ -55,7 +62,8 @@ sealed class View(Station st, Desk desk, bool demo)
                 fields = a.Fields?.Select(f => new { name = f.Name, kind = f.Kind, label = f.Label, value = f.Value, required = f.Required, options = (f.Options ?? []).Select(x => new { value = x.Value, text = x.Text, when = x.When }) }) } : null,
             @lock = desk.Lock == null ? null : new { seconds = desk.LockSecondsLeft, alarms = desk.Alarms },
             options = new { bulkSwap = desk.BulkSwap, bulkReturn = desk.BulkReturn, batch = desk.Batch, tagType = desk.TagType, tagBuilding = desk.TagBuilding, serialMustContain = st.Settings.SerialMustContain, loansDue = desk.LoansDue, workingOn = desk.WorkingOn },
-            repairs, late,
+            repairs, late, backupProblem = BackupProblem,
+            cart = desk.Cart is { } c ? new { id = c, slot = desk.Slot, counting = desk.Counted != null } : null,
             undo = desk.LastUndo, select = desk.Select, keepText = desk.KeepText,
             nextId = next, idsLeft = left, idsLow = left <= st.Settings.LowStockWarning, nextFree = st.NextFree() is { } f ? new { key = "d" + f.Id, asset = f.Asset } : null,
         };
@@ -117,6 +125,57 @@ sealed class View(Station st, Desk desk, bool demo)
         key = "d" + d.Id, asset = d.Asset, serial = d.Serial, state = st.LoanerState(d), who = d.Holder is { } h ? $"{h}" : d.InService ? "" : d.ConditionNote.Trim(),
         since = d.Holder?.Since ?? "", due = d.Holder is { Loan: true } l ? l.Due ?? "" : "", dueText = d.Holder is { Loan: true } x ? Words.Due(x.Due, st.Now) : "", building = d.Building, type = d.Type, pool = d.Loaner,
     });
+
+    static object Row(Cart c) => new { key = "c" + c.Id, id = c.Id, code = c.Code, name = c.Name, building = c.Building, ou = c.Ou, slots = c.Slots, filled = c.Filled, counted = c.Counted, countedAs = c.CountedAs };
+    public object Carts() => st.Carts().Select(Row);
+
+    /// <summary>A cart's slots; while it is counted, which have been scanned and what doesn't belong.</summary>
+    public object Cart(long id)
+    {
+        var c = st.GetCart(id); var n = desk.Cart == id && desk.Counted is { } seen ? st.CompareCart(id, seen, desk.CountedUnknown) : null;
+        return new
+        {
+            cart = Row(c),
+            devices = st.InCart(id).Select(x => new { slot = x.Slot, key = "d" + x.Device.Id, asset = x.Device.Asset, status = x.Device.Status, who = x.Device.Holder?.ToString() ?? "", seen = n != null && n.Present.Any(p => p.Device.Id == x.Device.Id) }),
+            strays = n == null ? [] : n.Wrong.Select(d => new { asset = d.Asset, about = $"belongs in {d.Cart}" }).Concat(n.Loose.Select(d => new { asset = d.Asset, about = d.Holder is { } h ? $"with {h}" : "in no cart" })).Concat(n.Unknown.Select(u => new { asset = u, about = "not in the records" })),
+        };
+    }
+
+    public object Labels(long id) { var c = st.GetCart(id); return new { code = c.Barcode, name = c.Name, building = c.Building, slots = c.Slots, barcode = Barcode.Svg(c.Barcode, 0.018, 0.55) }; }
+
+    /// <summary>Students with their IDs as barcodes, for those without a card.</summary>
+    public object Cards(string grade, bool without) => st.PeopleRows().Where(p => !p.Staff && p.Active && (grade == "" || p.Grade == grade) && (!without || p.Status == "Needs a device") && p.Key.All(ch => ch is >= ' ' and <= '~'))
+        .Select(p => new { id = p.Key, name = p.Name, grade = p.Grade, homeroom = p.Homeroom, devices = p.Devices, barcode = Barcode.Svg(p.Key, 0.013, 0.42) });
+
+    public object Report(string key, DateOnly from, DateOnly to, string grade)
+    {
+        var t = st.Report(key, from, to, grade);
+        return new { title = t.Title, totals = t.Totals.Select(x => new { text = x.Text, value = x.Value }), columns = t.Columns.Select(c => new { text = c.Text, kind = c.Kind }), rows = t.Rows, keys = t.Keys };
+    }
+
+    public object Backups() => st.Backups().Select(b => new { name = b.Name, at = b.When.ToString("yyyy-MM-dd h:mm tt", System.Globalization.CultureInfo.InvariantCulture), mb = Math.Round(b.Bytes / 1048576.0, 1) });
+
+    // ------------------------------------------------------------ lists to import
+
+    public object ReadList(string kind, string name, byte[] bytes)
+    {
+        try
+        {
+            _list = TableFile.Read(name, bytes);
+            return new { error = "", columns = _list.Columns, rows = _list.Rows.Count, sample = _list.Rows.Take(3), guess = Station.GuessColumns(kind, _list), asks = Station.ListColumns(kind).Select(c => new { name = c.Name, text = c.Label, required = c.Required }) };
+        }
+        catch (Exception e) when (e is InvalidDataException or RefusedException) { _list = null; return new { error = e.Message }; }
+    }
+
+    public ListPlan PlanFor(string kind, Dictionary<string, string> v, bool replace) => kind == "sequence"
+        ? st.PlanSequence(v.GetValueOrDefault("prefix", ""), v.GetValueOrDefault("start", ""), v.GetValueOrDefault("digits", ""), v.GetValueOrDefault("count", ""), replace)
+        : st.PlanList(kind, _list ?? throw new RefusedException("Choose the file again."), v, replace);
+
+    public object Plan(string kind, Dictionary<string, string> values, bool replace)
+    {
+        try { var p = PlanFor(kind, values, replace); return new { error = "", count = p.Count, text = p.Text, notes = p.Notes, warn = p.Warn }; }
+        catch (RefusedException e) { return new { error = e.Message }; }
+    }
 
     public object Everyone() => st.PeopleRows().Select(Row);
 

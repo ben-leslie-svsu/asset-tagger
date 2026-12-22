@@ -1,19 +1,24 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { act, open, ping, Unreachable, type Everything, type Mode, type Reply, type Row, type State } from './api';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { act, all as readAll, open, ping, Unreachable, type Everything, type Mode, type Reply, type Row, type State } from './api';
 import { Ask } from './Ask';
 import { Banner } from './Banner';
+import { CartList } from './Carts';
 import { DeviceList } from './DeviceList';
 import { LoanerList, PeopleList, RepairList } from './Lists';
 import { DevicePanel, OldPanel, PersonPanel } from './Panels';
+import { Paper, Sheet } from './paper';
+import { Records } from './Records';
+import { Reports } from './Reports';
 import { Choice, ScanBar } from './ScanBar';
 
 const modes: { mode: Mode; text: string; key: string }[] = [
   { mode: 'HandOut', text: 'Hand out', key: 'F2' },
   { mode: 'CheckIn', text: 'Check in', key: 'F3' },
   { mode: 'Tag', text: 'Tag new devices', key: '' },
+  { mode: 'Cart', text: 'Carts', key: '' },
 ];
 
-const tabs = ['Devices', 'Repairs', 'Loaners', 'People'] as const;
+const tabs = ['Devices', 'Repairs', 'Loaners', 'People', 'Carts', 'Reports', 'Records'] as const;
 
 export type Send = (path: string, body?: unknown) => Promise<void>;
 
@@ -24,15 +29,14 @@ export function App() {
   const [away, setAway] = useState<'elsewhere' | 'off' | null>(null);
   const [panel, setPanel] = useState<string | null>(null);
   const [tab, setTab] = useState<(typeof tabs)[number]>('Devices');
+  const [sheet, setSheet] = useState<ReactNode>(null);
   const scanBox = useRef<HTMLInputElement>(null);
   const queue = useRef<Promise<void>>(Promise.resolve());
 
+  const show = useCallback((e: Everything) => { setAll(e); setState(e.state); setRows(new Map(e.rows.map((r) => [r.key, r]))); setAway(null); }, []);
   const start = useCallback(async () => {
-    try {
-      const e = await open();
-      setAll(e); setState(e.state); setRows(new Map(e.rows.map((r) => [r.key, r]))); setAway(null);
-    } catch (e) { setAway(e instanceof Unreachable ? e.why : 'off'); }
-  }, []);
+    try { show(await open()); } catch (e) { setAway(e instanceof Unreachable ? e.why : 'off'); }
+  }, [show]);
   useEffect(() => { void start(); }, [start]);
 
   const take = useCallback((r: Reply) => {
@@ -48,10 +52,10 @@ export function App() {
   // One at a time and in order, so a quick second scan waits for the first.
   const send = useCallback<Send>((path, body) => {
     queue.current = queue.current.then(async () => {
-      try { take(await act(path, body)); } catch (e) { setAway(e instanceof Unreachable ? e.why : 'off'); }
+      try { const r = await act(path, body); if (r.reload) show(await readAll()); else take(r); } catch (e) { setAway(e instanceof Unreachable ? e.why : 'off'); }
     });
     return queue.current;
-  }, [take]);
+  }, [take, show]);
 
   // Another window may have taken over, or the program may have been closed.
   useEffect(() => {
@@ -60,7 +64,7 @@ export function App() {
     return () => clearInterval(t);
   }, [away, all]);
 
-  const asking = !!state?.ask, blocked = asking || !!away;
+  const asking = !!state?.ask, blocked = asking || !!away || !!sheet;
   const focusScan = useCallback(() => scanBox.current?.focus({ preventScroll: true }), []);
   useEffect(() => { if (!blocked) focusScan(); }, [blocked, state?.banner.id, focusScan]);
 
@@ -78,6 +82,9 @@ export function App() {
     return () => window.removeEventListener('keydown', down, true);
   }, [blocked, focusScan, send]);
 
+  // Carts are worked on in their own list; coming away from them, the devices are what matters.
+  useEffect(() => { setTab((t) => (state?.mode === 'Cart' ? 'Carts' : t === 'Carts' ? 'Devices' : t)); }, [state?.mode]);
+
   const list = useMemo(() => [...rows.values()], [rows]);
   const openPanel = useCallback((k: string) => { setPanel(k); focusScan(); }, [focusScan]);
   const closePanel = () => { setPanel(null); focusScan(); };
@@ -87,6 +94,7 @@ export function App() {
   if (!state || !all) return away ? <Away why={away} retry={start} /> : <p className="loading">Opening the records...</p>;
   const shared = { stamp: state.banner.id, select: state.select, open: shownPanel, onOpen: openPanel, focusScan };
   return (
+    <Paper.Provider value={setSheet}>
     <div className={`app mode-${state.mode}`}>
       {state.practice && (
         <div className="practice" role="note">
@@ -115,20 +123,23 @@ export function App() {
           <div className="tabs" role="tablist" aria-label="Lists">
             {tabs.map((t) => (
               <button key={t} role="tab" aria-selected={tab === t} onClick={() => { setTab(t); focusScan(); }}>
-                {t}{t === 'Repairs' && state.repairs > 0 && <b>{state.repairs}</b>}{t === 'Loaners' && state.late > 0 && <b className="late">{state.late} overdue</b>}
+                {t}{t === 'Repairs' && state.repairs > 0 && <b>{state.repairs}</b>}{t === 'Loaners' && state.late > 0 && <b className="late">{state.late} overdue</b>}{t === 'Records' && state.backupProblem && <b className="late">No backup</b>}
               </button>
             ))}
           </div>
           {tab === 'Devices' ? <DeviceList rows={list} state={state} defaultType={all.defaultType} open={shownPanel} onOpen={openPanel} focusScan={focusScan} />
-            : tab === 'Repairs' ? <RepairList {...shared} /> : tab === 'Loaners' ? <LoanerList {...shared} /> : <PeopleList {...shared} />}
+            : tab === 'Repairs' ? <RepairList {...shared} /> : tab === 'Loaners' ? <LoanerList {...shared} /> : tab === 'People' ? <PeopleList {...shared} send={send} />
+            : tab === 'Carts' ? <CartList {...shared} state={state} send={send} /> : tab === 'Reports' ? <Reports {...shared} all={all.reports} grades={all.grades} /> : <Records stamp={state.banner.id} problem={state.backupProblem} send={send} />}
         </section>
         {shownPanel?.[0] === 'd' && <DevicePanel id={shownPanel} stamp={state.banner.id} locked={!!state.lock} send={send} onOpen={openPanel} onClose={closePanel} />}
         {shownPanel?.[0] === 'p' && <PersonPanel id={shownPanel} stamp={state.banner.id} locked={!!state.lock} send={send} onOpen={openPanel} onClose={closePanel} />}
         {shownPanel?.[0] === 'o' && <OldPanel row={rows.get(shownPanel)!} locked={!!state.lock} send={send} onClose={closePanel} />}
       </main>
       {state.ask && !away && <Ask key={state.ask.id} ask={state.ask} gapMs={all.typedGapMs} send={send} />}
+      {sheet && <Sheet close={() => setSheet(null)}>{sheet}</Sheet>}
       {away && <Away why={away} retry={start} />}
     </div>
+    </Paper.Provider>
   );
 }
 

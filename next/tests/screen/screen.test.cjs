@@ -1,35 +1,10 @@
 // The screen itself, in a real browser, on the made-up records. Needs Playwright and a built ATS:
-//   dotnet build src/Ats.Hub && node --test tests/screen/screen.test.cjs
-const { test, before, beforeEach, after, afterEach } = require('node:test');
+//   dotnet build src/Ats.Hub && node --test tests/screen/
+const { test, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
-const { spawn } = require('node:child_process');
-const path = require('node:path');
-const { chromium } = require('playwright');
-
-const port = Number(process.env.ATS_TEST_PORT ?? 5290), at = `http://localhost:${port}/`;
-let hub, browser, page, errors;
-
-async function startHub() {
-  hub = spawn('dotnet', [path.join(__dirname, '../../src/Ats.Hub/bin/Debug/net10.0/ats.dll'), '--demo', '--no-browser', '--port', String(port)], { stdio: ['ignore', 'pipe', 'inherit'] });
-  await new Promise((ok, no) => { hub.stdout.on('data', (d) => { if (String(d).includes('is running')) ok(); }); hub.on('exit', () => no(new Error('ATS did not start'))); });
-}
-const stopHub = () => new Promise((ok) => { hub.removeAllListeners('exit'); hub.on('exit', ok); hub.kill(); });
-
-before(async () => { browser = await chromium.launch(); });
-after(async () => { await browser.close(); });
-beforeEach(async () => {
-  await startHub();
-  page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
-  errors = []; page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(at); await page.waitForSelector('.banner');
-});
-afterEach(async () => { await page.close(); await stopHub(); assert.deepEqual(errors, []); });
-
-const banner = (text) => page.locator('.banner h1', { hasText: text }).waitFor({ timeout: 4000 });
-const scan = async (text) => { await page.keyboard.type(text); await page.keyboard.press('Enter'); };          // as fast as a scanner
-const type = async (text) => { await page.keyboard.type(text, { delay: 70 }); await page.keyboard.press('Enter'); };
-const click = (name) => page.getByRole('button', { name, exact: true }).click();
-const row = (asset) => page.locator('tbody tr', { hasText: asset });
+const t = require('./desk.cjs')(0);
+const { at, startHub, stopHub, banner, scan, type, click, row } = t;
+let page; beforeEach(() => { page = t.page; });
 
 test('hand out, undo, and check in again without touching the mouse', async () => {
   await scan('9100009'); await banner('STUDENT:');
@@ -98,7 +73,7 @@ test('the duplicate lock', async () => {
 });
 
 test('one window at a time', async () => {
-  const other = await browser.newPage(); await other.goto(at); await other.waitForSelector('.banner');
+  const other = await t.browser.newPage(); await other.goto(at); await other.waitForSelector('.banner');
   await page.getByText('ATS is open in another window').waitFor();
   await scan('9100009'); await other.waitForTimeout(300); assert.match(await other.locator('.banner h1').innerText(), /HAND OUT/);
   await click('Use ATS here'); await other.getByText('ATS is open in another window').waitFor(); await other.close();

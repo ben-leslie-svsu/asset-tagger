@@ -101,6 +101,36 @@ public sealed class Desk
         ShowMode();
     }
 
+    /// <summary>Everything may be different now: the screen reads it all again.</summary>
+    public bool Reload { get; set; }
+
+    /// <summary>Brings a list in, if it would still do what the screen said.</summary>
+    public void Import(ListPlan plan, string shown)
+    {
+        if (Busy) return;
+        if (plan.Text != shown) { Say("LOOK AGAIN", "The records have changed since this was shown. Nothing was imported. Check what it says now, then import.", "warn"); return; }
+        Try("NOT IMPORTED", () => { var r = plan.Apply(); Drop(); Say(r); Reload = true; });
+    }
+
+    public void BackUpNow()
+    {
+        if (Busy) return;
+        Try("NOT BACKED UP", () => { _st.Backup(true); Say("BACKED UP", "A copy of all the records is in the backups folder, beside the database.", "ok"); });
+    }
+
+    public void AskRestore(string name)
+    {
+        if (Busy || _st.Backups().FirstOrDefault(b => b.Name == name) is not { } b) return;
+        var when = b.When.ToString("yyyy-MM-dd h:mm tt", CultureInfo.InvariantCulture);
+        AskYesNo("Put the records back?", $"Everything goes back to how it was at {when}. All that was done after that is gone from the records: hand-outs, check-ins, repairs, everything.\n\nHow things are now is backed up first, so you can change your mind.", "Yes, put them back", () => Try("NOT PUT BACK", () =>
+        {
+            var r = _st.Restore(name);
+            // What was waiting, and what could be undone, belongs to records that are gone.
+            Drop(); _undo.Clear(); Cart = null; Slot = 0; _counted = null; _unknown.Clear(); TagType = _st.Settings.WorkingType; TagBuilding = "";
+            Say(r); Reload = true;
+        }), () => Say("Ready", "Nothing was put back.", "idle"));
+    }
+
     // ------------------------------------------------------------ the banner and questions
 
     void Say(string main, string sub, string kind, params BannerButton[] buttons) => Banner = new(_next++, main, sub.Trim(), kind, buttons);
@@ -858,7 +888,7 @@ public sealed class Desk
             case 'c':
                 Try("NOT CHANGED", () =>
                 {
-                    if (action == "open") OpenCart(id);
+                    if (action == "open") OpenCart(id == 0 ? null : id);
                     else if (action == "count") { OpenCart(id); StartCount(); }
                     else if (action == "edit") AskCart(id == 0 ? null : id);
                     else if (action == "delete")
@@ -868,6 +898,11 @@ public sealed class Desk
                         AskYesNo("Delete this cart?", $"Delete {c.Name} ({c.Code})? It is empty. The counts made of it are kept.", "Yes, delete it", () => Try("NOT DELETED", () => { var r = _st.DeleteCart(id); OpenCart(null); Say(r); }), () => Say($"CART {c.Code}", "It was not deleted.", "info"));
                     }
                 });
+                break;
+            case 's' when action == "add":
+                AskForm("Add a staff member", "They can be handed devices straight away. If the email is on the staff list already, their name, school and role are changed.", "Save",
+                    [new("email", "text", "Email", "", true), new("name", "text", "Name", "", true), .. _st.Buildings() is { Count: > 0 } at ? new Field[] { new("school", "choice", "School", "", false, [new("", "None"), .. at.Select(b => new Option(b, b))]) } : [], new("role", "text", "Role, for example Teacher")],
+                    f => { Say(_st.AddStaff(f["email"], f["name"], f["school"], f["role"])); Reload = true; });
                 break;
             case 'o' when action == "remove":
                 Try("NOT CHANGED", () =>

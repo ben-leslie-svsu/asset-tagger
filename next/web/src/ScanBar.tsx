@@ -6,6 +6,7 @@ import { useTyping } from './typing';
 function prompt(s: State): string {
   if (s.lock) return 'Scans are locked: choose a button below';
   if (s.hold?.kind === 'label') return `Now scan the serial of ${s.hold.name}`;
+  if (s.mode === 'Cart') return !s.cart ? "Scan a cart's label" : s.cart.counting ? 'Scan every device in the cart' : s.cart.slot ? `Scan the device for slot ${s.cart.slot}` : 'Scan a device to put it in the cart';
   if (s.mode === 'Tag') return 'Scan the serial number on the box';
   if (s.mode === 'CheckIn') return s.options.bulkReturn ? 'Bulk return: scan each device coming back' : s.hold ? `Now scan the student returning ${s.hold.name}` : 'Scan the device, then the student';
   return s.hold?.kind === 'person' ? `Now scan the device for ${s.hold.name}` : s.hold ? `Now scan the student for ${s.hold.name}` : 'Scan the student card, then the device';
@@ -23,7 +24,7 @@ export function ScanBar({ state, all, box, send, blocked }: { state: State; all:
   useEffect(() => { if (state.keepText) setText((t) => t || state.keepText); }, [state.keepText, state.banner.id]);
 
   // Names to pick from, for somebody typing. A scan is over before this starts.
-  const suggest = state.mode !== 'Tag' && !state.options.bulkReturn && text.trim().length >= 2;
+  const suggest = state.mode !== 'Tag' && state.mode !== 'Cart' && !state.options.bulkReturn && text.trim().length >= 2;
   useEffect(() => {
     const n = ++latest.current;
     setPick(-1);
@@ -95,7 +96,7 @@ function Options({ state, all, send }: { state: State; all: Everything; send: Se
       {state.mode === 'Tag' && <Field text="Serial must contain" value={o.serialMustContain} set={(v) => set('serialMustContain', v)} />}
       {state.mode === 'Tag' && <Choice text="Type" value={o.tagType} from={all.types} set={(v) => set('tagType', v)} />}
       {state.mode === 'Tag' && all.buildings.length > 0 && <Choice text="School" value={o.tagBuilding} from={['', ...all.buildings]} set={(v) => set('tagBuilding', v)} />}
-      <Field text="Batch / PO" value={o.batch} set={(v) => set('batch', v)} />
+      {state.mode !== 'Cart' && <Field text="Batch / PO" value={o.batch} set={(v) => set('batch', v)} />}
     </div>
   );
 }

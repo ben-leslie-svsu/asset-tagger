@@ -135,3 +135,33 @@ header > .field, .field.side { display: flex; align-items: center; gap: 8px; whi
 
 @media (max-width: 1240px) { th.building, td.building, th.tagged, td.tagged { display: none; } .panel { flex-basis: 320px; } }
 @media (prefers-reduced-motion: reduce) { .banner.locked { animation: none; background: #780000; } .switch i::after { transition: none; } }
+
+.mode-Cart { --mode: var(--teal); } .mode.Cart { --mode: var(--teal); }
+.foot { display: flex; align-items: center; gap: 8px; padding: 6px 16px; border-top: 1px solid var(--rule); background: var(--ground); } .foot span { margin-right: auto; color: var(--slate); font-size: 13.5px; } .foot button { min-height: 28px; padding: 2px 11px; font-size: 13.5px; }
+.tools .right { display: flex; gap: 7px; margin-left: auto; } .tools h2 { font-size: 18px; } .tools h2 .tag { margin-left: 6px; color: var(--slate); font-weight: 400; }
+.slotgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 8px; padding: 6px 16px 18px; }
+.slot { display: grid; justify-items: start; align-content: start; gap: 1px; min-height: 76px; padding: 7px 10px; text-align: left; white-space: normal; border-color: var(--rule); } .slot b { font-size: 15.5px; } .slot span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 13.5px; } .slot .dot { margin-right: 6px; }
+.slot.empty { border-style: dashed; background: var(--ground); color: var(--slate); } .slot.empty[aria-pressed=true] { border: 2px solid var(--mode); background: #dbf0f2; color: var(--ink); font-weight: 600; }
+.slot.selected { box-shadow: 0 0 0 2px var(--mode); } .slot.open { background: #cfdff6; } .slot.seen { background: #dcf1e3; } .slot.unseen { background: #fceed2; }
+.strays { margin: 4px 16px 8px; padding: 8px 12px; border-radius: 6px; background: #fadedc; }
+
+.reports { flex: 1; min-height: 0; display: flex; } .reports > nav { flex: 0 0 236px; display: block; overflow: auto; padding: 10px 10px 20px; border-right: 1px solid var(--rule); }
+.reports nav h3 { margin: 10px 8px 4px; font-size: 13px; color: var(--slate); font-weight: 600; } .reports nav button { width: 100%; text-align: left; white-space: normal; border-color: transparent; } .reports nav button[aria-pressed=true] { background: #deeafa; font-weight: 600; }
+.report { flex: 1; min-width: 0; display: flex; flex-direction: column; } .report .tools p { margin: 0; white-space: normal; color: var(--slate); }
+.totals { display: flex; flex-wrap: wrap; gap: 6px 26px; padding: 2px 16px 10px; } .totals dd { font-size: 21px; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; } .totals dt { font-size: 13px; }
+
+.records { flex: 1; min-height: 0; overflow: auto; display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(280px, 1fr); gap: 34px; padding: 16px 20px 28px; align-items: start; }
+.records section { display: grid; gap: 12px; } .records h2 { font-size: 19px; } .records section > p { color: var(--slate); max-width: 75ch; }
+.records section > ul { list-style: none; margin: 0; padding: 0; } .records section > ul li { display: flex; align-items: center; gap: 14px; padding: 6px 0; border-top: 1px solid var(--rule); font-variant-numeric: tabular-nums; } .records li button { margin-left: auto; min-height: 28px; padding: 2px 11px; font-size: 13.5px; }
+.import { display: grid; gap: 14px; } .pick { display: flex; align-items: center; gap: 12px; } .columns { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; } .columns .field { min-width: 0; align-content: start; } .columns small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plan { display: grid; gap: 9px; justify-items: start; padding: 13px 16px; border-radius: 8px; background: #eaf2fb; } .plan.warn { background: #fceed2; } .plan ul { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+
+.sheet { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; background: #6b747e; }
+.sheet .bar { display: flex; align-items: center; gap: 10px; padding: 9px 18px; background: var(--paper); } .sheet .bar p { margin-right: auto; } .sheet .bar .main { --mode: var(--cobalt); }
+.paper { flex: 1; overflow: auto; outline: 0; margin: 18px auto; width: 8.5in; max-width: 96vw; padding: .5in; background: #fff; color: #000; font-size: 12px; } .paper:has(.wide) { width: 11in; }
+.paper h1 { font-size: 18px; margin-bottom: 4px; } .paper p { margin-bottom: 10px; } .paper small { color: #444; font-size: 10px; } .bars { display: block; margin: 4px auto; }
+.grid-sheet table { table-layout: auto; } .grid-sheet :is(th, td) { position: static; height: auto; padding: 3px 6px; white-space: normal; text-align: left; vertical-align: top; border-bottom: 1px solid #bbb; background: none; font-size: 11px; overflow-wrap: anywhere; } .grid-sheet thead { display: table-header-group; } .grid-sheet th { border-bottom: 1.5px solid #333; } .paper tr { break-inside: avoid; }
+.labels .cart { display: grid; justify-items: center; width: 3.6in; padding: .12in; border: 1px dashed #999; } .labels .cart b { font-size: 20px; } .labels .slots { display: grid; grid-template-columns: repeat(4, 1.8in); margin-top: .25in; } .labels .slots div { display: grid; place-items: center; align-content: center; height: .9in; border: 1px dashed #999; break-inside: avoid; } .labels .slots b { font-size: 34px; line-height: 1.1; }
+.room { break-before: page; } .room:first-child { break-before: auto; } .cards { display: grid; grid-template-columns: repeat(3, 2.5in); } .cards > div { display: grid; justify-items: center; align-content: center; height: 1.25in; padding: 4px; border: 1px dashed #999; text-align: center; overflow: hidden; break-inside: avoid; } .cards b { font-size: 13px; line-height: 1.2; }
+@page { size: letter; margin: .45in; } @page wide { size: letter landscape; margin: .45in; } .grid-sheet.wide { page: wide; }
+@media print { html, body { height: auto; background: #fff; } body.printing #root, .sheet .bar { display: none; } .sheet { position: static; display: block; background: none; } .paper { overflow: visible; margin: 0; padding: 0; width: auto !important; max-width: none; } }

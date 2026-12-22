@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
-import { everyone, loaners, localTime, repairs, type Loaner, type PersonRow, type Repair } from './api';
+import { cards, everyone, loaners, localTime, repairs, type Card, type Loaner, type PersonRow, type Repair } from './api';
 import { dot } from './DeviceList';
+import type { Send } from './App';
+import { Bars, usePaper } from './paper';
 import { Chips, Find, Nothing, Table, type Column } from './Table';
 
 export interface ListProps { stamp: number; select: string; open: string | null; onOpen: (key: string) => void; focusScan: () => void }
 
 /** Read again after everything that is done. Null until it has come. */
-function useLatest<T>(read: () => Promise<T>, on: unknown[]): T | null {
+export function useLatest<T>(read: () => Promise<T>, on: unknown[]): T | null {
   const [now, setNow] = useState<T | null>(null);
   useEffect(() => {
     let current = true;
@@ -25,7 +27,7 @@ const repairColumns: Column<Repair & { key: string }>[] = [
   { id: 'who', text: 'Student', width: '20%', value: (r) => r.who },
   { id: 'problem', text: 'Problem', value: (r) => r.problem },
   { id: 'ticket', text: 'Ticket', width: '92px', value: (r) => r.ticket, cell: (r) => r.ticket && `#${r.ticket}` },
-  { id: 'opened', text: 'Sent', width: '112px', value: (r) => r.opened, cell: (r) => r.opened && localTime(r.opened, true) },
+  { id: 'opened', text: 'Sent', width: '112px', value: (r) => r.opened, plain: (r) => r.opened && localTime(r.opened, true), cell: (r) => r.opened && localTime(r.opened, true) },
   { id: 'days', text: 'Days', width: '72px', value: (r) => r.days ?? '' },
   { id: 'loaner', text: 'Loaner', width: '12%', mono: true, value: (r) => r.loaner },
 ];
@@ -45,7 +47,7 @@ export function RepairList({ stamp, select, open, onOpen, focusScan }: ListProps
         <p>{away.length - ready} in repair, {ready} ready to go back, {out} {out === 1 ? 'loaner' : 'loaners'} out</p>
       </div>
       <Table
-        rows={shown} columns={repairColumns} tint={(r) => (r.state === 'Ready' ? 'green' : r.state === 'Status only' ? 'amber' : r.open ? '' : 'retired')} select={shown.find((r) => r.device === select && r.open)?.key ?? ''} stamp={stamp}
+        title="Repairs" rows={shown} columns={repairColumns} tint={(r) => (r.state === 'Ready' ? 'green' : r.state === 'Status only' ? 'amber' : r.open ? '' : 'retired')} select={shown.find((r) => r.device === select && r.open)?.key ?? ''} stamp={stamp}
         open={shown.find((r) => r.device === open && r.open)?.key ?? null} onOpen={(r) => onOpen(r.device)} focusScan={focusScan}
         none={all && (find ? <Nothing find={find} where="repairs" clear={() => setFind('')} /> : 'Nothing is in repair. To send a device, open it in Devices and choose Send for repair.')}
       />
@@ -58,8 +60,8 @@ const loanerColumns: Column<Loaner>[] = [
   { id: 'serial', text: 'Serial', width: '14%', mono: true, value: (r) => r.serial },
   { id: 'state', text: 'State', width: '14%', value: (r) => r.state, cell: (r) => <Mark text={r.state} /> },
   { id: 'who', text: 'Lent to', value: (r) => r.who },
-  { id: 'since', text: 'Since', width: '170px', value: (r) => r.since, cell: (r) => r.since && localTime(r.since) },
-  { id: 'due', text: 'Due back', width: '190px', value: (r) => r.due, cell: (r) => (r.due ? localTime(r.due) : r.dueText && 'No due date') },
+  { id: 'since', text: 'Since', width: '170px', value: (r) => r.since, plain: (r) => r.since && localTime(r.since), cell: (r) => r.since && localTime(r.since) },
+  { id: 'due', text: 'Due back', width: '190px', value: (r) => r.due, plain: (r) => r.due && localTime(r.due), cell: (r) => (r.due ? localTime(r.due) : r.dueText && 'No due date') },
   { id: 'building', text: 'School', width: '12%', value: (r) => r.building },
 ];
 
@@ -78,7 +80,7 @@ export function LoanerList({ stamp, select, open, onOpen, focusScan }: ListProps
         <Chips from={['All', 'Overdue', 'On loan', 'In', 'Other'].filter((v) => v === 'All' || v === view || counts[v])} counts={counts} value={view} set={(v) => { setView(v); focusScan(); }} mark={(v) => (v === 'All' || v === 'Other' ? undefined : dot(v))} />
       </div>
       <Table
-        rows={shown} columns={shown.some((r) => r.building) ? loanerColumns : loanerColumns.slice(0, -1)} tint={(r) => (r.state === 'Overdue' ? 'flag' : ['On loan', 'In'].includes(r.state) ? '' : 'amber')} select={select} stamp={stamp} open={open} onOpen={(r) => onOpen(r.key)} focusScan={focusScan}
+        title="Loaners" rows={shown} columns={shown.some((r) => r.building) ? loanerColumns : loanerColumns.slice(0, -1)} tint={(r) => (r.state === 'Overdue' ? 'flag' : ['On loan', 'In'].includes(r.state) ? '' : 'amber')} select={select} stamp={stamp} open={open} onOpen={(r) => onOpen(r.key)} focusScan={focusScan}
         none={all && (find || view !== 'All' ? <Nothing find={find} where="loaners" clear={() => setFind('')} /> : 'There are no loaners yet. To add one, open a spare in Devices, then More, Make it a loaner.')}
       />
     </>
@@ -91,7 +93,7 @@ const peopleColumns: Column<PersonRow>[] = [
   { id: 'grade', text: 'Grade', width: '96px', value: (r) => (r.staff ? 'Staff' : r.grade) },
   { id: 'homeroom', text: 'Homeroom', width: '13%', value: (r) => r.homeroom },
   { id: 'status', text: 'Status', width: '16%', value: (r) => r.status, cell: (r) => <Mark text={r.status} /> },
-  { id: 'devices', text: 'Device', value: (r) => r.devices || r.noDevice, cell: (r) => <><span className={r.devices ? 'tag' : ''}>{r.devices || r.noDevice}</span>{r.loaner && <em>Loaner {r.loaner}</em>}</> },
+  { id: 'devices', text: 'Device', value: (r) => r.devices || r.noDevice, plain: (r) => [r.devices || r.noDevice, r.loaner && `Loaner ${r.loaner}`].filter(Boolean).join(', '), cell: (r) => <><span className={r.devices ? 'tag' : ''}>{r.devices || r.noDevice}</span>{r.loaner && <em>Loaner {r.loaner}</em>}</> },
   { id: 'building', text: 'School', width: '13%', value: (r) => r.building },
 ];
 const peopleViews: Record<string, (r: PersonRow) => boolean> = {
@@ -99,7 +101,8 @@ const peopleViews: Record<string, (r: PersonRow) => boolean> = {
   'Left with a device': (r) => r.status === 'Left with a device', Staff: (r) => r.staff,
 };
 
-export function PeopleList({ stamp, open, onOpen, focusScan }: ListProps) {
+export function PeopleList({ stamp, open, onOpen, focusScan, send }: ListProps & { send: Send }) {
+  const show = usePaper();
   const [view, setView] = useState('Everyone');
   const [grade, setGrade] = useState('');
   const [find, setFind] = useState('');
@@ -114,11 +117,23 @@ export function PeopleList({ stamp, open, onOpen, focusScan }: ListProps) {
         <Find value={find} set={setFind} focusScan={focusScan} hint="Find a name, ID or device" />
         {grades.length > 1 && <label className="field side">Grade<select value={grade} onChange={(e) => { setGrade(e.target.value); focusScan(); }}><option value="">All</option>{grades.map((g) => <option key={g}>{g}</option>)}</select></label>}
         <Chips from={Object.keys(peopleViews).filter((v) => v === 'Everyone' || v === view || counts[v])} counts={counts} value={view} set={(v) => { setView(v); focusScan(); }} />
+        <span className="right"><button onClick={() => void send('do', { key: 's0', action: 'add' })}>Add staff</button><button title="Students' IDs as barcodes, by homeroom. For the grade picked, and only those without a device when that is what is listed" onClick={() => void cards(grade, view === 'Needs a device').then((c) => show(<Cards cards={c} />)).catch(() => {})}>Print ID barcodes</button></span>
       </div>
       <Table
-        rows={shown} columns={mine.some((r) => r.building) ? peopleColumns : peopleColumns.slice(0, -1)} tint={(r) => (r.status === 'Left with a device' ? 'flag' : '')} select="" stamp={stamp} open={open} onOpen={(r) => onOpen(r.key)} focusScan={focusScan}
+        title={view === 'Everyone' ? 'People' : view} rows={shown} columns={mine.some((r) => r.building) ? peopleColumns : peopleColumns.slice(0, -1)} tint={(r) => (r.status === 'Left with a device' ? 'flag' : '')} select="" stamp={stamp} open={open} onOpen={(r) => onOpen(r.key)} focusScan={focusScan}
         none={all && <Nothing find={find} where={view} clear={() => setFind('')} />}
       />
     </>
   );
+}
+
+/** Students' IDs as barcodes, a homeroom to a page, for those without a card. */
+function Cards({ cards: all }: { cards: Card[] }) {
+  const rooms = [...new Set(all.map((c) => c.homeroom))].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+  if (!all.length) return <p>No students match.</p>;
+  return <>{rooms.map((r) => (
+    <section key={r} className="room"><h1>{r || 'No homeroom'}</h1>
+      <div className="cards">{all.filter((c) => c.homeroom === r).map((c) => <div key={c.id}><b>{c.name}</b><small>{[c.grade && `Grade ${c.grade}`, c.devices && `Has ${c.devices}`].filter(Boolean).join(', ') || '\u00a0'}</small><Bars svg={c.barcode} text={c.id} /><span className="tag">{c.id}</span></div>)}</div>
+    </section>
+  ))}</>;
 }

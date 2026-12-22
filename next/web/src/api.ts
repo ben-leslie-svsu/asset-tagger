@@ -1,6 +1,6 @@
 // What the program sends, and how to ask it for things. The rules are all on its side.
 
-export type Mode = 'HandOut' | 'CheckIn' | 'Tag';
+export type Mode = 'HandOut' | 'CheckIn' | 'Tag' | 'Cart';
 export type Kind = 'info' | 'ok' | 'warn' | 'error' | 'idle';
 
 export interface Row {
@@ -25,13 +25,14 @@ export interface State {
   ask: Question | null;
   lock: { seconds: number; alarms: number } | null;
   options: { bulkSwap: boolean; bulkReturn: boolean; batch: string; tagType: string; tagBuilding: string; serialMustContain: string; loansDue: boolean; workingOn: string };
-  repairs: number; late: number;
+  repairs: number; late: number; backupProblem: string;
+  cart: { id: number; slot: number; counting: boolean } | null;
   undo: string; select: string; keepText: string;
   nextId: string; idsLeft: number; idsLow: boolean; nextFree: { key: string; asset: string } | null;
 }
 
-export interface Everything { session: string; state: State; rows: Row[]; types: string[]; defaultType: string; buildings: string[]; typedGapMs: number; alarmVolume: number }
-export interface Reply { state: State; rows: Row[]; gone: string[] }
+export interface Everything { session: string; state: State; rows: Row[]; types: string[]; defaultType: string; buildings: string[]; typedGapMs: number; alarmVolume: number; reports: ReportInfo[]; grades: string[] }
+export interface Reply { state: State; rows: Row[]; gone: string[]; reload: boolean }
 export interface Person { id: string; name: string; info: string }
 export interface Action { name: string; text: string; main: boolean; more: boolean }
 export interface Repair {
@@ -44,6 +45,16 @@ export interface PersonDetail {
   row: PersonRow; active: boolean; actions: Action[]; repairs: Repair[];
   had: { key: string; asset: string; serial: string; loan: boolean; from: string; fromBy: string; to: string; toBy: string; note: string; reason: string }[];
 }
+export interface CartRow { key: string; id: number; code: string; name: string; building: string; ou: string; slots: number; filled: number; counted: string; countedAs: string }
+export interface CartDetail {
+  cart: CartRow; strays: { asset: string; about: string }[];
+  devices: { slot: number; key: string; asset: string; status: string; who: string; seen: boolean }[];
+}
+export interface Card { id: string; name: string; grade: string; homeroom: string; devices: string; barcode: string }
+export interface ReportInfo { key: string; group: string; title: string; about: string; asks: string }
+export interface ReportTable { title: string; totals: { text: string; value: string }[]; columns: { text: string; kind: string }[]; rows: string[][]; keys: string[] }
+export interface ListFile { error: string; columns: string[]; rows: number; sample: string[][]; guess: Record<string, string>; asks: { name: string; text: string; required: boolean }[] }
+export interface ListPlan { error: string; count: number; text: string; notes: string[]; warn: boolean }
 export interface Detail {
   id: number; row: Row; condition: string; conditionAt: string; flag: string; loaner: boolean; cart: string; label: boolean;
   missing: string; repair: Repair | null;
@@ -58,12 +69,12 @@ export class Unreachable extends Error { constructor(readonly why: 'elsewhere' |
 
 let session = '';
 
-async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function call<T>(method: string, path: string, body?: unknown | Blob): Promise<T> {
   let r: Response;
   try {
     r = await fetch(`/api/${path}`, {
-      method, headers: { 'X-ATS-Session': session || 'new', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      method, headers: { 'X-ATS-Session': session || 'new', ...(body === undefined ? {} : { 'Content-Type': body instanceof Blob ? 'application/octet-stream' : 'application/json' }) },
+      body: body === undefined ? undefined : body instanceof Blob ? body : JSON.stringify(body),
     });
   } catch { throw new Unreachable('off'); }
   if (r.status === 409) throw new Unreachable('elsewhere');
@@ -72,6 +83,8 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 }
 
 export async function open(): Promise<Everything> { const all = await call<Everything>('POST', 'open'); session = all.session; return all; }
+/** All of it again, for the window that has it. */
+export const all = () => call<Everything>('GET', 'all');
 export const ping = () => call<void>('GET', 'ping');
 export const people = (q: string) => call<Person[]>('GET', `people?q=${encodeURIComponent(q)}`);
 export const detail = (id: string) => call<Detail>('GET', `devices/${id}`);
@@ -79,6 +92,14 @@ export const person = (id: string) => call<PersonDetail>('GET', `person/${id}`);
 export const repairs = (finished: boolean) => call<Repair[]>('GET', `repairs?finished=${finished}`);
 export const loaners = () => call<Loaner[]>('GET', 'loaners');
 export const everyone = () => call<PersonRow[]>('GET', 'everyone');
+export const carts = () => call<CartRow[]>('GET', 'carts');
+export const cart = (id: number) => call<CartDetail>('GET', `carts/${id}`);
+export const cartLabels = (id: number) => call<{ code: string; name: string; building: string; slots: number; barcode: string }>('GET', `carts/${id}/labels`);
+export const cards = (grade: string, without: boolean) => call<Card[]>('GET', `cards?grade=${encodeURIComponent(grade)}&without=${without}`);
+export const report = (key: string, from: string, to: string, grade: string) => call<ReportTable>('GET', `report?key=${key}&from=${from}&to=${to}&grade=${encodeURIComponent(grade)}`);
+export const backups = () => call<{ name: string; at: string; mb: number }[]>('GET', 'backups');
+export const readList = (kind: string, file: File) => call<ListFile>('POST', `list/read?kind=${kind}&name=${encodeURIComponent(file.name)}`, file);
+export const planList = (body: { kind: string; values: Record<string, string>; replace: boolean }) => call<ListPlan>('POST', 'list/plan', body);
 export const act = (path: string, body?: unknown) => call<Reply>('POST', path, body);
 
 /** "2026-12-07 8:29 AM" on this PC's clock. */

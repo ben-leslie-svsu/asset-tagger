@@ -1,0 +1,34 @@
+// Starts a fresh ATS on made-up records for each test, and drives it as a person with a scanner would.
+const { before, beforeEach, after, afterEach } = require('node:test');
+const assert = require('node:assert/strict');
+const { spawn } = require('node:child_process');
+const path = require('node:path');
+const { chromium } = require('playwright');
+
+/** Each file has a port of its own, so they can run side by side. */
+module.exports = function desk(offset) {
+  const port = Number(process.env.ATS_TEST_PORT ?? 5290) + offset, at = `http://localhost:${port}/`;
+  const t = { at };
+  let hub, errors;
+  t.startHub = async () => {
+    hub = spawn('dotnet', [path.join(__dirname, '../../src/Ats.Hub/bin/Debug/net10.0/ats.dll'), '--demo', '--no-browser', '--port', String(port)], { stdio: ['ignore', 'pipe', 'inherit'] });
+    await new Promise((ok, no) => { hub.stdout.on('data', (d) => { if (String(d).includes('is running')) ok(); }); hub.on('exit', () => no(new Error('ATS did not start'))); });
+  };
+  t.stopHub = () => new Promise((ok) => { hub.removeAllListeners('exit'); hub.on('exit', ok); hub.kill(); });
+  before(async () => { t.browser = await chromium.launch(); });
+  after(async () => { await t.browser.close(); });
+  beforeEach(async () => {
+    await t.startHub();
+    t.page = await t.browser.newPage({ viewport: { width: 1366, height: 768 } });
+    errors = []; t.page.on('pageerror', (e) => errors.push(e.message));
+    await t.page.goto(at); await t.page.waitForSelector('.banner');
+  });
+  afterEach(async () => { await t.page.close(); await t.stopHub(); assert.deepEqual(errors, []); });
+  t.banner = (text) => t.page.locator('.banner h1', { hasText: text }).waitFor({ timeout: 4000 });
+  t.scan = async (text) => { await t.page.keyboard.type(text); await t.page.keyboard.press('Enter'); };          // as fast as a scanner
+  t.type = async (text) => { await t.page.keyboard.type(text, { delay: 70 }); await t.page.keyboard.press('Enter'); };
+  t.click = (name) => t.page.getByRole('button', { name, exact: true }).click();
+  t.tab = (name) => t.page.getByRole('tab', { name }).click();
+  t.row = (text) => t.page.locator('tbody tr', { hasText: text });
+  return t;
+};

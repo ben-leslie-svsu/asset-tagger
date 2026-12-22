@@ -32,6 +32,9 @@ public sealed partial class Station
         new("assetsystem", "Exports", "For the asset system", "Serial and asset number of each device tagged here. The ones an old list brought in are left out: the asset system has those."),
     ];
 
+    /// <summary>The grades there are, as PeopleRows says them, in order.</summary>
+    public List<string> Grades() => [.. PeopleRows().Where(p => !p.Staff && p.Active && p.Grade != "").Select(p => p.Grade).Distinct().OrderBy(g => int.TryParse(g, out var n) ? n : -1).ThenBy(g => g)];
+
     /// <param name="from">The first day, on this PC's calendar.</param>
     /// <param name="to">The last day, included.</param>
     public ReportTable Report(string key, DateOnly from, DateOnly to, string grade = "")

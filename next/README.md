@@ -71,7 +71,7 @@ Needs the .NET 10 SDK, and Node 22 for the screen (the build runs it).
 dotnet test tests/Ats.Data.Tests
 dotnet test tests/Ats.Core.Tests
 dotnet run --project src/Ats.Hub -- --demo
-node --test tests/screen/screen.test.cjs
+node --test tests/screen/*.test.cjs
 ```
 
 To make the Windows programs, once for `src/Ats.Import` and once for `src/Ats.Hub`:

@@ -15,13 +15,15 @@ public static class Web
     sealed record ModeBody(ScanMode Mode);
     sealed record OptionBody(string Name, string Value);
     sealed record DoBody(string Key, string Action);
+    sealed record PlanBody(string Kind, Dictionary<string, string> Values, bool Replace, string Shown = "");
+    sealed record NameBody(string Name);
     sealed record FillBody(int Id, Dictionary<string, string> Values, string[] Typed);
 
     public static WebApplication Build(Station station, int port, bool demo = false)
     {
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { ContentRootPath = AppContext.BaseDirectory });
         builder.Logging.SetMinimumLevel(LogLevel.Warning);
-        builder.WebHost.ConfigureKestrel(k => { k.Listen(IPAddress.Loopback, port); k.AddServerHeader = false; });
+        builder.WebHost.ConfigureKestrel(k => { k.Listen(IPAddress.Loopback, port); k.AddServerHeader = false; k.Limits.MaxRequestBodySize = 100_000_000; });
         builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
         var app = builder.Build();
         var view = new View(station, new Desk(station), demo);
@@ -62,6 +64,7 @@ public static class Web
             if (!ctx.Request.Headers.ContainsKey(SessionHeader)) return Results.StatusCode(403);
             lock (gate) { session = Guid.NewGuid().ToString("N"); return Results.Json(view.Everything(session)); }
         });
+        app.MapGet("/api/all", () => { lock (gate) return Results.Json(view.Everything(session)); });
         app.MapGet("/api/ping", () => Results.NoContent());
         app.MapGet("/api/people", (string q) => { lock (gate) return Results.Json(station.Suggest(q, 8).Select(p => new { id = p.Key, name = p.Name, info = p.Info })); });
         void Look(string path, Func<long, object> read) => app.MapGet(path, (long id) => { lock (gate) { try { return Results.Json(read(id)); } catch (RefusedException) { return Results.NotFound(); } } });
@@ -70,6 +73,21 @@ public static class Web
         app.MapGet("/api/repairs", (bool? finished) => { lock (gate) return Results.Json(view.Repairs(finished == true)); });
         app.MapGet("/api/loaners", () => { lock (gate) return Results.Json(view.Loaners()); });
         app.MapGet("/api/everyone", () => { lock (gate) return Results.Json(view.Everyone()); });
+        app.MapGet("/api/carts", () => { lock (gate) return Results.Json(view.Carts()); });
+        Look("/api/carts/{id:long}", view.Cart);
+        Look("/api/carts/{id:long}/labels", view.Labels);
+        app.MapGet("/api/cards", (string? grade, bool? without) => { lock (gate) return Results.Json(view.Cards(grade ?? "", without == true)); });
+        app.MapGet("/api/report", (string key, DateOnly from, DateOnly to, string? grade) => { lock (gate) { try { return Results.Json(view.Report(key, from, to, grade ?? "")); } catch (RefusedException) { return Results.NotFound(); } } });
+        app.MapGet("/api/backups", () => { lock (gate) return Results.Json(view.Backups()); });
+
+        // A list to import: read, looked at as often as needed, then brought in. Only the last one read is kept.
+        app.MapPost("/api/list/read", async (HttpContext ctx, string kind, string name) =>
+        {
+            using var ms = new MemoryStream();
+            await ctx.Request.Body.CopyToAsync(ms);
+            lock (gate) return Results.Json(view.ReadList(kind, name, ms.ToArray()));
+        });
+        app.MapPost("/api/list/plan", (PlanBody b) => { lock (gate) return Results.Json(view.Plan(b.Kind, b.Values, b.Replace)); });
 
         void Act<T>(string path, Action<Desk, T> act) => app.MapPost(path, (T body) => { lock (gate) return Results.Json(view.After(d => act(d, body))); });
         Act<ScanBody>("/api/scan", (d, b) => d.Scan(b.Text, b.Typed));
@@ -80,6 +98,9 @@ public static class Web
         Act<FillBody>("/api/fill", (d, b) => d.Fill(b.Id, b.Values, b.Typed));
         app.MapPost("/api/cancel", () => { lock (gate) return Results.Json(view.After(d => d.Cancel())); });
         app.MapPost("/api/undo", () => { lock (gate) return Results.Json(view.After(d => d.UndoLast())); });
+        Act<PlanBody>("/api/list/apply", (d, b) => d.Import(view.PlanFor(b.Kind, b.Values, b.Replace), b.Shown));
+        Act<NameBody>("/api/restore", (d, b) => d.AskRestore(b.Name));
+        app.MapPost("/api/backup", () => { lock (gate) return Results.Json(view.After(d => d.BackUpNow())); });
         Act<OptionBody>("/api/option", (d, b) =>
         {
             switch (b.Name)
@@ -87,6 +108,7 @@ public static class Web
                 case "bulkSwap": d.SetBulkSwap(b.Value == "true"); break;
                 case "bulkReturn": d.SetBulkReturn(b.Value == "true"); break;
                 case "batch": d.SetBatch(b.Value); break;
+                case "slot" when int.TryParse(b.Value, out var n): d.PickSlot(n); break;
                 case "loansDue": d.SetLoansDue(b.Value == "true"); break;
                 case "workingOn": d.SetWorkingOn(b.Value); break;
                 case "tagType": d.SetTagType(b.Value); break;
@@ -94,6 +116,22 @@ public static class Web
                 case "serialMustContain": d.SetSerialMustContain(b.Value); break;
             }
         });
+
+        // Copies: when it starts, every few minutes if something changed, and when it stops.
+        var stopped = false; var every = TimeSpan.FromMinutes(station.Settings.BackupEveryMinutes);
+        void Copy(bool last)
+        {
+            lock (gate)
+            {
+                if (stopped) return;
+                stopped = last;
+                try { station.Backup(); view.BackupProblem = ""; }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException) { view.BackupProblem = e.Message; }
+            }
+        }
+        var timer = new Timer(_ => Copy(false), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        app.Lifetime.ApplicationStarted.Register(() => timer.Change(TimeSpan.Zero, every));
+        app.Lifetime.ApplicationStopping.Register(() => { timer.Dispose(); Copy(true); });
 
         var asm = Assembly.GetExecutingAssembly();
         var files = asm.GetManifestResourceNames().Where(n => n.StartsWith("web/", StringComparison.Ordinal)).ToDictionary(n => n[3..], StringComparer.Ordinal);

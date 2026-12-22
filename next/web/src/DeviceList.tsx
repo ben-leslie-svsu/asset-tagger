@@ -50,7 +50,7 @@ export function DeviceList({ rows, state, defaultType, open, onOpen, focusScan }
     { id: 'who', text: 'Issued to', value: (r) => r.who },
     { id: 'type', text: 'Type', width: '118px', value: (r) => r.type },
     ...(schools ? [{ id: 'building', text: 'School', width: '13%', value: (r: Row) => r.building }] : []),
-    { id: 'tagged', text: 'Tagged', width: '122px', value: (r) => r.tagged, cell: (r) => r.tagged && localTime(r.tagged, true) },
+    { id: 'tagged', text: 'Tagged', width: '122px', value: (r) => r.tagged, plain: (r) => r.tagged && localTime(r.tagged, true), cell: (r) => r.tagged && localTime(r.tagged, true) },
   ], [schools, next, onOpen]);
   const chips = Object.keys(views).filter((v) => counts[v] > 0 || v === 'All devices' || v === view);
   const clear = () => { setFind(''); focusScan(); };
@@ -63,7 +63,7 @@ export function DeviceList({ rows, state, defaultType, open, onOpen, focusScan }
         <p className={state.idsLow ? 'low' : ''}>{state.nextId ? <>Next ID <span className="tag">{state.nextId}</span></> : 'No asset IDs left'}{state.idsLow && state.nextId && `, only ${state.idsLeft} left`}</p>
       </div>
       <Table
-        rows={shown} columns={columns} tint={(r) => `${tint(r)}${r.key === next ? ' next' : ''}`} select={state.select} stamp={state.banner.id} open={open} onOpen={(r) => { if (!free(r)) onOpen(r.key); }}
+        title={view} rows={shown} columns={columns} tint={(r) => `${tint(r)}${r.key === next ? ' next' : ''}`} select={state.select} stamp={state.banner.id} open={open} onOpen={(r) => { if (!free(r)) onOpen(r.key); }}
         focusScan={focusScan} none={<Nothing find={find} where={view} clear={clear} />}
       />
     </>
