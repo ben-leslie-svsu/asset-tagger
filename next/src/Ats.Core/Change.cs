@@ -115,11 +115,18 @@ sealed class Change : IDisposable
         }
         // Google is told about a hand-out or check-in here, after the save (GoogleSend.cs). An office doesn't tell it.
         if (!_st.Office)
-            foreach (var d in _entries.Where(e => e.Device != null && e.Action is "handout.issued" or "handout.returned" or "undo").Select(e => e.Device!.Value).Concat(CheckoutDevices()).Distinct())
-                _cn.Run("INSERT INTO google_send(device_id, asked_at) VALUES(?1, ?2) ON CONFLICT(device_id) WHERE state = 'waiting' DO UPDATE SET asked_at = excluded.asked_at, asks = asks + 1, tried_at = NULL", d, At);
+        {
+            var handled = _entries.Where(e => e.Device != null && e.Action is "handout.issued" or "handout.returned" or "undo").Select(e => e.Device!.Value).Concat(CheckoutDevices()).Distinct().ToList();
+            foreach (var d in handled) Ask("google_send", d);
+            // SolarWinds also hears of a device tagged here: a spare, at its school, handled today.
+            foreach (var d in handled.Concat(_entries.Where(e => e.Device != null && e.Action == "tag.assigned").Select(e => e.Device!.Value)).Distinct()) Ask("solarwinds_send", d);
+        }
         if (_station == null && KeepSteps && _st.Office) _st.ShareAction(Id, At, _entries[_main].Undoes, _main, [.. _entries.Select(e => (e.Action, e.Device, e.Person, e.Note, e.Data))], _steps);
         _tx.Commit();
     }
+
+    void Ask(string table, long device) =>
+        _cn.Run($"INSERT INTO {table}(device_id, asked_at) VALUES(?1, ?2) ON CONFLICT(device_id) WHERE state = 'waiting' DO UPDATE SET asked_at = excluded.asked_at, asks = asks + 1, tried_at = NULL", device, At);
 
     /// <summary>The devices whose hand-out this changed, undone ones too.</summary>
     IEnumerable<long> CheckoutDevices() => _steps.Where(s => s.Table == "checkout").Select(s =>

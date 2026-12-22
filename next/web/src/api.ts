@@ -146,7 +146,7 @@ export const recycles = () => call<{ key: string; list: ListRow; scanned: number
 export const recycle = (id: number) => call<{ list: ListRow; rows: RecycleItem[] }>('GET', `recycles/${id}`);
 export const settings = () => call<Setting[]>('GET', 'settings');
 export interface GoogleSend { id: number; at: string; asset: string; serial: string; state: string; kind: string; plan: string; note: string; tries: number }
-export const googleSends = () => call<{ linked: boolean; unlocked: boolean; rows: GoogleSend[] }>('GET', 'google-sends');
+export const sends = (to: 'Google' | 'SolarWinds') => call<{ linked: boolean; unlocked: boolean; rows: GoogleSend[] }>('GET', `sends/${to}`);
 export interface LabelPrinters { ok: boolean; printers?: { name: string; online: boolean }[]; error?: string }
 export const labelPrinters = () => call<LabelPrinters>('GET', 'label/printers');
 /** Where to go to sign in, or nowhere: then the banner says why. */

@@ -40,10 +40,10 @@ public static class Web
         var keys = new SheetKeys(station.Folder); var sharing = new Sharing(station, desk, gate, new(keys, google), keys);
         (view.Sharing, view.SheetsAccount) = (sharing, keys.Account);
         desk.SheetsAllowed = () => keys.Permission != ""; desk.SheetId = GoogleSheets.IdFrom;
-        // Hand-outs and check-ins for Google (locked: recorded, not sent). Never with made-up records: they aren't linked.
-        var toGoogle = outside == null ? null : new GoogleSender(station, gate, outside);
-        if (toGoogle != null) app.Lifetime.ApplicationStarted.Register(() => _ = toGoogle.Run(app.Lifetime.ApplicationStopping));
-        object Send(Action<Desk> act) { view.Do(act); sharing.Look(); toGoogle?.Poke(); view.SheetsAccount = keys.Account; return view.After(_ => { }); }
+        // Hand-outs and check-ins for Google and SolarWinds (locked: recorded, not sent). Never with made-up records: they aren't linked.
+        Sender[] senders = outside == null ? [] : [new GoogleSender(station, gate, outside), new SolarWindsSender(station, gate, outside)];
+        foreach (var s in senders) app.Lifetime.ApplicationStarted.Register(() => _ = s.Run(app.Lifetime.ApplicationStopping));
+        object Send(Action<Desk> act) { view.Do(act); sharing.Look(); foreach (var s in senders) s.Poke(); view.SheetsAccount = keys.Account; return view.After(_ => { }); }
 
         app.Use(async (ctx, next) =>
         {
@@ -133,12 +133,13 @@ public static class Web
                 catch (RefusedException) { return null; }
             }
         }
-        app.MapGet("/api/google-sends", () =>
+        app.MapGet("/api/sends/{to}", (Outward to) =>
         {
             lock (gate) return Results.Json(new
             {
-                linked = outside?.GoogleLinked == true, unlocked = outside?.Writes.Unlocked == true,
-                rows = station.GoogleSends().Select(g => new { id = g.Id, at = g.AskedAt, asset = g.Asset, serial = g.Serial, state = g.State, kind = g.Kind, plan = g.Plan, note = g.Note, tries = g.Tries }),
+                linked = to == Outward.Google ? outside?.GoogleLinked == true : outside?.SolarWindsLinked == true,
+                unlocked = to == Outward.Google ? outside?.Writes.Unlocked == true : outside?.SolarWindsWrites.Unlocked == true,
+                rows = station.Sends(to).Select(g => new { id = g.Id, at = g.AskedAt, asset = g.Asset, serial = g.Serial, state = g.State, kind = g.Kind, plan = g.Plan, note = g.Note, tries = g.Tries }),
             });
         });
         app.MapGet("/api/outside", () => Results.Json(outside?.Status ?? new { linked = false }));

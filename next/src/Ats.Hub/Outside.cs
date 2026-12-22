@@ -150,15 +150,18 @@ public sealed class Outside
     readonly StationSignIns.GoogleKey? _google;
     readonly StationSignIns.JamfKey? _jamf;
     readonly StationSignIns.SolarWindsKey? _sw;
-    readonly HttpClient _http, _write;
+    readonly HttpClient _http, _write, _swWrite;
     public ReadOnlyGate Gate { get; }
     /// <summary>The separate lock for the one change to Google there is (GoogleSend.cs).</summary>
     public GoogleWriteGate Writes { get; }
     public bool GoogleLinked => _google != null;
+    /// <summary>The same for SolarWinds: status, site and Service Date only.</summary>
+    public SolarWindsWriteGate SolarWindsWrites { get; }
+    public bool SolarWindsLinked => _sw != null;
     (string Token, DateTimeOffset Until)? _googleAccess, _jamfAccess;
     readonly SemaphoreSlim _one = new(1, 1);
 
-    internal Outside(StationSignIns keys, HttpMessageHandler? inner = null, bool sendToGoogle = false)
+    internal Outside(StationSignIns keys, HttpMessageHandler? inner = null, bool sendToGoogle = false, bool sendToSolarWinds = false)
     {
         _keys = keys;
         if (keys.Found) (_google, _jamf, _sw) = (keys.Google(), keys.Jamf(), keys.SolarWinds());
@@ -170,6 +173,8 @@ public sealed class Outside
         _http = new HttpClient(Gate) { Timeout = TimeSpan.FromSeconds(20) };
         Writes = new GoogleWriteGate(sendToGoogle && _google != null, inner);
         _write = new HttpClient(Writes) { Timeout = TimeSpan.FromSeconds(20) };
+        SolarWindsWrites = new SolarWindsWriteGate(sendToSolarWinds && _sw != null, _sw?.Api.Host ?? "", inner);
+        _swWrite = new HttpClient(SolarWindsWrites) { Timeout = TimeSpan.FromSeconds(20) };
     }
 
     /// <summary>Which are linked, for the screen.</summary>
@@ -282,14 +287,14 @@ public sealed class Outside
         finally { _one.Release(); }
     }
 
-    /// <summary>Sets a Chromebook's asset ID and user, through the write lock. Locked, it throws GoogleLockedException and nothing leaves.</summary>
+    /// <summary>Sets a Chromebook's asset ID and user, through the write lock. Locked, it throws SendLockedException and nothing leaves.</summary>
     public async Task PatchChromebook(string id, Dictionary<string, string> fields)
     {
         await _one.WaitAsync();
         try
         {
             // Locked, not even a token is asked for.
-            if (!Writes.Unlocked) throw new GoogleLockedException("Sending to Google is locked in this version: nothing was sent.");
+            if (!Writes.Unlocked) throw new SendLockedException("Sending to Google is locked in this version: nothing was sent.");
             var token = await GoogleToken();
             using var q = new HttpRequestMessage(HttpMethod.Patch, $"{ChromeOs}/{Uri.EscapeDataString(id)}?projection=BASIC") { Content = new StringContent(JsonSerializer.Serialize(fields), System.Text.Encoding.UTF8, "application/json") };
             q.Headers.Authorization = new("Bearer", token);
@@ -324,10 +329,57 @@ public sealed class Outside
         return new("Jamf", "not found", $"No iPad or Mac with serial {d.Serial} in Jamf.", []);
     }
 
+    void SignSolarWinds(HttpRequestMessage q) { q.Headers.Add("X-Samanage-Authorization", $"Bearer {_sw!.Token}"); q.Headers.Accept.Clear(); q.Headers.Accept.ParseAdd("application/vnd.samanage.v2.1+json"); }
+
+    public sealed record SolarWindsAsset(string Id, string Status, string Site, string ServiceDate);
+    static SolarWindsAsset Asset(JsonElement a) => new(S(a, "id"), S(a, "status", "name"), S(a, "site", "name"),
+        a.TryGetProperty("custom_fields_values", out var c) && c.ValueKind == JsonValueKind.Array ? c.EnumerateArray().Where(x => S(x, "name") == SolarWindsPlan.ServiceDate).Select(x => S(x, "value")).FirstOrDefault() ?? "" : "");
+
+    /// <summary>The assets SolarWinds has with this serial, else with this asset ID (as the current ATS finds them). Read-only.</summary>
+    public async Task<List<SolarWindsAsset>> FindAssets(string serial, string asset)
+    {
+        await _one.WaitAsync();
+        try
+        {
+            var root = _sw!.Api.GetLeftPart(UriPartial.Authority);
+            foreach (var (by, value) in new[] { ("serial_number", serial), ("asset_id", asset) }.Where(x => x.Item2 != ""))
+            {
+                using var doc = await Get($"{root}/other_assets.json?{by}={Uri.EscapeDataString(value)}", SignSolarWinds);
+                var hits = doc?.RootElement is { ValueKind: JsonValueKind.Array } list ? list.EnumerateArray().Where(x => S(x, by).Trim().Equals(value, StringComparison.OrdinalIgnoreCase)).Select(Asset).ToList() : [];
+                if (hits.Count > 0) return hits;
+            }
+            return [];
+        }
+        finally { _one.Release(); }
+    }
+
+    /// <summary>Sets an asset's status, site and Service Date, through the write lock; SolarWinds sends the asset back. Locked, it throws and nothing leaves.</summary>
+    public async Task<SolarWindsAsset> PutAsset(string id, IReadOnlyList<PlanField> plan)
+    {
+        await _one.WaitAsync();
+        try
+        {
+            if (!SolarWindsWrites.Unlocked) throw new SendLockedException("Sending to SolarWinds is locked in this version: nothing was sent.");
+            var o = new Dictionary<string, object>();
+            foreach (var f in plan)
+                if (f.Name == SolarWindsPlan.ServiceDate) o["custom_fields_values"] = new { custom_fields_value = new[] { new { name = SolarWindsPlan.ServiceDate, value = f.Now } } };
+                else o[f.Name] = new { name = f.Now };
+            using var q = new HttpRequestMessage(HttpMethod.Put, $"{_sw!.Api.GetLeftPart(UriPartial.Authority)}/other_assets/{Uri.EscapeDataString(id)}.json")
+                { Content = new StringContent(JsonSerializer.Serialize(new { other_asset = o }), System.Text.Encoding.UTF8, "application/json") };
+            SignSolarWinds(q);
+            using var r = await _swWrite.SendAsync(q);
+            if (r.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) throw new OutsideException($"SolarWinds refused the change ({(int)r.StatusCode}). Check the station's SolarWinds sign-in.");
+            if (!r.IsSuccessStatusCode) throw new OutsideException($"SolarWinds answered {(int)r.StatusCode} {r.ReasonPhrase}.");
+            using var doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync());
+            return Asset(doc.RootElement);
+        }
+        finally { _one.Release(); }
+    }
+
     async Task<Answer> SolarWinds(Ours d)
     {
         var k = _sw!;
-        void Sign(HttpRequestMessage q) { q.Headers.Add("X-Samanage-Authorization", $"Bearer {k.Token}"); q.Headers.Accept.Clear(); q.Headers.Accept.ParseAdd("application/vnd.samanage.v2.1+json"); }
+        void Sign(HttpRequestMessage q) => SignSolarWinds(q);
         var root = k.Api.GetLeftPart(UriPartial.Authority);
         JsonElement? hit = null;
         foreach (var (by, value) in new[] { ("serial_number", d.Serial), ("asset_id", d.Asset) }.Where(x => x.Item2 != ""))

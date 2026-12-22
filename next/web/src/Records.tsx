@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { backups, googleSends, localTime, planList, problem, readList, type ListFile, type ListPlan } from './api';
+import { backups, localTime, sends, planList, problem, readList, type ListFile, type ListPlan } from './api';
 import type { Send } from './App';
 import { useLatest } from './Lists';
 
@@ -35,33 +35,38 @@ export function Records({ stamp, problem, types, send }: { stamp: number; proble
         {copies && copies.length === 0 && <p>There are none yet.</p>}
         <ul>{(copies ?? []).map((b) => <li key={b.name}><span>{b.at}</span><small>{b.mb} MB</small><button onClick={() => void send('restore', { name: b.name })}>Put back...</button></li>)}</ul>
       </section>
-      <ToGoogle stamp={stamp} />
+      <Outward to="Google" stamp={stamp} />
+      <Outward to="SolarWinds" stamp={stamp} />
     </div>
   );
 }
 
-const states: Record<string, string> = { waiting: 'Waiting', locked: 'Would send (locked)', sent: 'Sent', matched: 'Google already matched', skipped: 'Not for Google' };
+const states: Record<string, string> = { waiting: 'Waiting', locked: 'Would send (locked)', sent: 'Sent', matched: 'Already matched', skipped: 'Not sent' };
+const about = {
+  Google: "Each hand-out sets the Chromebook's asset ID and user (the student ID) in Google; each check-in clears the user.",
+  SolarWinds: "Each time a device is tagged, handed out or checked in, its asset in SolarWinds gets the status (Operational, Spare...), its school as the site, and today as the Service Date. Never anything about a student.",
+};
 
-/** What each hand-out and check-in tells Google: while sending is locked, what it would have sent. */
-function ToGoogle({ stamp }: { stamp: number }) {
+/** What an outside system is told about each device: while sending is locked, what it would have been. */
+function Outward({ to, stamp }: { to: 'Google' | 'SolarWinds'; stamp: number }) {
   const [tick, setTick] = useState(0);
   useEffect(() => { const t = setInterval(() => setTick((n) => n + 1), 10000); return () => clearInterval(t); }, []);
-  const all = useLatest(googleSends, [stamp, tick]);
+  const all = useLatest(() => sends(to), [stamp, tick, to]);
   if (!all) return null;
   return (
-    <section aria-label="Updates to Google">
-      <h2>Updates to Google</h2>
+    <section aria-label={`Updates to ${to}`}>
+      <h2>Updates to {to}</h2>
       <p>
-        Each hand-out sets the Chromebook's asset ID and user (the student ID) in Google; each check-in clears the user. Only what differs is sent.{' '}
-        {all.unlocked ? 'Sending is on.' : 'Sending is locked in this version: nothing is sent, and this list shows what would have been. The current ATS still updates Google.'}
-        {!all.linked && ' This computer isn\'t signed in to Google (the station\'s sign-in), so nothing is looked up yet.'}
+        {about[to]} Only what differs is sent.{' '}
+        {all.unlocked ? 'Sending is on.' : `Sending is locked in this version: nothing is sent, and this list shows what would have been. The current ATS still updates ${to}.`}
+        {!all.linked && ` This computer isn't signed in to ${to} (the station's sign-in), so nothing is looked up yet.`}
       </p>
-      {all.rows.length === 0 ? <p>Nothing yet. Hand out or check in a Chromebook.</p> : (
-        <table className="google-sends">
+      {all.rows.length === 0 ? <p>Nothing yet.</p> : (
+        <table className="sends">
           <thead><tr><th>When</th><th>Asset ID</th><th>Serial</th><th>For</th><th>What</th><th>State</th></tr></thead>
           <tbody>{all.rows.map((g) => (
             <tr key={g.id}>
-              <td>{localTime(g.at)}</td><td>{g.asset}</td><td>{g.serial}</td><td>{g.kind === 'HandOut' ? 'Hand-out' : g.kind === 'CheckIn' ? 'Check-in' : ''}</td>
+              <td>{localTime(g.at)}</td><td>{g.asset}</td><td>{g.serial}</td><td>{g.kind === 'HandOut' ? 'Hand-out' : g.kind === 'CheckIn' ? 'Check-in' : g.kind}</td>
               <td>{g.plan.split('\n').filter(Boolean).map((l) => <div key={l}>{l}</div>)}</td>
               <td>{states[g.state] ?? g.state}{g.note && <small> {g.note}</small>}</td>
             </tr>))}
