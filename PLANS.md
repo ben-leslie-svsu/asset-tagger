@@ -227,6 +227,17 @@ techs seeing and picking devices that aren't in their building.
 - Student data rule: the preferred name stays in ATS and the district
   Google Sheet only.
 
+## New version: screen tidy-up list (started 2026-12-22, nothing built yet)
+
+Small changes to the new version's screens, gathered here and built together later.
+- [ ] **Device list filters in one button.** The row of filter chips (All devices,
+      Assigned, Available, Loaner, Not collected, In repair, Check import, On old
+      list, Decommissioned, Asset IDs left) takes a whole line. Make it one Filter
+      button next to the search box, with those as choices in a drop-down, each
+      with its count. The button shows the filter that is on. Keep "Next ID …,
+      only N left" where it is. Check whether the other lists (People, Repairs,
+      Loaners) have chip rows that should change the same way.
+
 ## New version: admin log (idea, 2026-12-22)
 
 The device and person windows now show only what a tech needs. If the full detail is
