@@ -267,6 +267,10 @@ Small changes to the new version's screens, gathered here and built together lat
       SolarWinds status alone for a broken device too). Consider one area, with the danger
       area above, for every choice that changes a device's status in ATS, Workspace and
       SolarWinds: Broken, Decommission, Lost or stolen, and what each would send.
+- [ ] **A person's Devices list shows two, then See more.** (2026-12-22) In the person
+      window, list the first two devices (the current one first), then a **See more**
+      button that shows the rest, with a count ("See 3 more"). It goes back to two when
+      the window opens again.
 
 ## New version: admin log (idea, 2026-12-22)
 
