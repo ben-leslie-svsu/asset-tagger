@@ -261,6 +261,12 @@ Small changes to the new version's screens, gathered here and built together lat
       - To settle when building: a device a tech finds broken without the front office
         (does Log maintenance put it in repair, or only note the work?); repairs already
         open from the tech side; where the loaner and the Repairs list fit.
+- [ ] **Review later: Broken goes with the status changes.** (2026-12-22) Today Broken only
+      marks the device in ATS: it stays in the list but can't be handed out until it's put
+      back in service. It sends nothing to Google or SolarWinds (the current ATS leaves the
+      SolarWinds status alone for a broken device too). Consider one area, with the danger
+      area above, for every choice that changes a device's status in ATS, Workspace and
+      SolarWinds: Broken, Decommission, Lost or stolen, and what each would send.
 
 ## New version: admin log (idea, 2026-12-22)
 
