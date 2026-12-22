@@ -227,6 +227,19 @@ techs seeing and picking devices that aren't in their building.
 - Student data rule: the preferred name stays in ATS and the district
   Google Sheet only.
 
+## New version: device pop-out (requested 2026-12-22, not started)
+
+The device panel on the right is too narrow to see much at once.
+- [ ] Opening a device shows a large window in the middle of the screen, over the
+      list, like today's Manage → Device tab. ATS's record is on the left. Google,
+      Jamf and SolarWinds are on the right, looked up as it opens (read-only).
+      Differences are marked.
+- [ ] Quick action buttons go below both: check in, send for repair, make a loaner,
+      lost or stolen, log maintenance, and the rest.
+- [ ] History and maintenance show in full. Close it with Esc or Close, and a scan
+      goes on to the next device.
+- [ ] Decide whether a person opens the same way.
+
 ## Enrollment stick (Pico)
 - [ ] After the Wi-Fi step (the SSID entry and whatever that window needs),
       once the Chromebook is connected: wait 10 seconds, then press Tab and
