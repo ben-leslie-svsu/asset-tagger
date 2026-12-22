@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import type { FormField, Question } from './api';
 import type { Send } from './App';
 import { useTyping } from './typing';
@@ -8,11 +8,18 @@ const scanLength = 6;
 /**
  * Several things to fill in at once. Only a scan box takes a barcode: scanned anywhere else, the barcode is taken out
  * again and its Enter does nothing, so a scan never presses a button here.
+ *
+ * Where every box is for a scan, one after another, a scan that got lost would put each one after it in the wrong box,
+ * and save a label with another device's serial. So it stops until somebody clicks. `lost` outlives the form: one can
+ * get lost while an answer is on its way, and the next form has to know.
  */
-export function FormBody({ ask, gapMs, cuts, send }: { ask: Question; gapMs: number; cuts: number; send: Send }) {
+export function FormBody({ ask, gapMs, cuts, lost, send }: { ask: Question; gapMs: number; cuts: number; lost: RefObject<boolean>; send: Send }) {
   const fields = ask.fields!;
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(fields.map((f) => [f.name, f.value])));
   const [ignored, setIgnored] = useState(false);
+  const inTurn = fields.length > 1 && fields.every((f) => f.kind === 'scan');
+  const [missed, setMissed] = useState(inTurn && lost.current);
+  const busy = useRef(false);
   const typed = useRef(new Set<string>());
   const typing = useTyping(gapMs);
   const box = useRef<HTMLDivElement>(null);
@@ -21,16 +28,24 @@ export function FormBody({ ask, gapMs, cuts, send }: { ask: Question; gapMs: num
 
   // The first empty box to write in, or the dialog itself: never a button.
   useEffect(() => {
+    if (missed) { box.current?.focus(); return; }
     const first = fields.find((f) => (f.kind === 'text' || f.kind === 'digits' || f.kind === 'scan' || f.kind === 'lines') && !f.value && (f.required || fields.length === 1));
     (first ? box.current?.querySelector<HTMLElement>(`[name="${first.name}"]`) : box.current)?.focus();
-  }, []);
+  }, [missed]);
+  useEffect(() => { if (lost.current && inTurn) setMissed(true); lost.current = false; }, [ask]);
   const before = useRef(cuts);
-  useEffect(() => { if (ask.ignored > 0 || cuts > before.current) setIgnored(true); }, [ask.ignored, cuts]);
+  useEffect(() => { if (ask.ignored > 0 || cuts > before.current) { before.current = cuts; setIgnored(true); if (inTurn) setMissed(true); } }, [ask.ignored, cuts]);
+  const again = () => { setValues(Object.fromEntries(fields.map((f) => [f.name, '']))); typed.current.clear(); typing.reset(); setIgnored(false); setMissed(false); };
 
-  const submit = () => { if (!missing) void send('fill', { id: ask.id, values, typed: [...typed.current] }); };
+  const submit = () => {
+    if (missing || missed || busy.current) return;
+    busy.current = true;
+    void send('fill', { id: ask.id, values, typed: [...typed.current] }).then(() => { busy.current = false; });
+  };
 
   const keys = (e: KeyboardEvent) => {
     if (e.key === 'Escape') { e.preventDefault(); void send('answer', { id: ask.id, value: null }); return; }
+    if (inTurn && (missed || busy.current)) { e.preventDefault(); if (busy.current && (e.key.length === 1 || e.key === 'Enter')) lost.current = true; return; }
     if (e.key === 'Tab') {
       // Round and round inside the form.
       const all = [...box.current!.querySelectorAll<HTMLElement>('input, textarea, button:not(:disabled)')];
@@ -63,19 +78,20 @@ export function FormBody({ ask, gapMs, cuts, send }: { ask: Question; gapMs: num
       <div className="dialog form" role="dialog" aria-modal="true" aria-labelledby="ask-title" aria-describedby="ask-text" tabIndex={-1} ref={box} onKeyDownCapture={keys}>
         <h2 id="ask-title">{ask.title}</h2>
         <p id="ask-text">{ask.text}</p>
-        {fields.map((f) => <Entry key={f.name} field={f} values={values} set={set} fresh={() => typing.reset()} left={() => { if (typing.typed()) typed.current.add(f.name); typing.reset(); }} />)}
-        {ask.error && <p className="refused" role="alert">{ask.error}</p>}
+        {fields.map((f) => <Entry key={f.name} field={f} values={values} set={set} off={missed} fresh={() => typing.reset()} left={() => { if (typing.typed()) typed.current.add(f.name); typing.reset(); }} />)}
+        {missed && <p className="refused" role="alert">A scan was missed. Start again with the label of the device in your hand.</p>}
+        {ask.error && !missed && <p className="refused" role="alert">{ask.error}</p>}
         <div className="answers">
-          <p className={ignored ? 'ignored' : ''}>{ignored ? 'A scan was ignored. Finish this first, then scan again.' : ''}</p>
+          <p className={ignored ? 'ignored' : ''}>{ignored && !missed ? 'A scan was ignored. Finish this first, then scan again.' : ''}</p>
           <button onClick={() => void send('answer', { id: ask.id, value: null })}>{ask.no}</button>
-          <button className="main" disabled={missing} onClick={submit}>{ask.yes}</button>
+          {missed ? <button className="main" onClick={again}>Start again</button> : <button className="main" disabled={missing} onClick={submit}>{ask.yes}</button>}
         </div>
       </div>
     </div>
   );
 }
 
-function Entry({ field: f, values, set, fresh, left }: { field: FormField; values: Record<string, string>; set: (name: string, value: string) => void; fresh: () => void; left: () => void }) {
+function Entry({ field: f, values, set, off, fresh, left }: { off: boolean; field: FormField; values: Record<string, string>; set: (name: string, value: string) => void; fresh: () => void; left: () => void }) {
   const value = values[f.name];
   const options = f.options.filter((o) => { const [name, is] = o.when.split('='); return !o.when || values[name] === is; });
   if (f.kind === 'check') return <label className="tick"><input type="checkbox" name={f.name} checked={value === 'true'} onChange={(e) => set(f.name, String(e.target.checked))} />{f.label}</label>;
@@ -100,7 +116,7 @@ function Entry({ field: f, values, set, fresh, left }: { field: FormField; value
     <div className="entrybox">
       <label className="field">{f.label}
         <input
-          name={f.name} value={value} type={f.kind === 'when' ? 'datetime-local' : 'text'} className={f.kind === 'scan' ? 'tag' : ''} inputMode={f.kind === 'digits' ? 'numeric' : undefined}
+          name={f.name} value={value} disabled={off} type={f.kind === 'when' ? 'datetime-local' : 'text'} className={f.kind === 'scan' ? 'tag' : ''} inputMode={f.kind === 'digits' ? 'numeric' : undefined}
           autoComplete="off" spellCheck={f.kind === 'text'} maxLength={f.kind === 'when' ? undefined : f.kind === 'digits' ? 14 : 300} onFocus={fresh} onBlur={f.kind === 'scan' ? left : fresh} onChange={(e) => set(f.name, e.target.value)}
         />
       </label>

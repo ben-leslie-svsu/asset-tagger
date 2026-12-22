@@ -51,12 +51,16 @@ test('one device by hand, and several with only the scanner', async () => {
   await click('Done'); await tab('Devices'); await chip('All devices').click(); await page.getByPlaceholder(/Find/).first().fill('OLDSER'); for (const n of ['OLDSER077', 'OLDSER078', 'OLDSER079']) await row(n).waitFor(); assert.equal(await page.locator('tbody tr').count(), 3);
 });
 
-test('a scan that a form cuts in two is thrown away whole', async () => {
-  await tab('Records'); await click('Existing devices');
-  // The form is slow to open, so it opens in the middle of the scan.
-  await page.route('**/api/do', async (r) => { await new Promise((ok) => setTimeout(ok, 120)); await r.continue(); });
-  await click('Add several by scanning...'); await page.keyboard.type('OLD-12345678901234567890123456789012345678', { delay: 12 }); await page.keyboard.press('Enter');
-  await dialog().getByText('A scan was ignored').waitFor(); assert.equal(await dialog().locator('[name=asset]').inputValue(), '');
-  await page.waitForTimeout(150); await scan('OLD-81'); await scan('OLDSER081'); await dialog().getByText(/OLD-81 is added: 1 so far/).waitFor();
-  await click('Done'); await dialog().waitFor({ state: 'detached' }); assert.equal(await page.locator('#scan').inputValue(), ''); await scan('OLD-81'); await banner('SCAN THE STUDENT FIRST');
+test('a lost scan stops the scanning, so no label is saved with the wrong serial', async () => {
+  await tab('Records'); await click('Existing devices'); const slow = (path) => page.route(path, async (r) => { await new Promise((ok) => setTimeout(ok, 150)); await r.continue(); });
+  const stopped = async () => { await dialog().getByText(/A scan was missed/).waitFor(); await scan('OLDSER099'); assert.ok(await dialog().getByRole('button', { name: 'Start again' }).isVisible()); assert.deepEqual(await dialog().locator('input').evaluateAll((all) => all.map((e) => e.value)), ['', '']); };
+  // The form opens in the middle of a scan.
+  await slow('**/api/do'); await click('Add several by scanning...'); await page.keyboard.type('OLD-12345678901234567890123456789012345678', { delay: 12 }); await page.keyboard.press('Enter'); await stopped();
+  await click('Start again'); await scan('OLD-81'); await scan('OLDSER081'); await dialog().getByText(/OLD-81 is added: 1 so far/).waitFor();
+  // The next label is scanned before the one before it is saved.
+  await slow('**/api/fill'); await scan('OLD-82'); await page.keyboard.type('OLDSER082'); await page.keyboard.press('Enter'); await page.keyboard.type('OLD-83'); await page.keyboard.press('Enter');
+  await dialog().getByText(/OLD-82 is added: 2 so far/).waitFor(); await stopped(); await click('Start again'); await scan('OLD-83'); await scan('OLDSER083'); await dialog().getByText(/OLD-83 is added: 3 so far/).waitFor();
+  // The scan before the form is open at all goes nowhere either.
+  await click('Done'); await dialog().waitFor({ state: 'detached' }); assert.equal(await page.locator('#scan').inputValue(), ''); await click('Add several by scanning...'); await scan('OLD-84'); await stopped(); await click('Done'); await dialog().waitFor({ state: 'detached' });
+  await tab('Devices'); await chip('All devices').click(); await page.getByPlaceholder(/Find/).first().fill('OLDSER08'); await row('OLDSER083').waitFor(); for (const n of [1, 2, 3]) assert.match(await row(`OLD-8${n}`).innerText(), new RegExp(`OLDSER08${n}`)); assert.equal(await page.locator('tbody tr').count(), 3);
 });

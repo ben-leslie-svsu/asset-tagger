@@ -43,6 +43,7 @@ export function App() {
   const scanBox = useRef<HTMLInputElement>(null);
   const queue = useRef<Promise<void>>(Promise.resolve());
 
+  const lost = useRef(false);
   const cuts = useCutScans(all?.typedGapMs ?? 0, state?.ask?.id ?? 0);
 
   const show = useCallback((e: Everything) => { setAll(e); setState(e.state); setRows(new Map(e.rows.map((r) => [r.key, r]))); setAway(null); }, []);
@@ -76,6 +77,7 @@ export function App() {
     return () => clearInterval(t);
   }, [away, all]);
 
+  useEffect(() => { if (!state?.ask) lost.current = false; }, [state?.ask]);
   const asking = !!state?.ask, blocked = asking || !!away || !!sheet;
   const focusScan = useCallback(() => scanBox.current?.focus({ preventScroll: true }), []);
   useEffect(() => { if (!blocked) focusScan(); }, [blocked, state?.banner.id, focusScan]);
@@ -155,7 +157,7 @@ export function App() {
         {shownPanel?.[0] === 'p' && <PersonPanel id={shownPanel} stamp={state.banner.id} locked={!!state.lock} send={send} onOpen={openPanel} onClose={closePanel} />}
         {shownPanel?.[0] === 'o' && <OldPanel row={rows.get(shownPanel)!} locked={!!state.lock} send={send} onClose={closePanel} />}
       </main>
-      {state.ask && !away && <Ask key={state.ask.id} ask={state.ask} gapMs={all.typedGapMs} cuts={cuts} send={send} />}
+      {state.ask && !away && <Ask key={state.ask.id} ask={state.ask} gapMs={all.typedGapMs} cuts={cuts} lost={lost} send={send} />}
       {sheet && <Sheet close={() => setSheet(null)}>{sheet}</Sheet>}
       {away && <Away why={away} retry={start} />}
     </div>

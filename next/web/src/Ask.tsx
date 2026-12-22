@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { Question } from './api';
 import type { Send } from './App';
 import { FormBody } from './Form';
@@ -8,7 +8,7 @@ import { useTyping } from './typing';
  * A question that has to be answered first. A Yes or No is only ever clicked: a scanner types and presses Enter,
  * and must never be able to take a device off a student. A scan while this is open is thrown away, and says so.
  */
-export function Ask(props: { ask: Question; gapMs: number; cuts: number; send: Send }) { return props.ask.kind === 'form' ? <FormBody {...props} /> : <Simple {...props} />; }
+export function Ask(props: { ask: Question; gapMs: number; cuts: number; lost: RefObject<boolean>; send: Send }) { return props.ask.kind === 'form' ? <FormBody {...props} /> : <Simple {...props} />; }
 
 function Simple({ ask, gapMs, cuts, send }: { ask: Question; gapMs: number; cuts: number; send: Send }) {
   const [text, setText] = useState('');

@@ -17,7 +17,7 @@ test('a new cart: add it, fill it, count it, print its labels', async () => {
   await scan('DEMO1007'); await banner('SLOT 1: DEMO1007');
   await page.locator('.slot.empty', { hasText: '3' }).click(); await page.getByText('Scan the device for slot 3', { exact: true }).waitFor();
   await scan('DEMO1008'); await banner('SLOT 3: DEMO1008');
-  assert.match(await page.locator('.slotgrid').innerText(), /1\s+DEMO1007[\s\S]*3\s+DEMO1008/);
+  await page.locator('.slotgrid').getByText('DEMO1008').waitFor(); assert.match(await page.locator('.slotgrid').innerText(), /1\s+DEMO1007[\s\S]*3\s+DEMO1008/);
 
   await click('Count'); await banner('COUNTING T1'); await scan('DEMO1007'); await banner('SLOT 1: DEMO1007'); assert.equal(await page.locator('.slot.seen').count(), 1); assert.equal(await page.locator('.slot.unseen').count(), 1);
   await scan('DEMO1001'); await page.locator('.strays').getByText('DEMO1001').waitFor();
