@@ -119,7 +119,7 @@ export const clashes = () => call<Clash[]>('GET', 'clashes');
 export const people = (q: string) => call<Person[]>('GET', `people?q=${encodeURIComponent(q)}`);
 export const detail = (id: string) => call<Detail>('GET', `devices/${id}`);
 /** What Google, Jamf and SolarWinds say about a device: read-only, with the station's sign-ins (Outside.cs). */
-export type OutsideAnswer = { system: string; state: 'found' | 'not found' | 'not linked' | 'error' | 'stopped'; note: string; fields: { name: string; theirs: string; ours: string }[] };
+export type OutsideAnswer = { system: string; state: 'found' | 'not found' | 'not linked' | 'error' | 'stopped'; note: string; fields: { name: string; theirs: string; ours: string }[]; recent?: string[] | null };
 export const outside = (id: number) => call<{ answers: OutsideAnswer[]; stopped: number }>('GET', `outside/${id}`);
 let linked: Promise<boolean> | null = null;
 /** Whether ATS was started with the station's sign-ins: never with made-up records. Asked once. */

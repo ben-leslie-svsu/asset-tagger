@@ -107,6 +107,24 @@ public sealed class OutsideTests : IDisposable
     }
 
     [Fact]
+    public async Task Google_shows_who_signed_in_lately_newest_first()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        Save("client_secret_test.apps.json", """{"installed":{"client_id":"id.example.test","client_secret":"made-up","token_uri":"https://oauth2.googleapis.com/token"}}""");
+        Save("google-signin.dat", $$"""{"Email":"tech@example.test","Token":"{{StationSignIns.Close("refresh")}}"}""");
+        var w = new Wire
+        {
+            Answer = q => q.RequestUri!.Host == "oauth2.googleapis.com"
+                ? new(HttpStatusCode.OK) { Content = new StringContent("""{"access_token":"a","expires_in":600}""") }
+                : new(HttpStatusCode.OK) { Content = new StringContent("""{"chromeosdevices":[{"serialNumber":"SN1","annotatedAssetId":"31001","recentUsers":[{"type":"USER_TYPE_MANAGED","email":"newest@example.test"},{"type":"USER_TYPE_UNMANAGED"},{"type":"USER_TYPE_MANAGED","email":"older@example.test"}]}]}""") },
+        };
+        var google = (await new Outside(new StationSignIns(_dir), w).Look(new("SN1", "31001", "Chromebook", "", ""))).Single(a => a.System == "Google");
+        Assert.Equal("found", google.State);
+        Assert.Equal(["newest@example.test", "Someone outside the school (not a managed account)", "older@example.test"], google.Recent);
+        Assert.All(w.Sent, x => Assert.True(x.StartsWith("GET https://admin.googleapis.com/") || x == "POST https://oauth2.googleapis.com/token", x));
+    }
+
+    [Fact]
     public async Task Without_sign_ins_it_says_not_linked_and_sends_nothing()
     {
         var w = new Wire();

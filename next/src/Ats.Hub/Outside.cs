@@ -141,7 +141,8 @@ public sealed class StationSignIns(string folder)
 public sealed class Outside
 {
     public sealed record Field(string Name, string Theirs, string Ours);
-    public sealed record Answer(string System, string State, string Note, List<Field> Fields);
+    /// <summary>Recent: who signed in to it lately, newest first (Google only). Shown, never kept.</summary>
+    public sealed record Answer(string System, string State, string Note, List<Field> Fields, List<string>? Recent = null);
     /// <summary>What ATS has about the device, to set beside theirs.</summary>
     public sealed record Ours(string Serial, string Asset, string Type, string Holder, string School);
 
@@ -246,8 +247,13 @@ public sealed class Outside
         return new("Google", "found", $"Signed in as {k.Account}.", [
             F("Asset ID", S(g, "annotatedAssetId"), d.Asset), F("User", S(g, "annotatedUser"), d.Holder), F("Location", S(g, "annotatedLocation"), d.School),
             F("OU", S(g, "orgUnitPath")), F("Status", S(g, "status")), F("Model", S(g, "model")), F("Last sync", S(g, "lastSync")),
-        ]);
+        ], Recent(g));
     }
+
+    /// <summary>Google keeps the last few sign-ins, newest first. One without an email is from outside the school.</summary>
+    static List<string> Recent(JsonElement g) => g.TryGetProperty("recentUsers", out var r) && r.ValueKind == JsonValueKind.Array
+        ? [.. r.EnumerateArray().Select(u => S(u, "email") is { Length: > 0 } e ? e : "Someone outside the school (not a managed account)")]
+        : [];
 
     async Task<Answer> Jamf(Ours d, string type)
     {

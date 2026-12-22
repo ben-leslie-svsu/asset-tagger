@@ -112,6 +112,9 @@ function Outside({ id }: { id: number }) {
           {a.fields.length > 0 && <dl>{a.fields.map((f) => (
             <div key={f.name} className={differs(f) ? 'differs' : ''}><dt>{f.name}</dt><dd>{f.theirs || <em>blank</em>}{differs(f) && <small> (ATS has {f.ours})</small>}</dd></div>
           ))}</dl>}
+          {a.system === 'Google' && a.state === 'found' && (a.recent?.length
+            ? <><p className="recent-head"><b>Recent users</b> <small>newest first</small></p><ol className="recent">{a.recent.map((u, i) => <li key={i}>{u}</li>)}</ol></>
+            : <p><small>Google has no recent sign-ins for it.</small></p>)}
         </div>
       ))}
     </>
