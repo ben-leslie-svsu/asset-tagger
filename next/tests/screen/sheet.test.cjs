@@ -1,0 +1,63 @@
+// IT's station and a front office, two programs with records of their own, and a stand-in for the Google Sheet between them.
+const { test, beforeEach, afterEach } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const google = require('./google.cjs');
+// Both start from the front office's made-up records. IT's is made a tech desk again: so it has the loaners.
+const it = require('./desk.cjs')(7, true, ['--office']), of = require('./desk.cjs')(8, true, ['--office']);
+const sheet = 'sheet-for-the-tests-1', words = 'correct horse battery';
+const dialog = (t) => t.page.getByRole('dialog');
+let g;
+
+beforeEach(async () => {
+  g = await google(); g.sheets[sheet] = { Sheet1: [] };
+  await it.stopHub(); await it.startHub(['--db', it.folder(), '--leave-office']); await it.page.reload(); await dialog(it).getByRole('button', { name: 'Start' }).click(); await it.banner('WORKING AT: North High');
+});
+afterEach(() => g.close());
+
+async function allow(t) { await g.join(t.folder()); await t.page.reload(); await t.page.waitForSelector('.banner'); await t.tab('Settings'); await t.click('Allow Google Sheets...'); await t.banner('GOOGLE SHEETS ALLOWED'); await t.tab('Settings'); }
+async function connect(t, name, pass = words, link = `https://docs.google.com/spreadsheets/d/${sheet}/edit?gid=0#gid=0`) {
+  await t.click(name); await dialog(t).getByLabel('Link of the Google Sheet').fill(link); const p = dialog(t).locator('input[type=password]'); await p.nth(0).fill(pass); await p.nth(1).fill(pass); await dialog(t).getByRole('button', { name: 'Connect', exact: true }).click();
+}
+async function both() { await allow(it); await connect(it, 'Connect a front office...'); await it.banner('CONNECTED'); await allow(of); await connect(of, 'Connect to IT...'); await of.banner('CONNECTED TO IT'); await sync(it, of); }
+/** Rather than wait half a minute. */
+async function sync(...all) { for (const t of all) { await new Promise((ok) => setTimeout(ok, 2200)); await t.tab('Settings'); await t.click('Sync now'); } await new Promise((ok) => setTimeout(ok, 1800)); }
+const state = () => of.page.locator('header .sync');
+
+test('connected, a loan at the desk is there at IT, and what IT does comes back', async () => {
+  await many(state(), 0); await both(); await of.shows(state(), 'Up to date');
+  assert.equal(g.asked.at(-1).access_type, 'offline'); assert.match(g.asked.at(-1).scope, /spreadsheets$/);
+  assert.doesNotMatch(JSON.stringify(g.sheets), /Avery|9100001|DEMO1|North/); assert.deepEqual(Object.keys(g.sheets[sheet]), ['Sheet1', 'ATS', 'IT', 'Front office']);
+  await of.tab('Loaners'); await of.many(of.page.locator('tbody tr'), 3); await of.page.keyboard.press('Escape');
+  await of.scan('9100001'); await of.scan('DEMO1023'); await of.scan('DEMO1001'); await of.banner('LOANED DEMO1023');
+  // Nobody touches IT's screen: it shows by itself.
+  await it.tab('Repairs'); await it.row('DEMO1001').waitFor({ timeout: 40000 }); await it.shows(it.row('DEMO1001'), /In repair[^]*DEMO1023/); await it.tab('Loaners'); await it.shows(it.row('DEMO1023'), /Avery Brooks/);
+  await sync(of); await of.shows(state(), 'Up to date'); await of.scan('DEMO1023'); await of.banner('LOANER BACK DEMO1023'); await sync(it); await it.tab('Loaners'); await it.many(it.page.locator('tbody tr', { hasText: 'Avery Brooks' }), 0);
+});
+
+test('without internet the desk works on, and it all arrives later; both at once is asked', async () => {
+  await both(); g.off = true; await of.scan('9100003'); await of.scan('DEMO1023'); if (await of.page.getByRole('button', { name: 'Skip (no device)' }).count()) await of.click('Skip (no device)'); await of.banner('LOANED DEMO1023'); await of.shows(state(), /^Working offline, 1 change waiting, last synced \d/);
+  // Meanwhile IT lends the same one to somebody else.
+  await it.page.keyboard.press('F2'); await it.scan('9100002'); await it.scan('DEMO1023'); await it.banner('LOANED DEMO1023'); const lent = async (t, who) => { await t.tab('Loaners'); await t.shows(t.row('DEMO1023'), who); };
+  g.off = false; await sync(of, it); await it.shows(it.page.getByRole('tab', { name: /Front office/ }), /1 to decide/); await lent(it, /Mateo Alvarez/); await lent(of, /Priya Natarajan/);
+  await it.tab('Front office'); await it.page.locator('article', { hasText: 'Priya Natarajan' }).getByText('on loan to Mateo Alvarez').waitFor(); if (process.env.SHOTS) { await it.page.screenshot({ path: `${process.env.SHOTS}/clash.png` }); await it.tab('Settings'); await it.page.getByRole('heading', { name: 'Sharing with front offices' }).scrollIntoViewIfNeeded(); await it.page.screenshot({ path: `${process.env.SHOTS}/settings.png` }); await of.page.screenshot({ path: `${process.env.SHOTS}/office.png` }); await it.tab('Front office'); }
+  await it.click('Keep what is here...'); await dialog(it).getByText('it is told how things stand').waitFor(); await it.page.keyboard.press('Enter'); await many(dialog(it), 1); await it.click('Yes, keep what is here'); await it.banner('KEPT AS IT IS HERE'); await it.page.getByText('Nothing to decide').waitFor();
+  await sync(it, of); await lent(of, /Mateo Alvarez/); await of.shows(state(), 'Up to date');
+});
+
+test('a wrong passphrase, a wrong link, and the box left empty on Google\'s page', async () => {
+  await allow(it); await it.click('Connect a front office...'); await dialog(it).getByLabel('Link of the Google Sheet').fill('hello'); const p = dialog(it).locator('input[type=password]'); await p.nth(0).fill(words); await p.nth(1).fill(words + 'x');
+  await dialog(it).getByRole('button', { name: 'Connect', exact: true }).click(); await dialog(it).getByText('The two passphrases are not the same.').waitFor(); await p.nth(1).fill(words); await dialog(it).getByRole('button', { name: 'Connect', exact: true }).click(); await dialog(it).getByText('That is not the link of a Google Sheet').waitFor(); await it.page.keyboard.press('Escape');
+  await connect(it, 'Connect a front office...', words, 'https://docs.google.com/spreadsheets/d/another-sheet-that-is-not-there/edit'); await it.banner('NOT CONNECTED'); await it.page.getByText('There is no Sheet at that link').waitFor();
+  await connect(it, 'Connect a front office...'); await it.banner('CONNECTED');
+  g.untick = true; await g.join(of.folder()); await of.page.reload(); await of.page.waitForSelector('.banner'); await of.tab('Settings'); await of.click('Allow Google Sheets...'); await of.page.getByText('tick the box for Google Sheets').waitFor(); g.untick = false;
+  await allow(of); await connect(of, 'Connect to IT...', 'correct horse cart'); await of.banner('NOT CONNECTED'); await of.page.getByText('not the passphrase').waitFor(); await many(state(), 0);
+  await connect(of, 'Connect to IT...'); await of.banner('CONNECTED TO IT');
+  // Google takes the permission away: it says so, and what to do.
+  g.revoked = true; await of.stopHub(); await of.startHub(['--db', of.folder()]); await of.page.reload(); await of.shows(state(), /^Not shared/); await of.tab('Settings'); await of.page.getByText('Allow Google Sheets again').waitFor(); g.revoked = false; await of.click('Use another account...'); await of.banner('GOOGLE SHEETS ALLOWED');
+  // What opens it is in a file of its own, for this user only, and in no backup.
+  const f = path.join(of.folder(), 'google-sheets.key'); assert.equal((await fs.stat(f)).mode & 0o777, 0o600); const db = await fs.readFile(path.join(of.folder(), 'ats.db'), 'latin1'); assert.ok(!db.includes(words)); assert.ok(!(await fs.readFile(f, 'utf8')).includes(words)); assert.ok(!db.includes('refresh'));
+  await of.tab('Settings'); await of.click('Disconnect...'); await of.page.getByRole('button', { name: 'Yes, disconnect' }).click(); await of.banner('DISCONNECTED'); await many(state(), 0); assert.ok(!(await fs.readFile(f, 'utf8')).includes('keep'));
+});
+const many = (l, n) => of.many(l, n);

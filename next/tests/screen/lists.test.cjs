@@ -2,7 +2,7 @@
 const { test, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
-const http = require('node:http');
+const google = require('./google.cjs');
 const path = require('node:path');
 const t = require('./desk.cjs')(2);
 const { at, banner, scan, type, click, row, tab, shows, many } = t;
@@ -60,21 +60,14 @@ test('settings: changed together, refused together', async () => {
 });
 
 test('signing in, by way of Google and back', async () => {
-  // A stand-in for Google, which says yes to anybody.
-  const google = http.createServer((q, r) => {
-    const u = new URL(q.url, 'http://x');
-    if (u.pathname === '/auth') { r.writeHead(302, { location: `${u.searchParams.get('redirect_uri')}?state=${encodeURIComponent(u.searchParams.get('state'))}&code=good` }); r.end(); return; }
-    const token = Buffer.from(JSON.stringify({ aud: 'c', email: 'kim@example.org', email_verified: true, exp: Date.now() / 1000 + 600 | 0 })).toString('base64url');
-    r.writeHead(200, { 'content-type': 'application/json' }); r.end(JSON.stringify({ id_token: `e30.${token}.x` }));
-  });
-  await new Promise((ok) => google.listen(0, '127.0.0.1', ok)); const g = `http://127.0.0.1:${google.address().port}`;
+  const g = await google();
   const file = path.join(t.folder(), 'client_secret_test.json');
   try {
     await many(page.getByRole('button', { name: 'Sign in with Google' }), 0);
-    await fs.writeFile(file, JSON.stringify({ installed: { client_id: 'c', client_secret: 's', auth_uri: `${g}/auth`, token_uri: `${g}/token` } }));
+    await g.join(t.folder());
     await page.reload(); await page.waitForSelector('.banner'); await scan('9100009'); await banner('SIGN IN FIRST');
     await click('Sign in with Google'); await banner('SIGNED IN'); await page.locator('.operator', { hasText: 'kim@example.org' }).waitFor(); assert.equal(page.url(), at);
     await scan('9100009'); await scan('DEMO1007'); await banner('HANDED OUT DEMO1007');
     await click('Sign out'); await banner('SIGNED OUT'); await scan('9100001'); await banner('SIGN IN FIRST');
-  } finally { google.close(); await fs.rm(file, { force: true }); }
+  } finally { g.close(); await fs.rm(file, { force: true }); }
 });

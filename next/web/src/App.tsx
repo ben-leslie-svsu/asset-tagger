@@ -15,6 +15,7 @@ import { Reports } from './Reports';
 import type { Scope } from './school';
 import { Choice, ScanBar } from './ScanBar';
 import { SettingsPage } from './SettingsPage';
+import { FrontOffice, howItGoes } from './Sharing';
 import { TicketUrl } from './Ticket';
 import { useCutScans } from './typing';
 
@@ -29,7 +30,7 @@ const modes: { mode: Mode; text: string; key: string }[] = [
   { mode: 'Batch', text: 'Batch', key: '' },
 ];
 
-const tabs = ['Devices', 'Repairs', 'Loaners', 'People', 'Carts', 'Collections', 'Audits', 'Recycling', 'Batch', 'Reports', 'Records', 'Settings', 'Missing'] as const;
+const tabs = ['Devices', 'Repairs', 'Loaners', 'People', 'Carts', 'Collections', 'Audits', 'Recycling', 'Batch', 'Reports', 'Records', 'Settings', 'Front office', 'Missing'] as const;
 type Tab = (typeof tabs)[number];
 const itTabs = tabs.filter((t) => t !== 'Missing'), officeTabs: Tab[] = ['Loaners', 'Repairs', 'Missing', 'Settings'];
 /** These show one school's, or everything. */
@@ -51,7 +52,7 @@ export function App() {
   const scanBox = useRef<HTMLInputElement>(null);
   const queue = useRef<Promise<void>>(Promise.resolve());
 
-  const office = !!state?.office, tab = office ? (officeTabs.includes(picked) ? picked : 'Loaners') : picked === 'Missing' ? 'Devices' : picked;
+  const office = !!state?.office, tab = office ? (officeTabs.includes(picked) ? picked : 'Loaners') : picked === 'Missing' || (picked === 'Front office' && !state?.shares.length) ? 'Devices' : picked;
   const lost = useRef(false);
   const cuts = useCutScans(all?.typedGapMs ?? 0, state?.ask?.id ?? 0);
 
@@ -79,12 +80,13 @@ export function App() {
     return queue.current;
   }, [take, show]);
 
-  // Another window may have taken over, or the program may have been closed.
+  // Another window may have taken over, or the program may have been closed. Or something came in from the Google Sheet.
+  const news = useRef(0); news.current = state?.news ?? 0;
   useEffect(() => {
     if (away === 'elsewhere' || !all) return;
-    const t = setInterval(() => { ping().catch((e) => setAway(e instanceof Unreachable ? e.why : 'off')); }, 3000);
+    const t = setInterval(() => { ping().then((p) => { if (p.news !== news.current) void send('news'); }).catch((e) => setAway(e instanceof Unreachable ? e.why : 'off')); }, 3000);
     return () => clearInterval(t);
-  }, [away, all]);
+  }, [away, all, send]);
 
   useEffect(() => { if (!state?.ask) lost.current = false; }, [state?.ask]);
   const asking = !!state?.ask, blocked = asking || !!away || !!sheet;
@@ -108,8 +110,8 @@ export function App() {
   // Coming away from carts, a collection or an audit, the devices are what matters.
   useEffect(() => { setTab((t) => (state && listOf[state.mode]) ?? (Object.values(listOf).includes(t) ? 'Devices' : t)); }, [state?.mode]);
 
-  const toGoogle = async () => {
-    try { const r = await signIn(); if (r.url) window.location.assign(r.url); else show(await readAll()); } catch (e) { setAway(e instanceof Unreachable ? e.why : 'off'); }
+  const toGoogle = async (sheets = false) => {
+    try { const r = await signIn(sheets); if (r.url) window.location.assign(r.url); else show(await readAll()); } catch (e) { setAway(e instanceof Unreachable ? e.why : 'off'); }
   };
 
   /** What another page lists, onto the Batch list. */
@@ -127,7 +129,8 @@ export function App() {
   const shownPanel = panel?.[0] === 'o' && !rows.has(panel) ? null : panel;
 
   if (!state || !all) return away ? <Away why={away} retry={start} /> : <p className="loading">Opening the records...</p>;
-  const shared = { stamp: state.banner.id, select: state.select, open: shownPanel, onOpen: openPanel, focusScan, scope, office };
+  const stamp = state.banner.id + state.news, sharing = state.shares[0] && howItGoes(state.shares[0]);
+  const shared = { stamp, select: state.select, open: shownPanel, onOpen: openPanel, focusScan, scope, office };
   return (
     <Paper.Provider value={setSheet}>
     <TicketUrl.Provider value={all.ticketUrl}>
@@ -135,7 +138,7 @@ export function App() {
       {state.practice && (
         <div className="practice" role="note">
           <strong>PRACTICE</strong>
-          <span>{state.demo ? 'Made-up records. ' : ''}Nothing done here counts, and nothing is sent to Google, Jamf or SolarWinds. Use the current ATS for real devices.</span>
+          <span>{state.demo ? 'Made-up records. ' : ''}{state.shares.length ? 'Nothing done here counts. It goes to the test Sheet, and to nothing else in Google, Jamf or SolarWinds.' : 'Nothing done here counts, and nothing is sent to Google, Jamf or SolarWinds.'} Use the current ATS for real devices.</span>
         </div>
       )}
       <header>
@@ -151,6 +154,7 @@ export function App() {
         <button className="undo" disabled={!state.undo || !!state.lock} onClick={() => { void send('undo'); focusScan(); }} title={state.undo ? `Undo: ${state.undo}` : 'Nothing to undo'}>
           Undo last{state.undo && <span>{state.undo}</span>}
         </button>
+        {office && sharing && <div className={`sync ${sharing.kind}`} role="status" title={sharing.about}><i />{sharing.text}</div>}
         <div className="operator">{state.operator}<small>{state.station}{state.signIn.email && <button className="link" onClick={() => void send('sign-out')}>Sign out</button>}</small></div>
         {state.signIn.ready && !state.signIn.email && <button className={state.signIn.needed ? 'main' : ''} onClick={() => void toGoogle()}>Sign in with Google</button>}
       </header>
@@ -159,9 +163,9 @@ export function App() {
       <main>
         <section className="list" aria-label={tab}>
           <div className="tabs" role="tablist" aria-label="Lists">
-            {(office ? officeTabs : itTabs).map((t) => (
+            {(office ? officeTabs : itTabs.filter((t) => t !== 'Front office' || state.shares.length > 0)).map((t) => (
               <button key={t} role="tab" aria-selected={tab === t} onClick={() => { setTab(t); focusScan(); }}>
-                {t}{t === 'Repairs' && state.repairs > 0 && <b>{state.repairs}</b>}{t === 'Loaners' && state.late > 0 && <b className="late">{state.late} overdue</b>}{t === (office ? 'Settings' : 'Records') && state.backupProblem && <b className="late">No backup</b>}
+                {t}{t === 'Repairs' && state.repairs > 0 && <b>{state.repairs}</b>}{t === 'Front office' && state.shares.some((s) => s.clashes) && <b className="late">{state.shares.reduce((n, s) => n + s.clashes, 0)} to decide</b>}{t === 'Front office' && state.shares.some((s) => s.problem) && <b className="late">Not shared</b>}{t === 'Loaners' && state.late > 0 && <b className="late">{state.late} overdue</b>}{t === (office ? 'Settings' : 'Records') && state.backupProblem && <b className="late">No backup</b>}
               </button>
             ))}
             {here && !office && all.buildings.length > 1 && bySchool.includes(tab) && <label className="tick" title={`Off: only ${here}, and what has no school. A search looks everywhere either way`}><input type="checkbox" checked={everywhere} onChange={(e) => { setEverywhere(e.target.checked); focusScan(); }} />All schools</label>}
@@ -171,10 +175,10 @@ export function App() {
             : tab === 'Carts' ? <CartList {...shared} state={state} send={send} /> : tab === 'Collections' ? <CollectionList {...shared} at={state.mode === 'Collect' ? state.collection : 0} send={send} /> : tab === 'Audits' ? <AuditList {...shared} at={state.mode === 'Audit' ? state.audit : 0} send={send} />
             : tab === 'Recycling' ? <RecycleList {...shared} at={state.mode === 'Recycle' ? state.recycle : 0} send={send} />
             : tab === 'Batch' ? <BatchList {...shared} state={state} schools={all.buildings.length > 0} types={all.types.length} send={send} />
-            : tab === 'Settings' ? <SettingsPage stamp={state.banner.id} state={state} send={send} /> : tab === 'Reports' ? <Reports {...shared} toBatch={toBatch} all={all.reports} grades={all.grades} /> : <Records stamp={state.banner.id} problem={state.backupProblem} types={all.types} send={send} />}
+            : tab === 'Settings' ? <SettingsPage stamp={stamp} state={state} send={send} allow={() => void toGoogle(true)} /> : tab === 'Front office' ? <FrontOffice stamp={stamp} state={state} send={send} /> : tab === 'Reports' ? <Reports {...shared} toBatch={toBatch} all={all.reports} grades={all.grades} /> : <Records stamp={stamp} problem={state.backupProblem} types={all.types} send={send} />}
         </section>
-        {shownPanel?.[0] === 'd' && <DevicePanel id={shownPanel} stamp={state.banner.id} locked={!!state.lock} send={send} onOpen={openPanel} onClose={closePanel} />}
-        {shownPanel?.[0] === 'p' && <PersonPanel id={shownPanel} stamp={state.banner.id} locked={!!state.lock} send={send} onOpen={openPanel} onClose={closePanel} />}
+        {shownPanel?.[0] === 'd' && <DevicePanel id={shownPanel} stamp={stamp} locked={!!state.lock} send={send} onOpen={openPanel} onClose={closePanel} />}
+        {shownPanel?.[0] === 'p' && <PersonPanel id={shownPanel} stamp={stamp} locked={!!state.lock} send={send} onOpen={openPanel} onClose={closePanel} />}
         {shownPanel?.[0] === 'o' && <OldPanel row={rows.get(shownPanel)!} locked={!!state.lock} send={send} onClose={closePanel} />}
       </main>
       {state.ask && !away && <Ask key={state.ask.id} ask={state.ask} gapMs={all.typedGapMs} cuts={cuts} lost={lost} send={send} />}

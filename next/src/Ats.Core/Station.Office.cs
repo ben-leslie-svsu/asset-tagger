@@ -17,7 +17,7 @@ public sealed partial class Station
     public bool Office => Settings.Office;
 
     /// <summary>What a front office may do, by the main line of its history.</summary>
-    static bool OfficeMay(string action) => action is "loan.out" or "loan.back" or "loan.due" or "repair.opened" or "undo" or "station-mode";
+    static bool OfficeMay(string action) => action is "loan.out" or "loan.back" or "loan.due" or "repair.opened" or "undo" or "station-mode" or "share" or "it.update";
 
     /// <summary>What the front office has in hand isn't missing, whatever IT marked: lending it, taking it back or sending it for repair says so.</summary>
     void InHand(Change c, Device d) { if (Office && d.MissingSince != "") MarkFoundStep(c, d, "brought to the front office"); }
@@ -34,6 +34,7 @@ public sealed partial class Station
     public Result UseOffice(string pin)
     {
         if (Office) throw new RefusedException("This is the front office desk already.");
+        if (Shares().Count > 0) throw new RefusedException("This computer shares with a front office. Disconnect that Google Sheet first.");
         if (Here == "" && Buildings().Count > 0) throw new RefusedException("Pick the school this station is working at first.");
         if (pin.Length is > 0 and < 4) throw new RefusedException("A PIN needs at least 4 characters.");
         SaveMode("Office", pin == "" ? "" : PinHash(pin), "front office");
@@ -44,6 +45,7 @@ public sealed partial class Station
     {
         if (!Office) throw new RefusedException("This is not a front office desk.");
         if (OfficePin && !CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(PinHash(pin)), Encoding.ASCII.GetBytes(Settings.OfficePinHash.ToLowerInvariant()))) throw new RefusedException("That is not the PIN.");
+        if (Shares().Count > 0) throw new RefusedException("These are the front office's records, shared with IT. Disconnect the Google Sheet first.");
         SaveMode("Full", Settings.OfficePinHash, "tech desk");
         return new("TECH DESK", "This computer does everything again: hand-outs, check-ins, tagging and the rest.", "ok");
     }
@@ -55,6 +57,7 @@ public sealed partial class Station
     {
         using (var c = new Change(this, _cn, always))
         {
+            if (always) c.Bulk("DELETE FROM share");
             foreach (var (key, value) in new[] { ("StationMode", mode), ("OfficePinHash", pin) }) c.Bulk("INSERT INTO setting(key, value) VALUES(?1, ?2) ON CONFLICT(key) DO UPDATE SET value = ?2", "station." + key, value);
             c.Log("station-mode", null, null, note);
             c.Commit();

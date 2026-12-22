@@ -99,6 +99,7 @@ public sealed partial class Desk
         _st = station;
         TagType = station.Settings.WorkingType;
         if (station.Office) Mode = ScanMode.Desk;
+        station.WhenRenewed = Renewed;
         ShowMode();
     }
 
@@ -917,7 +918,7 @@ public sealed partial class Desk
     /// <summary>A button beside something in the list: d a device, p a person, o an entry on the old list, m a maintenance entry, c a cart, l a collection day, u an audit.</summary>
     public void Do(string key, string action)
     {
-        if (Busy || key.Length < 2 || (key[0] is not ('d' or 'f') && ItDoes())) return;
+        if (Busy || key.Length < 2 || (key[0] is not ('d' or 'f' or 'g') && ItDoes())) return;
         if ((key[0] is not ('c' or 'l' or 'u' or 'r') || action is not "open") && SignInNeeded()) return;
         if (!long.TryParse(key[1..], NumberStyles.None, CultureInfo.InvariantCulture, out var id)) return;
         switch (key[0])
@@ -950,6 +951,8 @@ public sealed partial class Desk
             case 'u': Try("NOT CHANGED", () => { if (action == "open") OpenAudit(id == 0 ? null : id); else if (action == "start") AskAudit(null); else if (action == "expect") AskAudit(id); }); break;
             case 'r': Try("NOT CHANGED", () => { if (action == "open") OpenRecycle(id == 0 ? null : id); else if (action == "start") AskRecycle(); else if (action == "paste") AskPaste(id); }); break;
             case 'b': DoPile(id, action); break;
+            case 'g': DoShare(id, action); break;
+            case 'x': DoClash(id, action); break;
             case 'f' when action == "change": AskOffice(); break;
             case 'h': Try("NOT CHANGED", () => { if (action == "edit") AskSchool(id == 0 ? null : id); else if (action == "remove") AskRemoveSchool(id); }); break;
             case 'i': Try("NOT CHANGED", () => { if (action == "add") AskExisting(); else if (action == "several") AskSeveral(); else if (action == "undo") AskUndoImport(); }); break;

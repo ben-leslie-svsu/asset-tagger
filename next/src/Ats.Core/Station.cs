@@ -270,6 +270,8 @@ public sealed partial class Station : IDisposable
         "repair.ready" => $"Back from repair, kept for {(who == "" ? "its student" : who)}",
         "repair.closed" => detail == "" ? "Repair finished" : $"Repair finished: {detail}",
         "undo" => detail == "" ? "Undone" : detail,
+        "it.update" => "IT's records",
+        "share.kept" => "The front office did this too, and it was not used",
         _ when action.StartsWith("cart.", StringComparison.Ordinal) => (action == "cart.in" ? "Put in " : "Taken out of ") + (detail == "" ? "a cart" : detail),
         _ => action,
     };

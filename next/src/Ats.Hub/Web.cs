@@ -35,6 +35,10 @@ public static class Web
         var session = "";
         var google = new GoogleSignIn(station.Folder);
         station.SignInReady = () => google.Ready;
+        var keys = new SheetKeys(station.Folder); var sharing = new Sharing(station, desk, gate, new(keys, google), keys);
+        (view.Sharing, view.SheetsAccount) = (sharing, keys.Account);
+        desk.SheetsAllowed = () => keys.Permission != ""; desk.SheetId = GoogleSheets.IdFrom;
+        object Send(Action<Desk> act) { view.Do(act); sharing.Look(); view.SheetsAccount = keys.Account; return view.After(_ => { }); }
 
         app.Use(async (ctx, next) =>
         {
@@ -74,15 +78,23 @@ public static class Web
         // Google's page, then back here. The answer comes from another site, so it proves itself with what Start gave it.
         app.MapPost("/api/sign-in", (HttpContext ctx) =>
         {
-            try { return Results.Json(new { url = google.Start(ctx.Connection.LocalPort) }); }
+            try { return Results.Json(new { url = google.Start(ctx.Connection.LocalPort, ctx.Request.Query.ContainsKey("sheets")) }); }
             catch (RefusedException e) { lock (gate) view.Do(d => d.SignInFailed(e.Message)); return Results.Json(new { url = "" }); }
         });
         app.MapGet(GoogleSignIn.Path, async (HttpContext ctx, string? state, string? code, string? error) =>
         {
             Action<Desk> done;
-            try { var email = await google.Finish(state, code, error); done = d => d.SignIn(email); }
+            try
+            {
+                var who = await google.Finish(state, code, error); done = d => d.SignIn(who.Email);
+                if (who.Sheets) done = d =>
+                {
+                    try { station.NeedAccount(who.Email); keys.Allow(who.Email, who.Permission); view.SheetsAccount = who.Email; d.Allowed(who.Email); d.SyncNow = true; }
+                    catch (RefusedException e) { d.NotAllowed(e.Message); }
+                };
+            }
             catch (RefusedException e) { done = d => d.SignInFailed(e.Message); }
-            lock (gate) view.Do(done);
+            lock (gate) Send(done);
             ctx.Response.Headers.CacheControl = "no-store";
             return Results.Redirect($"http://localhost:{ctx.Connection.LocalPort}/");
         });
@@ -93,7 +105,9 @@ public static class Web
         app.MapGet("/api/batch", () => { lock (gate) return Results.Json(view.Pile()); });
         app.MapGet("/api/schools", () => { lock (gate) return Results.Json(view.Schools()); });
         app.MapGet("/api/recycles", () => { lock (gate) return Results.Json(view.Recycles()); });
-        app.MapGet("/api/ping", () => Results.NoContent());
+        app.MapGet("/api/ping", () => { lock (gate) return Results.Json(new { news = sharing.News }); });
+        app.MapPost("/api/news", () => { lock (gate) return Results.Json(view.After(_ => { })); });
+        app.MapGet("/api/clashes", () => { lock (gate) return Results.Json(view.Clashes()); });
         app.MapGet("/api/people", (string q) => { lock (gate) return Results.Json(station.Suggest(q, 8).Select(p => new { id = p.Key, name = p.Name, info = station.AtOther(p) ? $"{p.Info}{(p.Info == "" ? "" : ", ")}{station.SchoolOf(p)}" : p.Info })); });
         void Look(string path, Func<long, object> read) => app.MapGet(path, (long id) => { lock (gate) { try { return Results.Json(read(id)); } catch (RefusedException) { return Results.NotFound(); } } });
         Look("/api/devices/{id:long}", view.Detail);
@@ -121,7 +135,7 @@ public static class Web
         });
         app.MapPost("/api/list/plan", (PlanBody b) => { lock (gate) return Results.Json(view.Plan(b.Kind, b.Values, b.Replace)); });
 
-        void Act<T>(string path, Action<Desk, T> act) => app.MapPost(path, (T body) => { lock (gate) return Results.Json(view.After(d => act(d, body))); });
+        void Act<T>(string path, Action<Desk, T> act) => app.MapPost(path, (T body) => { lock (gate) return Results.Json(Send(d => act(d, body))); });
         Act<ScanBody>("/api/scan", (d, b) => d.Scan(b.Text, b.Typed));
         Act<AnswerBody>("/api/answer", (d, b) => d.Answer(b.Id, b.Value));
         Act<PressBody>("/api/press", (d, b) => d.Press(b.Banner, b.Button));
@@ -129,7 +143,7 @@ public static class Web
         Act<DoBody>("/api/do", (d, b) => d.Do(b.Key, b.Action));
         Act<FillBody>("/api/fill", (d, b) => d.Fill(b.Id, b.Values, b.Typed));
         app.MapPost("/api/cancel", () => { lock (gate) return Results.Json(view.After(d => d.Cancel())); });
-        app.MapPost("/api/undo", () => { lock (gate) return Results.Json(view.After(d => d.UndoLast())); });
+        app.MapPost("/api/undo", () => { lock (gate) return Results.Json(Send(d => d.UndoLast())); });
         Act<PlanBody>("/api/list/apply", (d, b) => d.Import(view.PlanFor(b.Kind, b.Values, b.Replace), b.Shown));
         Act<Dictionary<string, string>>("/api/settings", (d, b) => d.SaveSettings(b));
         Act<NameBody>("/api/restore", (d, b) => d.AskRestore(b.Name));
@@ -168,8 +182,8 @@ public static class Web
             }
         }
         var timer = new Timer(_ => { if (DateTime.UtcNow - copied >= TimeSpan.FromMinutes(station.Settings.BackupEveryMinutes) - minute / 2) Copy(false); }, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-        app.Lifetime.ApplicationStarted.Register(() => { Copy(false); timer.Change(minute, minute); });
-        app.Lifetime.ApplicationStopping.Register(() => { timer.Dispose(); Copy(true); });
+        app.Lifetime.ApplicationStarted.Register(() => { Copy(false); timer.Change(minute, minute); sharing.Start(); });
+        app.Lifetime.ApplicationStopping.Register(() => { timer.Dispose(); sharing.Dispose(); Copy(true); });
 
         var asm = Assembly.GetExecutingAssembly();
         var files = asm.GetManifestResourceNames().Where(n => n.StartsWith("web/", StringComparison.Ordinal)).ToDictionary(n => n[3..], StringComparer.Ordinal);

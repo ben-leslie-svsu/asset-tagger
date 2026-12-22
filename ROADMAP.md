@@ -134,7 +134,9 @@ rethink; almost nothing has been spent.
 - [x] Front office mode with its own database, locked to its school. It lends and
       takes back loaners, sends devices for repair, and sees what IT marked missing.
       Nothing else (decided 2026-12-22).
-- [ ] The front office syncing with IT through the test Sheet.
+- [x] The front office syncing with IT through a Sheet, tested with two copies of
+      the program and a stand-in for Google.
+- [ ] The same with a real test Sheet and real Google.
 - [ ] **Rehearsal 3:** the front office lends, takes back and takes in a repair,
       including with the internet unplugged.
 - [ ] Build and test the way back (see below).

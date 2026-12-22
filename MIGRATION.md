@@ -330,15 +330,19 @@ signed in can keep working; how long that lasts is a setting.
   own database and uses the Sheet to pass changes along.
 - **One tab per sender.** The hub only adds to its tab and the front office only
   adds to its own, so they never write over each other.
-- **One row per action,** with the action's own ID and an encrypted body. A row
-  read twice is applied once.
+- **What's in a row:** the front office sends each action, with the action's own ID.
+  IT sends every device and student that's different now, as it stands. A row read
+  twice is applied once, and every row is encrypted.
 - **Each side remembers the last row it read** and asks only for newer ones,
   about every 30 seconds while ATS is open. Changes waiting to go out are kept in
   the database, so a restart loses nothing.
-- **A fresh start is easy.** The hub also posts an encrypted copy of what the
-  desk needs. A new or repaired office PC loads that, then the changes since.
-- **Tidying:** the hub clears rows both sides have applied, so the Sheet stays
-  small. The full history stays in the hub's database.
+- **A fresh start is easy.** When an office PC connects, IT posts everything that
+  school's desk needs, and only the changes after that.
+- **No tidying needed:** each side asks only for rows after the last one it read, so
+  old rows cost nothing. A full copy of a 7,600-device school is about 3 MB. Start a
+  new Sheet for a new school year if you like.
+- **Edited by mistake?** Each row only opens at its own number and in its own tab.
+  Anything changed, moved or missing is noticed and sent again.
 - **Encrypted as now:** student names and IDs can't be read in the Sheet. The
   passphrase is typed once on each side.
 

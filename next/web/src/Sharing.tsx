@@ -1,0 +1,61 @@
+import { clashes, localTime, type Share, type State } from './api';
+import type { Send } from './App';
+import { useLatest } from './Lists';
+
+/** How the sharing goes, in a few words, for the desk itself. */
+export function howItGoes(s: Share): { kind: 'ok' | 'wait' | 'bad'; text: string; about: string } {
+  const at = s.synced ? localTime(s.synced).slice(localTime(s.synced).slice(0, 10) === localTime(new Date().toISOString()).slice(0, 10) ? 11 : 0) : '';
+  const last = at ? `last synced ${at}` : 'not synced yet', waiting = s.waiting ? `${s.waiting} ${s.waiting === 1 ? 'change' : 'changes'} waiting` : '';
+  if (s.replaced) return { kind: 'bad', text: 'Not shared any more', about: 'Another computer is this school\'s front office now. Nothing done here reaches IT.' };
+  if (s.problem) return { kind: 'bad', text: ['Not shared', waiting, last].filter(Boolean).join(', '), about: s.problem };
+  if (s.offline) return { kind: 'wait', text: ['Working offline', waiting, last].filter(Boolean).join(', '), about: 'Google can\'t be reached now. Keep working: it all goes when it can.' };
+  if (!s.known) return { kind: 'wait', text: 'Waiting for the other side', about: 'Nothing has come from the other computer yet. ATS has to be running there, with the same Sheet.' };
+  return { kind: 'ok', text: s.waiting ? waiting : 'Up to date', about: last };
+}
+
+export function SharingSettings({ state, send, allow }: { state: State; send: Send; allow: () => void }) {
+  const act = (id: number, action: string) => void send('do', { key: `g${id}`, action });
+  const more = state.office ? state.shares.length === 0 : true;
+  return (
+    <section className="schools" aria-label="Google Sheet">
+      <h2>{state.office ? 'Sharing with IT' : 'Sharing with front offices'}</h2>
+      <p>{state.office ? 'What is done here goes to IT through a Google Sheet, and what IT does comes back. Without internet this desk keeps working, and catches up later.' : 'A front office has records of its own. A Google Sheet for each school carries what is new between here and there, and what is in it is encrypted.'}</p>
+      {state.practice && <p>In practice this needs a Sheet of its own. The one the current ATS uses is refused.</p>}
+      {state.shares.length > 0 && <ul>{state.shares.map((s) => {
+        const how = howItGoes(s);
+        return (
+          <li key={s.id}>
+            <div><b>{s.school || 'IT'}</b> <a href={s.link} target="_blank" rel="noreferrer">Open the Sheet</a><small className={how.kind}>{how.text}. {how.about}{/[.]$/.test(how.about) ? '' : '.'}</small></div>
+            <button onClick={() => act(s.id, 'leave')}>Disconnect...</button>
+          </li>
+        );
+      })}</ul>}
+      <p>{!state.signIn.ready ? 'This is not set up on this computer: there is no Google client file (client_secret...json) beside the database.' : state.sheets ? `ATS uses ${state.sheets} for it.` : 'First Google has to allow it, once on this computer. Use an account that can open the Sheet.'}</p>
+      <div className="row">
+        {state.signIn.ready && <button onClick={allow}>{state.sheets ? 'Use another account...' : 'Allow Google Sheets...'}</button>}
+        {state.sheets && more && <button onClick={() => act(0, 'connect')}>{state.office ? 'Connect to IT...' : 'Connect a front office...'}</button>}
+        {state.shares.length > 0 && <button onClick={() => act(0, 'sync')}>Sync now</button>}
+      </div>
+    </section>
+  );
+}
+
+/** What each front office did that doesn't fit with what was done here. ATS never picks one by itself. */
+export function FrontOffice({ stamp, state, send }: { stamp: number; state: State; send: Send }) {
+  const all = useLatest(clashes, [stamp]);
+  if (!all) return null;
+  return (
+    <div className="clashes">
+      <ul className="sides">{state.shares.map((s) => { const how = howItGoes(s); return <li key={s.id} className={`sync ${how.kind}`}><i /><b>{s.school}</b> {how.text}<small>{how.about}</small></li>; })}</ul>
+      {all.length === 0 ? <p className="none">Nothing to decide. When the front office and IT both do something to the same device before they sync, it is asked here.</p>
+        : <><h2>To decide</h2><p>Both of you did something with the same device before the records were in step. Nothing was changed here. Ask the front office where the device is, then pick what counts.</p></>}
+      {all.map((c) => (
+        <article key={c.key} aria-label={c.what}>
+          <dl><dt>{c.school}, {localTime(c.at)}, {c.by}</dt><dd>{c.what}</dd><dt>Here</dt><dd>{c.why}</dd></dl>
+          {c.behind > 0 && <p>{c.behind === 1 ? '1 thing' : `${c.behind} things`} done there after this {c.behind === 1 ? 'waits' : 'wait'} for it.</p>}
+          <div className="row"><button onClick={() => void send('do', { key: c.key, action: 'theirs' })}>Use the front office's...</button><button onClick={() => void send('do', { key: c.key, action: 'keep' })}>Keep what is here...</button></div>
+        </article>
+      ))}
+    </div>
+  );
+}

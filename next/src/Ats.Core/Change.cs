@@ -24,8 +24,9 @@ sealed class Change : IDisposable
     int _main, _keys;
 
     /// <summary>The action's ID: the ID of its main line of history.</summary>
-    public string Id { get; } = Guid.NewGuid().ToString();
-    public string At { get; }
+    public string Id { get; private init; } = Guid.NewGuid().ToString();
+    public string At { get; private init; }
+    readonly string? _station, _operator;
 
     /// <summary>False for a whole list at once: it is taken back another way, and thousands of steps would only fill the history.</summary>
     public bool KeepSteps { get; init; } = true;
@@ -39,6 +40,10 @@ sealed class Change : IDisposable
         if (st.NeedsSignIn && !always) throw new RefusedException(Station.SignInFirst);
         _st = st; _cn = cn; _tx = cn.BeginTransaction(); At = st.Now.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
     }
+
+    /// <summary>Something done on another computer, saved as it was there: its ID, its time, and who did it.</summary>
+    public Change(Station st, SqliteConnection cn, string id, string at, string station, string by) : this(st, cn, true) { Id = id; At = at; _station = station; _operator = by; AnySchool = true; }
+    public string By => _operator ?? _st.Operator;
 
     /// <summary>A key for a row that has the same one on every station.</summary>
     public string NewKey() => _keys++ == 0 ? Id : Guid.NewGuid().ToString();
@@ -106,8 +111,9 @@ sealed class Change : IDisposable
             if (e.Data != null) data["detail"] = e.Data;
             if (i == _main) data["steps"] = _steps;
             _cn.Run("INSERT INTO event(id, at, station, operator, action, device_id, person_id, note, data, undoes) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
-                i == _main ? Id : Guid.NewGuid().ToString(), At, _st.Name, _st.Operator, e.Action, e.Device, e.Person, e.Note, JsonSerializer.Serialize(data), e.Undoes);
+                i == _main ? Id : Guid.NewGuid().ToString(), At, _station ?? _st.Name, By, e.Action, e.Device, e.Person, e.Note, JsonSerializer.Serialize(data), e.Undoes);
         }
+        if (_station == null && KeepSteps && _st.Office) _st.ShareAction(Id, At, _entries[_main].Undoes, _main, [.. _entries.Select(e => (e.Action, e.Device, e.Person, e.Note, e.Data))], _steps);
         _tx.Commit();
     }
 

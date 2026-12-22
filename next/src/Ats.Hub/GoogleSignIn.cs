@@ -9,15 +9,19 @@ namespace Ats.Hub;
 
 /// <summary>
 /// Google says who is at the screen, the way desktop apps ask (17-Google.ps1): Google's own page opens in the browser,
-/// and sends back a code that only this program can use, once. ATS never sees the password. It asks for nothing but the
-/// address, keeps nothing that would open the account, and sends Google no records.
+/// and sends back a code that only this program can use, once. ATS never sees the password. Signing in asks for nothing
+/// but the address, and keeps nothing that would open the account. Sharing with a front office asks for Google Sheets
+/// too, once for each computer, and keeps that permission (SheetKeys).
 /// </summary>
 sealed class GoogleSignIn(string folder)
 {
-    sealed record Client(string Id, string Secret, string AuthUri, string TokenUri);
-    sealed record Waiting(string State, string Verifier, string Redirect, Client Client, DateTimeOffset At);
+    internal sealed record Client(string Id, string Secret, string AuthUri, string TokenUri);
+    sealed record Waiting(string State, string Verifier, string Redirect, Client Client, bool Sheets, DateTimeOffset At);
+    /// <summary>Who it is, and with Google Sheets, the permission to keep.</summary>
+    public sealed record Answer(string Email, bool Sheets, string Permission);
 
     public const string Path = "/signed-in";
+    const string SheetsScope = "https://www.googleapis.com/auth/spreadsheets";
     static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(20) };
     Waiting? _waiting;
 
@@ -25,7 +29,10 @@ sealed class GoogleSignIn(string folder)
     string? File => Directory.Exists(folder) ? Directory.GetFiles(folder, "client_secret*.json").Order(StringComparer.Ordinal).FirstOrDefault() : null;
     public bool Ready => File != null;
 
-    Client Read()
+    /// <summary>Google's own address, or with the tests' client file, the stand-in on this computer.</summary>
+    public string Origin(string real) => new Uri(Read().TokenUri) is { IsLoopback: true } u ? u.GetLeftPart(UriPartial.Authority) : real;
+
+    internal Client Read()
     {
         var file = File ?? throw new RefusedException("There is no Google client file. Put the client_secret...json that ATS uses beside the database.");
         try
@@ -47,20 +54,20 @@ sealed class GoogleSignIn(string folder)
     static string Base64Url(byte[] b) => Convert.ToBase64String(b).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
     /// <summary>Where to send the browser. The answer comes back to this program's own address.</summary>
-    public string Start(int port)
+    public string Start(int port, bool sheets = false)
     {
         var c = Read();
-        var w = _waiting = new(Random(24), Random(48), $"http://127.0.0.1:{port}{Path}", c, DateTimeOffset.UtcNow);
+        var w = _waiting = new(Random(24), Random(48), $"http://127.0.0.1:{port}{Path}", c, sheets, DateTimeOffset.UtcNow);
         var ask = new (string, string)[]
         {
-            ("client_id", c.Id), ("redirect_uri", w.Redirect), ("response_type", "code"), ("scope", "openid email"), ("code_challenge", Base64Url(SHA256.HashData(Encoding.ASCII.GetBytes(w.Verifier)))),
-            ("code_challenge_method", "S256"), ("state", w.State), ("prompt", "select_account"),
+            ("client_id", c.Id), ("redirect_uri", w.Redirect), ("response_type", "code"), ("scope", sheets ? $"openid email {SheetsScope}" : "openid email"), ("code_challenge", Base64Url(SHA256.HashData(Encoding.ASCII.GetBytes(w.Verifier)))),
+            ("code_challenge_method", "S256"), ("state", w.State), ("prompt", sheets ? "consent select_account" : "select_account"), ("access_type", sheets ? "offline" : "online"),
         };
         return $"{c.AuthUri}?{string.Join('&', ask.Select(a => $"{a.Item1}={Uri.EscapeDataString(a.Item2)}"))}";
     }
 
-    /// <summary>The browser is back. Returns the address Google says it is, or refuses.</summary>
-    public async Task<string> Finish(string? state, string? code, string? error)
+    /// <summary>The browser is back. Returns who Google says it is, or refuses.</summary>
+    public async Task<Answer> Finish(string? state, string? code, string? error)
     {
         // Each one is good for one answer, for ten minutes. Anything else wasn't asked for.
         var w = _waiting;
@@ -79,7 +86,11 @@ sealed class GoogleSignIn(string folder)
             using var r = await Http.SendAsync(q);
             using var doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync());
             if (r.StatusCode != HttpStatusCode.OK) throw new RefusedException($"Google didn't sign you in: {(doc.RootElement.TryGetProperty("error_description", out var d) ? d.GetString() : $"error {(int)r.StatusCode}")}.");
-            return Email(doc.RootElement.GetProperty("id_token").GetString()!, w.Client.Id);
+            var email = Email(doc.RootElement.GetProperty("id_token").GetString()!, w.Client.Id);
+            if (!w.Sheets) return new(email, false, "");
+            // Google's page has a box for each thing that is asked, and it can be left empty.
+            if (!doc.RootElement.TryGetProperty("scope", out var scope) || !scope.GetString()!.Split(' ').Contains(SheetsScope)) throw new RefusedException("Google Sheets was not allowed. Try again, and tick the box for Google Sheets on Google's page.");
+            return new(email, true, doc.RootElement.TryGetProperty("refresh_token", out var keep) && keep.GetString() is { Length: > 0 } p ? p : throw new RefusedException("Google didn't give a permission to keep. Try again."));
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { throw new RefusedException("Google can't be reached. Check the internet connection, then try again."); }
         catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or FormatException or IndexOutOfRangeException) { throw new RefusedException("Google's answer couldn't be read. Try again."); }

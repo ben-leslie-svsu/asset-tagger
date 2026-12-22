@@ -9,6 +9,9 @@
     <EmbeddedResource Include="../../../demo/data/*.csv" LogicalName="demo/%(Filename)%(Extension)" />
     <WebSource Include="$(WebDir)src/**;$(WebDir)index.html;$(WebDir)package-lock.json;$(WebDir)vite.config.ts;$(WebDir)tsconfig.json" />
   </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.16" />
+  </ItemGroup>
   <!-- The screens (next/web), built when they have changed and carried inside the program. -->
   <Target Name="BuildWeb" BeforeTargets="EmbedWeb" Inputs="@(WebSource)" Outputs="$(WebDir)dist/index.html">
     <Exec Command="npm ci --no-audit --no-fund" WorkingDirectory="$(WebDir)" Condition="!Exists('$(WebDir)node_modules/.package-lock.json')" />

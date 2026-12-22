@@ -82,6 +82,9 @@ public sealed partial class Station
     public bool NeedsSignIn => SignedIn == "" && Settings.RequireSignIn && (!Settings.Practice || SignInReady());
     public const string SignInFirst = "ATS records who makes each change. Sign in with your Google account at the top right. Nothing was done.";
 
+    /// <summary>Student data stays in accounts that may sign in here.</summary>
+    public void NeedAccount(string email) { if (!Allowed(email, Settings.SignInAllowed)) throw new RefusedException($"{email} may not be used here. Use a school account."); }
+
     static bool Allowed(string email, IReadOnlyList<string> list) => list.Count == 0 || list.Any(a => a.TrimStart('@').Contains('@') ? a.Equals(email, StringComparison.OrdinalIgnoreCase) : email.EndsWith("@" + a.TrimStart('@'), StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Google says who this is. They stay signed in, on this computer, until they sign out.</summary>

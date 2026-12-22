@@ -8,6 +8,10 @@ export interface Row {
   tagged: string; order: number | null; flag: boolean; label: boolean;
 }
 
+/** A Google Sheet this computer shares through. */
+export interface Share { id: number; school: string; link: string; known: boolean; replaced: boolean; waiting: number; clashes: number; synced: string; offline: boolean; problem: string }
+export interface Clash { key: string; school: string; at: string; by: string; what: string; why: string; behind: number }
+
 export interface FormField {
   name: string; kind: 'text' | 'digits' | 'scan' | 'choice' | 'many' | 'lines' | 'check' | 'when' | 'pin'; label: string; value: string; required: boolean;
   options: { value: string; text: string; when: string }[];
@@ -30,6 +34,8 @@ export interface State {
   here: string;
   options: { bulkSwap: boolean; bulkReturn: boolean; batch: string; tagType: string; tagBuilding: string; serialMustContain: string; loansDue: boolean; workingOn: string; checkLabels: boolean };
   repairs: number; late: number; backupProblem: string;
+  /** Goes up when something came in from the Google Sheet. */
+  news: number; sheets: string; shares: Share[];
   cart: { id: number; slot: number; counting: boolean } | null; collection: number; audit: number; recycle: number;
   signIn: { ready: boolean; needed: boolean; email: string };
   undo: string; select: string; keepText: string;
@@ -102,7 +108,8 @@ async function call<T>(method: string, path: string, body?: unknown | Blob): Pro
 export async function open(): Promise<Everything> { const all = await call<Everything>('POST', 'open'); session = all.session; return all; }
 /** All of it again, for the window that has it. */
 export const all = () => call<Everything>('GET', 'all');
-export const ping = () => call<void>('GET', 'ping');
+export const ping = () => call<{ news: number }>('GET', 'ping');
+export const clashes = () => call<Clash[]>('GET', 'clashes');
 export const people = (q: string) => call<Person[]>('GET', `people?q=${encodeURIComponent(q)}`);
 export const detail = (id: string) => call<Detail>('GET', `devices/${id}`);
 export const person = (id: string) => call<PersonDetail>('GET', `person/${id}`);
@@ -126,7 +133,7 @@ export const recycles = () => call<{ key: string; list: ListRow; scanned: number
 export const recycle = (id: number) => call<{ list: ListRow; rows: RecycleItem[] }>('GET', `recycles/${id}`);
 export const settings = () => call<Setting[]>('GET', 'settings');
 /** Where to go to sign in, or nowhere: then the banner says why. */
-export const signIn = () => call<{ url: string }>('POST', 'sign-in');
+export const signIn = (sheets = false) => call<{ url: string }>('POST', sheets ? 'sign-in?sheets' : 'sign-in');
 export const backups = () => call<{ name: string; at: string; mb: number }[]>('GET', 'backups');
 export const readList = (kind: string, file: File) => call<ListFile>('POST', `list/read?kind=${kind}&name=${encodeURIComponent(file.name)}`, file);
 export const planList = (body: { kind: string; values: Record<string, string>; replace: boolean }) => call<ListPlan>('POST', 'list/plan', body);

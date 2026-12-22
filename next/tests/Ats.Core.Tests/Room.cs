@@ -24,6 +24,8 @@ sealed class Room : IDisposable
     readonly string _dir = Directory.CreateTempSubdirectory("ats-core-").FullName;
     public Clock Clock { get; } = new();
     public string Db { get; }
+    /// <summary>Who is at the PC, from the next start.</summary>
+    public string User { get; set; } = "sam";
     public Station Station { get; private set; }
     public Desk Desk { get; private set; }
 
@@ -59,7 +61,7 @@ sealed class Room : IDisposable
         (Station, Desk) = Start();
     }
 
-    (Station, Desk) Start() { var s = new Station(Db, "test-pc", "sam", Clock); return (s, new(s)); }
+    (Station, Desk) Start() { var s = new Station(Db, "test-pc", User, Clock); return (s, new(s)); }
 
     /// <summary>Close the program and open it again.</summary>
     public void Restart() { Station.Dispose(); (Station, Desk) = Start(); }

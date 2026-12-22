@@ -2,14 +2,17 @@ import { useEffect, useState } from 'react';
 import { schools, settings, type Setting, type State } from './api';
 import type { Send } from './App';
 import { useLatest } from './Lists';
+import { SharingSettings } from './Sharing';
+
+interface Props { stamp: number; state: State; send: Send; allow: () => void }
 
 /** What can be changed about how ATS works. Nothing is saved until Save, and then all of it or none. */
-export function SettingsPage(props: { stamp: number; state: State; send: Send }) {
+export function SettingsPage(props: Props) {
   return props.state.office ? <OfficeSettings {...props} /> : <AllSettings {...props} />;
 }
 
 /** The front office changes nothing about how ATS works. */
-function OfficeSettings({ state, send }: { state: State; send: Send }) {
+function OfficeSettings({ state, send, allow }: Props) {
   return (
     <div className="settings"><div>
       <section aria-label="Front office">
@@ -18,6 +21,7 @@ function OfficeSettings({ state, send }: { state: State; send: Send }) {
         <p>{state.officePin ? 'Changing it back to a tech desk takes the PIN.' : 'There is no PIN: anyone can change it back to a tech desk.'}</p>
         <div><button onClick={() => void send('do', { key: 'f0', action: 'change' })}>Change it back...</button></div>
       </section>
+      <SharingSettings state={state} send={send} allow={allow} />
       <section>
         <h2>Backups</h2>
         <p>All the records are copied when ATS starts and stops, and every few minutes when something has changed.</p>
@@ -28,7 +32,7 @@ function OfficeSettings({ state, send }: { state: State; send: Send }) {
   );
 }
 
-function AllSettings({ stamp, state, send }: { stamp: number; state: State; send: Send }) {
+function AllSettings({ stamp, state, send, allow }: Props) {
   const all = useLatest(settings, [stamp]);
   const [edits, setEdits] = useState<Record<string, string>>({});
   // Saved, or changed by an undo: what is in the records counts.
@@ -48,6 +52,7 @@ function AllSettings({ stamp, state, send }: { stamp: number; state: State; send
           </section>
         ))}
         <Schools stamp={stamp} send={send} />
+        <SharingSettings state={state} send={send} allow={allow} />
         <section aria-label="Front office">
           <h2>Front office</h2>
           <p>For the computer at a school's front office: it only lends loaners and takes them back, sends broken devices for repair, and shows what is marked missing.</p>

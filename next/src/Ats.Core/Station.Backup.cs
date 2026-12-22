@@ -77,6 +77,8 @@ public sealed partial class Station
             from.BackupDatabase(_cn);
         }
         Database.Migrate(_cn);
+        // The Sheet is further than these records: the front office is told how things stand from here.
+        _cn.Run("UPDATE share SET fresh = 1"); ShareChecked.Clear(); _sentAt.Clear();
         _backedUp = "";
         Load(); SaveSignIn(SignedIn);
         using var c = new Change(this, _cn, always: true);

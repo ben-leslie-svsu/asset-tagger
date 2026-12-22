@@ -2,13 +2,15 @@
 
 The C# and database version, built beside the current station (see
 `../ROADMAP.md`). **The station in the parent folder is still the real one.**
-Nothing here changes its files, and nothing here sends records to Google,
-Jamf or SolarWinds. Signing in asks Google who you are, and nothing else.
+Nothing here changes its files, and nothing here sends records to Jamf or
+SolarWinds. Google gets records only if you connect a test Sheet for a front office,
+and they're encrypted before they leave the PC. Signing in asks Google who you are,
+and nothing else.
 
 Built so far: **the database and importer (step 1), the rules, the main screen and
 sign-in without label printing (steps 2 and 3), and carts, collection days, audits,
-recycling, batch actions, reports, list imports, backups, settings and front office mode
-from step 5.**
+recycling, batch actions, reports, list imports, backups, settings, and front office mode
+with its Google Sheet from step 5.**
 
 ## One app, on Windows, Mac and Linux
 
@@ -134,14 +136,44 @@ that runs the current ATS brings its mode and PIN along.
   themselves, not only hidden.
 - **Its school** is asked for once and then fixed.
 - **PIN lost?** Close ATS, then start it at that computer with `ats --leave-office`.
-- **Not in yet:** sharing with IT through the Sheet. Until then a front office's records stay on
-  its own computer.
 
 To look at it with made-up records: `ats --demo --office`.
 
 It does less than the current ATS's front office, on purpose (see above). Also, a student whose own
 device is already in repair gets the loaner without a third scan, and a loaner knows which repair
 it was lent for.
+
+### Share with a front office
+
+A Google Sheet for each school carries what's new between IT and that front office. Both keep
+their own records and work without internet. **Tested only against a stand-in for Google so far.**
+
+**Once, before connecting:**
+
+1. In the Cloud project ATS uses, turn on the **Google Sheets API**, if it isn't already.
+2. Make a new, empty Google Sheet for the school. Share it, as an editor, with the account the
+   front office uses. The Sheet the current ATS uses is refused.
+3. Put the `client_secret...json` beside `ats.db` on both computers (see Sign in).
+4. Think of a passphrase, and tell it to the front office in person. It isn't kept anywhere and
+   can't be looked up. If it's lost, make a new Sheet.
+
+**On IT's computer, then on the front office's** (made the front office desk first): in
+**Settings**, press **Allow Google Sheets**, then **Connect**. Give it the Sheet's link and the
+passphrase.
+
+- **The front office's records are replaced** by IT's for that school, after a backup. It gets
+  that school's students, loaners and devices, and nothing of the other schools.
+- **What the front office does** goes out at once. IT picks it up within half a minute, and the
+  other way round. The front office's page says "Up to date" or "Working offline, 4 changes
+  waiting, last synced 8:12".
+- **Both did something to the same device?** Nothing is changed at IT. It waits on the
+  **Front office** tab until IT picks one. If both took the same loaner back, nothing is asked.
+- **One front office computer per school.** Connecting a second one takes over, and the first
+  one says it isn't shared any more.
+- **Don't edit the Sheet.** If somebody does, ATS notices and sends again what was lost.
+- **Google's permission and the Sheet's key** are in `google-sheets.key` beside the database, and
+  in no backup. On Windows only the same Windows user can open it. Disconnecting the last Sheet
+  deletes the permission.
 
 **On purpose, not the same as the station:**
 
@@ -209,6 +241,8 @@ dotnet publish src/Ats.Hub -c Release -r win-x64 --self-contained -p:PublishSing
 | `src/Ats.Core/Station*.cs` | **Every rule**, once. One action is one save: the change and its history together, or neither |
 | `src/Ats.Data/TableFile.cs` | Reads a list from another system: CSV, text or Excel |
 | `src/Ats.Core/Desk.cs` | What a scan means: who or what is being waited for, the questions, the duplicate lock |
+| `src/Ats.Core/Station.Share*.cs`, `SheetSync.cs` | What is shared with a front office, and how each side takes it in. They know nothing of Google |
+| `src/Ats.Hub/GoogleSheets.cs`, `Sharing.cs` | Google Sheets itself, and when to sync |
 | `src/Ats.Hub/` | The program you run: serves the screen to this PC only |
 | `web/src/` | The screen. It shows and asks, and never decides |
 | `tests/screen/` | The screen in a real browser. Needs Playwright |
