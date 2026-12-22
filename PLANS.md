@@ -242,6 +242,12 @@ Small changes to the new version's screens, gathered here and built together lat
       action there (Decommission, Lost or stolen, Mark missing, Make it a loaner, Log
       maintenance, Device type, Wrong serial, Untag…) and drop More. Keep the main
       action first. Only if they don't fit on two lines, put the least used behind More.
+- [ ] **A danger area in the device window for Decommission and Lost or stolen.** They
+      are used less often and have larger consequences, so keep them apart from the
+      everyday buttons: their own row at the end of the bottom bar, set off with a
+      line and a heading ("Danger area"), the buttons in red outline. Other actions
+      that are hard to take back (Untag, Wrong serial) may belong there too: decide
+      when building. Works with the item above: everything else stays in the bar.
 
 ## New version: admin log (idea, 2026-12-22)
 
