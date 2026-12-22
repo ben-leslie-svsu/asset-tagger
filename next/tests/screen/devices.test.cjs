@@ -1,0 +1,62 @@
+// Recycling, and bringing in devices that have their labels already, in a real browser on the made-up records.
+const { test, beforeEach } = require('node:test');
+const assert = require('node:assert/strict');
+const t = require('./desk.cjs')(3);
+const { banner, scan, type, click, row, tab } = t;
+let page; beforeEach(() => { page = t.page; });
+const dialog = () => page.getByRole('dialog');
+const chip = (name) => page.locator('.chips button', { hasText: name });
+const count = (name) => chip(name).locator('b').innerText();
+const list = (name, text) => page.locator('input[type=file]').setInputFiles({ name, mimeType: 'text/csv', buffer: Buffer.from(text) });
+
+test('recycling: scan and paste a pile, tick what is ready, mark it, undo', async () => {
+  await click('Recycle'); await click('Start a recycling list...'); await dialog().getByLabel(/^Name/).fill('Summer pile'); await dialog().getByRole('button', { name: 'Start' }).click(); await banner('RECYCLING: Summer pile');
+  await scan('DEMO1007'); await banner('ON THE LIST DEMO1007'); await scan('DEMO1001'); await banner('ON THE LIST DEMO1001'); assert.match(await row('DEMO1001').innerText(), /With Avery Brooks/);
+  await click('Paste a list...'); const box = dialog().locator('textarea'); assert.ok(await box.evaluate((e) => e === document.activeElement));
+  await scan('DEMO1008'); await scan('DEMO1009'); assert.equal(await box.inputValue(), 'DEMO1008\nDEMO1009\n');                 // scanned in, one to a line: nothing is sent yet
+  await dialog().getByRole('button', { name: 'Add these' }).click(); await banner('2 ON THE LIST'); assert.equal(await count('All'), '4');
+  const ready = Number(await count('Ready')); assert.ok(ready >= 2);
+
+  await click('Tick all that are ready'); assert.equal(await page.getByLabel('Tick DEMO1001').isChecked(), false); assert.equal(await page.getByLabel('Tick DEMO1007').isChecked(), true);
+  await page.getByLabel('Tick DEMO1001').check(); assert.equal(await page.locator('.panel').count(), 0);                         // a tick doesn't open the device
+  await click(`Recycle ${ready + 1}...`); await dialog().getByText(/DEMO1001 is with Avery Brooks/).waitFor(); assert.ok(await dialog().getByRole('button', { name: 'Mark them' }).isDisabled());
+  await dialog().getByRole('button', { name: 'Too old to repair' }).click(); await dialog().getByRole('button', { name: 'Mark them' }).click(); await banner(`${ready} DECOMMISSIONED`);
+  assert.match(await row('DEMO1007').innerText(), /Decommissioned[\s\S]*Too old to repair/); assert.equal(await count('Recycled'), String(ready)); assert.ok(await page.getByLabel('Tick DEMO1007').isDisabled());
+  await page.keyboard.press('Control+z'); await banner('UNDONE'); assert.equal(await count('Recycled'), '0'); assert.equal(await count('Ready'), String(ready));
+
+  await page.getByLabel('Tick DEMO1008').check(); await page.getByRole('button', { name: 'Take 1 off the list' }).click(); await banner('OFF THE LIST'); await row('DEMO1008').waitFor({ state: 'detached' });
+  await click('All recycling lists'); await row('Summer pile').click(); await banner('Summer pile'); assert.equal(await count('All'), '3');
+});
+
+test('an older list of devices: look, import, and take it back', async () => {
+  await tab('Records'); await click('Existing devices');
+  await list('old sheet.csv', 'Tag No,Serial Number,Student,Notes\nOLD-1,OLDSER001,Avery Brooks,\nOLD-2,OLDSER002,,\nOLD-3,,,\nDEMO1001,OLDSER004,,\nOLD-5,OLDSER005,Nobody Known,\n');
+  await page.getByText('4 devices from 5 rows: 3 tagged, 0 handed out, 1 waiting for a scan. 1 left out.').waitFor(); assert.equal(await page.getByLabel(/^Asset ID/).inputValue(), 'Tag No');
+  await page.getByText(/Row 5: asset ID DEMO1001 is already on serial/).waitFor(); await page.getByText(/Row 2: OLD-1: Avery Brooks .* already has DEMO1001/).waitFor(); await page.getByText(/'Nobody Known' is not on the student or staff list/).waitFor();
+  await page.getByLabel(/^They are all/).selectOption('iPad'); await page.getByLabel(/^They are all/).selectOption('Chromebook'); await page.getByLabel(/^Who has it/).selectOption(''); await page.getByText(/1 left out/).waitFor(); await page.getByText(/Nobody Known/).waitFor({ state: 'detached' });
+  await page.getByLabel(/^Who has it/).selectOption('Student'); await page.getByText(/Nobody Known/).waitFor(); await click('Import this list'); await banner('EXISTING DEVICES IMPORTED');
+  await tab('Devices'); await chip('All devices').click(); await page.getByPlaceholder(/Find/).first().fill('OLD-'); assert.match(await row('OLD-1').innerText(), /Check import/); assert.match(await row('OLD-2').innerText(), /Available/);
+  await tab('Records'); await click('Existing devices'); await click('Undo the last import...'); await dialog().or(page.getByRole('alertdialog')).getByText(/old sheet.csv/).waitFor(); await click('Yes, undo it'); await banner('IMPORT UNDONE');
+  await tab('Devices'); await page.getByPlaceholder(/Find/).first().fill('OLD-'); assert.equal(await row('OLD-1').count(), 0);
+});
+
+test('one device by hand, and several with only the scanner', async () => {
+  await tab('Records'); await click('Existing devices'); await click('Add one device...'); await dialog().waitFor();
+  await scan('OLD-77'); await scan('OLDSER077'); assert.equal(await page.evaluate(() => document.activeElement.name), 'who');       // on to who has it, and not sent yet
+  await type('Nobody Known'); await dialog().getByText(/not on the student or staff list/).waitFor(); assert.equal(await dialog().locator('[name=asset]').inputValue(), 'OLD-77');
+  await dialog().locator('[name=who]').fill(''); await dialog().getByRole('button', { name: 'Add', exact: true }).click(); await banner('ADDED OLD-77');
+
+  await click('Add several by scanning...'); await dialog().waitFor(); await scan('31'); await scan('OLDSER078'); await dialog().getByText(/31 is added: 1 so far/).waitFor();
+  await scan('OLD-79'); await scan('OLDSER079'); await dialog().getByText(/OLD-79 is added: 2 so far/).waitFor(); await scan('OLD-79'); await scan('OLDSER080'); await dialog().getByText(/already on serial/).waitFor();
+  await click('Done'); await tab('Devices'); await chip('All devices').click(); await page.getByPlaceholder(/Find/).first().fill('OLDSER'); for (const n of ['OLDSER077', 'OLDSER078', 'OLDSER079']) await row(n).waitFor(); assert.equal(await page.locator('tbody tr').count(), 3);
+});
+
+test('a scan that a form cuts in two is thrown away whole', async () => {
+  await tab('Records'); await click('Existing devices');
+  // The form is slow to open, so it opens in the middle of the scan.
+  await page.route('**/api/do', async (r) => { await new Promise((ok) => setTimeout(ok, 120)); await r.continue(); });
+  await click('Add several by scanning...'); await page.keyboard.type('OLD-12345678901234567890123456789012345678', { delay: 12 }); await page.keyboard.press('Enter');
+  await dialog().getByText('A scan was ignored').waitFor(); assert.equal(await dialog().locator('[name=asset]').inputValue(), '');
+  await page.waitForTimeout(150); await scan('OLD-81'); await scan('OLDSER081'); await dialog().getByText(/OLD-81 is added: 1 so far/).waitFor();
+  await click('Done'); await dialog().waitFor({ state: 'detached' }); assert.equal(await page.locator('#scan').inputValue(), ''); await scan('OLD-81'); await banner('SCAN THE STUDENT FIRST');
+});

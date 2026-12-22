@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 /**
  * Tells a scanner from a person by the gaps between the keys, as ATS does (Test-TypedEntry): slow keys, or a
@@ -29,4 +29,29 @@ export function useTyping(gapMs: number) {
     },
     reset() { keys.current = []; },
   };
+}
+
+/**
+ * A question that opens, changes or closes in the middle of a scan cuts it in two: the start goes in one box and the
+ * rest in another, and the rest alone can look like a whole asset ID. So the rest is thrown away. Returns how often.
+ */
+export function useCutScans(gapMs: number, question: number): number {
+  const [cuts, setCuts] = useState(0);
+  const last = useRef({ at: -Infinity, midway: false }), cut = useRef(false), gap = useRef(gapMs); gap.current = gapMs;
+  useLayoutEffect(() => { cut.current = last.current.midway; }, [question]);
+  // The first to hear of every key, so nothing else sees the rest of a scan that was cut.
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if (e.key === 'Shift') return;
+      const same = e.timeStamp - last.current.at <= gap.current, key = e.key.length === 1 && !e.ctrlKey && !e.metaKey;
+      last.current = { at: e.timeStamp, midway: key };
+      if (!cut.current) return;
+      if (!same || !(key || e.key === 'Enter')) { cut.current = false; return; }
+      e.preventDefault(); e.stopImmediatePropagation(); setCuts((n) => n + 1);
+      if (e.key === 'Enter') cut.current = false;
+    };
+    window.addEventListener('keydown', down, true);
+    return () => window.removeEventListener('keydown', down, true);
+  }, []);
+  return cuts;
 }

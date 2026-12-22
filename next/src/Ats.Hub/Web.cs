@@ -17,6 +17,7 @@ public static class Web
     sealed record DoBody(string Key, string Action);
     sealed record PlanBody(string Kind, Dictionary<string, string> Values, bool Replace, string Shown = "");
     sealed record NameBody(string Name);
+    sealed record RecycleBody(long List, long[] Rows, string Action);
     sealed record FillBody(int Id, Dictionary<string, string> Values, string[] Typed);
 
     public static WebApplication Build(Station station, int port, bool demo = false)
@@ -86,6 +87,7 @@ public static class Web
         app.MapGet("/api/settings", () => { lock (gate) return Results.Json(view.Settings()); });
         app.MapGet("/api/collections", () => { lock (gate) return Results.Json(view.Collections()); });
         app.MapGet("/api/audits", () => { lock (gate) return Results.Json(view.Audits()); });
+        app.MapGet("/api/recycles", () => { lock (gate) return Results.Json(view.Recycles()); });
         app.MapGet("/api/ping", () => Results.NoContent());
         app.MapGet("/api/people", (string q) => { lock (gate) return Results.Json(station.Suggest(q, 8).Select(p => new { id = p.Key, name = p.Name, info = p.Info })); });
         void Look(string path, Func<long, object> read) => app.MapGet(path, (long id) => { lock (gate) { try { return Results.Json(read(id)); } catch (RefusedException) { return Results.NotFound(); } } });
@@ -93,6 +95,7 @@ public static class Web
         Look("/api/person/{id:long}", view.Person);
         Look("/api/collections/{id:long}", view.Collection);
         Look("/api/audits/{id:long}", view.Audit);
+        Look("/api/recycles/{id:long}", view.Recycle);
         app.MapGet("/api/repairs", (bool? finished) => { lock (gate) return Results.Json(view.Repairs(finished == true)); });
         app.MapGet("/api/loaners", () => { lock (gate) return Results.Json(view.Loaners()); });
         app.MapGet("/api/everyone", () => { lock (gate) return Results.Json(view.Everyone()); });
@@ -125,6 +128,7 @@ public static class Web
         Act<Dictionary<string, string>>("/api/settings", (d, b) => d.SaveSettings(b));
         Act<NameBody>("/api/restore", (d, b) => d.AskRestore(b.Name));
         app.MapPost("/api/backup", () => { lock (gate) return Results.Json(view.After(d => d.BackUpNow())); });
+        Act<RecycleBody>("/api/recycle", (d, b) => d.Recycle(b.List, b.Rows, b.Action));
         Act<OptionBody>("/api/option", (d, b) =>
         {
             switch (b.Name)

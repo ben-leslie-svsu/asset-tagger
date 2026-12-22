@@ -27,6 +27,10 @@ sealed class Change : IDisposable
     public string Id { get; } = Guid.NewGuid().ToString();
     public string At { get; }
 
+    /// <summary>False for a whole list at once: it is taken back another way, and thousands of steps would only fill the history.</summary>
+    public bool KeepSteps { get; init; } = true;
+    void Keep(string table, long id, string col, Func<JsonElement> was, Func<JsonElement> now) { if (KeepSteps) _steps.Add(new(table, id, col, was(), now())); }
+
     public Change(Station st, SqliteConnection cn, bool always = false)
     {
         // The screen asks first. This is for whatever forgets to.
@@ -47,7 +51,7 @@ sealed class Change : IDisposable
             var was = _cn.Scalar($"SELECT {col} FROM {table} WHERE rowid = ?1", id);
             if (Equals(was is DBNull ? null : was, value is int i ? (long)i : value)) continue;
             _cn.Run($"UPDATE {table} SET {col} = ?2 WHERE rowid = ?1", id, value);
-            _steps.Add(new(table, id, col, Json(was), Json(value)));
+            Keep(table, id, col, () => Json(was), () => Json(value));
         }
     }
 
@@ -55,7 +59,7 @@ sealed class Change : IDisposable
     {
         _cn.Run($"INSERT INTO {table}({string.Join(',', values.Select(v => v.Col))}) VALUES({string.Join(',', values.Select((_, i) => $"?{i + 1}"))})", [.. values.Select(v => v.Value)]);
         var id = (long)_cn.Scalar("SELECT last_insert_rowid()")!;
-        _steps.Add(new(table, id, "", Json(null), Row(_cn, table, id)));
+        Keep(table, id, "", () => Json(null), () => Row(_cn, table, id));
         return id;
     }
 
@@ -64,7 +68,7 @@ sealed class Change : IDisposable
     {
         var was = Row(_cn, table, id);
         _cn.Run($"DELETE FROM {table} WHERE rowid = ?1", id);
-        _steps.Add(new(table, id, "*", was, Json(null)));
+        Keep(table, id, "*", () => was, () => Json(null));
     }
 
     /// <summary>A deleted row, as it was. Its place may have been taken since.</summary>

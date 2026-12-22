@@ -7,12 +7,13 @@ const kinds = [
   { kind: 'students', text: 'Students', about: 'An export from the student system. It has to be the whole list: a student who is not in it comes off the list.' },
   { kind: 'staff', text: 'Staff', about: 'Staff by email address, so devices can be handed out to them too.' },
   { kind: 'assets', text: 'Asset IDs', about: 'The numbers new devices get, from a file.' },
+  { kind: 'devices', text: 'Existing devices', about: 'Devices that have their labels already: an older list, or an export from Google Admin, Jamf or another system. Rows that are here already are left as they are, so the same file can be brought in again.' },
   { kind: 'sequence', text: 'Make asset IDs', about: 'A run of numbers, for example LSV-00100 to LSV-00599.' },
 ] as const;
 const replaces: Record<string, string> = { staff: 'Take staff who are not in the file off the list', assets: 'Take unused asset IDs that are not in the file off the list', sequence: 'Take the unused asset IDs there are now off the list' };
 
 /** Lists to bring in, and the backups. */
-export function Records({ stamp, problem, send }: { stamp: number; problem: string; send: Send }) {
+export function Records({ stamp, problem, types, send }: { stamp: number; problem: string; types: string[]; send: Send }) {
   const [kind, setKind] = useState<(typeof kinds)[number]['kind']>('students');
   const [round, setRound] = useState(0);
   const copies = useLatest(backups, [stamp]);
@@ -23,7 +24,8 @@ export function Records({ stamp, problem, send }: { stamp: number; problem: stri
         <h2>Bring in a list</h2>
         <div className="chips">{kinds.map((k) => <button key={k.kind} aria-pressed={k.kind === kind} onClick={() => setKind(k.kind)}>{k.text}</button>)}</div>
         <p>{about.about}</p>
-        <Import key={`${kind}${round}`} kind={kind} send={send} done={() => setRound((n) => n + 1)} />
+        {kind === 'devices' && <div className="pick"><button onClick={() => void send('do', { key: 'i0', action: 'add' })}>Add one device...</button><button onClick={() => void send('do', { key: 'i0', action: 'several' })}>Add several by scanning...</button><button onClick={() => void send('do', { key: 'i0', action: 'undo' })}>Undo the last import...</button></div>}
+        <Import key={`${kind}${round}`} kind={kind} types={types} send={send} done={() => setRound((n) => n + 1)} />
       </section>
       <section>
         <h2>Backups</h2>
@@ -37,7 +39,7 @@ export function Records({ stamp, problem, send }: { stamp: number; problem: stri
   );
 }
 
-function Import({ kind, send, done }: { kind: string; send: Send; done: () => void }) {
+function Import({ kind, types, send, done }: { kind: string; types: string[]; send: Send; done: () => void }) {
   const [file, setFile] = useState<(ListFile & { name: string }) | null>(null);
   const [values, setValues] = useState<Record<string, string>>(kind === 'sequence' ? { prefix: '', start: '1', digits: '5', count: '100' } : {});
   const [replace, setReplace] = useState(false);
@@ -78,7 +80,8 @@ function Import({ kind, send, done }: { kind: string; send: Send; done: () => vo
               <select value={values[a.name] ?? ''} onChange={(e) => set(a.name, e.target.value)}><option value="">Not in the file</option>{file.columns.map((c) => <option key={c}>{c}</option>)}</select>
               <small>{file.sample.map((r) => r[file.columns.indexOf(values[a.name])]).filter(Boolean).join(', ') || ' '}</small>
             </label>
-          ))}</div>
+          ))}
+          {kind === 'devices' && !values.type && types.length > 1 && <label className="field">They are all<select value={values.each ?? types[0]} onChange={(e) => set('each', e.target.value)}>{types.map((t) => <option key={t}>{t}</option>)}</select><small>When the file has no type</small></label>}</div>
         </>
       )}
       {kind === 'sequence' && <div className="columns">{[['prefix', 'Starts with'], ['start', 'First number'], ['digits', 'Digits'], ['count', 'How many']].map(([n, text]) => <label key={n} className="field">{text}<input value={values[n]} inputMode={n === 'prefix' ? undefined : 'numeric'} maxLength={20} autoComplete="off" spellCheck={false} onChange={(e) => set(n, e.target.value)} /></label>)}</div>}
@@ -88,10 +91,23 @@ function Import({ kind, send, done }: { kind: string; send: Send; done: () => vo
         <div className={`plan ${plan.warn ? 'warn' : ''}`}>
           <p><b>{plan.text}</b></p>
           {plan.notes.length > 0 && <ul>{plan.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
+          {plan.details.map((d) => <Rows key={d.title} {...d} />)}
           <p>Nothing is changed yet. A backup is made first.</p>
-          <button className="main" onClick={() => void send('list/apply', { kind, values, replace, shown: plan.text }).then(done)}>{kind === 'sequence' ? 'Add these asset IDs' : 'Import this list'}</button>
+          <button className="main" disabled={!plan.count} onClick={() => void send('list/apply', { kind, values, replace, shown: plan.text }).then(done)}>{kind === 'sequence' ? 'Add these asset IDs' : 'Import this list'}</button>
         </div>
       )}
     </div>
+  );
+}
+
+/** Rows to look at, all of them, to fix in the sheet. */
+function Rows({ title, lines }: { title: string; lines: string[] }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <details className="rows" open={lines.length <= 6}>
+      <summary>{title} ({lines.length.toLocaleString('en')})</summary>
+      <ul>{lines.slice(0, 500).map((l) => <li key={l}>{l}</li>)}{lines.length > 500 && <li>And {(lines.length - 500).toLocaleString('en')} more. Copying takes all of them.</li>}</ul>
+      <button onClick={() => { void navigator.clipboard.writeText(lines.join('\r\n')).then(() => setCopied(true), () => {}); }}>{copied ? 'Copied' : 'Copy these'}</button>
+    </details>
   );
 }

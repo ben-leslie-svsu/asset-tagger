@@ -158,4 +158,98 @@ public sealed partial class Desk
         // What was flagged can often be put right on the spot.
         Say(r, buttons: d == null || r.Undo == "" ? [] : [.. DeviceActions(d).Where(a => a.Name is "found" or "service" or "repairdone").Select(a => new BannerButton(a.Text, "plain", () => Do(d.Id, a.Name)))]);
     });
+
+    // ------------------------------------------------------------ recycling
+
+    /// <summary>The recycling list being worked on.</summary>
+    public long? RecycleId { get; private set; }
+
+    /// <summary>Picks the recycling list to work on. Null: back to the list of them.</summary>
+    public void OpenRecycle(long? id)
+    {
+        if (Busy) return;
+        if (Mode != ScanMode.Recycle) { Mode = ScanMode.Recycle; Drop(); }
+        RecycleId = id; ShowRecycle();
+    }
+
+    void ShowRecycle()
+    {
+        if (RecycleId is not { } id) { Say("RECYCLING", "Start a list for a pile of devices, or pick one to carry on with.", "idle"); return; }
+        Try("NO LIST", () => Say(Station.RecycleTitle(_st.GetList("recycle", id)), "Scan each device in the pile. Then tick the ones that go, and mark them.", "info"));
+    }
+
+    void AskRecycle() => AskForm("Start a recycling list", "For a pile of devices that are going. Nothing about a device changes until you mark it.", "Start",
+        [new("name", "text", "Name (optional), for example Old 3100s, summer")], f => { var (id, r) = _st.StartRecycle(f["name"]); RecycleId = id; Say(r); });
+
+    void AskPaste(long id)
+    {
+        var list = _st.GetList("recycle", id);
+        AskForm("Paste a list", "Asset IDs or serial numbers, from a sheet or an email: one to a line, or with commas or spaces between them.", "Add these", [new("texts", "lines", "Asset IDs or serials", "", true)],
+            f => { var r = _st.AddToRecycle(list, f["texts"].Split((char[])[' ', '\t', '\r', '\n', ',', ';'], StringSplitOptions.RemoveEmptyEntries)); RecycleId = id; Say(r); });
+    }
+
+    void RecycleScan(string value, Found found)
+    {
+        if (RecycleId is not { } id) { Say("WHICH LIST?", $"Start one or pick it in the list first, then scan {found.Device?.Asset ?? "the device"}. Nothing was done.", "warn"); return; }
+        Try("NOT ADDED", () => Say(_st.AddToRecycle(_st.GetList("recycle", id), [value])), " Nothing was added.");
+    }
+
+    /// <summary>What to do with the ticked devices: mark or remove.</summary>
+    public void Recycle(long listId, IReadOnlyCollection<long> rows, string action)
+    {
+        if (Busy || SignInNeeded()) return;
+        Try("NOT CHANGED", () =>
+        {
+            if (action == "remove") { Say(_st.RemoveFromRecycle(listId, rows)); return; }
+            if (action != "mark") return;
+            var (go, left, carts) = _st.RecyclePlan(listId, rows);
+            if (go.Count == 0) { _st.MarkRecycled(listId, rows, "-"); return; }     // says why not
+            AskForm(go.Count == 1 ? $"Mark {go[0].Asset} decommissioned?" : $"Mark {go.Count:N0} devices decommissioned?",
+                $"They won't be handed out again. Their records are kept, and nothing is wiped.{(carts == 0 ? "" : $" {carts:N0} {(carts == 1 ? "comes" : "come")} out of {(carts == 1 ? "its cart" : "their carts")}.")}"
+                + (left.Count == 0 ? "" : $"\n\n{left.Count:N0} of the ticked ones will be left as {(left.Count == 1 ? "it is" : "they are")}: {string.Join("; ", left.Take(5))}{(left.Count > 5 ? "; ..." : ".")}")
+                + "\n\nThis marks them here only. ATS isn't connected to Google or SolarWinds yet: disable or deprovision them there, or with the current ATS.", "Mark them",
+                [new("comment", "text", "Why they are being recycled", "", true, Ideas(["Too old to repair", "No longer gets updates", "Replaced by new devices"]))], f => Say(_st.MarkRecycled(listId, rows, f["comment"])));
+        });
+    }
+
+    // ------------------------------------------------------------ existing devices
+
+    /// <summary>A device that has its label already. Its serial is asked for twice when it was typed.</summary>
+    void AddExisting(string asset, string raw, string who, string type, bool typed, Action<Result> then)
+    {
+        var (serial, fromList) = _st.CheckExisting(asset, raw, who);
+        Confirmed(serial, typed, "Nothing was added.", () =>
+        {
+            void Add() => Try("NOT ADDED", () => { var r = _st.AddExisting(asset, serial, who, type, fromList); Say(r); if (_st.Find(serial).Device is { } d) Select = "d" + d.Id; then(r); });
+            if (!fromList) { Add(); return; }
+            AskYesNo("Is that label on it already?", $"{Words.Clean(asset)} is one of the asset IDs kept for new devices, and it isn't on any device in the records. Only say yes if you are reading it off a label on this device.", "Yes, it has that label", Add,
+                () => Say("NOT ADDED", $"{serial} was not added. To give it the next asset ID, scan it in Tag new devices.", "warn"));
+        });
+    }
+
+    void AskExisting()
+    {
+        var types = _st.Settings.DeviceTypes;
+        AskForm("Add a device that has its label", "For one device that already has an asset tag. Nothing prints.", "Add",
+        [
+            new("asset", "scan", "Asset ID on its label", "", true), new("serial", "scan", "Serial number", "", true), new("who", "text", "Who has it (optional): ID, email or name"),
+            .. types.Count > 1 ? new Field[] { new("type", "choice", "Type", WorkingOn, true, Ideas(types)) } : [],
+        ], f => AddExisting(f["asset"], f["serial"], f["who"], f["type"], f.Typed("serial"), _ => { }));
+    }
+
+    /// <summary>One after another with a scanner: label, serial, label, serial. Nobody has them yet.</summary>
+    void AskSeveral(int added = 0, string last = "")
+    {
+        AskForm("Add devices that have their labels", $"{(added == 0 ? "" : $"{last} is added: {added:N0} so far. ")}Scan the label on a device, then its serial. It is added at once, and the next one can be scanned.{(_st.Settings.DeviceTypes.Count > 1 ? $" Each is recorded as {WorkingOn}, which is what the station is working on." : "")}", "Add",
+            [new("asset", "scan", "Asset ID on its label", "", true), new("serial", "scan", "Serial number", "", true)],
+            f => AddExisting(f["asset"], f["serial"], "", WorkingOn, f.Typed("serial"), r => AskSeveral(added + 1, Words.Clean(f["asset"]))));
+        Ask = Ask! with { No = "Done" };
+    }
+
+    void AskUndoImport()
+    {
+        if (_st.LastImport() is not { } i) { Say("NOTHING TO UNDO", "No import of existing devices is waiting to be undone.", "warn"); return; }
+        var text = _st.UndoImportText(i);
+        AskYesNo("Undo the last import of devices?", $"{i.Source}, imported {Words.LocalTime(i.At)} by {i.By}.\n\n{text}\n\nA backup is made first.", "Yes, undo it", () => Try("NOT UNDONE", () => { var r = _st.UndoImport(i); Drop(); Say(r); Reload = true; }), () => Say("Ready", "The import stays.", "idle"));
+    }
 }

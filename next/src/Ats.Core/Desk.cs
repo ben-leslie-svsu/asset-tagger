@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 
 namespace Ats.Core;
 
-public enum ScanMode { HandOut, CheckIn, Tag, Cart, Collect, Audit }
+public enum ScanMode { HandOut, CheckIn, Tag, Cart, Collect, Audit, Recycle }
 
 /// <summary>A button on the banner. Style: main, plain or danger.</summary>
 public sealed record BannerButton(string Text, string Style, Action Run);
@@ -16,7 +16,7 @@ public sealed record Option(string Value, string Text, string When = "");
 
 /// <summary>
 /// A box in a form. Kind: text (its options are ideas to pick), digits, scan (a barcode may go in it), choice (one of
-/// its options), many (some of its options, one to a line), check, or when (a date and time on this PC, "2026-12-21T15:30").
+/// its options), many (some of its options, one to a line), lines (a longer text), check, or when (a date and time on this PC, "2026-12-21T15:30").
 /// </summary>
 public sealed record Field(string Name, string Kind, string Label, string Value = "", bool Required = false, IReadOnlyList<Option>? Options = null);
 
@@ -127,7 +127,7 @@ public sealed partial class Desk
         {
             var r = _st.Restore(name);
             // What was waiting, and what could be undone, belongs to records that are gone.
-            Drop(); _undo.Clear(); Cart = null; Slot = 0; _counted = null; _unknown.Clear(); Collection = null; AuditId = null; TagType = _st.Settings.WorkingType; TagBuilding = "";
+            Drop(); _undo.Clear(); Cart = null; Slot = 0; _counted = null; _unknown.Clear(); Collection = null; AuditId = null; RecycleId = null; TagType = _st.Settings.WorkingType; TagBuilding = "";
             Say(r); Reload = true;
         }), () => Say("Ready", "Nothing was put back.", "idle"));
     }
@@ -237,6 +237,7 @@ public sealed partial class Desk
         }
         else if (Mode == ScanMode.Collect) ShowCollection();
         else if (Mode == ScanMode.Audit) ShowAudit();
+        else if (Mode == ScanMode.Recycle) ShowRecycle();
         else Say("TAG NEW DEVICES", "Scan the serial number on each box. It gets the next asset ID. No label prints yet: each one is listed as needing a label.", "idle");
     }
 
@@ -368,7 +369,7 @@ public sealed partial class Desk
             if (d.Gone) { ShowStolen(d); return; }
             var before = d.MissingSince == "" ? "" : _st.MarkFound(d, "scanned").Sub + " ";
             if (before != "") d = _st.GetDevice(d.Id);
-            if (Mode is not (ScanMode.Cart or ScanMode.Collect) && (d.Loaner || d.Holder is { Loan: true })) LoanerScan(d);
+            if (Mode is not (ScanMode.Cart or ScanMode.Collect or ScanMode.Recycle) && (d.Loaner || d.Holder is { Loan: true })) LoanerScan(d);
             else if (Mode is ScanMode.HandOut or ScanMode.CheckIn && d.Type != WorkingOn)
                 Say("WRONG DEVICE TYPE", $"{d.Asset} is recorded as {d.Type}, and the station is working on {WorkingOn}. Nothing was done.", "error", new BannerButton($"Work on {d.Type}", "main", () => SetWorkingOn(d.Type)));
             else ModeScan(value, new(d, ""), typed);
@@ -387,6 +388,7 @@ public sealed partial class Desk
             case ScanMode.CheckIn: CheckInScan(value, found); break;
             case ScanMode.Cart: CartScan(value, found); break;
             case ScanMode.Collect: CollectScan(value, found); break;
+            case ScanMode.Recycle: RecycleScan(value, found); break;
             default: TagScan(value, found, typed); break;
         }
     }
@@ -880,7 +882,7 @@ public sealed partial class Desk
     public void Do(string key, string action)
     {
         if (Busy || key.Length < 2) return;
-        if ((key[0] is not ('c' or 'l' or 'u') || action is not "open") && SignInNeeded()) return;
+        if ((key[0] is not ('c' or 'l' or 'u' or 'r') || action is not "open") && SignInNeeded()) return;
         if (!long.TryParse(key[1..], NumberStyles.None, CultureInfo.InvariantCulture, out var id)) return;
         switch (key[0])
         {
@@ -910,6 +912,8 @@ public sealed partial class Desk
                 break;
             case 'l': Try("NOT CHANGED", () => { if (action == "open") OpenCollection(id == 0 ? null : id); else if (action == "start") AskCollection(); }); break;
             case 'u': Try("NOT CHANGED", () => { if (action == "open") OpenAudit(id == 0 ? null : id); else if (action == "start") AskAudit(null); else if (action == "expect") AskAudit(id); }); break;
+            case 'r': Try("NOT CHANGED", () => { if (action == "open") OpenRecycle(id == 0 ? null : id); else if (action == "start") AskRecycle(); else if (action == "paste") AskPaste(id); }); break;
+            case 'i': Try("NOT CHANGED", () => { if (action == "add") AskExisting(); else if (action == "several") AskSeveral(); else if (action == "undo") AskUndoImport(); }); break;
             case 's' when action == "add":
                 AskForm("Add a staff member", "They can be handed devices straight away. If the email is on the staff list already, their name, school and role are changed.", "Save",
                     [new("email", "text", "Email", "", true), new("name", "text", "Name", "", true), .. _st.Buildings() is { Count: > 0 } at ? new Field[] { new("school", "choice", "School", "", false, [new("", "None"), .. at.Select(b => new Option(b, b))]) } : [], new("role", "text", "Role, for example Teacher")],

@@ -8,9 +8,9 @@ import { useTyping } from './typing';
  * A question that has to be answered first. A Yes or No is only ever clicked: a scanner types and presses Enter,
  * and must never be able to take a device off a student. A scan while this is open is thrown away, and says so.
  */
-export function Ask(props: { ask: Question; gapMs: number; send: Send }) { return props.ask.kind === 'form' ? <FormBody {...props} /> : <Simple {...props} />; }
+export function Ask(props: { ask: Question; gapMs: number; cuts: number; send: Send }) { return props.ask.kind === 'form' ? <FormBody {...props} /> : <Simple {...props} />; }
 
-function Simple({ ask, gapMs, send }: { ask: Question; gapMs: number; send: Send }) {
+function Simple({ ask, gapMs, cuts, send }: { ask: Question; gapMs: number; cuts: number; send: Send }) {
   const [text, setText] = useState('');
   const [ignored, setIgnored] = useState(false);
   const typing = useTyping(gapMs);
@@ -19,7 +19,8 @@ function Simple({ ask, gapMs, send }: { ask: Question; gapMs: number; send: Send
   const answer = (value: string | null) => void send('answer', { id: ask.id, value });
 
   useEffect(() => { (yesNo ? panel.current : entry.current)?.focus(); }, [yesNo]);
-  useEffect(() => { if (ask.ignored > 0) setIgnored(true); }, [ask.ignored]);
+  const before = useRef(cuts);
+  useEffect(() => { if (ask.ignored > 0 || cuts > before.current) setIgnored(true); }, [ask.ignored, cuts]);
 
   const submit = () => {
     // A barcode is no reason for anything.

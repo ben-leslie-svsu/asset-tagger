@@ -1,6 +1,6 @@
 // What the program sends, and how to ask it for things. The rules are all on its side.
 
-export type Mode = 'HandOut' | 'CheckIn' | 'Tag' | 'Cart' | 'Collect' | 'Audit';
+export type Mode = 'HandOut' | 'CheckIn' | 'Tag' | 'Cart' | 'Collect' | 'Audit' | 'Recycle';
 export type Kind = 'info' | 'ok' | 'warn' | 'error' | 'idle';
 
 export interface Row {
@@ -9,7 +9,7 @@ export interface Row {
 }
 
 export interface FormField {
-  name: string; kind: 'text' | 'digits' | 'scan' | 'choice' | 'many' | 'check' | 'when'; label: string; value: string; required: boolean;
+  name: string; kind: 'text' | 'digits' | 'scan' | 'choice' | 'many' | 'lines' | 'check' | 'when'; label: string; value: string; required: boolean;
   options: { value: string; text: string; when: string }[];
 }
 
@@ -26,7 +26,7 @@ export interface State {
   lock: { seconds: number; alarms: number } | null;
   options: { bulkSwap: boolean; bulkReturn: boolean; batch: string; tagType: string; tagBuilding: string; serialMustContain: string; loansDue: boolean; workingOn: string; checkLabels: boolean };
   repairs: number; late: number; backupProblem: string;
-  cart: { id: number; slot: number; counting: boolean } | null; collection: number; audit: number;
+  cart: { id: number; slot: number; counting: boolean } | null; collection: number; audit: number; recycle: number;
   signIn: { ready: boolean; needed: boolean; email: string };
   undo: string; select: string; keepText: string;
   nextId: string; idsLeft: number; idsLow: boolean; nextFree: { key: string; asset: string } | null;
@@ -62,9 +62,10 @@ export interface CollectionDetail {
 }
 export interface AuditItem { key: string; device: string; at: string; asset: string; serial: string; then: string; now: string; flags: string; label: string; by: string; missing: boolean }
 export interface AuditDetail { list: ListRow; expected: number; rows: AuditItem[] }
+export interface RecycleItem { key: string; id: number; device: string; at: string; asset: string; serial: string; then: string; now: string; hold: string; ready: boolean; done: string; note: string; google: string; by: string }
 export interface Setting { key: string; group: string; text: string; kind: 'number' | 'check' | 'lines' | 'time' | 'text'; min: number; max: number; about: string; value: string }
 export interface ListFile { error: string; columns: string[]; rows: number; sample: string[][]; guess: Record<string, string>; asks: { name: string; text: string; required: boolean }[] }
-export interface ListPlan { error: string; count: number; text: string; notes: string[]; warn: boolean }
+export interface ListPlan { error: string; count: number; text: string; notes: string[]; warn: boolean; details: { title: string; lines: string[] }[] }
 export interface Detail {
   id: number; row: Row; condition: string; conditionAt: string; flag: string; loaner: boolean; cart: string; label: boolean;
   missing: string; repair: Repair | null;
@@ -111,6 +112,8 @@ export const collections = () => call<{ key: string; list: ListRow; total: numbe
 export const collection = (id: number) => call<CollectionDetail>('GET', `collections/${id}`);
 export const audits = () => call<{ key: string; list: ListRow; scanned: number; flagged: number; expected: number; missing: number }[]>('GET', 'audits');
 export const audit = (id: number) => call<AuditDetail>('GET', `audits/${id}`);
+export const recycles = () => call<{ key: string; list: ListRow; scanned: number; done: number }[]>('GET', 'recycles');
+export const recycle = (id: number) => call<{ list: ListRow; rows: RecycleItem[] }>('GET', `recycles/${id}`);
 export const settings = () => call<Setting[]>('GET', 'settings');
 /** Where to go to sign in, or nowhere: then the banner says why. */
 export const signIn = () => call<{ url: string }>('POST', 'sign-in');

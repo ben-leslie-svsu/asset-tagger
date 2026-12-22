@@ -9,7 +9,7 @@ const scanLength = 6;
  * Several things to fill in at once. Only a scan box takes a barcode: scanned anywhere else, the barcode is taken out
  * again and its Enter does nothing, so a scan never presses a button here.
  */
-export function FormBody({ ask, gapMs, send }: { ask: Question; gapMs: number; send: Send }) {
+export function FormBody({ ask, gapMs, cuts, send }: { ask: Question; gapMs: number; cuts: number; send: Send }) {
   const fields = ask.fields!;
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(fields.map((f) => [f.name, f.value])));
   const [ignored, setIgnored] = useState(false);
@@ -21,10 +21,11 @@ export function FormBody({ ask, gapMs, send }: { ask: Question; gapMs: number; s
 
   // The first empty box to write in, or the dialog itself: never a button.
   useEffect(() => {
-    const first = fields.find((f) => (f.kind === 'text' || f.kind === 'digits' || f.kind === 'scan') && !f.value && (f.required || fields.length === 1));
+    const first = fields.find((f) => (f.kind === 'text' || f.kind === 'digits' || f.kind === 'scan' || f.kind === 'lines') && !f.value && (f.required || fields.length === 1));
     (first ? box.current?.querySelector<HTMLElement>(`[name="${first.name}"]`) : box.current)?.focus();
   }, []);
-  useEffect(() => { if (ask.ignored > 0) setIgnored(true); }, [ask.ignored]);
+  const before = useRef(cuts);
+  useEffect(() => { if (ask.ignored > 0 || cuts > before.current) setIgnored(true); }, [ask.ignored, cuts]);
 
   const submit = () => { if (!missing) void send('fill', { id: ask.id, values, typed: [...typed.current] }); };
 
@@ -32,19 +33,24 @@ export function FormBody({ ask, gapMs, send }: { ask: Question; gapMs: number; s
     if (e.key === 'Escape') { e.preventDefault(); void send('answer', { id: ask.id, value: null }); return; }
     if (e.key === 'Tab') {
       // Round and round inside the form.
-      const all = [...box.current!.querySelectorAll<HTMLElement>('input, button:not(:disabled)')];
+      const all = [...box.current!.querySelectorAll<HTMLElement>('input, textarea, button:not(:disabled)')];
       const at = all.indexOf(document.activeElement as HTMLElement);
       if (e.shiftKey ? at <= 0 : at === all.length - 1) { e.preventDefault(); all[e.shiftKey ? all.length - 1 : 0]?.focus(); }
       typing.reset();
       return;
     }
     if (e.key !== 'Enter') { typing.key(e); return; }
-    const at = document.activeElement, field = at instanceof HTMLInputElement ? fields.find((f) => f.name === at.name) : undefined;
+    const at = document.activeElement;
+    if (at instanceof HTMLTextAreaElement) { typing.reset(); return; }             // a new line
+    const field = at instanceof HTMLInputElement ? fields.find((f) => f.name === at.name) : undefined;
     const burst = typing.burst();
     if (field?.kind === 'scan') {
       e.preventDefault();
       if (typing.typed()) typed.current.add(field.name); else typed.current.delete(field.name);
-      if (fields.length === 1 || burst < scanLength) submit();
+      // Scanned or typed, on to the next empty box. When all of them are for scans, the last one sends it.
+      const next = fields.slice(fields.indexOf(field) + 1).find((f) => (f.kind === 'scan' || f.kind === 'text') && !values[f.name]);
+      if (next && (missing || burst >= scanLength)) box.current!.querySelector<HTMLElement>(`[name="${next.name}"]`)?.focus();
+      else if (fields.length === 1 || burst < scanLength || fields.every((f) => f.kind === 'scan')) submit();
     } else if (burst >= scanLength) {
       e.preventDefault(); setIgnored(true);
       if (field && (field.kind === 'text' || field.kind === 'digits')) setValues((v) => ({ ...v, [field.name]: v[field.name].slice(0, Math.max(0, v[field.name].length - burst)) }));
@@ -89,6 +95,7 @@ function Entry({ field: f, values, set, fresh, left }: { field: FormField; value
       </fieldset>
     );
   }
+  if (f.kind === 'lines') return <label className="field">{f.label}<textarea name={f.name} value={value} rows={9} spellCheck={false} onChange={(e) => set(f.name, e.target.value)} /></label>;
   return (
     <div className="entrybox">
       <label className="field">{f.label}

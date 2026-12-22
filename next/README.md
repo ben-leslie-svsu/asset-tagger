@@ -7,7 +7,7 @@ Jamf or SolarWinds. Signing in asks Google who you are, and nothing else.
 
 Built so far: **the database and importer (step 1), the rules, the main screen and
 sign-in without label printing (steps 2 and 3), and carts, collection days, audits,
-reports, list imports, backups and settings from step 5.**
+recycling, reports, list imports, backups and settings from step 5.**
 
 ## One app, on Windows, Mac and Linux
 
@@ -62,12 +62,14 @@ Only this PC can open it, in one window at a time. What works:
 | **Carts** | Add, fill by scanning, count, print the cart's label and slot numbers |
 | **Collections** | Collect from grades, homerooms, everyone, or old devices still out. A scan checks the device in, and you see who is left. Ones started in the old ATS carry on |
 | **Audits** | Scan a pile or a room: what doesn't add up is flagged, and what should be there and isn't is listed. Check that labels are on the right devices |
+| **Recycling** | Scan or paste a pile. See which are ready and which somebody still has, then mark the ticked ones decommissioned in one go |
 | **Reports** | 16 of them, by date or grade where it fits, with audits due, suspected missing, and two audits compared. Any list or report prints, or saves as a CSV |
-| **Records** | Bring in students, staff or asset IDs (CSV, text or `.xlsx`), or make a run of asset IDs. Backups, and putting one back |
+| **Records** | Bring in students, staff or asset IDs (CSV, text or `.xlsx`), or make a run of asset IDs. Bring in devices that already have labels: a whole list, one by hand, or several with only the scanner. Backups, and putting one back |
 | **Settings** | The station's settings for what works so far, with the same limits. Saved together, or not at all |
 
 A list import says what it would do before it does it, and makes a backup first.
-It can't be undone with Undo: put that backup back instead.
+It can't be undone with Undo: put that backup back instead. A list of existing devices
+has its own **Undo the last import**, which keeps any device something has happened to since.
 
 Backups go in `backups` beside the database: when ATS starts and stops, and every
 10 minutes if something changed. It keeps the newest 30, and the last of each day
@@ -106,13 +108,15 @@ real one yet.
 - **A count of a cart** can be left for something else and gone back to.
 - **One student list import replaces the list,** as before, but warns when more
   than half of the students would come off it.
+- **Recycling marks devices here only.** Disable or deprovision them in Google, and mark
+  them in SolarWinds, with the current ATS for now. One that somebody still has, or that
+  is away for repair, is left as it is.
 - **Old Excel files (`.xls`)** have to be saved as `.xlsx` or CSV first.
 
 **Not in yet:**
 
 - Label printing.
-- Recycling.
-- Importing an old list, and adding a device that already has a tag.
+- Batch actions, and editing the list of buildings.
 - Command barcodes, and backups to a second place.
 - The "check the records" report, and a student's own printed history.
 - School and OU checks, and everything that talks to Google, Jamf, SolarWinds or

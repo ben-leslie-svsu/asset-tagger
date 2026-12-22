@@ -122,7 +122,9 @@ rethink; almost nothing has been spent.
 - [ ] Go through every menu item: keep, change or drop.
 - [x] Carts, reports, imports of students, staff and asset IDs, and backups.
 - [x] Audits, collection days and settings.
-- [ ] Recycling, old-list imports, batch actions, buildings.
+- [x] Recycling (marking devices here; Google and SolarWinds come with step 4)
+      and old-list imports.
+- [ ] Batch actions, buildings.
 - [ ] Front office mode with its own database, syncing through the test Sheet.
 - [ ] **Rehearsal 3:** the front office lends, takes back and takes in a repair,
       including with the internet unplugged.

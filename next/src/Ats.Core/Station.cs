@@ -130,12 +130,14 @@ public sealed partial class Station : IDisposable
 
     // ------------------------------------------------------------ devices
 
+    // Each look into import_followup is on its own: with an OR, SQLite reads the whole table for every device.
     const string DeviceSql = """
         SELECT d.id, d.serial, t.asset_id, d.type, b.name, d.condition, d.condition_note, d.condition_at, d.condition_by, d.returned, d.flag_note, d.is_loaner,
           c.id, c.key, c.person_id, p.external_id, p.name, c.kind, c.started_at, c.due_at, m.started_at,
           ct.code, cs.slot, t.label_needed, t.started_at, a.pool_order,
-          CASE WHEN c.id IS NULL THEN (SELECT f.problem FROM import_followup f WHERE f.needs_hand_out = 1
-            AND ((f.asset_text <> '' AND f.asset_text = t.asset_id) OR (f.serial_text <> '' AND f.serial_text = d.serial COLLATE NOCASE)) LIMIT 1) END,
+          CASE WHEN c.id IS NULL THEN coalesce(
+            (SELECT f.problem FROM import_followup f WHERE f.asset_text = t.asset_id AND f.asset_text <> '' AND f.needs_hand_out = 1 LIMIT 1),
+            (SELECT f.problem FROM import_followup f WHERE f.serial_text = d.serial COLLATE NOCASE AND f.serial_text <> '' AND f.needs_hand_out = 1 LIMIT 1)) END,
           (SELECT max(r.id) FROM repair r WHERE r.device_id = d.id AND r.closed_at IS NULL)
         FROM device d
         LEFT JOIN tag t ON t.device_id = d.id AND t.ended_at IS NULL
@@ -207,7 +209,8 @@ public sealed partial class Station : IDisposable
     /// <summary>The next device to hand out: the first in the list that is in service, here, and nobody's (Get-NextFreeDevice).</summary>
     public Device? NextFree() => ReadDevices("""
         WHERE t.id IS NOT NULL AND c.id IS NULL AND d.condition = 'InService' AND d.flag_note IS NULL AND d.is_loaner = 0 AND d.type = ?1 COLLATE NOCASE AND m.id IS NULL AND cs.device_id IS NULL
-          AND NOT EXISTS (SELECT 1 FROM import_followup f WHERE f.needs_hand_out = 1 AND (f.asset_text = t.asset_id OR f.serial_text = d.serial COLLATE NOCASE))
+          AND NOT EXISTS (SELECT 1 FROM import_followup f WHERE f.asset_text = t.asset_id AND f.needs_hand_out = 1)
+          AND NOT EXISTS (SELECT 1 FROM import_followup f WHERE f.serial_text = d.serial COLLATE NOCASE AND f.needs_hand_out = 1)
         """ + " " + ListOrder + " LIMIT 1", Settings.WorkingType) is [var d] ? d : null;
 
     public IReadOnlyList<string> Buildings() => [.. _cn.Rows("SELECT name FROM building WHERE listed = 1 ORDER BY name").Select(r => r[0])];
@@ -254,6 +257,8 @@ public sealed partial class Station : IDisposable
         "staged" => detail == "" ? "Set aside for a school" : $"Set aside for {detail}",
         "type" => $"Type set: {(type == "" ? detail : type)}",
         "audited" or "maintenance" when action == "audited" || type == "Audited" => "Seen in an audit",
+        "recycle.added" => "Put on a recycling list",
+        "recycle.removed" => "Taken off a recycling list",
         "collection.scan" => "Scanned on a collection day",
         "maintenance" => $"Maintenance: {(type == "" ? detail : type)}",
         "maintenance-ticket" => "Maintenance ticket",

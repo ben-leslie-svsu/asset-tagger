@@ -5,10 +5,10 @@ import { useLatest, type ListProps } from './Lists';
 import { Chips, Find, Nothing, Table, type Column } from './Table';
 
 type Props = ListProps & { at: number; send: Send };
-const fits = (find: string, texts: string[]) => { const q = find.trim().toLowerCase(); return !q || texts.join('\n').toLowerCase().includes(q); };
-const when = (at: string) => at && localTime(at);
+export const fits = (find: string, texts: string[]) => { const q = find.trim().toLowerCase(); return !q || texts.join('\n').toLowerCase().includes(q); };
+export const when = (at: string) => at && localTime(at);
 
-const listColumns = <T extends { list: ListRow }>(): Column<T>[] => [
+export const listColumns = <T extends { list: ListRow }>(): Column<T>[] => [
   { id: 'name', text: 'Name', value: (r) => r.list.name, cell: (r) => <button>{r.list.name}</button> },
   { id: 'about', text: 'Covers', value: (r) => r.list.about },
   { id: 'started', text: 'Started', width: '190px', value: (r) => r.list.started, plain: (r) => when(r.list.started), cell: (r) => when(r.list.started) },

@@ -158,7 +158,8 @@ header > .field, .field.side { display: flex; align-items: center; gap: 8px; whi
 .import { display: grid; gap: 14px; } .pick { display: flex; align-items: center; gap: 12px; } .columns { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; } .columns .field { min-width: 0; align-content: start; } .columns small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plan { display: grid; gap: 9px; justify-items: start; padding: 13px 16px; border-radius: 8px; background: #eaf2fb; } .plan.warn { background: #fceed2; } .plan ul { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
 
-.mode-Collect, .mode.Collect { --mode: #9a3d6b; } .mode-Audit, .mode.Audit { --mode: #4a5563; }
+.mode-Collect, .mode.Collect { --mode: #9a3d6b; } .mode-Audit, .mode.Audit { --mode: #4a5563; } .mode-Recycle, .mode.Recycle { --mode: #566a1e; }
+td.ticked { padding: 0; } td.ticked label { display: grid; place-items: center; height: 33px; cursor: pointer; } td.ticked input { width: 17px; height: 17px; }
 progress { width: 70px; height: 9px; accent-color: var(--green); vertical-align: middle; } progress.long { width: 180px; } td.how progress { width: 100%; }
 .choices.many { display: block; } .choices.many > div { display: flex; flex-wrap: wrap; gap: 7px; max-height: 230px; overflow: auto; } .choices.many label { padding: 5px 11px; } .choices.many legend .link { margin-left: 8px; font-size: 14px; }
 a { color: var(--cobalt); } .operator .link { font-weight: 400; margin-left: 8px; font-size: 13px; }
@@ -177,3 +178,5 @@ a { color: var(--cobalt); } .operator .link { font-weight: 400; margin-left: 8px
 .room { break-before: page; } .room:first-child { break-before: auto; } .cards { display: grid; grid-template-columns: repeat(3, 2.5in); } .cards > div { display: grid; justify-items: center; align-content: center; height: 1.25in; padding: 4px; border: 1px dashed #999; text-align: center; overflow: hidden; break-inside: avoid; } .cards b { font-size: 13px; line-height: 1.2; }
 @page { size: letter; margin: .45in; } @page wide { size: letter landscape; margin: .45in; } .grid-sheet.wide { page: wide; }
 @media print { html, body { height: auto; background: #fff; } body.printing #root, .sheet .bar { display: none; } .sheet { position: static; display: block; background: none; } .paper { overflow: visible; margin: 0; padding: 0; width: auto !important; max-width: none; } }
+.rows { width: 100%; } .rows summary { cursor: pointer; font-weight: 600; } .rows ul { max-height: 260px; overflow: auto; margin: 7px 0; }
+.form textarea { font: 15px/1.5 var(--mono, monospace); padding: 8px 10px; border: 1px solid #b2bbc5; border-radius: 6px; resize: vertical; }

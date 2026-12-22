@@ -5,7 +5,10 @@ using Ats.Data;
 namespace Ats.Core;
 
 /// <summary>What importing a list would do. Notes: what is worth a second look. Nothing is changed until Apply.</summary>
-public sealed record ListPlan(int Count, string Text, IReadOnlyList<string> Notes, bool Warn, Func<Result> Apply);
+public sealed record ListPlan(int Count, string Text, IReadOnlyList<string> Notes, bool Warn, Func<Result> Apply, IReadOnlyList<ListDetail>? Details = null);
+
+/// <summary>Rows of the list worth a look, each in its own words.</summary>
+public sealed record ListDetail(string Title, IReadOnlyList<string> Lines);
 
 /// <summary>A column a list can have. Names: what other systems call it.</summary>
 public sealed record ListColumn(string Name, string Label, bool Required, string[] Names);
@@ -36,6 +39,7 @@ public sealed partial class Station
             new("role", "Role", false, ["role", "title", "jobtitle", "position", "staffrole", "type", "stafftype"]),
         ],
         "assets" => [new("asset", "Asset ID", true, ["assetid", "assettag", "assetnumber", "assetno", "asset", "tagnumber", "tagid", "tag", "id"])],
+        "devices" => DeviceColumns,
         _ => throw new RefusedException("Pick what the list holds."),
     };
 
@@ -47,6 +51,9 @@ public sealed partial class Station
         foreach (var c in ListColumns(kind))
             guess[c.Name] = c.Names.Select(n => file.Columns.FirstOrDefault(x => Plain(x) == n && !guess.ContainsValue(x))).FirstOrDefault(x => x != null) ?? "";
         if (kind == "assets" && guess["asset"] == "") guess["asset"] = file.Columns.FirstOrDefault(x => Plain(x).Contains("asset")) ?? "";
+        if (kind == "devices")
+            foreach (var part in new[] { "asset", "serial", "student" })
+                if (guess[part] == "") guess[part] = file.Columns.FirstOrDefault(x => Plain(x).Contains(part) && !guess.ContainsValue(x)) ?? "";
         if (guess.GetValueOrDefault("name", "") != "") guess["first"] = guess["last"] = "";
         return guess;
     }
@@ -54,7 +61,7 @@ public sealed partial class Station
     public ListPlan PlanList(string kind, TableFile file, IReadOnlyDictionary<string, string> columns, bool replace)
     {
         foreach (var c in ListColumns(kind)) if (c.Required && columns.GetValueOrDefault(c.Name, "") == "") throw new RefusedException($"Pick the column with the {c.Label}.");
-        return kind switch { "students" => PlanStudents(file, columns), "staff" => PlanStaff(file, columns, replace), _ => PlanAssets([.. file.Rows.Select(r => Words.Clean(file.Cell(r, columns["asset"])))], replace) };
+        return kind switch { "students" => PlanStudents(file, columns), "staff" => PlanStaff(file, columns, replace), "devices" => PlanDevices(file, columns), _ => PlanAssets([.. file.Rows.Select(r => Words.Clean(file.Cell(r, columns["asset"])))], replace) };
     }
 
     static string Some(IReadOnlyCollection<string> list) => string.Join(", ", list.Take(5)) + (list.Count > 5 ? ", ..." : "");

@@ -96,7 +96,8 @@ public sealed partial class Station
                     case "repair": Tell(on, null, $"The repair of {on!.Asset} is off the record.", "the repair"); break;
                     case "missing": Tell(on, null, $"{on!.Asset} is not marked missing.", "not missing"); break;
                     case "maintenance": if (Change.Value(made.Now.GetProperty("type")) as string != "Audited") lines.Add((on, null, "Undone: the maintenance entry")); break;
-                    case "scan_list_row" when g.Key.Table == "scan_list_row" && _cn.Scalar("SELECT kind FROM scan_list WHERE id = ?1", Change.Value(made.Now.GetProperty("scan_list_id"))) as string == "audit": Tell(on, null, $"{on?.Asset ?? row[3]} is out of the audit.", "not in the audit"); break;
+                    case "scan_list_row" when Listed(made.Now).Kind == "audit": Tell(on, null, $"{on?.Asset ?? row[3]} is out of the audit.", "not in the audit"); break;
+                    case "scan_list_row" when Listed(made.Now) is { Kind: "recycle", Event: "Scanned" } on1: Tell(on, null, $"{on1.Name} is off the recycling list.", "off the recycling list"); break;
                     case "cart_slot": Tell(on, null, $"{on!.Asset} is out of {on.Cart}.", $"out of {on.Cart}"); break;
                     case "no_device": Tell(null, id, $"{GetPerson(id).Name} counts as needing a device again.", "needs a device"); break;
                     case "cart": Tell(null, null, "The cart is gone.", "the cart"); break;
@@ -106,6 +107,7 @@ public sealed partial class Station
             {
                 switch (table)
                 {
+                    case "scan_list_row": var l = Listed(deleted.Was); Tell(DeviceOf(table, id) is { } back ? GetDevice(back) : null, null, $"{l.Name} is on the recycling list again.", "on the recycling list again"); break;
                     case "old_list_waiting": var o = GetOld(id); TouchedIds.Add(o.Asset == "" ? o.Serial : o.Asset); Tell(null, null, $"{(o.Asset == "" ? o.Serial : o.Asset)} is waiting on the old list again.", "waiting on the old list"); break;
                     case "cart_slot": var d = GetDevice(id); Tell(d, null, $"{d.Asset} is in {d.Cart} again.", $"in {d.Cart}"); break;
                     case "no_device": Tell(null, id, $"{GetPerson(id).Name} doesn't need a device, as before.", "doesn't need a device"); break;
@@ -139,9 +141,20 @@ public sealed partial class Station
         }
         if (lines.Count == 0) throw new RefusedException("That can't be undone.");
         for (var i = 0; i < lines.Count; i++) c.Log("undo", lines[i].Device, lines[i].Person, why.Trim(), lines[i].Text, undoes: i == 0 ? actionId : null);
-        var name = row[0] != "" ? Names([GetDevice(long.Parse(row[0]))]) : row[2] != "" ? GetPerson(long.Parse(row[2])).Name : row[3];
+        // Something done to a pile at once is told as a pile.
+        var many = lines.Where(l => l.Device != null).Select(l => l.Device!.Id).Distinct().Count() is > 3 and var n ? n : 0;
+        var all = said.Distinct().ToList();
+        var name = many > 0 ? $"{many:N0} DEVICES" : row[0] != "" ? Names([GetDevice(long.Parse(row[0]))]) : row[2] != "" ? GetPerson(long.Parse(row[2])).Name : row[3];
         c.Commit();
-        return new($"UNDONE {name}", said.Count == 0 ? "It is off the record." : string.Join(' ', said.Distinct()), "warn");
+        return new($"UNDONE {name}", all.Count == 0 ? "It is off the record." : string.Join(' ', all.Take(6)) + (all.Count > 6 ? $" And {all.Count - 6:N0} more." : ""), "warn");
+    }
+
+    /// <summary>What a row of a collection, an audit or a recycling list is about.</summary>
+    (string Kind, string Event, string Name) Listed(JsonElement row)
+    {
+        using var data = JsonDocument.Parse((string)Change.Value(row.GetProperty("data"))!);
+        string Get(string cell) => data.RootElement.TryGetProperty(cell, out var v) ? v.ToString() : "";
+        return (_cn.Scalar("SELECT kind FROM scan_list WHERE id = ?1", Change.Value(row.GetProperty("scan_list_id"))) as string ?? "", Get("Event"), Get("AssetID") is { Length: > 0 } a ? a : Get("Serial"));
     }
 
     /// <summary>A hand-out can only be opened again when nobody has the device, and the student has no other.</summary>

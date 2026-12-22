@@ -50,7 +50,7 @@ public sealed partial class Station
     public List<ScanList> ScanLists(string kind) => [.. _cn.Rows("SELECT id, name, data FROM scan_list WHERE kind = ?1 ORDER BY name DESC", kind).Select(r => new ScanList(long.Parse(r[0]), r[1], ReadInfo(r[1], r[2])))];
 
     public ScanList GetList(string kind, long id) => _cn.Rows("SELECT id, name, data FROM scan_list WHERE kind = ?1 AND id = ?2", kind, id).Select(r => new ScanList(long.Parse(r[0]), r[1], ReadInfo(r[1], r[2]))).FirstOrDefault()
-        ?? throw new RefusedException(kind == "audit" ? "That audit is not in the records." : "That collection is not in the records.");
+        ?? throw new RefusedException(kind == "audit" ? "That audit is not in the records." : kind == "recycle" ? "That recycling list is not in the records." : "That collection is not in the records.");
 
     static ListInfo ReadInfo(string key, string json)
     {

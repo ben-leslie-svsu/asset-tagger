@@ -70,7 +70,7 @@ sealed class View(Station st, Desk desk, bool demo)
             @lock = desk.Lock == null ? null : new { seconds = desk.LockSecondsLeft, alarms = desk.Alarms },
             options = new { bulkSwap = desk.BulkSwap, bulkReturn = desk.BulkReturn, batch = desk.Batch, tagType = desk.TagType, tagBuilding = desk.TagBuilding, serialMustContain = st.Settings.SerialMustContain, loansDue = desk.LoansDue, checkLabels = desk.CheckLabels, workingOn = desk.WorkingOn },
             repairs, late, backupProblem = BackupProblem,
-            cart = desk.Cart is { } c ? new { id = c, slot = desk.Slot, counting = desk.Counted != null } : null, collection = desk.Collection ?? 0, audit = desk.AuditId ?? 0,
+            cart = desk.Cart is { } c ? new { id = c, slot = desk.Slot, counting = desk.Counted != null } : null, collection = desk.Collection ?? 0, audit = desk.AuditId ?? 0, recycle = desk.RecycleId ?? 0,
             undo = desk.LastUndo, select = desk.Select, keepText = desk.KeepText,
             nextId = next, idsLeft = left, idsLow = left <= st.Settings.LowStockWarning, nextFree = st.NextFree() is { } f ? new { key = "d" + f.Id, asset = f.Asset } : null,
         };
@@ -194,6 +194,27 @@ sealed class View(Station st, Desk desk, bool demo)
         };
     }
 
+    public object Recycles() => st.ScanLists("recycle").Select(l => { var rows = st.RecycleRows(l.Id); return new { key = "r" + l.Id, list = Row(l, Station.RecycleTitle(l)), scanned = rows.Count, done = rows.Count(r => r.Done != "") }; });
+
+    /// <summary>Hold: why one should be looked at first, or can't be marked here.</summary>
+    public object Recycle(long id)
+    {
+        var l = st.GetList("recycle", id); var now = st.TaggedDevices().ToDictionary(d => d.Id);
+        return new
+        {
+            list = Row(l, Station.RecycleTitle(l)),
+            rows = st.RecycleRows(id).Select(r =>
+            {
+                var d = now.GetValueOrDefault(r.DeviceId ?? 0);
+                return new
+                {
+                    key = "r" + r.Id, id = r.Id, device = d == null ? "" : "d" + d.Id, at = r.At, asset = d?.Asset ?? r.Asset, serial = r.Serial, then = r.AtStation, now = d == null ? "Not tagged here" : d.Status, done = r.Done, note = r.Note, by = r.By, google = r.Google,
+                    hold = d == null ? "Not tagged here" : d.Condition == "Decommissioned" ? "" : d.Gone ? $"Reported {d.LostOrStolen}" : Station.RecycleHold(d), ready = Station.RecycleReady(d),
+                };
+            }),
+        };
+    }
+
     public object Settings() => Station.SettingList.Select(s => new { key = s.Key, group = s.Group, text = s.Text, kind = s.Kind, min = s.Min, max = s.Max, about = s.About, value = st.Settings.Shown(s.Key) });
 
     public object Report(string key, DateOnly from, DateOnly to, string grade, long before, long after)
@@ -222,7 +243,7 @@ sealed class View(Station st, Desk desk, bool demo)
 
     public object Plan(string kind, Dictionary<string, string> values, bool replace)
     {
-        try { var p = PlanFor(kind, values, replace); return new { error = "", count = p.Count, text = p.Text, notes = p.Notes, warn = p.Warn }; }
+        try { var p = PlanFor(kind, values, replace); return new { error = "", count = p.Count, text = p.Text, notes = p.Notes, warn = p.Warn, details = (p.Details ?? []).Select(d => new { title = d.Title, lines = d.Lines }) }; }
         catch (RefusedException e) { return new { error = e.Message }; }
     }
 
