@@ -365,6 +365,32 @@ records), so the dialog's School choice was empty. Ideas to make it one guided f
   or more schools are listed. FES wasn't on the list yet, so the user didn't see it. The
   set-up flow above should make adding the second school obvious.
 
+## New version: one scan desk (decided 2026-12-22, not started)
+
+The user picked layout B of the three mockups (`next/docs/mockups/layouts.html`): one desk
+for a tech with a scanner, no modes to switch. Built only when the user says "build".
+
+- **One desk in place of Check out and Check in.** Scan a card or a device and ATS works out
+  the job: a student with no device is a hand-out, an assigned device is a check-in, a
+  broken one is a repair, a loaner that is out comes back. The front office desk already
+  works like this (Desk.Office.cs), so its rules are the starting point.
+- **F2 and F3 stay, as overrides:** F2 makes every scan a hand-out and F3 a check-in, for
+  bulk runs (bulk swap, bulk return). Esc goes back to the desk.
+- **A step strip says what the next scan is for:** for example "Device: DEMO1007, broken" ✓,
+  "Repair: cracked screen" ✓, "Loaner for Maya" (now), Done, with a large "Now scan a loaner
+  for Maya" and buttons for the other choices (No loaner, Change the problem, Cancel).
+- **Just done, at the right:** the last few steps, each with its own Undo. Undoing an older
+  step is refused when something later changed the same device or person.
+- **Waiting on the desk:** loaners due today, repairs ready to give back, from what ATS
+  already knows. A click opens the list.
+- **Manage (F4) stays** for lists, reports, jobs and settings.
+- To settle when building: what a scan of an available device alone does (hold it for the
+  next card, as the front office desk does, or look it up); whether a check-in always asks
+  why, or only with Shift / a button; where the Options switches go (Bulk swap, Tag fields);
+  the duplicate lock and its alarm in the new layout.
+- Suggested order: the desk's rules and step strip first (core, with tests), then Just done
+  with per-step Undo, then Waiting on the desk, then removing Check out / Check in.
+
 ## New version: admin log (idea, 2026-12-22)
 
 The device and person windows now show only what a tech needs. If the full detail is

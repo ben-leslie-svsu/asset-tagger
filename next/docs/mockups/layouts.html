@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ATS-Next layout mockups</title>
+<style>
+  :root { --ink: #1d2733; --slate: #5b6875; --paper: #f3f5f7; --line: #d5dbe1; --cobalt: #1f5fbf; --violet: #6b3fc9; --green: #17733f; --amber: #9e6400; --red: #b3261e; --teal: #0e7480; --desk: #1f5f7a; --manage: #3d4f66; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 "Segoe UI", system-ui, sans-serif; color: var(--ink); background: #e9edf1; }
+  .intro { max-width: 1180px; margin: 0 auto; padding: 24px 20px 8px; }
+  .intro h1 { font-size: 26px; margin: 0 0 6px; } .intro p { margin: 0 0 6px; max-width: 74ch; color: var(--slate); }
+  .pick { display: flex; gap: 8px; flex-wrap: wrap; margin: 14px 0 4px; }
+  .pick button { font: inherit; padding: 8px 14px; border: 1px solid var(--line); border-radius: 6px; background: #fff; cursor: pointer; }
+  .pick button[aria-pressed=true] { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .mock { display: none; max-width: 1180px; margin: 0 auto; padding: 8px 20px 40px; } .mock.on { display: block; }
+  .about { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 6px 0 14px; }
+  .about div { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; }
+  .about h3 { margin: 0 0 6px; font-size: 15px; } .about ul { margin: 0; padding-left: 18px; } .about li { margin: 2px 0; }
+  .screen { background: #fff; border: 1px solid #b9c2cb; border-radius: 10px; overflow: hidden; box-shadow: 0 1px 0 #c9d1d9; }
+  .cap { font-size: 13px; color: var(--slate); margin: 8px 2px 18px; }
+  /* shared app bits */
+  header.app { display: flex; align-items: center; gap: 10px; padding: 10px 16px; background: var(--paper); border-bottom: 1px solid var(--line); }
+  .mode { font: inherit; font-weight: 600; padding: 8px 14px; border-radius: 6px; border: 0; background: #e3e8ed; color: var(--ink); }
+  .mode.on { background: var(--c, var(--cobalt)); color: #fff; } kbd { font: 12px var(--mono, Consolas, monospace); background: rgba(0,0,0,.12); padding: 1px 5px; border-radius: 3px; margin-left: 6px; }
+  .who { margin-left: auto; text-align: right; font-size: 13px; } .who small { display: block; color: var(--slate); }
+  .scan { display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: var(--c, var(--cobalt)); color: #fff; font-weight: 600; }
+  .scan .box { flex: 1; max-width: 520px; height: 38px; border-radius: 6px; background: #fff; border: 2px solid rgba(255,255,255,.6); color: #8a96a3; font-weight: 400; display: flex; align-items: center; padding: 0 12px; }
+  .banner { padding: 14px 16px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 16px; }
+  .banner h2 { margin: 0; font-size: 22px; } .banner p { margin: 2px 0 0; }
+  .banner.info { background: #e8f0fb; } .banner.ok { background: #e6f4ec; } .banner.warn { background: #fdf3e1; }
+  .banner .acts { margin-left: auto; display: flex; gap: 8px; }
+  .btn { font: inherit; padding: 7px 13px; border-radius: 6px; border: 1px solid #9aa6b2; background: #fff; white-space: nowrap; }
+  .btn.main { background: var(--ink); color: #fff; border-color: var(--ink); } .btn.big { padding: 12px 18px; font-size: 16px; font-weight: 600; }
+  .tag { font-family: Consolas, monospace; font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; } th { text-align: left; color: var(--slate); font-weight: 600; background: var(--paper); }
+  th, td { padding: 7px 12px; border-bottom: 1px solid #e6eaee; } .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
+  .g { background: var(--green); } .y { background: #c99400; } .r { background: var(--red); } .b { background: var(--cobalt); } .grey { background: #9aa6b2; }
+  .tabs { display: flex; gap: 2px; padding: 0 16px; border-bottom: 1px solid var(--line); font-size: 14px; } .tabs span { padding: 9px 12px; } .tabs span.on { border: 1px solid var(--line); border-bottom-color: #fff; border-radius: 6px 6px 0 0; margin-bottom: -1px; background: #fff; font-weight: 600; }
+  .tabs .sep { width: 1px; background: var(--line); margin: 8px 6px; padding: 0; }
+  .note { position: relative; } .pin { position: absolute; background: #ffe27a; color: #3b2f00; font-size: 12px; font-weight: 600; padding: 3px 8px; border-radius: 12px; box-shadow: 0 1px 2px rgba(0,0,0,.2); white-space: nowrap; }
+  /* B */
+  .desk { display: grid; grid-template-columns: 1.35fr 1fr; min-height: 430px; }
+  .now { padding: 18px 20px; border-right: 1px solid var(--line); }
+  .steps { display: flex; gap: 0; margin: 4px 0 16px; } .steps div { flex: 1; padding: 10px 12px; border: 1px solid var(--line); background: var(--paper); font-size: 14px; } .steps div + div { border-left: 0; }
+  .steps .done { background: #e6f4ec; color: var(--green); } .steps .here { background: var(--c, var(--cobalt)); color: #fff; font-weight: 600; }
+  .card { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin-bottom: 10px; } .card h4 { margin: 0 0 4px; font-size: 16px; } .card p { margin: 0; color: var(--slate); font-size: 14px; }
+  .waiting { border: 2px dashed var(--c, var(--cobalt)); border-radius: 8px; padding: 16px; text-align: center; font-size: 18px; font-weight: 600; color: var(--c, var(--cobalt)); margin: 12px 0; }
+  .side { padding: 16px 18px; background: #fafbfc; } .side h3 { margin: 0 0 8px; font-size: 14px; color: var(--slate); font-weight: 600; }
+  .feed li { list-style: none; display: flex; gap: 10px; align-items: baseline; padding: 7px 0; border-bottom: 1px solid #e6eaee; font-size: 14px; } .feed { padding: 0; margin: 0 0 14px; } .feed time { color: var(--slate); font-size: 12px; width: 44px; flex: none; } .feed .u { margin-left: auto; color: var(--cobalt); font-size: 13px; }
+  .keys { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-size: 13px; } .keys span { background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
+  /* C */
+  .home { padding: 22px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .tile { border: 1px solid var(--line); border-radius: 10px; padding: 16px; border-top: 6px solid var(--t); min-height: 128px; } .tile h4 { margin: 0 0 4px; font-size: 18px; } .tile p { margin: 0 0 10px; color: var(--slate); font-size: 14px; } .tile b { color: var(--t); }
+  .find { margin: 0 22px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); display: flex; gap: 12px; align-items: center; color: var(--slate); }
+  .job { display: grid; grid-template-columns: 1fr 1.1fr; min-height: 440px; }
+  .jobl { padding: 18px 20px; border-right: 1px solid var(--line); } .jobr { padding: 16px 18px; }
+  .meter { height: 14px; background: #e3e8ed; border-radius: 7px; overflow: hidden; margin: 8px 0 4px; } .meter i { display: block; height: 100%; background: var(--c); }
+  .big { font-size: 40px; font-weight: 700; line-height: 1; } .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; } .chip { font-size: 13px; padding: 4px 10px; border-radius: 14px; border: 1px solid var(--line); background: #fff; } .chip.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .crumb { font-size: 13px; color: var(--slate); }
+  @media (max-width: 860px) { .about, .desk, .job { grid-template-columns: 1fr; } .home { grid-template-columns: 1fr 1fr; } .screen { overflow-x: auto; } }
+</style>
+</head>
+<body>
+<div class="intro">
+  <h1>ATS-Next: three layouts for a desk with a scanner</h1>
+  <p>Mockups only, with made-up names and devices. Each one aims at fewer places to look and fewer clicks for hand-out and check-in, repairs and loaners, and audits and collection day.</p>
+  <div class="pick" role="tablist">
+    <button aria-pressed="true" data-m="a">A. Tidier today</button>
+    <button aria-pressed="false" data-m="b">B. One scan desk</button>
+    <button aria-pressed="false" data-m="c">C. Job screens</button>
+  </div>
+</div>
+
+<!-- ============================================================ A -->
+<section class="mock on" id="a">
+  <div class="about">
+    <div><h3>The idea</h3><p>Today's structure, with fewer places. Check out, Check in and Manage stay. Manage keeps five tabs; the rest move into one <b>Jobs</b> menu. A scan's banner offers the next step itself, so a broken device becomes "repair and lend a loaner" in one go.</p></div>
+    <div><h3>What changes</h3><ul><li>Repairs and Loaners join into one <b>Repairs &amp; loaners</b> tab.</li><li>Audit, Collection day, Recycle, Batch and New asset setup sit under <b>Jobs</b>.</li><li>Check in: a broken device offers <b>Send for repair + loaner</b> right in the banner.</li><li>Least change to learn.</li></ul></div>
+  </div>
+  <div class="screen" style="--c: var(--violet)">
+    <header class="app"><button class="mode">Check out<kbd>F2</kbd></button><button class="mode on" style="--c: var(--violet)">Check in<kbd>F3</kbd></button><button class="mode">Manage<kbd>F4</kbd></button><button class="mode">Jobs ▾</button><div class="who">Tech desk<small>North High</small></div></header>
+    <div class="scan">Scan a device to check it in <span class="box">Scan, or type to find in the list</span></div>
+    <div class="banner warn note"><div><h2>RETURNING DEMO1007 · Maya Torres</h2><p>Marked broken: cracked screen. Choose what happens to it.</p></div>
+      <div class="acts"><button class="btn main big">Repair + lend a loaner</button><button class="btn">Repair only</button><button class="btn">Just check in</button></div>
+      <span class="pin" style="right: 18px; top: -10px">one click, was two dialogs</span></div>
+    <div class="tabs"><span class="on">Devices</span><span>People</span><span>Repairs &amp; loaners</span><span>Carts</span><span class="sep"></span><span>Reports</span><span>Settings</span></div>
+    <table><thead><tr><th>Asset ID</th><th>Status</th><th>Who has it</th><th>Type</th></tr></thead><tbody>
+      <tr><td class="tag">DEMO1005</td><td><span class="dot g"></span>Assigned</td><td>Jonah Reyes</td><td>Chromebook</td></tr>
+      <tr><td class="tag">DEMO1006</td><td><span class="dot y"></span>Available</td><td></td><td>Chromebook</td></tr>
+      <tr style="background:#f1ecfb"><td class="tag">DEMO1007</td><td><span class="dot g"></span>Assigned</td><td>Maya Torres</td><td>Chromebook</td></tr>
+      <tr><td class="tag">DEMO1008</td><td><span class="dot r"></span>In repair</td><td>Liam Chen (loaner DEMO1102)</td><td>Chromebook</td></tr>
+    </tbody></table>
+  </div>
+  <p class="cap">A: Check in, a broken device scanned. The banner holds the choices; the list stays as it is today.</p>
+</section>
+
+<!-- ============================================================ B -->
+<section class="mock" id="b">
+  <div class="about">
+    <div><h3>The idea</h3><p>One desk, no modes to switch. Scan a card or a device and ATS works out the job: a student with no device is a hand-out, an assigned device is a check-in, a broken one is a repair. The middle always says what it is waiting for, step by step. The right side shows the last few things done, each with its own Undo.</p></div>
+    <div><h3>What changes</h3><ul><li>F2/F3 become optional: <b>F2</b> forces hand-out, <b>F3</b> forces check-in, for bulk runs.</li><li>"What is the next scan for?" is always on screen.</li><li>Every step has its own Undo, not just the last.</li><li>Lists and reports stay under Manage (F4), out of the way.</li></ul></div>
+  </div>
+  <div class="screen" style="--c: var(--teal)">
+    <header class="app"><button class="mode on" style="--c: var(--teal)">Desk</button><button class="mode">Manage<kbd>F4</kbd></button><span style="font-size:13px;color:var(--slate);margin-left:8px">Bulk run: <b>off</b></span><div class="who">Tech desk<small>North High</small></div></header>
+    <div class="scan">Scan a card or a device <span class="box">Scan, or type a name</span></div>
+    <div class="desk">
+      <div class="now note">
+        <div class="steps"><div class="done">✓ Device: DEMO1007, broken</div><div class="done">✓ Repair: cracked screen</div><div class="here">Loaner for Maya</div><div>Done</div></div>
+        <div class="card"><h4>DEMO1007 · Maya Torres, grade 9</h4><p>Checked in as broken. Repair opened: cracked screen, warranty. Ticket can be added later.</p></div>
+        <div class="waiting">Now scan a loaner for Maya</div>
+        <div style="display:flex;gap:8px;justify-content:center"><button class="btn">No loaner</button><button class="btn">Change the problem</button><button class="btn">Cancel (Esc)</button></div>
+        <span class="pin" style="left: 20px; bottom: 10px">the next scan's job is always spelled out</span>
+      </div>
+      <div class="side">
+        <h3>Just done</h3>
+        <ul class="feed">
+          <li><time>10:42</time><span><span class="tag">DEMO1007</span> checked in, broken</span><span class="u">Undo</span></li>
+          <li><time>10:39</time><span><span class="tag">DEMO1011</span> handed out to Jonah Reyes</span><span class="u">Undo</span></li>
+          <li><time>10:37</time><span><span class="tag">DEMO1102</span> loaner back from Liam Chen</span><span class="u">Undo</span></li>
+          <li><time>10:31</time><span><span class="tag">DEMO1004</span> back in service</span><span class="u">Undo</span></li>
+        </ul>
+        <h3>Waiting on the desk</h3>
+        <div class="card"><h4>3 loaners due today</h4><p>Liam Chen, Ava Patel, Noah Kim</p></div>
+        <div class="card"><h4>2 repairs ready to give back</h4><p>Scan the student's card to swap back.</p></div>
+        <h3>Keys</h3>
+        <div class="keys"><span><kbd>F2</kbd> hand out only</span><span><kbd>F3</kbd> check in only</span><span><kbd>Esc</kbd> cancel the job</span><span><kbd>Ctrl+Z</kbd> undo the last</span></div>
+      </div>
+    </div>
+  </div>
+  <p class="cap">B: one scan desk, mid-job: a broken device came in and ATS is waiting for a loaner.</p>
+</section>
+
+<!-- ============================================================ C -->
+<section class="mock" id="c">
+  <div class="about">
+    <div><h3>The idea</h3><p>Start from the job, not the tab. A home screen of jobs, each with what needs doing today. Opening one gives a full screen for that job alone: a big count of what's left, the scan box, and the list of who or what is still missing. Finish closes it and shows a summary. Looking something up is one search box on the home screen.</p></div>
+    <div><h3>What changes</h3><ul><li>Six jobs replace modes and most tabs.</li><li>Each job screen shows progress: "132 of 160 collected".</li><li>Audits and collection day get the most room and the least to read.</li><li>Furthest from today: more to learn once, less to look for after.</li></ul></div>
+  </div>
+  <div class="screen">
+    <header class="app"><b style="font-size:17px">ATS</b><span style="color:var(--slate);margin-left:6px">Jobs</span><div class="who">Tech desk<small>North High</small></div></header>
+    <div class="home">
+      <div class="tile" style="--t: var(--cobalt)"><h4>Hand out</h4><p><b>14</b> students need a device</p><button class="btn">Start <kbd>F2</kbd></button></div>
+      <div class="tile" style="--t: var(--violet)"><h4>Check in</h4><p>Returns, swaps and leavers</p><button class="btn">Start <kbd>F3</kbd></button></div>
+      <div class="tile" style="--t: var(--red)"><h4>Repairs &amp; loaners</h4><p><b>6</b> in repair · <b>3</b> loaners due today</p><button class="btn">Open</button></div>
+      <div class="tile" style="--t: #9a3d6b"><h4>Collection day</h4><p>Grade 12: <b>28</b> still out</p><button class="btn">Carry on</button></div>
+      <div class="tile" style="--t: #4a5563"><h4>Audit a room or cart</h4><p>Room 214 last audited 41 days ago</p><button class="btn">Start</button></div>
+      <div class="tile" style="--t: var(--green)"><h4>New devices</h4><p>Tag, label and add to the list</p><button class="btn">Start</button></div>
+    </div>
+    <div class="find" style="margin-bottom:22px">🔎 Look up a device, student or serial <span style="margin-left:auto">Reports · Lists · Settings</span></div>
+  </div>
+  <p class="cap">C, home: the jobs, each with what needs doing today.</p>
+  <div class="screen" style="--c: #9a3d6b">
+    <header class="app"><span class="crumb">Jobs ›</span><b>Collection day: grade 12</b><button class="btn" style="margin-left:auto">Finish…</button></header>
+    <div class="scan">Scan each device as it comes in <span class="box">Scan</span></div>
+    <div class="job">
+      <div class="jobl note">
+        <div class="big">132 <span style="font-size:20px;font-weight:600;color:var(--slate)">of 160 collected</span></div>
+        <div class="meter"><i style="width:82%"></i></div>
+        <p style="margin:6px 0 14px;color:var(--slate)">28 still out · 4 checked in broken · 1 charger missing</p>
+        <div class="banner ok" style="border:1px solid #bfe0cc;border-radius:8px"><div><h2 style="font-size:19px">DEMO1031 · Ava Patel</h2><p>Collected. 27 left.</p></div><div class="acts"><button class="btn">Broken…</button><button class="btn">Undo</button></div></div>
+        <span class="pin" style="left: 20px; bottom: 12px">big count, one line per scan</span>
+      </div>
+      <div class="jobr">
+        <div class="chips"><span class="chip on">Still out (28)</span><span class="chip">Collected (132)</span><span class="chip">Broken (4)</span><span class="chip">By homeroom</span></div>
+        <table><thead><tr><th>Student</th><th>Device</th><th>Homeroom</th></tr></thead><tbody>
+          <tr><td>Ethan Park</td><td class="tag">DEMO1008</td><td>Lindqvist</td></tr>
+          <tr><td>Grace Okonkwo</td><td class="tag">DEMO1009</td><td>Lindqvist</td></tr>
+          <tr><td>Noah Kim</td><td class="tag">DEMO1014</td><td>Moreau</td></tr>
+          <tr><td>Sofia Marchetti</td><td class="tag">DEMO1017</td><td>Moreau</td></tr>
+          <tr><td>Liam Chen</td><td class="tag">DEMO1020</td><td>Okafor</td></tr>
+        </tbody></table>
+      </div>
+    </div>
+  </div>
+  <p class="cap">C, a job open: collection day for grade 12, with the count, the last scan, and who is still out.</p>
+</section>
+
+<script>
+  document.querySelectorAll('.pick button').forEach((b) => b.addEventListener('click', () => {
+    document.querySelectorAll('.pick button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    document.querySelectorAll('.mock').forEach((m) => m.classList.toggle('on', m.id === b.dataset.m));
+  }));
+</script>
+</body>
+</html>
