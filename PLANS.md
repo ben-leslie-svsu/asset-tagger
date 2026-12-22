@@ -306,13 +306,15 @@ Small changes to the new version's screens, gathered here and built together lat
 - **Optional:** if a folder's Share dialog offers **Limit access** (Google's limited-access
   folders), lock each school's folder to IT and that school's office. Not checked yet
   whether the domain has it.
-- **Trial:** FES and AMHS folders first. Each school gets a new, empty Sheet (ATS-Next
-  refuses the current ATS's Sheet).
+- **Trial:** made 2026-12-22 in the ATS-Next drive: folders `FES` and `AMHS`, each with an
+  empty Sheet ("ATS-Next FES", "ATS-Next AMHS"), not yet connected or shared. ATS-Next
+  refuses the current ATS's Sheet. Still to do: add the two offices as Contributors, then
+  connect each Sheet in Settings with its passphrase.
 - [ ] **Later idea, not started: "Add a school" on IT's station.** It makes the school's
       folder and empty Sheet in the ATS-Next drive and asks for the passphrase. It goes
-      with the automatic new-building setup planned after the trial. The Drive connector
-      Claude uses can't add files to this drive, so this would be ATS-Next's own sign-in
-      doing it.
+      with the automatic new-building setup planned after the trial. ATS-Next's own sign-in
+      would need a Drive permission to make files. Drive's API can also make a folder with
+      inherited access turned off, which may be the way to limit each school's folder.
 
 ## New version: admin log (idea, 2026-12-22)
 
