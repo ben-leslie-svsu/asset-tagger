@@ -64,6 +64,13 @@ Records, Settings), a scan only looks up: the device or person opens, and
 nothing is changed. The other Manage pages scan the way they always have. While you check
 devices out or in, Manage shows anything overdue, a front office clash or a missing backup.
 
+In Check out and Check in, the scan box also finds in the device list. A scanner's input
+is a scan as always. Typing by hand narrows the list as you type, and the names of
+students who fit show under the box. Enter acts on what you typed only when it is one
+device (or a student or name): when several devices fit, it stays a filter. Esc empties
+the box. The **Filter** button beside it picks what the list shows (Assigned, Available,
+In repair and the rest), with a count for each. Manage → Devices keeps its own Find box.
+
 A device or person opens in a window over the middle of the list. For a device, ATS's
 record is on the left, and Google, Jamf and SolarWinds are on the right when ATS was
 started with the station's sign-ins (looked up as it opens, read-only). What can be done

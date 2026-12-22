@@ -8,15 +8,17 @@ const dialog = () => page.getByRole('dialog');
 const start = async (name) => { await dialog().getByText(name, { exact: true }).click(); await click('Start'); await banner(`WORKING AT: ${name}`); };
 const all = () => page.getByLabel('All schools');
 const find = (text) => page.getByLabel('Find in the list').fill(text);
+// Check out finds with the scan box, typed by hand. Esc empties it.
+const findHere = async (text) => { await page.locator('#scan').click(); await page.keyboard.press('Escape'); await page.waitForFunction(() => document.getElementById('scan').value === ''); if (text) await page.keyboard.type(text, { delay: 70 }); };
 
 test('it asks at the start; Enter takes the last one; the lists are this school\'s, and a search finds everything', async () => {
   await dialog().getByText('Which school are you at?').waitFor(); assert.ok(await dialog().getByRole('button', { name: 'Start' }).isDisabled()); assert.equal(await dialog().getByRole('button').count(), 1);
   await page.keyboard.press('Escape'); await scan('DEMO1001'); await dialog().waitFor(); await start('North High');
   const n = await page.locator('tbody tr').count(); await many(row('DEMO1012'), 0); await row('DEMO1001').waitFor();
-  await find('DEMO101'); await row('DEMO1012').waitFor(); await shows(row('DEMO1012').locator('.away'), 'South High'); await many(row('DEMO1010').locator('.away'), 0);
+  await findHere('DEMO101'); await row('DEMO1012').waitFor(); await shows(row('DEMO1012').locator('.away'), 'South High'); await many(row('DEMO1010').locator('.away'), 0);
   await row('DEMO1012').getByRole('button').click(); await page.locator('.panel').getByText('Caleb Novak').first().waitFor(); await page.locator('.panel').getByRole('button', { name: 'Move to North High' }).waitFor();
   await many(page.locator('.panel .buttons button'), 1); await page.locator('.panel').getByRole('button', { name: 'Caleb Novak' }).click(); await page.locator('.panel').getByText('South High').waitFor(); await click('Close this panel');
-  await find(''); await many(row('DEMO1012'), 0); await all().check(); await row('DEMO1012').waitFor(); await all().uncheck(); await many(page.locator('tbody tr'), n);
+  await findHere(''); await many(row('DEMO1012'), 0); await all().check(); await row('DEMO1012').waitFor(); await all().uncheck(); await many(page.locator('tbody tr'), n);
   await tab('People'); await many(row('Caleb Novak'), 0); await row('Avery Brooks').waitFor(); await find('caleb'); await row('Caleb Novak').waitFor(); await find(''); await all().check(); await row('Caleb Novak').waitFor();
   await tab('Reports'); await click('Every tagged device'); await row('DEMO1012').waitFor(); await all().uncheck(); await many(row('DEMO1012'), 0); await row('DEMO1001').waitFor();
   await tab('Settings'); await many(all(), 0);

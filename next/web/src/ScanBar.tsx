@@ -19,8 +19,15 @@ function prompt(s: State): string {
   return s.hold?.kind === 'person' ? `Now scan the device for ${s.hold.name}` : s.hold ? `Now scan the student for ${s.hold.name}` : 'Scan the student card, then the device';
 }
 
-export function ScanBar({ state, all, box, send, blocked, onCancel }: { state: State; all: Everything; box: RefObject<HTMLInputElement | null>; send: Send; blocked: boolean; onCancel?: () => void }) {
+/** The devices in the list whose asset ID or serial has the text typed in the scan box. */
+export interface Matches { text: string; n: number; only?: string; exact: boolean }
+
+/** Check out and Check in: the scan box is the list's search box too. */
+export interface OneBox { set: (text: string) => void; slot: (el: HTMLDivElement | null) => void; matches: RefObject<Matches | null>; clear: number }
+
+export function ScanBar({ state, all, box, send, blocked, onCancel, find }: { state: State; all: Everything; box: RefObject<HTMLInputElement | null>; send: Send; blocked: boolean; onCancel?: () => void; find?: OneBox }) {
   const [text, setText] = useState('');
+  const [hint, setHint] = useState('');
   const [focused, setFocused] = useState(true);
   const [found, setFound] = useState<Person[]>([]);
   const [pick, setPick] = useState(-1);
@@ -31,7 +38,12 @@ export function ScanBar({ state, all, box, send, blocked, onCancel }: { state: S
   useEffect(() => { if (state.ask) { setText(''); typing.reset(); } }, [state.ask?.id]);
 
   // Several people fit: what was typed comes back, to go on with.
-  useEffect(() => { if (state.keepText) { setText((t) => t || state.keepText); typing.mark(); } }, [state.keepText, state.banner.id]);
+  useEffect(() => { if (state.keepText) { setText((t) => t || state.keepText); typing.mark(); find?.set(state.keepText); } }, [state.keepText, state.banner.id]);
+
+  // "Clear the search" under the list.
+  useEffect(() => { if (find?.clear) { setText(''); setHint(''); typing.reset(); find.set(''); } }, [find?.clear]);
+  // Leaving Check out and Check in takes the filter away with it.
+  useEffect(() => { if (!find) setHint(''); }, [!find]);
 
   // Names to pick from, for somebody typing. A scan is over before this starts.
   const suggest = (state.mode === 'HandOut' || state.mode === 'CheckIn' || state.mode === 'Desk') && !state.options.bulkReturn && text.trim().length >= 2;
@@ -45,24 +57,32 @@ export function ScanBar({ state, all, box, send, blocked, onCancel }: { state: S
 
   const submit = (value: string, typed: boolean) => {
     latest.current++;
-    setText(''); setFound([]); typing.reset();
+    setText(''); setFound([]); setHint(''); typing.reset(); find?.set('');
     if (value.trim()) void send('scan', { text: value, typed });
+  };
+  // Typed by hand where the box finds in the list too: Enter acts only on what names one device or person.
+  // Decided at once, so a scan straight after it is never held up. A student or a name goes to ATS as typed.
+  const enter = (value: string) => {
+    const typed = typing.typed(), m = find?.matches.current, v = value.trim().toLowerCase();
+    if (!find || !typed || !m || m.text !== v || m.exact || m.n === 0 || found.length > 0) { submit(value, typed); return; }
+    if (m.n === 1 && m.only) submit(m.only, true);
+    else setHint(`${m.n.toLocaleString('en')} devices fit '${value.trim()}': keep typing, or open one in the list`);
   };
   const choose = (p: Person) => submit(`${p.name} (${p.id})`, true);
 
   return (
     <section className={`scan ${focused || blocked ? '' : 'away'}`} aria-label="Scan">
       <div className="entry">
-        <label htmlFor="scan">{focused || blocked ? prompt(state) : 'Not ready: click the box to scan'}</label>
+        <label htmlFor="scan">{!(focused || blocked) ? 'Not ready: click the box to scan' : hint || prompt(state)}</label>
         <input
-          id="scan" ref={box} value={text} autoComplete="off" spellCheck={false} disabled={blocked}
+          id="scan" ref={box} value={text} autoComplete="off" spellCheck={false} disabled={blocked} placeholder={find ? 'Scan, or type to find in the list' : undefined}
           role="combobox" aria-expanded={found.length > 0} aria-controls="people" aria-activedescendant={pick >= 0 ? `person-${pick}` : undefined}
           onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onPaste={() => typing.mark()}
-          onChange={(e) => { setText(e.target.value); if (e.target.value === '') typing.reset(); }}
+          onChange={(e) => { const v = e.target.value; setText(v); setHint(''); if (v === '') typing.reset(); find?.set(v.trim() && typing.typed() ? v : ''); }}
           onKeyDown={(e) => {
             typing.key(e);
-            if (e.key === 'Enter') { e.preventDefault(); if (pick >= 0) choose(found[pick]); else submit(e.currentTarget.value, typing.typed()); }
-            else if (e.key === 'Escape') { e.preventDefault(); if (text) { setText(''); typing.reset(); } else { void send('cancel'); onCancel?.(); } }
+            if (e.key === 'Enter') { e.preventDefault(); if (pick >= 0) choose(found[pick]); else enter(e.currentTarget.value); }
+            else if (e.key === 'Escape') { e.preventDefault(); if (text) { setText(''); setHint(''); typing.reset(); find?.set(''); } else { void send('cancel'); onCancel?.(); } }
             else if (e.key === 'ArrowDown' && found.length) { e.preventDefault(); setPick((pick + 1) % found.length); }
             else if (e.key === 'ArrowUp' && found.length) { e.preventDefault(); setPick((pick <= 0 ? found.length : pick) - 1); }
           }}
@@ -77,6 +97,7 @@ export function ScanBar({ state, all, box, send, blocked, onCancel }: { state: S
           </ul>
         )}
       </div>
+      {find && <div className="scan-filter" ref={find.slot} />}
       {state.hold && <Hold key={`${state.banner.id}`} hold={state.hold} cancel={() => void send('cancel')} />}
       {!state.office && <Options state={state} all={all} send={send} />}
     </section>

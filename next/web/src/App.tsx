@@ -13,7 +13,7 @@ import { Records } from './Records';
 import { RecycleList } from './Recycling';
 import { Reports } from './Reports';
 import type { Scope } from './school';
-import { Choice, ScanBar } from './ScanBar';
+import { Choice, ScanBar, type Matches } from './ScanBar';
 import { SettingsPage } from './SettingsPage';
 import { FrontOffice, howItGoes } from './Sharing';
 import { TicketUrl } from './Ticket';
@@ -121,6 +121,12 @@ export function App() {
   useEffect(() => { if (!state?.ask) lost.current = false; }, [state?.ask]);
   const asking = !!state?.ask, blocked = asking || !!away || !!sheet || failed != null;
   const focusScan = useCallback(() => scanBox.current?.focus({ preventScroll: true }), []);
+  // Check out and Check in: the scan box finds in the device list too.
+  const [listFind, setListFind] = useState('');
+  const [filterSlot, setFilterSlot] = useState<HTMLDivElement | null>(null);
+  const [findClear, setFindClear] = useState(0);
+  const matches = useRef<Matches | null>(null);
+  const clearFind = useCallback(() => { setFindClear((n) => n + 1); focusScan(); }, [focusScan]);
   // Back to the scan box after each thing done, but not out of another box somebody is writing in (news from the other
   // computer changes the banner too).
   useEffect(() => { if (!blocked && !writingElsewhere(scanBox.current)) focusScan(); }, [blocked, state?.banner.id, focusScan]);
@@ -167,6 +173,7 @@ export function App() {
   const shownPanel = panel?.[0] === 'o' && !rows.has(panel) ? null : panel;
 
   if (!state || !all) return away ? <Away why={away} retry={start} /> : <p className="loading">Opening the records...</p>;
+  const oneBox = !office && checking(state.mode) && tab === 'Devices';
   const stamp = state.banner.id + state.news, sharing = state.shares[0] && howItGoes(state.shares[0]);
   const shared = { stamp, select: state.select, open: shownPanel, onOpen: openPanel, focusScan, scope, office };
   const clashes = state.shares.reduce((n, s) => n + s.clashes, 0);
@@ -206,7 +213,7 @@ export function App() {
         <div className="operator">{state.operator}<small>{state.station}{state.signIn.email && <button className="link" onClick={() => void send('sign-out')}>Sign out</button>}</small></div>
         {state.signIn.ready && !state.signIn.email && <button className={state.signIn.needed ? 'main' : ''} onClick={() => void toGoogle()}>Sign in with Google</button>}
       </header>
-      <ScanBar state={state} all={all} box={scanBox} send={send} blocked={blocked} onCancel={() => { if (!windowOpen()) setPanel(null); }} />
+      <ScanBar state={state} all={all} box={scanBox} send={send} blocked={blocked} onCancel={() => { if (!windowOpen()) setPanel(null); }} find={oneBox ? { set: setListFind, slot: setFilterSlot, matches, clear: findClear } : undefined} />
       <Banner state={state} volume={all.alarmVolume} send={send} />
       {managing && (
         <div className="tabs manage" role="tablist" aria-label="Manage">
@@ -223,7 +230,7 @@ export function App() {
               {officeTabs.map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => { setTab(t); setPanel(null); focusScan(); }}>{t}{badge(t)}</button>)}
             </div>
           ) : !managing && tick && <div className="tabs">{tick}</div>}
-          {tab === 'Devices' ? <DeviceList scope={scope} rows={list} state={state} defaultType={all.defaultType} open={shownPanel} onOpen={openPanel} focusScan={focusScan} toBatch={toBatch} />
+          {tab === 'Devices' ? <DeviceList scope={scope} rows={list} state={state} defaultType={all.defaultType} open={shownPanel} onOpen={openPanel} focusScan={focusScan} toBatch={toBatch} outside={oneBox ? { find: listFind, slot: filterSlot, matches, clear: clearFind } : undefined} />
             : tab === 'Missing' ? <MissingList {...shared} rows={list} /> : tab === 'Repairs' ? <RepairList {...shared} /> : tab === 'Loaners' ? <LoanerList {...shared} /> : tab === 'People' ? <PeopleList {...shared} send={send} />
             : tab === 'Carts' ? <CartList {...shared} state={state} send={send} /> : tab === 'Collections' ? <CollectionList {...shared} at={state.mode === 'Collect' ? state.collection : 0} send={send} /> : tab === 'Audits' ? <AuditList {...shared} at={state.mode === 'Audit' ? state.audit : 0} send={send} />
             : tab === 'Recycling' ? <RecycleList {...shared} at={state.mode === 'Recycle' ? state.recycle : 0} send={send} />
@@ -272,5 +279,6 @@ function Away({ why, retry }: { why: 'elsewhere' | 'off'; retry: () => Promise<v
 /** Somebody is in a box other than the scan box, where keys go into it. */
 function writingElsewhere(scan: HTMLInputElement | null): boolean {
   const at = document.activeElement;
-  return at !== scan && ((at instanceof HTMLInputElement && at.type !== 'checkbox') || at instanceof HTMLSelectElement || at instanceof HTMLTextAreaElement);
+  // Picking from a menu, such as the Filter button's, counts too.
+  return at !== scan && ((at instanceof HTMLInputElement && at.type !== 'checkbox') || at instanceof HTMLSelectElement || at instanceof HTMLTextAreaElement || !!at?.closest('[role=menu]'));
 }

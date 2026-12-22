@@ -75,8 +75,8 @@ test('a scan into the Batch / PO box is a scan, and typing there still works', a
 
 test('the device list filters through one Filter button, not a row of chips', async () => {
   for (const key of ['F2', 'F3']) {
-    await page.keyboard.press(key); await many(page.locator('.tools .chips'), 0);
-    const button = page.locator('.filter-button'); await shows(button, /Filter:\s*All devices/);
+    await page.keyboard.press(key); await banner(key === 'F2' ? 'HAND OUT' : 'CHECK IN'); await many(page.locator('.tools .chips'), 0);
+    const button = page.locator('.scan .filter-button'); await shows(button, /Filter:\s*All devices/);   // beside the scan box
     await button.click(); await page.getByRole('menu', { name: 'Filter' }).waitFor();
     await page.keyboard.press('ArrowDown'); await page.keyboard.press('Escape'); await many(page.getByRole('menu'), 0);   // Esc closes only the menu
     await t.filter('Assigned'); await shows(button, /Filter:\s*Assigned/); assert.equal(await page.locator('tbody tr').count(), await t.filtered());
@@ -84,4 +84,25 @@ test('the device list filters through one Filter button, not a row of chips', as
     await t.filter('All devices');
   }
   await page.locator('.filter-button').click(); await page.screenshot({ path: '../../ats-next-local/filter-open.png', clip: { x: 0, y: 0, width: 1280, height: 620 } }); await page.keyboard.press('Escape');
+});
+
+test('Check out and Check in find in the list with the scan box', async () => {
+  const rows = page.locator('tbody tr'), box = page.locator('#scan'), empty = () => page.waitForFunction(() => document.getElementById('scan').value === ''); let all;
+  for (const key of ['F3', 'F2']) {
+    await page.keyboard.press(key); await banner(key === 'F2' ? 'HAND OUT' : 'CHECK IN'); await many(page.getByRole('searchbox'), 0);   // no second box
+    await rows.first().waitFor(); all = await rows.count();
+    await page.keyboard.type('DEMO100', { delay: 70 }); await shows(rows.first(), /DEMO100/); assert.ok(await rows.count() > 1 && await rows.count() < all);
+    await page.keyboard.press('Enter'); await page.locator('label[for=scan]', { hasText: /devices fit 'DEMO100'/ }).waitFor();   // stays a filter
+    assert.equal(await box.inputValue(), 'DEMO100');
+    await page.keyboard.press('Escape'); await empty(); await t.many(rows, all);
+    await scan('DEMO1001'); await t.many(rows, all);   // a scan never filters the list
+    await page.keyboard.press('Escape');
+  }
+  await page.keyboard.type('1007', { delay: 70 }); await t.many(rows, 1);
+  await page.keyboard.press('Enter'); await banner('SCAN THE STUDENT FIRST');   // one device fits: Enter scans it
+  await empty(); await t.many(rows, all);
+  await page.keyboard.type('zzzz', { delay: 70 }); await page.getByText('Nothing matches "zzzz"').waitFor();
+  await click('Clear the search'); await empty(); await t.many(rows, all);
+  await page.screenshot({ path: '../../ats-next-local/one-box.png', clip: { x: 0, y: 0, width: 1280, height: 420 } });
+  await tab('Devices'); await page.getByRole('searchbox').waitFor();   // Manage keeps its own Find box
 });

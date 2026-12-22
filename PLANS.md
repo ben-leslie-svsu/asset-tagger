@@ -271,7 +271,10 @@ Small changes to the new version's screens, gathered here and built together lat
       window, list the first two devices (the current one first), then a **See more**
       button that shows the rest, with a count ("See 3 more"). It goes back to two when
       the window opens again.
-- [ ] **One box for scanning and finding.** (2026-12-22) Check out and Check in show the
+- [x] **One box for scanning and finding.** Built 2026-12-22 for Check out and Check in.
+      Enter on typed text: an exact asset ID or serial, or a name or ID with students
+      under the box, goes to ATS as typed; one device fits, it scans that one; several
+      fit, it stays a filter. A scan clears any half-typed filter. (2026-12-22) Check out and Check in show the
       blue scan box and, under it, the list's own "Find an asset ID, serial or name"
       box. Make them one box, the scan box:
       - A scanner's fast input (it ends in Enter) works as a scan, as now.

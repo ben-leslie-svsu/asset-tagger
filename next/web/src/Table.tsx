@@ -128,7 +128,7 @@ export function FilterMenu({ from, counts, value, set, mark }: { from: string[];
   };
   const count = (v: string) => (counts[v] ?? 0).toLocaleString('en');
   return (
-    <div className="filter" ref={box} onKeyDown={keys}>
+    <div className="filter" ref={box} onKeyDown={keys} onBlur={(e) => { if (open && !box.current?.contains(e.relatedTarget as Node)) setOpen(false); }}>
       <button ref={button} className={`filter-button${value === from[0] ? '' : ' on'}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
         <span>Filter:</span>{mark?.(value) && <i className={mark(value)} />}{value}<b>{count(value)}</b><span aria-hidden="true" className="caret">▾</span>
       </button>

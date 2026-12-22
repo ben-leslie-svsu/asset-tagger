@@ -58,7 +58,7 @@ test('a scan goes to the scan box after any click', async () => {
   await page.keyboard.press('Escape'); await t.many(page.locator('.window'), 0); await page.locator('.panel h2', { hasText: 'DEMO1007' }).waitFor();   // Esc closes the history, and not the device
   await page.getByRole('columnheader', { name: 'Serial' }).getByRole('button').click();
   await scan('DEMO1009'); await banner('SCAN THE STUDENT FIRST');
-  await page.getByRole('searchbox').click(); await page.keyboard.type('1009'); assert.equal(await page.locator('tbody tr').count(), 1);
+  await page.keyboard.type('1009', { delay: 70 }); await t.many(page.locator('tbody tr'), 1);   // typed in the scan box: it finds in the list
   await page.keyboard.press('Enter'); await scan('9100001'); await banner('ALREADY HAS A DEVICE');
 });
 

@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
 import { localTime, type Row, type State } from './api';
+import type { Matches } from './ScanBar';
 import { School, within, type Scope } from './school';
 import { FilterMenu, Find, Nothing, Table, type Column } from './Table';
 
@@ -16,9 +18,13 @@ const views: Record<string, (r: Row) => boolean> = {
   'Asset IDs left': free,
 };
 
-export function DeviceList({ scope, rows, state, defaultType, open, onOpen, focusScan, toBatch }: { scope: Scope; rows: Row[]; state: State; defaultType: string; open: string | null; onOpen: (key: string) => void; focusScan: () => void; toBatch: (keys: string[]) => void }) {
+/** Check out and Check in find with the scan box, and their Filter button sits beside it. */
+export interface OutsideFind { find: string; slot: HTMLElement | null; matches: RefObject<Matches | null>; clear: () => void }
+
+export function DeviceList({ scope, rows, state, defaultType, open, onOpen, focusScan, toBatch, outside }: { scope: Scope; rows: Row[]; state: State; defaultType: string; open: string | null; onOpen: (key: string) => void; focusScan: () => void; toBatch: (keys: string[]) => void; outside?: OutsideFind }) {
   const [view, setView] = useState('All devices');
-  const [find, setFind] = useState('');
+  const [own, setFind] = useState('');
+  const find = outside ? outside.find : own;
   const tagging = state.mode === 'Tag', working = state.options.workingOn;
 
   // Tagging works down the list of asset IDs, so that is what it shows.
@@ -41,6 +47,12 @@ export function DeviceList({ scope, rows, state, defaultType, open, onOpen, focu
     const q = find.trim().toLowerCase();
     return within(ofType, scope, find, state.select).filter((r) => views[view](r) && (!q || `${r.asset}\n${r.serial}\n${r.who}\n${r.status}`.toLowerCase().includes(q)));
   }, [ofType, scope, view, find, state.select]);
+  // For the scan box's Enter: how many devices have the text in their asset ID or serial, and whether one is just it.
+  useEffect(() => {
+    if (!outside) return;
+    const q = find.trim().toLowerCase(), devices = shown.filter((r) => !free(r) && (r.asset.toLowerCase().includes(q) || r.serial.toLowerCase().includes(q)));
+    outside.matches.current = { text: q, n: devices.length, only: devices.length === 1 ? devices[0].asset || devices[0].serial : undefined, exact: devices.some((r) => r.asset.toLowerCase() === q || r.serial.toLowerCase() === q) };
+  });
 
   const next = tagging ? `a${state.nextId}` : state.mode === 'HandOut' ? state.nextFree?.key : undefined;
   // No schools in the records: no column for them.
@@ -55,13 +67,13 @@ export function DeviceList({ scope, rows, state, defaultType, open, onOpen, focu
     { id: 'tagged', text: 'Tagged', width: '122px', value: (r) => r.tagged, plain: (r) => r.tagged && localTime(r.tagged, true), cell: (r) => r.tagged && localTime(r.tagged, true) },
   ], [schools, next, onOpen, scope]);
   const chips = Object.keys(views).filter((v) => counts[v] > 0 || v === 'All devices' || v === view);
-  const clear = () => { setFind(''); focusScan(); };
+  const clear = outside ? outside.clear : () => { setFind(''); focusScan(); };
+  const filter = <FilterMenu from={chips} counts={counts} value={view} set={(v) => { setView(v); focusScan(); }} mark={(v) => (statuses.includes(v) ? dot(v) : undefined)} />;
 
   return (
     <>
       <div className="tools">
-        <Find value={find} set={setFind} focusScan={focusScan} hint="Find an asset ID, serial or name" />
-        <FilterMenu from={chips} counts={counts} value={view} set={(v) => { setView(v); focusScan(); }} mark={(v) => (statuses.includes(v) ? dot(v) : undefined)} />
+        {outside ? outside.slot && createPortal(filter, outside.slot) : <><Find value={own} set={setFind} focusScan={focusScan} hint="Find an asset ID, serial or name" />{filter}</>}
         <p className={state.idsLow ? 'low' : ''}>{state.nextId ? <>Next ID <span className="tag">{state.nextId}</span></> : 'No asset IDs left'}{state.idsLow && state.nextId && `, only ${state.idsLeft} left`}</p>
       </div>
       <Table
