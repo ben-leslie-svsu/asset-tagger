@@ -303,18 +303,20 @@ Small changes to the new version's screens, gathered here and built together lat
   - A Sheet edited by mistake is repaired: ATS notices and sends again what was lost.
   - The offices will see the other schools' folder and Sheet names, so name them by
     school only.
-- **Optional:** if a folder's Share dialog offers **Limit access** (Google's limited-access
-  folders), lock each school's folder to IT and that school's office. Not checked yet
-  whether the domain has it.
+- **Limited access is on** for the FES and AMHS folders (set 2026-12-22). Only people added
+  to a folder directly can open it and its Sheet; being a drive member isn't enough. So
+  each office is (1) a drive member, because the drive allows only members, and (2) added
+  directly to its own school's folder as an editor. Other IT staff need adding to each
+  folder too. Members may still see the other folders' names.
 - **Trial:** made 2026-12-22 in the ATS-Next drive: folders `FES` and `AMHS`, each with an
   empty Sheet ("ATS-Next FES", "ATS-Next AMHS"), not yet connected or shared. ATS-Next
-  refuses the current ATS's Sheet. Still to do: add the two offices as Contributors, then
-  connect each Sheet in Settings with its passphrase.
+  refuses the current ATS's Sheet. Still to do: add the two offices to the drive and to their
+  own folder, then connect each Sheet in Settings with its passphrase.
 - [ ] **Later idea, not started: "Add a school" on IT's station.** It makes the school's
       folder and empty Sheet in the ATS-Next drive and asks for the passphrase. It goes
       with the automatic new-building setup planned after the trial. ATS-Next's own sign-in
-      would need a Drive permission to make files. Drive's API can also make a folder with
-      inherited access turned off, which may be the way to limit each school's folder.
+      would need a Drive permission to make files, and it would turn on limited access for
+      the new folder (Drive's inheritedPermissionsDisabled).
 
 ## New version: admin log (idea, 2026-12-22)
 
