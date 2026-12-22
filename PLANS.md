@@ -271,6 +271,18 @@ Small changes to the new version's screens, gathered here and built together lat
       window, list the first two devices (the current one first), then a **See more**
       button that shows the rest, with a count ("See 3 more"). It goes back to two when
       the window opens again.
+- [ ] **One box for scanning and finding.** (2026-12-22) Check out and Check in show the
+      blue scan box and, under it, the list's own "Find an asset ID, serial or name"
+      box. Make them one box, the scan box:
+      - A scanner's fast input (it ends in Enter) works as a scan, as now.
+      - Typing by hand filters the device list as you type, and still offers the
+        matching people to pick, as the scan box does now. Enter on typed text acts
+        on it only when it names exactly one device or person; otherwise it stays a
+        filter. Esc clears it.
+      - The Filter button moves up beside the scan box; the list's Find box goes.
+      - A scan never leaves its text in the list's filter.
+      - To settle when building: Manage, Devices (no scanning there, so keep its Find
+        box); whether a half-typed filter is kept when a scan comes in.
 
 ## New version: admin log (idea, 2026-12-22)
 
