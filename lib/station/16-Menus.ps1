@@ -956,6 +956,7 @@ $miRptCheckup.ShortcutKeys = $ctrl -bor [System.Windows.Forms.Keys]::K
 # meant to be reused, so it is a deliberate trip to the menu.
 $mnuFix = New-Object System.Windows.Forms.ToolStripMenuItem 'F&ix'
 [void]$mnuFix.DropDownItems.Add((New-MenuItem 'Reprint a label...' { $btnReprint.PerformClick() } ($ctrl -bor [System.Windows.Forms.Keys]::R)))
+[void]$mnuFix.DropDownItems.Add((New-MenuItem 'Print name label...' { Show-NameLabelDialog -Owner $form; Reset-Input }))
 [void]$mnuFix.DropDownItems.Add((New-MenuItem 'Void last' { $btnVoid.PerformClick() } -KeyText 'Ctrl+Z'))
 [void]$mnuFix.DropDownItems.Add((New-Object System.Windows.Forms.ToolStripSeparator))
 [void]$mnuFix.DropDownItems.Add((New-MenuItem 'Undo last hand-out' { Invoke-UndoLastHandOut; Reset-Input }))
