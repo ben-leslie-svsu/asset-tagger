@@ -29,6 +29,35 @@ public sealed class HereTests : IDisposable
     }
 
     [Fact]
+    public void A_tech_who_covers_two_schools_works_at_both()
+    {
+        At("North School"); Assert.True(St.AtOther(_r.Device("31002")));
+        _r.Desk.SetCovers(["North School", "South School"]); Assert.Contains("Sign in to cover more than one school", _r.Sub); Assert.Equal(["North School"], St.Covers);
+        _r.Desk.SignIn("kim@example.org"); Assert.Empty(St.TechCovers());
+        _r.Desk.SetCovers(["South School", "north school"]);
+        Assert.Equal(("WORKING AT: North School and South School", "North School"), (_r.Main, St.Here)); Assert.Equal(["North School", "South School"], St.Covers);
+        Assert.False(St.AtOther(_r.Device("31002"))); Assert.False(St.AtOther(_r.Device("31001")));
+        _r.Scan("1000008", "31004"); Assert.Equal("1000008", _r.Holder("31004"));   // a South student, a South device, while new devices go to North
+        // A school outside the set is still another school.
+        St.SaveSchool(null, "West School", "/West", ""); _r.Sql("UPDATE device SET building_id = (SELECT id FROM building WHERE name = 'West School') WHERE id = ?1", _r.Device("31006").Id);
+        Assert.True(St.AtOther(_r.Device("31006"))); Assert.Contains("North School and South School", St.CoversText);
+        // Kept with the sign-in: not asked again after a restart, and the At choice only says where new devices go.
+        _r.Restart(); _r.Desk.SignIn("kim@example.org"); _r.Desk.Start(); Assert.Null(_r.Desk.Ask); Assert.Equal(["North School", "South School"], St.Covers);
+        _r.Desk.SetSchool("South School"); Assert.Equal(("NEW DEVICES GO TO South School", "South School"), (_r.Main, St.Here)); Assert.Equal(2, St.Covers.Count);
+        _r.Desk.SetSchool("West School"); Assert.Equal(["West School"], St.Covers); Assert.True(St.AtOther(_r.Device("31002")));
+        // Another tech has their own; one who picked nothing works at the computer's school.
+        _r.Desk.SignIn("lee@example.org"); Assert.Empty(St.TechCovers()); Assert.Equal(["West School"], St.Covers);
+        _r.Desk.SetCovers([]); Assert.Contains("Pick at least one school", _r.Sub); _r.Desk.SetCovers(["Nowhere"]); Assert.Contains("not one of the schools", _r.Sub);
+    }
+
+    [Fact]
+    public void A_front_office_covers_only_its_own_school()
+    {
+        At("North School"); _r.Desk.SignIn("kim@example.org"); _r.Desk.SetCovers(["North School", "South School"]); Assert.Equal(2, St.Covers.Count);
+        St.UseOffice(""); Assert.Equal(["North School"], St.Covers); Assert.Empty(St.TechCovers()); Assert.True(St.AtOther(_r.Device("31002")));
+    }
+
+    [Fact]
     public void With_one_school_or_none_there_is_nothing_to_ask()
     {
         St.RemoveSchool(St.Schools()[1].Id); _r.Desk.Start(); Assert.Null(_r.Desk.Ask); Assert.Equal("North School", St.Here);

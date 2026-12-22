@@ -91,7 +91,7 @@ sealed class Change : IDisposable
     public void Log(string action, Device? device, long? person, string note = "", object? detail = null, bool main = false, string? undoes = null)
     {
         // Whatever asked for it: only this school's own devices are changed here.
-        if (device != null && KeepSteps && !AnySchool && Limited(action) && _st.AtOther(device)) throw new ElsewhereException(device, _st.Here);
+        if (device != null && KeepSteps && !AnySchool && Limited(action) && _st.AtOther(device)) throw new ElsewhereException(device, _st.Here, _st.CoversText);
         if (main) _main = _entries.Count;
         _entries.Add(new(action, device?.Id, person, note, undoes, detail));
         if (device != null) _st.Touched.Add(device.Id);

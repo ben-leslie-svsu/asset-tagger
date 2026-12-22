@@ -365,22 +365,28 @@ records), so the dialog's School choice was empty. Ideas to make it one guided f
   or more schools are listed. FES wasn't on the list yet, so the user didn't see it. The
   set-up flow above should make adding the second school obvious.
 
-## New version: schools I cover (requested 2026-12-22, not started)
+## New version: schools I cover (requested 2026-12-22, backend built 2026-12-22, screen not started)
 
 Today a tech works at one school at a time: lists can show **All schools**, but hand-outs,
 loans and repairs only work at the school picked under **At**, so a tech who covers FES and
 AMHS keeps switching. The user covers both and wants to see them together most of the time;
 some techs never leave their building; the front office should only ever see its own.
 
-- [ ] **Each tech picks the schools they cover** (one or several), once. Remembered with their
+- [x] **Each tech picks the schools they cover** (one or several), once. *(Backend: setting
+      `covers.<email>`, `Station.SetCovers`, option `covers` in /api/option, `covers` and
+      `techCovers` in the page's state. Nobody signed in: one school only, as before.)* Remembered with their
       Google sign-in, not the computer, so a shared desk follows whoever is signed in.
-- [ ] **Several schools:** lists, counts and reports show them together, with the School
+- [ ] **Several schools:** *(Backend done: every limit, count, report and collection list uses
+      the set. Still to do on the screen: the lists' own filter still compares with one school.)*
+      Lists, counts and reports show them together, with the School
       column. Hand-outs, check-ins, loans and repairs work for any device or student at any of
       them, with no switching and no "BELONGS TO" between them. A school outside the set still
       warns as today (Move to / Keep in; a student there can't be given a device).
-- [ ] **One school:** nothing is asked at start any more; everything works as today.
+- [x] **One school:** nothing is asked at start any more; everything works as today.
 - [ ] **The start question** ("Which school are you at?") only comes up for a tech who hasn't
-      picked yet. The header's **At** becomes the place to change the set.
+      picked yet *(built)*. The header's **At** becomes the place to change the set *(screen to
+      do; for now At picks where new devices go inside the set, and a school outside it
+      becomes the whole set)*.
 - [ ] **Where one school is still needed:** tagging a new device and making a cart. It
       defaults to the last one used, and the Tag fields' School chip changes it.
 - **Front office: unchanged.** Locked to its one school by IT, and it only ever has that

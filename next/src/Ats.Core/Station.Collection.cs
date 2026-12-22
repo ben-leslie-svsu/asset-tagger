@@ -88,7 +88,7 @@ public sealed partial class Station
     /// <summary>The devices of this school that should come back (Get-CollectionExpected). Values: the grades or homerooms.</summary>
     public List<Expected> CollectionExpected(string kind, IReadOnlyList<string> values)
     {
-        var people = ReadPeople("").ToDictionary(p => p.Id); var here = Here;
+        var people = ReadPeople("").ToDictionary(p => p.Id);
         var want = values.Select(v => v.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
         bool In(PersonRow? p) => kind is "All" or "Old" || (p is { Staff: false } && want.Contains(kind == "Grade" ? p.Grade : p.Homeroom.Trim()));
         var list = new List<Expected>();
@@ -98,7 +98,7 @@ public sealed partial class Station
             if (!In(p)) continue;
             // Somebody on the staff may well have two: that isn't an old one left behind.
             var devices = kind != "Old" ? [.. g] : p is { Staff: true } ? [] : g.SkipLast(1).ToList();
-            list.AddRange(devices.Where(d => !Other(d.Building, here)).Select(d => new Expected(d.Asset, d.Serial, d.Holder!.PersonKey, d.Holder.Name, GroupOf(p), "Handed out")));
+            list.AddRange(devices.Where(d => !Other(d.Building)).Select(d => new Expected(d.Asset, d.Serial, d.Holder!.PersonKey, d.Holder.Name, GroupOf(p), "Handed out")));
         }
         // A bulk swap checked these off, and the student still has them.
         var last = _cn.Rows("SELECT c.device_id, c.person_id FROM checkout c JOIN device d ON d.id = c.device_id WHERE d.condition = 'NotCollected' AND c.kind = 'assigned' AND coalesce(c.end_reason, '') <> 'undone' ORDER BY c.started_at, c.id")
@@ -106,7 +106,7 @@ public sealed partial class Station
         foreach (var d in ReadDevices("WHERE t.id IS NOT NULL AND c.id IS NULL AND d.condition = 'NotCollected'"))
         {
             var p = last.TryGetValue(d.Id, out var id) ? people.GetValueOrDefault(id) : null;
-            if (kind is "Grade" or "Homeroom" && !In(p) || Other(d.Building, here)) continue;
+            if (kind is "Grade" or "Homeroom" && !In(p) || Other(d.Building)) continue;
             list.Add(new(d.Asset, d.Serial, p?.Key ?? "", p?.Name ?? "", p == null ? "No student" : GroupOf(p), "Not collected"));
         }
         return [.. list.OrderBy(x => GroupOrder(x.Group), StringComparer.OrdinalIgnoreCase).ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase).ThenBy(x => x.AssetId, StringComparer.OrdinalIgnoreCase)];

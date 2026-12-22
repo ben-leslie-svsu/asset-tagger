@@ -50,7 +50,7 @@ public sealed partial class Station
         var rows = new List<string[]>(); var keys = new List<string>(); var totals = new List<(string, string)>();
         // This school's, and what has none; or everything.
         var here = everywhere ? "" : Here;
-        bool In(string school) => !Other(school, here);
+        bool In(string school) => everywhere || !Other(school);
         List<Device> Tagged() => [.. TaggedDevices().Where(d => In(d.Building))]; List<PersonRow> People() => [.. PeopleRows().Where(p => In(p.Building))]; List<Cart> CartsIn() => [.. Carts().Where(c => In(c.Building))];
         void Row(string key, params string[] cells) { keys.Add(key); rows.Add(cells); }
         void Total(string text, int n) => totals.Add((text, n.ToString("N0", CultureInfo.InvariantCulture)));

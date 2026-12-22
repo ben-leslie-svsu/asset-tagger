@@ -215,6 +215,7 @@ public static class Web
                 case "loansDue": d.SetLoansDue(b.Value == "true"); break;
                 case "workingOn": d.SetWorkingOn(b.Value); break;
                 case "school": d.SetSchool(b.Value); break;
+                case "covers": d.SetCovers(b.Value.Split('\n')); break;   // one school to a line
                 case "tagType": d.SetTagType(b.Value); break;
                 case "tagBuilding": d.SetTagBuilding(b.Value); break;
                 case "serialMustContain": d.SetSerialMustContain(b.Value); break;

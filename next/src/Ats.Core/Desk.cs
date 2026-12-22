@@ -493,7 +493,7 @@ public sealed partial class Desk
     void ShowOtherSchool(Person p, string still, params BannerButton[] buttons)
     {
         if (_st.DevicesOf(p) is [var theirs, ..]) Select = "d" + theirs.Id;
-        Say($"STUDENT AT {_st.SchoolOf(p)}", $"{p}{(p.Info == "" ? "" : $" ({p.Info})")} is at {_st.SchoolOf(p)}, and this station is working at {_st.Here}. Nothing was done. If they have moved here, that has to be in Google and in the student list first.{still}", "warn", buttons);
+        Say($"STUDENT AT {_st.SchoolOf(p)}", $"{p}{(p.Info == "" ? "" : $" ({p.Info})")} is at {_st.SchoolOf(p)}, and this station is working at {_st.CoversText}. Nothing was done. If they have moved here, that has to be in Google and in the student list first.{still}", "warn", buttons);
     }
 
     /// <summary>The held person gets this device. Each question's answer comes back in here with one more thing settled.</summary>
