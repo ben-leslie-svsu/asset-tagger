@@ -26,17 +26,20 @@ public static class Barcode
         return string.Concat(values.Select(v => Patterns[v]));
     }
 
+    const int Quiet = 10;
+    /// <summary>How many of the thinnest bars wide it is, with the room each side.</summary>
+    public static int Units(string text) => Widths(text).Sum(c => c - '0') + 2 * Quiet;
+
     /// <summary>As a drawing, sized in inches so it prints true, with room each side for the scanner.</summary>
     public static string Svg(string text, double moduleInches = 0.015, double heightInches = 0.42)
     {
-        const int quiet = 10;
-        var sb = new StringBuilder(); var x = quiet; var bar = true;
+        var sb = new StringBuilder(); var x = Quiet; var bar = true;
         foreach (var w in Widths(text).Select(c => c - '0'))
         {
             if (bar) sb.Append(CultureInfo.InvariantCulture, $"<rect x=\"{x}\" y=\"0\" width=\"{w}\" height=\"40\"/>");
             x += w; bar = !bar;
         }
-        var total = x + quiet;
+        var total = x + Quiet;
         return string.Create(CultureInfo.InvariantCulture, $"<svg class=\"bc\" xmlns=\"http://www.w3.org/2000/svg\" width=\"{total * moduleInches:0.###}in\" height=\"{heightInches:0.###}in\" viewBox=\"0 0 {total} 40\" preserveAspectRatio=\"none\" shape-rendering=\"crispEdges\" role=\"img\">{sb}</svg>");
     }
 }

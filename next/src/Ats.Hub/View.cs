@@ -154,6 +154,13 @@ sealed class View(Station st, Desk desk, bool demo)
     public object Cards(string grade, bool without) => st.PeopleRows().Where(p => !p.Staff && p.Active && (grade == "" || p.Grade == grade) && (!without || p.Status == "Needs a device") && p.Key.All(ch => ch is >= ' ' and <= '~'))
         .Select(p => new { id = p.Key, name = p.Name, grade = p.Grade, homeroom = p.Homeroom, devices = p.Devices, barcode = Barcode.Svg(p.Key, 0.013, 0.42) });
 
+    /// <summary>A label with any name and ID. Nothing is looked up or kept.</summary>
+    public static object NameLabel(string name, string id, int copies)
+    {
+        try { var l = Core.NameLabel.Make(name, id, copies); return new { error = "", label = new { name = l.Name, id = l.Id, copies = l.Copies, barcode = l.Barcode } }; }
+        catch (RefusedException e) { return new { error = e.Message, label = (object?)null }; }
+    }
+
     // ------------------------------------------------------------ collection days, audits and settings
 
     static object Row(ScanList l, string name) => new { key = "l" + l.Id, id = l.Id, name, started = l.Info.Started, by = l.Info.By, about = About(l) };

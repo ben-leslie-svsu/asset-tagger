@@ -3,7 +3,7 @@ const { test, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const t = require('./desk.cjs')(1);
-const { banner, scan, type, click, row, tab } = t;
+const { banner, scan, type, click, row, tab, shows, many } = t;
 let page; beforeEach(() => { page = t.page; });
 const dialog = () => page.getByRole('dialog');
 const saved = async (act) => { const [d] = await Promise.all([page.waitForEvent('download'), act()]); return { name: d.suggestedFilename(), text: await fs.readFile(await d.path(), 'utf8') }; };
@@ -17,16 +17,16 @@ test('a new cart: add it, fill it, count it, print its labels', async () => {
   await scan('DEMO1007'); await banner('SLOT 1: DEMO1007');
   await page.locator('.slot.empty', { hasText: '3' }).click(); await page.getByText('Scan the device for slot 3', { exact: true }).waitFor();
   await scan('DEMO1008'); await banner('SLOT 3: DEMO1008');
-  await page.locator('.slotgrid').getByText('DEMO1008').waitFor(); assert.match(await page.locator('.slotgrid').innerText(), /1\s+DEMO1007[\s\S]*3\s+DEMO1008/);
+  await page.locator('.slotgrid').getByText('DEMO1008').waitFor(); await shows(page.locator('.slotgrid'), /1\s+DEMO1007[\s\S]*3\s+DEMO1008/);
 
-  await click('Count'); await banner('COUNTING T1'); await scan('DEMO1007'); await banner('SLOT 1: DEMO1007'); assert.equal(await page.locator('.slot.seen').count(), 1); assert.equal(await page.locator('.slot.unseen').count(), 1);
+  await click('Count'); await banner('COUNTING T1'); await scan('DEMO1007'); await banner('SLOT 1: DEMO1007'); await many(page.locator('.slot.seen'), 1); await many(page.locator('.slot.unseen'), 1);
   await scan('DEMO1001'); await page.locator('.strays').getByText('DEMO1001').waitFor();
   await click('Finish count'); await banner('CART T1: 1 MISSING');
 
   await click('Print labels'); await page.locator('.sheet .bars').waitFor();
-  assert.ok(await page.locator('.sheet .bars').evaluate((i) => i.naturalWidth > 100)); assert.equal(await page.locator('.labels .slots > div').count(), 4);
-  await scan('DEMO1009'); assert.equal(await page.locator('.sheet').count(), 1);                      // a scan here does nothing
-  await click('Close'); await banner('CART T1: 1 MISSING'); await click('All carts'); assert.match(await row('T1').innerText(), /2 of 4[\s\S]*1 missing/);
+  assert.ok(await page.locator('.sheet .bars').evaluate((i) => i.naturalWidth > 100)); await many(page.locator('.labels .slots > div'), 4);
+  await scan('DEMO1009'); await many(page.locator('.sheet'), 1);                      // a scan here does nothing
+  await click('Close'); await banner('CART T1: 1 MISSING'); await click('All carts'); await shows(row('T1'), /2 of 4[\s\S]*1 missing/);
 });
 
 test('daily activity shows what was just done, saves and prints', async () => {
@@ -64,7 +64,7 @@ test('a new student list: look, change a column, bring it in, and go back', asyn
 });
 
 test('a file that is not a list says so', async () => {
-  await tab('Records'); await list('x.csv', 'only one line'); await page.getByRole('alert').getByText('at least one row').waitFor(); assert.equal(await page.getByRole('button', { name: 'Import this list' }).count(), 0);
+  await tab('Records'); await list('x.csv', 'only one line'); await page.getByRole('alert').getByText('at least one row').waitFor(); await many(page.getByRole('button', { name: 'Import this list' }), 0);
 });
 
 test('more asset IDs, and one staff member', async () => {
@@ -76,4 +76,19 @@ test('more asset IDs, and one staff member', async () => {
 
 test("students' IDs print as barcodes", async () => {
   await tab('People'); await click('Print ID barcodes'); await page.locator('.cards .bars').first().waitFor(); assert.ok(await page.locator('.room').count() >= 1);
+});
+
+test('name labels: any name and ID, only on paper', async () => {
+  await tab('People'); await click('Print name labels...'); const sheet = page.locator('.sheet'), print = sheet.getByRole('button', { name: 'Print', exact: true }); await sheet.waitFor(); assert.ok(await print.isDisabled());
+  const sent = []; page.on('request', (r) => { if (r.method() === 'POST') sent.push(r.url().split('/api/')[1]); });
+  await type('Sammy Example'); await scan('NOT-ON-THE-LIST-9'); await sheet.locator('.cards b', { hasText: 'Sammy Example' }).waitFor(); await many(sheet.locator('.cards .bars'), 1); assert.equal(await sheet.locator('[name=name]').inputValue(), '');
+  await scan('9100001'); assert.equal(await sheet.locator('[name=id]').inputValue(), '9100001'); await sheet.locator('[name=name]').fill('Alex Example'); await sheet.locator('[name=copies]').fill('3'); await click('Add label'); await page.waitForFunction(() => document.querySelectorAll('.sheet .cards > div').length === 4);
+  // The list of them is above the labels, not over them.
+  assert.ok(await sheet.evaluate((e) => e.querySelector('.make ul').getBoundingClientRect().bottom <= e.querySelector('.cards').getBoundingClientRect().top));
+  // Every barcode is inside its label, however long the ID.
+  assert.ok(await sheet.locator('.cards .bars').evaluateAll((all) => all.every((b) => { const a = b.getBoundingClientRect(), c = b.parentElement.getBoundingClientRect(); return a.width > 0 && a.left >= c.left && a.right <= c.right; })));
+  await page.emulateMedia({ media: 'print' }); assert.equal(await sheet.locator('form').isVisible(), false); assert.ok(await sheet.locator('.cards').isVisible()); await page.emulateMedia({ media: 'screen' });
+  await sheet.getByRole('button', { name: 'Remove Alex Example' }).click(); await many(sheet.locator('.cards > div'), 1); assert.ok(await print.isEnabled());
+  await page.keyboard.press('Escape'); await sheet.waitFor({ state: 'detached' }); assert.deepEqual([...new Set(sent)], ['name-label']);          // nothing recorded
+  await click('Print name labels...'); await sheet.waitFor(); await many(sheet.locator('.cards > div'), 0);
 });

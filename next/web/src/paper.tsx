@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 /** What goes on paper or in a file: headings and rows of text. */
@@ -7,6 +7,8 @@ export interface Grid { title: string; about?: string; columns: string[]; rows: 
 /** Shows something as it will print, over the screen. */
 export const Paper = createContext<(sheet: ReactNode) => void>(() => {});
 export const usePaper = () => useContext(Paper);
+/** For a sheet that starts empty: whether there is anything to print yet. */
+export const PrintReady = createContext<(ready: boolean) => void>(() => {});
 
 /** A CSV a spreadsheet opens as it should: quoted, and a name that starts like a formula stays a name. */
 export function toCsv(g: Grid): string {
@@ -30,14 +32,16 @@ export const GridSheet = ({ grid: g }: { grid: Grid }) => (
   </div>
 );
 
-/** The sheet, with its own buttons, which only the mouse presses: a scan here does nothing. */
+/** The sheet, with its own buttons, which only the mouse presses: a scan here does nothing, except in a box on the sheet. */
 export function Sheet({ children, close }: { children: ReactNode; close: () => void }) {
   const box = useRef<HTMLDivElement>(null);
+  const [ready, setReady] = useState(true);
   useEffect(() => {
-    box.current?.focus();
+    if (!box.current?.contains(document.activeElement)) box.current?.focus();
     const down = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p') return;
       if (e.key === 'Escape') close();
+      else if (e.target instanceof HTMLInputElement && box.current?.contains(e.target)) return;
       if (!['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End'].includes(e.key)) { e.preventDefault(); e.stopPropagation(); }
     };
     window.addEventListener('keydown', down, true);
@@ -46,8 +50,8 @@ export function Sheet({ children, close }: { children: ReactNode; close: () => v
   }, []);
   return createPortal(
     <div className="sheet" role="dialog" aria-label="Print">
-      <div className="bar"><p>Print at 100% or "Actual size", not "Fit to page", so barcodes scan.</p><button className="main" onClick={() => window.print()}>Print</button><button onClick={close}>Close</button></div>
-      <div className="paper" tabIndex={-1} ref={box}>{children}</div>
+      <div className="bar"><p>Print at 100% or "Actual size", not "Fit to page", so barcodes scan.</p><button className="main" disabled={!ready} onClick={() => window.print()}>Print</button><button onClick={close}>Close</button></div>
+      <div className="paper" tabIndex={-1} ref={box}><PrintReady.Provider value={setReady}>{children}</PrintReady.Provider></div>
     </div>, document.body);
 }
 

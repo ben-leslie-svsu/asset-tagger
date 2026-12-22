@@ -58,7 +58,7 @@ Only this PC can open it, in one window at a time. What works:
 | **Hand out, Check in, Tag** | Swaps, bulk swap, bulk return, exceptions, the duplicate lock, "Working on" one type, devices waiting on an old list, undo |
 | **Devices** | Broken, lost, stolen, missing, reassign or untag, type and school, maintenance, tickets, history |
 | **Repairs, Loaners** | Send for repair with or without a loaner, ready, back or beyond repair. Loans with a due date, and what's overdue |
-| **People** | Who has what, who needs a device, who left with one. Add staff. Student IDs as barcodes, a homeroom to a page |
+| **People** | Who has what, who needs a device, who left with one. Add staff. Student IDs as barcodes, a homeroom to a page. Name labels with any name and ID, a preferred name say: nothing is checked or recorded |
 | **Carts** | Add, fill by scanning, count, print the cart's label and slot numbers |
 | **Collections** | Collect from grades, homerooms, everyone, or old devices still out. A scan checks the device in, and you see who is left. Ones started in the old ATS carry on |
 | **Audits** | Scan a pile or a room: what doesn't add up is flagged, and what should be there and isn't is listed. Check that labels are on the right devices |
@@ -92,7 +92,8 @@ real one yet.
 
 **On purpose, not the same as the station:**
 
-- **No labels.** Tagging puts a device on the "Needs a label" list instead.
+- **No labels on the Brother.** Tagging puts a device on the "Needs a label" list instead,
+  and name labels print on paper from the browser, several to a page.
 - **Undo puts back exactly what was there,** or says why it can't. It won't undo
   something that has changed since, or that was done in the old ATS.
 - **The next free device** is never a loaner, a cart device or a missing one.
@@ -115,7 +116,7 @@ real one yet.
 
 **Not in yet:**
 
-- Label printing.
+- Label printing on the Brother.
 - Batch actions, and editing the list of buildings.
 - Command barcodes, and backups to a second place.
 - The "check the records" report, and a student's own printed history.

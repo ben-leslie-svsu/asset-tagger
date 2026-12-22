@@ -17,6 +17,7 @@ public static class Web
     sealed record DoBody(string Key, string Action);
     sealed record PlanBody(string Kind, Dictionary<string, string> Values, bool Replace, string Shown = "");
     sealed record NameBody(string Name);
+    sealed record NameLabelBody(string Name, string Id, int Copies);
     sealed record RecycleBody(long List, long[] Rows, string Action);
     sealed record FillBody(int Id, Dictionary<string, string> Values, string[] Typed);
 
@@ -103,6 +104,7 @@ public static class Web
         Look("/api/carts/{id:long}", view.Cart);
         Look("/api/carts/{id:long}/labels", view.Labels);
         app.MapGet("/api/cards", (string? grade, bool? without) => { lock (gate) return Results.Json(view.Cards(grade ?? "", without == true)); });
+        app.MapPost("/api/name-label", (NameLabelBody b) => Results.Json(View.NameLabel(b.Name, b.Id, b.Copies)));
         app.MapGet("/api/report", (string key, DateOnly from, DateOnly to, string? grade, long? before, long? after) => { lock (gate) { try { return Results.Json(view.Report(key, from, to, grade ?? "", before ?? 0, after ?? 0)); } catch (RefusedException) { return Results.NotFound(); } } });
         app.MapGet("/api/backups", () => { lock (gate) return Results.Json(view.Backups()); });
 

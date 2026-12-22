@@ -31,5 +31,9 @@ module.exports = function desk(offset) {
   t.click = (name) => t.page.getByRole('button', { name, exact: true }).click();
   t.tab = (name) => t.page.getByRole('tab', { name }).click();
   t.row = (text) => t.page.locator('tbody tr', { hasText: text });
+  // The lists are read again just after the banner changes, so what they show is waited for, never read at once.
+  const until = async (read, ok, want) => { let v; for (const end = Date.now() + 4000; ;) { v = await read(); if (ok(v)) return; if (Date.now() > end) assert.fail(`Expected ${want}, still ${JSON.stringify(v)}`); await new Promise((r) => setTimeout(r, 40)); } };
+  t.shows = (at, want) => until(() => at.innerText(), (v) => (want instanceof RegExp ? want.test(v) : v === String(want)), want);
+  t.many = (at, n) => until(() => at.count(), (v) => v === n, n);
   return t;
 };

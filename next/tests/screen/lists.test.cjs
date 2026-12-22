@@ -5,7 +5,7 @@ const fs = require('node:fs/promises');
 const http = require('node:http');
 const path = require('node:path');
 const t = require('./desk.cjs')(2);
-const { at, banner, scan, type, click, row, tab } = t;
+const { at, banner, scan, type, click, row, tab, shows, many } = t;
 let page; beforeEach(() => { page = t.page; });
 const dialog = () => page.getByRole('dialog');
 const chip = (name) => page.locator('.chips button', { hasText: name });
@@ -13,14 +13,14 @@ const chip = (name) => page.locator('.chips button', { hasText: name });
 test('a collection day: start it, scan devices in, see who is left', async () => {
   await click('Collection day'); await click('Start a collection day...'); await dialog().waitFor();
   await dialog().getByRole('checkbox', { name: '9', exact: true }).check(); await dialog().getByRole('checkbox', { name: '10', exact: true }).check();
-  assert.equal(await dialog().getByRole('checkbox', { name: 'Rivera, Ana' }).count(), 0);              // homerooms, only when it goes by homeroom
+  await many(dialog().getByRole('checkbox', { name: 'Rivera, Ana' }), 0);              // homerooms, only when it goes by homeroom
   await dialog().getByLabel(/^Name/).fill('Ninth and tenth'); await scan('DEMO1001'); await dialog().getByText('A scan was ignored').waitFor();
   await dialog().getByRole('button', { name: 'Start' }).click(); await banner('COLLECTING: Ninth and tenth');
-  const left = Number(await chip('Still out').locator('b').innerText()); assert.ok(left > 2); assert.equal(await page.locator('tbody tr').count(), left);
-  await scan('DEMO1001'); await banner('BACK DEMO1001'); await row('DEMO1001').waitFor({ state: 'detached' }); assert.equal(await chip('Still out').locator('b').innerText(), String(left - 1));
-  await chip('Scans').click(); assert.match(await row('DEMO1001').innerText(), /Avery Brooks[\s\S]*Checked in/);
+  const left = Number(await chip('Still out').locator('b').innerText()); assert.ok(left > 2); await many(page.locator('tbody tr'), left);
+  await scan('DEMO1001'); await banner('BACK DEMO1001'); await row('DEMO1001').waitFor({ state: 'detached' }); await shows(chip('Still out').locator('b'), String(left - 1));
+  await chip('Scans').click(); await shows(row('DEMO1001'), /Avery Brooks[\s\S]*Checked in/);
   await page.keyboard.press('Control+z'); await banner('UNDONE DEMO1001'); await page.getByText('Nothing has been scanned yet.').waitFor();
-  await chip('Groups').click(); await row('Grade 9 / Rivera, Ana').click(); await row('Avery Brooks').waitFor(); assert.equal(await row('Grade 10').count(), 0);
+  await chip('Groups').click(); await row('Grade 9 / Rivera, Ana').click(); await row('Avery Brooks').waitFor(); await many(row('Grade 10'), 0);
   await click('Print'); await page.locator('.sheet h1', { hasText: 'Ninth and tenth, still out' }).waitFor(); await page.keyboard.press('Escape');
   await click('All collection days'); await row('Ninth and tenth').click(); await banner('Ninth and tenth');
 });
@@ -29,8 +29,8 @@ test('an audit: what is expected, flagged, and missing', async () => {
   await click('Audit'); await click('Start an audit...'); await dialog().getByRole('radio', { name: 'Devices handed out to homerooms' }).check(); await dialog().getByRole('checkbox', { name: 'Rivera, Ana' }).check();
   await dialog().getByLabel(/^Name/).fill('Room 9'); await dialog().getByRole('button', { name: 'Start' }).click(); await banner('AUDIT: Room 9');
   const missing = Number(await chip('Missing').locator('b').innerText()); assert.ok(missing > 0);
-  await scan('DEMO1001'); await banner('DEMO1001 IS FINE'); assert.equal(await chip('Missing').locator('b').innerText(), String(missing - 1));
-  await scan('DEMO1020'); await banner('CHECK DEMO1020'); await chip('Flagged').click(); assert.match(await row('DEMO1020').innerText(), /decommissioned/i); assert.equal(await page.locator('tbody tr').count(), 1);
+  await scan('DEMO1001'); await banner('DEMO1001 IS FINE'); await shows(chip('Missing').locator('b'), String(missing - 1));
+  await scan('DEMO1020'); await banner('CHECK DEMO1020'); await chip('Flagged').click(); await shows(row('DEMO1020'), /decommissioned/i); await many(page.locator('tbody tr'), 1);
   await scan('DEMO1001'); await banner('ALREADY SCANNED');
 
   await page.getByRole('switch', { name: 'Check labels' }).click(); await scan('DEMO1002'); await page.locator('.hold b', { hasText: 'DEMO1002' }).waitFor();
@@ -46,7 +46,7 @@ test('two audits side by side', async () => {
     for (const d of devices) { await scan(d); await banner(`${d} IS FINE`); }
   }
   await tab('Reports'); await page.getByRole('button', { name: 'Compare two audits' }).click();
-  assert.match(await row('DEMO1002').innerText(), /Not found the second time/); assert.match(await row('DEMO1003').innerText(), /New the second time/); assert.equal(await row('DEMO1001').count(), 0);
+  await shows(row('DEMO1002'), /Not found the second time/); await shows(row('DEMO1003'), /New the second time/); await many(row('DEMO1001'), 0);
 });
 
 test('settings: changed together, refused together', async () => {
@@ -70,7 +70,7 @@ test('signing in, by way of Google and back', async () => {
   await new Promise((ok) => google.listen(0, '127.0.0.1', ok)); const g = `http://127.0.0.1:${google.address().port}`;
   const file = path.join(t.folder(), 'client_secret_test.json');
   try {
-    assert.equal(await page.getByRole('button', { name: 'Sign in with Google' }).count(), 0);
+    await many(page.getByRole('button', { name: 'Sign in with Google' }), 0);
     await fs.writeFile(file, JSON.stringify({ installed: { client_id: 'c', client_secret: 's', auth_uri: `${g}/auth`, token_uri: `${g}/token` } }));
     await page.reload(); await page.waitForSelector('.banner'); await scan('9100009'); await banner('SIGN IN FIRST');
     await click('Sign in with Google'); await banner('SIGNED IN'); await page.locator('.operator', { hasText: 'kim@example.org' }).waitFor(); assert.equal(page.url(), at);

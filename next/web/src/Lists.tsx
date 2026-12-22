@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { cards, everyone, loaners, localTime, repairs, type Card, type Loaner, type PersonRow, type Repair } from './api';
 import { dot } from './DeviceList';
 import type { Send } from './App';
+import { NameLabels } from './NameLabels';
 import { Bars, usePaper } from './paper';
 import { Ticket } from './Ticket';
 import { Chips, Find, Nothing, Table, type Column } from './Table';
@@ -118,7 +119,7 @@ export function PeopleList({ stamp, open, onOpen, focusScan, send }: ListProps &
         <Find value={find} set={setFind} focusScan={focusScan} hint="Find a name, ID or device" />
         {grades.length > 1 && <label className="field side">Grade<select value={grade} onChange={(e) => { setGrade(e.target.value); focusScan(); }}><option value="">All</option>{grades.map((g) => <option key={g}>{g}</option>)}</select></label>}
         <Chips from={Object.keys(peopleViews).filter((v) => v === 'Everyone' || v === view || counts[v])} counts={counts} value={view} set={(v) => { setView(v); focusScan(); }} />
-        <span className="right"><button onClick={() => void send('do', { key: 's0', action: 'add' })}>Add staff</button><button title="Students' IDs as barcodes, by homeroom. For the grade picked, and only those without a device when that is what is listed" onClick={() => void cards(grade, view === 'Needs a device').then((c) => show(<Cards cards={c} />)).catch(() => {})}>Print ID barcodes</button></span>
+        <span className="right"><button onClick={() => void send('do', { key: 's0', action: 'add' })}>Add staff</button><button title="Students' IDs as barcodes, by homeroom. For the grade picked, and only those without a device when that is what is listed" onClick={() => void cards(grade, view === 'Needs a device').then((c) => show(<Cards cards={c} />)).catch(() => {})}>Print ID barcodes</button><button title="A label with any name and ID you type, a preferred name say" onClick={() => show(<NameLabels />)}>Print name labels...</button></span>
       </div>
       <Table
         title={view === 'Everyone' ? 'People' : view} rows={shown} columns={mine.some((r) => r.building) ? peopleColumns : peopleColumns.slice(0, -1)} tint={(r) => (r.status === 'Left with a device' ? 'flag' : '')} select="" stamp={stamp} open={open} onOpen={(r) => onOpen(r.key)} focusScan={focusScan}

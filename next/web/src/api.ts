@@ -107,6 +107,8 @@ export const carts = () => call<CartRow[]>('GET', 'carts');
 export const cart = (id: number) => call<CartDetail>('GET', `carts/${id}`);
 export const cartLabels = (id: number) => call<{ code: string; name: string; building: string; slots: number; barcode: string }>('GET', `carts/${id}/labels`);
 export const cards = (grade: string, without: boolean) => call<Card[]>('GET', `cards?grade=${encodeURIComponent(grade)}&without=${without}`);
+export interface NameLabel { name: string; id: string; copies: number; barcode: string }
+export const nameLabel = (name: string, id: string, copies: number) => call<{ error: string; label: NameLabel | null }>('POST', 'name-label', { name, id, copies });
 export const report = (key: string, from: string, to: string, grade: string, before = 0, after = 0) => call<ReportTable>('GET', `report?key=${key}&from=${from}&to=${to}&grade=${encodeURIComponent(grade)}&before=${before}&after=${after}`);
 export const collections = () => call<{ key: string; list: ListRow; total: number; back: number }[]>('GET', 'collections');
 export const collection = (id: number) => call<CollectionDetail>('GET', `collections/${id}`);
