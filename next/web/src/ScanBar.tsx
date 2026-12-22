@@ -7,6 +7,9 @@ function prompt(s: State): string {
   if (s.lock) return 'Scans are locked: choose a button below';
   if (s.hold?.kind === 'label') return `Now scan the serial of ${s.hold.name}`;
   if (s.mode === 'Cart') return !s.cart ? "Scan a cart's label" : s.cart.counting ? 'Scan every device in the cart' : s.cart.slot ? `Scan the device for slot ${s.cart.slot}` : 'Scan a device to put it in the cart';
+  if (s.signIn.needed) return 'Sign in at the top right to start';
+  if (s.mode === 'Collect') return s.collection ? 'Scan each device as it comes in' : 'Start or pick a collection day below';
+  if (s.mode === 'Audit') return s.hold ? `Now scan the serial on the maker's sticker of ${s.hold.name}` : !s.audit ? 'Start or pick an audit below' : s.options.checkLabels ? 'Scan the asset tag on the device' : 'Scan each device';
   if (s.mode === 'Tag') return 'Scan the serial number on the box';
   if (s.mode === 'CheckIn') return s.options.bulkReturn ? 'Bulk return: scan each device coming back' : s.hold ? `Now scan the student returning ${s.hold.name}` : 'Scan the device, then the student';
   return s.hold?.kind === 'person' ? `Now scan the device for ${s.hold.name}` : s.hold ? `Now scan the student for ${s.hold.name}` : 'Scan the student card, then the device';
@@ -24,7 +27,7 @@ export function ScanBar({ state, all, box, send, blocked }: { state: State; all:
   useEffect(() => { if (state.keepText) setText((t) => t || state.keepText); }, [state.keepText, state.banner.id]);
 
   // Names to pick from, for somebody typing. A scan is over before this starts.
-  const suggest = state.mode !== 'Tag' && state.mode !== 'Cart' && !state.options.bulkReturn && text.trim().length >= 2;
+  const suggest = (state.mode === 'HandOut' || state.mode === 'CheckIn') && !state.options.bulkReturn && text.trim().length >= 2;
   useEffect(() => {
     const n = ++latest.current;
     setPick(-1);
@@ -78,7 +81,7 @@ function Hold({ hold, cancel }: { hold: NonNullable<State['hold']>; cancel: () =
   useEffect(() => { const t = setInterval(() => setLeft((s) => Math.max(0, s - 1)), 1000); return () => clearInterval(t); }, []);
   return (
     <div className="hold">
-      <span>{hold.kind === 'person' ? 'Waiting for a device' : hold.kind === 'label' ? 'Waiting for its serial' : 'Waiting for a student'}{hold.seconds > 0 && <time className={left <= 15 ? 'short' : ''}>{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</time>}</span>
+      <span>{hold.kind === 'person' ? 'Waiting for a device' : hold.kind === 'label' || hold.kind === 'sticker' ? 'Waiting for its serial' : 'Waiting for a student'}{hold.seconds > 0 && <time className={left <= 15 ? 'short' : ''}>{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</time>}</span>
       <b>{hold.name}</b><small>{hold.detail}</small>
       <button onClick={cancel} aria-label={`Stop waiting for ${hold.name}`}>Cancel<kbd>Esc</kbd></button>
     </div>
@@ -96,7 +99,8 @@ function Options({ state, all, send }: { state: State; all: Everything; send: Se
       {state.mode === 'Tag' && <Field text="Serial must contain" value={o.serialMustContain} set={(v) => set('serialMustContain', v)} />}
       {state.mode === 'Tag' && <Choice text="Type" value={o.tagType} from={all.types} set={(v) => set('tagType', v)} />}
       {state.mode === 'Tag' && all.buildings.length > 0 && <Choice text="School" value={o.tagBuilding} from={['', ...all.buildings]} set={(v) => set('tagBuilding', v)} />}
-      {state.mode !== 'Cart' && <Field text="Batch / PO" value={o.batch} set={(v) => set('batch', v)} />}
+      {state.mode === 'Audit' && <Switch text="Check labels" hint="Two scans a device: its asset tag, then the serial on the maker's sticker, to see that the tag is on the right one" on={o.checkLabels} set={(v) => set('checkLabels', v)} />}
+      {!['Cart', 'Collect', 'Audit'].includes(state.mode) && <Field text="Batch / PO" value={o.batch} set={(v) => set('batch', v)} />}
     </div>
   );
 }

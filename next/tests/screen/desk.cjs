@@ -2,13 +2,14 @@
 const { before, beforeEach, after, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
+const os = require('node:os');
 const path = require('node:path');
 const { chromium } = require('playwright');
 
 /** Each file has a port of its own, so they can run side by side. */
 module.exports = function desk(offset) {
   const port = Number(process.env.ATS_TEST_PORT ?? 5290) + offset, at = `http://localhost:${port}/`;
-  const t = { at };
+  const t = { at, folder: () => path.join(os.tmpdir(), `ats-demo-${os.userInfo().username}-${port}`, 'new') };
   let hub, errors;
   t.startHub = async () => {
     hub = spawn('dotnet', [path.join(__dirname, '../../src/Ats.Hub/bin/Debug/net10.0/ats.dll'), '--demo', '--no-browser', '--port', String(port)], { stdio: ['ignore', 'pipe', 'inherit'] });
@@ -20,7 +21,7 @@ module.exports = function desk(offset) {
   beforeEach(async () => {
     await t.startHub();
     t.page = await t.browser.newPage({ viewport: { width: 1366, height: 768 } });
-    errors = []; t.page.on('pageerror', (e) => errors.push(e.message));
+    t.page.setDefaultTimeout(8000); errors = []; t.page.on('pageerror', (e) => errors.push(e.message));
     await t.page.goto(at); await t.page.waitForSelector('.banner');
   });
   afterEach(async () => { await t.page.close(); await t.stopHub(); assert.deepEqual(errors, []); });

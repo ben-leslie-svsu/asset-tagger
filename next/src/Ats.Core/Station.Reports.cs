@@ -29,6 +29,9 @@ public sealed partial class Station
         new("attention", "Devices", "Needs attention", "Exceptions, missing and not collected devices, overdue loaners, labels to print, and what the old list left open."),
         new("repeat", "Devices", "Repeat repairs", "Devices and students with repairs or damage again and again this school year."),
         new("carts", "Devices", "Devices in carts", "Every cart, slot by slot."),
+        new("schedule", "Audits", "Audits due", "When each cart was last counted, and how much of each school has been seen lately. How often is in Settings."),
+        new("unseen", "Audits", "Suspected missing", "Devices nothing has been recorded for in a long while: no hand-out, no audit, nothing. How long is in Settings."),
+        new("compare", "Audits", "Compare two audits", "Two audits of the same place: what wasn't found the second time, what is new, and what changed.", "audits"),
         new("assetsystem", "Exports", "For the asset system", "Serial and asset number of each device tagged here. The ones an old list brought in are left out: the asset system has those."),
     ];
 
@@ -37,7 +40,8 @@ public sealed partial class Station
 
     /// <param name="from">The first day, on this PC's calendar.</param>
     /// <param name="to">The last day, included.</param>
-    public ReportTable Report(string key, DateOnly from, DateOnly to, string grade = "")
+    /// <param name="before">For comparing audits: the first one, and the one after it.</param>
+    public ReportTable Report(string key, DateOnly from, DateOnly to, string grade = "", long before = 0, long after = 0)
     {
         var info = ReportList.FirstOrDefault(r => r.Key == key) ?? throw new RefusedException("There is no such report.");
         if (to < from) (from, to) = (to, from);
@@ -140,6 +144,35 @@ public sealed partial class Station
                 foreach (var c in Carts()) foreach (var x in InCart(c.Id)) Row($"d{x.Device.Id}", c.Code, c.Name, x.Slot == 0 ? "" : $"{x.Slot}", x.Device.Asset, x.Device.Serial, x.Device.Status, x.Device.Holder?.ToString() ?? "", c.Building);
                 Total("Carts", Carts().Count); Total("Devices", rows.Count);
                 return Done(new("Cart", "mono"), new("Name"), new("Slot", "number"), asset, serial, new("Status"), new("Who has it"), school);
+
+            case "schedule":
+                var cut = DaysAgo(Settings.AuditEveryDays); var touched = LastTouches(); var due = new List<(bool Due, string Key, string[] Cells)>();
+                foreach (var c in Carts())
+                    due.Add((string.CompareOrdinal(c.Counted, cut) < 0, $"0{c.Code}", ["Cart", $"{c.Name} ({c.Code})", c.Building, $"{c.Filled}", c.Counted, c.Counted == "" ? "Never counted" : c.CountedAs]));
+                foreach (var g in TaggedDevices().Where(d => !d.Gone && d.Condition != "Decommissioned").GroupBy(d => d.Building))
+                {
+                    var audits = g.Select(d => touched.GetValueOrDefault(d.Id).Audit ?? "").ToList(); var lately = audits.Count(x => string.CompareOrdinal(x, cut) >= 0); var pc = 100 * lately / g.Count();
+                    due.Add((pc < 90, $"1{(g.Key == "" ? "~" : g.Key)}", ["School", g.Key == "" ? "No school" : g.Key, g.Key, $"{g.Count()}", audits.Max(StringComparer.Ordinal)!, $"{pc}% seen in the last {Settings.AuditEveryDays} days (due below 90%)"]));
+                }
+                foreach (var x in due.OrderBy(x => x.Key[0]).ThenByDescending(x => x.Due).ThenBy(x => x.Key, StringComparer.OrdinalIgnoreCase)) Row("", [x.Due ? "Due" : "OK", .. x.Cells]);
+                Total("Due", rows.Count(r => r[0] == "Due")); Total("Carts", rows.Count(r => r[1] == "Cart")); Total("Schools", rows.Count(r => r[1] == "School"));
+                return Done(new("State"), new("What"), new("Name"), school, new("Devices", "number"), new("Last audited", "time"), new("Detail"));
+
+            case "unseen":
+                var since2 = DaysAgo(Settings.MissingDays); var seen = LastTouches();
+                foreach (var (d, t) in TaggedDevices().Where(d => !d.Gone && d.Condition != "Decommissioned").Select(d => (d, seen.GetValueOrDefault(d.Id))).Where(x => string.CompareOrdinal(x.Item2.Touch ?? "", since2) < 0).OrderBy(x => x.Item2.Touch ?? "", StringComparer.Ordinal).ThenBy(x => x.d.Asset, StringComparer.OrdinalIgnoreCase))
+                    Row($"d{d.Id}", d.Asset, d.Serial, d.Type, d.Status, d.Holder?.ToString() ?? "", d.Cart, d.Building, t.Touch ?? "", t.Audit ?? "");
+                Total($"Not seen for {Settings.MissingDays} days", rows.Count);
+                return Done(asset, serial, new("Type"), new("Status"), new("Who has it"), new("Cart"), school, new("Last recorded", "time"), new("Last audited", "time"));
+
+            case "compare":
+                if (before != after && before > 0 && after > 0)
+                {
+                    foreach (var x in CompareAudits(GetList("audit", before).Id, GetList("audit", after).Id)) Row(x.Row.DeviceId is { } id2 ? $"d{id2}" : "", x.What, x.Row.Asset, x.Row.Serial, x.Detail);
+                    foreach (var what in new[] { "Not found the second time", "New the second time", "Changed" }) Total(what, rows.Count(r => r[0] == what));
+                    Total("The same", AuditRows(after).Count - rows.Count(r => r[0] != "Not found the second time"));
+                }
+                return Done(new("What"), asset, serial, new("Detail"));
 
             default:
                 foreach (var r in _cn.Rows("SELECT d.id, d.serial, t.asset_id FROM tag t JOIN device d ON d.id = t.device_id WHERE t.ended_at IS NULL AND t.note NOT LIKE 'imported from%' ORDER BY t.asset_id")) Row("d" + r[0], r[1], r[2]);

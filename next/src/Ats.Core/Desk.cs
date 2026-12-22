@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 
 namespace Ats.Core;
 
-public enum ScanMode { HandOut, CheckIn, Tag, Cart }
+public enum ScanMode { HandOut, CheckIn, Tag, Cart, Collect, Audit }
 
 /// <summary>A button on the banner. Style: main, plain or danger.</summary>
 public sealed record BannerButton(string Text, string Style, Action Run);
@@ -16,7 +16,7 @@ public sealed record Option(string Value, string Text, string When = "");
 
 /// <summary>
 /// A box in a form. Kind: text (its options are ideas to pick), digits, scan (a barcode may go in it), choice (one of
-/// its options), check, or when (a date and time on this PC, "2026-12-21T15:30").
+/// its options), many (some of its options, one to a line), check, or when (a date and time on this PC, "2026-12-21T15:30").
 /// </summary>
 public sealed record Field(string Name, string Kind, string Label, string Value = "", bool Required = false, IReadOnlyList<Option>? Options = null);
 
@@ -44,7 +44,7 @@ public sealed record DupLock(Person Person, Device New, Device Old, TimeSpan Ago
 /// shows what this says and sends back scans, clicks and answers; it decides nothing itself. Follows ATS's
 /// 12-Scanning.ps1, 12b-DupGuard.ps1 and 14-Tagging.ps1, in the same words.
 /// </summary>
-public sealed class Desk
+public sealed partial class Desk
 {
     readonly Station _st;
     readonly List<(string Id, string What)> _undo = [];
@@ -107,7 +107,7 @@ public sealed class Desk
     /// <summary>Brings a list in, if it would still do what the screen said.</summary>
     public void Import(ListPlan plan, string shown)
     {
-        if (Busy) return;
+        if (Busy || SignInNeeded()) return;
         if (plan.Text != shown) { Say("LOOK AGAIN", "The records have changed since this was shown. Nothing was imported. Check what it says now, then import.", "warn"); return; }
         Try("NOT IMPORTED", () => { var r = plan.Apply(); Drop(); Say(r); Reload = true; });
     }
@@ -121,13 +121,13 @@ public sealed class Desk
 
     public void AskRestore(string name)
     {
-        if (Busy || _st.Backups().FirstOrDefault(b => b.Name == name) is not { } b) return;
+        if (Busy || SignInNeeded() || _st.Backups().FirstOrDefault(b => b.Name == name) is not { } b) return;
         var when = b.When.ToString("yyyy-MM-dd h:mm tt", CultureInfo.InvariantCulture);
         AskYesNo("Put the records back?", $"Everything goes back to how it was at {when}. All that was done after that is gone from the records: hand-outs, check-ins, repairs, everything.\n\nHow things are now is backed up first, so you can change your mind.", "Yes, put them back", () => Try("NOT PUT BACK", () =>
         {
             var r = _st.Restore(name);
             // What was waiting, and what could be undone, belongs to records that are gone.
-            Drop(); _undo.Clear(); Cart = null; Slot = 0; _counted = null; _unknown.Clear(); TagType = _st.Settings.WorkingType; TagBuilding = "";
+            Drop(); _undo.Clear(); Cart = null; Slot = 0; _counted = null; _unknown.Clear(); Collection = null; AuditId = null; TagType = _st.Settings.WorkingType; TagBuilding = "";
             Say(r); Reload = true;
         }), () => Say("Ready", "Nothing was put back.", "idle"));
     }
@@ -235,6 +235,8 @@ public sealed class Desk
             else if (_counted != null) Say($"COUNTING {_st.GetCart(id).Code}", $"{_counted.Count} scanned so far. Scan the rest, then choose Finish count.", "info", CountButtons());
             else OpenCart(id);
         }
+        else if (Mode == ScanMode.Collect) ShowCollection();
+        else if (Mode == ScanMode.Audit) ShowAudit();
         else Say("TAG NEW DEVICES", "Scan the serial number on each box. It gets the next asset ID. No label prints yet: each one is listed as needing a label.", "idle");
     }
 
@@ -245,7 +247,7 @@ public sealed class Desk
     /// <summary>One type at a time in Hand out and Check in, so Chromebooks and iPads are never mixed. Tagging follows it.</summary>
     public void SetWorkingOn(string type)
     {
-        if (Busy || _st.Settings.DeviceTypes.FirstOrDefault(t => t.Equals(type, StringComparison.OrdinalIgnoreCase)) is not { } t || t == WorkingOn) return;
+        if (Busy || _st.Settings.DeviceTypes.FirstOrDefault(t => t.Equals(type, StringComparison.OrdinalIgnoreCase)) is not { } t || t == WorkingOn || SignInNeeded()) return;
         _st.Settings.WorkingType = TagType = t;
         Drop();
         Say($"WORKING ON: {t.ToUpperInvariant()}", $"Hand out and Check in now take {t} devices only, and the list shows those. A scan of another type does nothing.", "info");
@@ -259,7 +261,7 @@ public sealed class Desk
     {
         if (Busy) return;
         var tidy = string.Join(", ", text.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
-        if (tidy == _st.Settings.SerialMustContain) return;
+        if (tidy == _st.Settings.SerialMustContain || SignInNeeded()) return;
         _st.Settings.SerialMustContain = tidy;
         Say("Ready", tidy == "" ? "Any serial is accepted." : $"Only serials containing {Qualifiers} will be tagged.", "idle");
     }
@@ -270,7 +272,7 @@ public sealed class Desk
 
     void Hold(Person p) { (HeldPerson, HeldDevice, _heldAt) = (p, null, _st.Now); }
     void Hold(Device d) { (HeldDevice, HeldPerson, _heldAt) = (d, null, _st.Now); }
-    void Drop() { HeldPerson = null; HeldDevice = null; _link = null; _looked = null; }
+    void Drop() { HeldPerson = null; HeldDevice = null; _link = null; _looked = null; Label = null; }
 
     /// <summary>True when the hold had run out: it is dropped, and this scan does nothing, because it may not belong with it.</summary>
     bool Expired()
@@ -287,6 +289,7 @@ public sealed class Desk
         if (Lock != null) return;
         if (Ask is { } q) { Answer(q.Id, null); return; }
         if (Slot != 0) { PickSlot(Slot); return; }
+        if (Label is { } label) { Label = null; Say("AUDIT", $"Label {label.Asset} dropped. Scan an asset tag.", "info"); return; }
         if (Linking is { } old) { Drop(); Say("TAG NEW DEVICES", $"{old.Asset} was not linked. Scan the next box.", "idle"); return; }
         if (HeldPerson is { } p) { Drop(); Say("HAND OUT", $"No longer holding {p}. Scan the next student's card.", "info"); }
         else if (HeldDevice is { } d)
@@ -315,7 +318,7 @@ public sealed class Desk
     /// <summary>The newest thing done since the program started that isn't undone yet.</summary>
     public void UndoLast()
     {
-        if (Busy) return;
+        if (Busy || SignInNeeded()) return;
         if (_undo.Count == 0) Say("NOTHING TO UNDO", "Nothing has been done here since the program was opened.", "warn");
         else UndoAction(_undo[^1].Id);
     }
@@ -329,13 +332,15 @@ public sealed class Desk
         if (Ask != null) { Ignored++; return; }
         KeepText = "";
         var text = Words.Clean(raw);
-        if (text == "") return;
+        if (text == "" || SignInNeeded()) return;
         if (_st.FindCart(text) is { } cart && (Mode == ScanMode.Cart || text.StartsWith(Station.CartPrefix, StringComparison.OrdinalIgnoreCase)))
         {
             if (Mode == ScanMode.Cart) OpenCart(cart.Id);
             else Say($"CART {cart.Code}", $"That is the label of {cart.Name}. Nothing was done.", "warn", new BannerButton("Open this cart", "main", () => OpenCart(cart.Id)));
             return;
         }
+        // An audit looks at a device as it is: a missing one isn't marked found.
+        if (Mode == ScanMode.Audit) { AuditScan(text); return; }
         if (Mode is ScanMode.HandOut or ScanMode.CheckIn)
         {
             var who = _st.FindPerson(text) == null ? _st.MatchPeople(text) : [];
@@ -363,7 +368,7 @@ public sealed class Desk
             if (d.Gone) { ShowStolen(d); return; }
             var before = d.MissingSince == "" ? "" : _st.MarkFound(d, "scanned").Sub + " ";
             if (before != "") d = _st.GetDevice(d.Id);
-            if (Mode != ScanMode.Cart && (d.Loaner || d.Holder is { Loan: true })) LoanerScan(d);
+            if (Mode is not (ScanMode.Cart or ScanMode.Collect) && (d.Loaner || d.Holder is { Loan: true })) LoanerScan(d);
             else if (Mode is ScanMode.HandOut or ScanMode.CheckIn && d.Type != WorkingOn)
                 Say("WRONG DEVICE TYPE", $"{d.Asset} is recorded as {d.Type}, and the station is working on {WorkingOn}. Nothing was done.", "error", new BannerButton($"Work on {d.Type}", "main", () => SetWorkingOn(d.Type)));
             else ModeScan(value, new(d, ""), typed);
@@ -381,6 +386,7 @@ public sealed class Desk
             case ScanMode.CheckIn when BulkReturn: BulkReturnScan(value, found); break;
             case ScanMode.CheckIn: CheckInScan(value, found); break;
             case ScanMode.Cart: CartScan(value, found); break;
+            case ScanMode.Collect: CollectScan(value, found); break;
             default: TagScan(value, found, typed); break;
         }
     }
@@ -870,10 +876,12 @@ public sealed class Desk
         ? p.Devices == "" ? [new("nodevice", "Doesn't need a device...")] : []
         : [new("needsdevice", "Needs a device after all"), new("nodevice", "Change the reason...")];
 
-    /// <summary>A button beside something in the list: d a device, p a person, o an entry on the old list, m a maintenance entry.</summary>
+    /// <summary>A button beside something in the list: d a device, p a person, o an entry on the old list, m a maintenance entry, c a cart, l a collection day, u an audit.</summary>
     public void Do(string key, string action)
     {
-        if (Busy || key.Length < 2 || !long.TryParse(key[1..], NumberStyles.None, CultureInfo.InvariantCulture, out var id)) return;
+        if (Busy || key.Length < 2) return;
+        if ((key[0] is not ('c' or 'l' or 'u') || action is not "open") && SignInNeeded()) return;
+        if (!long.TryParse(key[1..], NumberStyles.None, CultureInfo.InvariantCulture, out var id)) return;
         switch (key[0])
         {
             case 'd': Do(id, action); break;
@@ -900,6 +908,8 @@ public sealed class Desk
                     }
                 });
                 break;
+            case 'l': Try("NOT CHANGED", () => { if (action == "open") OpenCollection(id == 0 ? null : id); else if (action == "start") AskCollection(); }); break;
+            case 'u': Try("NOT CHANGED", () => { if (action == "open") OpenAudit(id == 0 ? null : id); else if (action == "start") AskAudit(null); else if (action == "expect") AskAudit(id); }); break;
             case 's' when action == "add":
                 AskForm("Add a staff member", "They can be handed devices straight away. If the email is on the staff list already, their name, school and role are changed.", "Save",
                     [new("email", "text", "Email", "", true), new("name", "text", "Name", "", true), .. _st.Buildings() is { Count: > 0 } at ? new Field[] { new("school", "choice", "School", "", false, [new("", "None"), .. at.Select(b => new Option(b, b))]) } : [], new("role", "text", "Role, for example Teacher")],

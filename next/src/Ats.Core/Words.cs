@@ -40,6 +40,9 @@ public static partial class Words
 
     public static string Condition(string condition) => condition switch { "NotCollected" => "Not collected", "InRepair" => "In repair", _ => condition };
 
+    /// <summary>To sort by: Room 2 comes before Room 10.</summary>
+    public static string Natural(string text) => Digits().Replace(text, m => m.Value.PadLeft(12, '0'));
+
     /// <summary>"grade 5" for 05; K and the like as they are.</summary>
     public static string Grade(string grade) => $"grade {(int.TryParse(grade, out var n) ? n.ToString(CultureInfo.InvariantCulture) : grade.Trim())}";
 
@@ -54,6 +57,7 @@ public static partial class Words
     }
 
     [GeneratedRegex("[\u200B-\u200D\u2060\uFEFF]")] private static partial Regex Invisible();
+    [GeneratedRegex("[0-9]+")] private static partial Regex Digits();
     [GeneratedRegex(@"^[A-Za-z][A-Za-z0-9+.\-]*://")] private static partial Regex Link();
     [GeneratedRegex(@"/21/([^/?#\s]+)")] private static partial Regex LinkSerial();
     [GeneratedRegex(@"^\(01\)[0-9]{14}\(21\)([^(]+)")] private static partial Regex Element();

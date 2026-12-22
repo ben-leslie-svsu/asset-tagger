@@ -57,13 +57,15 @@ public sealed class CartTests : IDisposable
     public void Counting_moves_nothing_and_is_kept()
     {
         _r.Station.PutInCart(_r.Device("31003"), C1.Id); _r.Station.PutInCart(_r.Device("31004"), C1.Id);
-        var was = _r.Everything(); _r.Desk.Do($"c{C1.Id}", "count");
+        // Only that each one found was seen, as an audit does.
+        string Now() => string.Join('\n', _r.Everything().Split('\n').Where(l => !l.StartsWith("maintenance|", StringComparison.Ordinal)));
+        var was = Now(); _r.Desk.Do($"c{C1.Id}", "count");
         _r.Scan("31003"); Assert.Equal("SLOT 1: 31003", _r.Main); Assert.Contains("2 still to scan", _r.Sub);
         _r.Scan("31003"); Assert.Contains("Already scanned", _r.Sub);
         _r.Scan("31001"); Assert.Equal("DOESN'T BELONG: 31001", _r.Main); _r.Scan("ZZZ9"); _r.Scan("ZZZ9"); Assert.Equal("NOT A TAGGED DEVICE", _r.Main);
         // Something else in between: the count goes on.
         _r.Mode(ScanMode.HandOut).Mode(ScanMode.Cart); Assert.StartsWith("COUNTING", _r.Main);
-        _r.Press("Finish count"); Assert.Equal("CART C1: 2 MISSING", _r.Main); Assert.Equal(was, _r.Everything()); Assert.Equal("2 missing, 2 that don't belong", C1.CountedAs);
+        _r.Press("Finish count"); Assert.Equal("CART C1: 2 MISSING", _r.Main); Assert.Equal(was, Now()); Assert.Equal(2L, _r.Sql("SELECT count(*) FROM maintenance WHERE type = 'Audited' AND note = 'cart C1'")); Assert.Equal("2 missing, 2 that don't belong", C1.CountedAs);
         _r.Desk.StartCount(); _r.Scan("31003", "31004", "31013"); Assert.Contains("Everything is here", _r.Sub); _r.Press("Finish count"); Assert.Equal("CART C1 IS COMPLETE", _r.Main); Assert.Equal("Complete", C1.CountedAs);
         _r.Desk.StartCount(); _r.Scan("31003"); _r.Press("Stop without saving"); Assert.Equal("Complete", C1.CountedAs);
     }

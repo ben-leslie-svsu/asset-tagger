@@ -18,7 +18,11 @@ public sealed partial class Station : IDisposable
     int _studentDigits;
 
     public string Name { get; }
-    public string Operator { get; }
+    /// <summary>Where the database is, with the backups beside it.</summary>
+    public string Folder => Path.GetDirectoryName(_path)!;
+    /// <summary>Who does what is done now: whoever signed in, or the computer's user.</summary>
+    public string Operator { get; private set; }
+    readonly string _computerUser;
     public Settings Settings { get; private set; }
     public DateTimeOffset Now => _clock.GetUtcNow();
     public IReadOnlyCollection<Person> People => _people.Values;
@@ -29,11 +33,11 @@ public sealed partial class Station : IDisposable
 
     public Station(string databasePath, string name, string operatorName, TimeProvider? clock = null)
     {
-        (Name, Operator, _clock, _path) = (name, operatorName, clock ?? TimeProvider.System, Path.GetFullPath(databasePath));
+        (Name, Operator, _computerUser, _clock, _path) = (name, operatorName, operatorName, clock ?? TimeProvider.System, Path.GetFullPath(databasePath));
         _cn = Database.Open(databasePath);
         // Every scan is on the disk before the banner says so.
         _cn.Run("PRAGMA journal_mode = WAL"); _cn.Run("PRAGMA synchronous = FULL");
-        Load();
+        Load(); Remember();
     }
 
     /// <summary>What is kept in memory: the settings and the people.</summary>
@@ -249,6 +253,8 @@ public sealed partial class Station : IDisposable
         "place" => "Location recorded",
         "staged" => detail == "" ? "Set aside for a school" : $"Set aside for {detail}",
         "type" => $"Type set: {(type == "" ? detail : type)}",
+        "audited" or "maintenance" when action == "audited" || type == "Audited" => "Seen in an audit",
+        "collection.scan" => "Scanned on a collection day",
         "maintenance" => $"Maintenance: {(type == "" ? detail : type)}",
         "maintenance-ticket" => "Maintenance ticket",
         "repair.opened" => who == "" ? "Sent for repair" : $"Sent for repair, for {who}",

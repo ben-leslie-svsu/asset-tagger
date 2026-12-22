@@ -79,6 +79,16 @@ function Entry({ field: f, values, set, fresh, left }: { field: FormField; value
       {options.map((o) => <label key={o.value}><input type="radio" name={f.name} value={o.value} checked={value === o.value} onChange={() => set(f.name, o.value)} /><span>{o.text}</span></label>)}
     </fieldset>
   );
+  if (f.kind === 'many') {
+    if (!options.length) return null;
+    const ticked = value ? value.split('\n') : [], shown = options.map((o) => o.value), all = shown.every((v) => ticked.includes(v));
+    return (
+      <fieldset className="choices many">
+        <legend>{f.label} <button type="button" className="link" onClick={() => set(f.name, [...ticked.filter((v) => !shown.includes(v)), ...(all ? [] : shown)].join('\n'))}>{all ? 'Untick all' : 'Tick all'}</button></legend>
+        <div>{options.map((o) => <label key={o.value}><input type="checkbox" name={f.name} value={o.value} checked={ticked.includes(o.value)} onChange={(e) => set(f.name, (e.target.checked ? [...ticked, o.value] : ticked.filter((v) => v !== o.value)).join('\n'))} /><span>{o.text}</span></label>)}</div>
+      </fieldset>
+    );
+  }
   return (
     <div className="entrybox">
       <label className="field">{f.label}

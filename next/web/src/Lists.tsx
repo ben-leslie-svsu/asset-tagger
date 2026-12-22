@@ -3,6 +3,7 @@ import { cards, everyone, loaners, localTime, repairs, type Card, type Loaner, t
 import { dot } from './DeviceList';
 import type { Send } from './App';
 import { Bars, usePaper } from './paper';
+import { Ticket } from './Ticket';
 import { Chips, Find, Nothing, Table, type Column } from './Table';
 
 export interface ListProps { stamp: number; select: string; open: string | null; onOpen: (key: string) => void; focusScan: () => void }
@@ -26,7 +27,7 @@ const repairColumns: Column<Repair & { key: string }>[] = [
   { id: 'state', text: 'State', width: '12%', value: (r) => r.state, cell: (r) => <Mark text={r.state} /> },
   { id: 'who', text: 'Student', width: '20%', value: (r) => r.who },
   { id: 'problem', text: 'Problem', value: (r) => r.problem },
-  { id: 'ticket', text: 'Ticket', width: '92px', value: (r) => r.ticket, cell: (r) => r.ticket && `#${r.ticket}` },
+  { id: 'ticket', text: 'Ticket', width: '92px', value: (r) => r.ticket, cell: (r) => <Ticket number={r.ticket} /> },
   { id: 'opened', text: 'Sent', width: '112px', value: (r) => r.opened, plain: (r) => r.opened && localTime(r.opened, true), cell: (r) => r.opened && localTime(r.opened, true) },
   { id: 'days', text: 'Days', width: '72px', value: (r) => r.days ?? '' },
   { id: 'loaner', text: 'Loaner', width: '12%', mono: true, value: (r) => r.loaner },

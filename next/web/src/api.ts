@@ -1,6 +1,6 @@
 // What the program sends, and how to ask it for things. The rules are all on its side.
 
-export type Mode = 'HandOut' | 'CheckIn' | 'Tag' | 'Cart';
+export type Mode = 'HandOut' | 'CheckIn' | 'Tag' | 'Cart' | 'Collect' | 'Audit';
 export type Kind = 'info' | 'ok' | 'warn' | 'error' | 'idle';
 
 export interface Row {
@@ -9,7 +9,7 @@ export interface Row {
 }
 
 export interface FormField {
-  name: string; kind: 'text' | 'digits' | 'scan' | 'choice' | 'check' | 'when'; label: string; value: string; required: boolean;
+  name: string; kind: 'text' | 'digits' | 'scan' | 'choice' | 'many' | 'check' | 'when'; label: string; value: string; required: boolean;
   options: { value: string; text: string; when: string }[];
 }
 
@@ -21,17 +21,18 @@ export interface Question {
 export interface State {
   practice: boolean; demo: boolean; operator: string; station: string; mode: Mode;
   banner: { id: number; main: string; sub: string; kind: Kind; buttons: { text: string; style: 'main' | 'plain' | 'danger' }[] };
-  hold: { kind: 'person' | 'device' | 'label'; name: string; detail: string; seconds: number } | null;
+  hold: { kind: 'person' | 'device' | 'label' | 'sticker'; name: string; detail: string; seconds: number } | null;
   ask: Question | null;
   lock: { seconds: number; alarms: number } | null;
-  options: { bulkSwap: boolean; bulkReturn: boolean; batch: string; tagType: string; tagBuilding: string; serialMustContain: string; loansDue: boolean; workingOn: string };
+  options: { bulkSwap: boolean; bulkReturn: boolean; batch: string; tagType: string; tagBuilding: string; serialMustContain: string; loansDue: boolean; workingOn: string; checkLabels: boolean };
   repairs: number; late: number; backupProblem: string;
-  cart: { id: number; slot: number; counting: boolean } | null;
+  cart: { id: number; slot: number; counting: boolean } | null; collection: number; audit: number;
+  signIn: { ready: boolean; needed: boolean; email: string };
   undo: string; select: string; keepText: string;
   nextId: string; idsLeft: number; idsLow: boolean; nextFree: { key: string; asset: string } | null;
 }
 
-export interface Everything { session: string; state: State; rows: Row[]; types: string[]; defaultType: string; buildings: string[]; typedGapMs: number; alarmVolume: number; reports: ReportInfo[]; grades: string[] }
+export interface Everything { session: string; state: State; rows: Row[]; types: string[]; defaultType: string; buildings: string[]; typedGapMs: number; alarmVolume: number; reports: ReportInfo[]; grades: string[]; ticketUrl: string }
 export interface Reply { state: State; rows: Row[]; gone: string[]; reload: boolean }
 export interface Person { id: string; name: string; info: string }
 export interface Action { name: string; text: string; main: boolean; more: boolean }
@@ -53,6 +54,15 @@ export interface CartDetail {
 export interface Card { id: string; name: string; grade: string; homeroom: string; devices: string; barcode: string }
 export interface ReportInfo { key: string; group: string; title: string; about: string; asks: string }
 export interface ReportTable { title: string; totals: { text: string; value: string }[]; columns: { text: string; kind: string }[]; rows: string[][]; keys: string[] }
+export interface ListRow { key: string; id: number; name: string; started: string; by: string; about: string }
+export interface CollectionItem { key: string; device: string; asset: string; serial: string; id: string; name: string; group: string; old: boolean; back: boolean }
+export interface CollectionDetail {
+  list: ListRow; reason: string; progress: string; total: number; back: number; groups: { key: string; expected: number; back: number }[]; items: CollectionItem[];
+  scans: { key: string; device: string; at: string; asset: string; serial: string; who: string; result: string; by: string }[];
+}
+export interface AuditItem { key: string; device: string; at: string; asset: string; serial: string; then: string; now: string; flags: string; label: string; by: string; missing: boolean }
+export interface AuditDetail { list: ListRow; expected: number; rows: AuditItem[] }
+export interface Setting { key: string; group: string; text: string; kind: 'number' | 'check' | 'lines' | 'time' | 'text'; min: number; max: number; about: string; value: string }
 export interface ListFile { error: string; columns: string[]; rows: number; sample: string[][]; guess: Record<string, string>; asks: { name: string; text: string; required: boolean }[] }
 export interface ListPlan { error: string; count: number; text: string; notes: string[]; warn: boolean }
 export interface Detail {
@@ -96,7 +106,14 @@ export const carts = () => call<CartRow[]>('GET', 'carts');
 export const cart = (id: number) => call<CartDetail>('GET', `carts/${id}`);
 export const cartLabels = (id: number) => call<{ code: string; name: string; building: string; slots: number; barcode: string }>('GET', `carts/${id}/labels`);
 export const cards = (grade: string, without: boolean) => call<Card[]>('GET', `cards?grade=${encodeURIComponent(grade)}&without=${without}`);
-export const report = (key: string, from: string, to: string, grade: string) => call<ReportTable>('GET', `report?key=${key}&from=${from}&to=${to}&grade=${encodeURIComponent(grade)}`);
+export const report = (key: string, from: string, to: string, grade: string, before = 0, after = 0) => call<ReportTable>('GET', `report?key=${key}&from=${from}&to=${to}&grade=${encodeURIComponent(grade)}&before=${before}&after=${after}`);
+export const collections = () => call<{ key: string; list: ListRow; total: number; back: number }[]>('GET', 'collections');
+export const collection = (id: number) => call<CollectionDetail>('GET', `collections/${id}`);
+export const audits = () => call<{ key: string; list: ListRow; scanned: number; flagged: number; expected: number; missing: number }[]>('GET', 'audits');
+export const audit = (id: number) => call<AuditDetail>('GET', `audits/${id}`);
+export const settings = () => call<Setting[]>('GET', 'settings');
+/** Where to go to sign in, or nowhere: then the banner says why. */
+export const signIn = () => call<{ url: string }>('POST', 'sign-in');
 export const backups = () => call<{ name: string; at: string; mb: number }[]>('GET', 'backups');
 export const readList = (kind: string, file: File) => call<ListFile>('POST', `list/read?kind=${kind}&name=${encodeURIComponent(file.name)}`, file);
 export const planList = (body: { kind: string; values: Record<string, string>; replace: boolean }) => call<ListPlan>('POST', 'list/plan', body);

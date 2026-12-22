@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { localTime, report, type ReportInfo, type ReportTable } from './api';
-import type { ListProps } from './Lists';
+import { audits, localTime, report, type ReportInfo, type ReportTable } from './api';
+import { useLatest, type ListProps } from './Lists';
 import { Table, type Column } from './Table';
 
 const day = (back = 0) => { const d = new Date(); d.setDate(d.getDate() - back); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -9,19 +9,27 @@ const widths: Record<string, string> = { time: '184px', number: '104px', mono: '
 
 interface Line { key: string; about: string; cells: string[] }
 
+const Pick = ({ text, value, set, from }: { text: string; value: number; set: (id: number) => void; from: { list: { id: number; name: string } }[] }) => (
+  <label className="field side">{text}<select value={value} onChange={(e) => set(Number(e.target.value))}>{from.map((a) => <option key={a.list.id} value={a.list.id}>{a.list.name}</option>)}</select></label>
+);
+
 export function Reports({ all, grades, stamp, open, onOpen, focusScan }: ListProps & { all: ReportInfo[]; grades: string[] }) {
   const [key, setKey] = useState('');
   const [from, setFrom] = useState(day()), [to, setTo] = useState(day());
   const [grade, setGrade] = useState('');
+  const [before, setBefore] = useState(0), [after, setAfter] = useState(0);
   const [got, setGot] = useState<{ key: string; table: ReportTable } | null>(null);
   const info = all.find((r) => r.key === key);
-  const dates = info?.asks === 'dates', byGrade = info?.asks === 'grade';
+  const dates = info?.asks === 'dates', byGrade = info?.asks === 'grade', two = info?.asks === 'audits';
+  const lists = useLatest(() => (two ? audits() : Promise.resolve([])), [two, stamp]) ?? [];
+  // To start with, the last two.
+  useEffect(() => { if (two && lists.length > 1 && !before && !after) { setAfter(lists[0].list.id); setBefore(lists[1].list.id); } }, [two, lists]);
   useEffect(() => {
     if (!key || (dates && (!from || !to))) return;
     let current = true;
-    report(key, from || day(), to || day(), byGrade ? grade : '').then((table) => { if (current) setGot({ key, table }); }).catch(() => {});
+    report(key, from || day(), to || day(), byGrade ? grade : '', before, after).then((table) => { if (current) setGot({ key, table }); }).catch(() => {});
     return () => { current = false; };
-  }, [key, from, to, grade, stamp]);
+  }, [key, from, to, grade, before, after, stamp]);
   const table = got && got.key === key ? got.table : null;
   const rows = useMemo<Line[]>(() => (table?.rows ?? []).map((cells, i) => ({ key: `${i}`, about: table!.keys[i], cells })), [table]);
   const columns = useMemo<Column<Line>[]>(() => (table?.columns ?? []).map((c, i) => ({
@@ -35,16 +43,18 @@ export function Reports({ all, grades, stamp, open, onOpen, focusScan }: ListPro
       {!info ? <p className="none">Pick a report. Any of them can be printed, or saved as a CSV for a spreadsheet.</p> : (
         <div className="report">
           <div className="tools"><div><h2>{info.title}</h2><p>{info.about}</p></div></div>
-          {(dates || byGrade) && (
+          {(dates || byGrade || two) && (
             <div className="tools">
               {dates && <><label className="field side">From<input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} /></label><label className="field side">to<input type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} /></label>
                 <div className="chips">{spans.map((s) => <button key={s.text} aria-pressed={from === day(s.from) && to === day(s.to)} onClick={() => { setFrom(day(s.from)); setTo(day(s.to)); focusScan(); }}>{s.text}</button>)}</div></>}
+              {two && lists.length < 2 && <p>It takes two audits. There {lists.length ? 'is one' : 'are none'} so far.</p>}
+              {two && lists.length > 1 && <><Pick text="First" value={before} set={setBefore} from={lists} /><Pick text="then" value={after} set={setAfter} from={lists} />{before === after && <p>Pick two different ones.</p>}</>}
               {byGrade && <label className="field side">Grade<select value={grade} onChange={(e) => { setGrade(e.target.value); focusScan(); }}><option value="">All</option>{grades.map((g) => <option key={g}>{g}</option>)}</select></label>}
             </div>
           )}
           {table && table.totals.length > 0 && <dl className="totals">{table.totals.map((t) => <div key={t.text}><dt>{t.text}</dt><dd>{t.value}</dd></div>)}</dl>}
           {table && <Table
-            key={key} title={table.title} about={[dates ? (from === to ? from : `${from} to ${to}`) : '', byGrade && grade ? `Grade ${grade}` : '', ...table.totals.map((t) => `${t.text}: ${t.value}`)].filter(Boolean).join('. ')} rows={rows} columns={columns} tint={() => ''} select="" stamp={stamp}
+            key={key} title={table.title} about={[dates ? (from === to ? from : `${from} to ${to}`) : '', byGrade && grade ? `Grade ${grade}` : '', two ? [before, after].map((id) => lists.find((a) => a.list.id === id)?.list.name).filter(Boolean).join(', then ') : '', ...table.totals.map((t) => `${t.text}: ${t.value}`)].filter(Boolean).join('. ')} rows={rows} columns={columns} tint={() => ''} select="" stamp={stamp}
             open={rows.find((r) => r.about && r.about === open)?.key ?? null} onOpen={(r) => { if (r.about) onOpen(r.about); }} focusScan={focusScan} none="Nothing to list."
           />}
         </div>

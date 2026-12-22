@@ -36,6 +36,7 @@ nav { display: flex; gap: 6px; }
 .mode.HandOut { --mode: var(--cobalt); } .mode.CheckIn { --mode: var(--violet); } .mode.Tag { --mode: var(--green); }
 .mode[aria-pressed=true], .mode[aria-pressed=true]:hover:not(:disabled) { background: var(--mode); color: #fff; }
 .mode[aria-pressed=true] kbd { background: rgb(255 255 255 / .22); }
+header > button { flex: none; } header > .undo { flex: 0 1 auto; min-width: 104px; }
 .undo { margin-left: auto; display: flex; gap: 8px; align-items: center; max-width: 340px; }
 .undo span { color: var(--slate); overflow: hidden; text-overflow: ellipsis; }
 .operator { text-align: right; line-height: 1.2; } .operator small { display: block; }
@@ -132,8 +133,9 @@ dl { display: grid; grid-template-columns: 72px 1fr; gap: 3px 10px; } dt { color
 header > .field, .field.side { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .answers { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 4px; } .answers p { margin-right: auto; font-size: 13.5px; color: var(--slate); } .answers p.ignored { color: var(--red); font-weight: 600; }
 .answers button { min-width: 96px; min-height: 40px; }
+.dialog.form .answers { position: sticky; bottom: -22px; z-index: 1; margin: 0 -26px -22px; padding: 12px 26px 18px; background: #fff; border-top: 1px solid var(--rule); }
 
-@media (max-width: 1240px) { th.building, td.building, th.tagged, td.tagged { display: none; } .panel { flex-basis: 320px; } }
+@media (max-width: 1240px) { header { flex-wrap: wrap; } th.building, td.building, th.tagged, td.tagged { display: none; } .panel { flex-basis: 320px; } }
 @media (prefers-reduced-motion: reduce) { .banner.locked { animation: none; background: #780000; } .switch i::after { transition: none; } }
 
 .mode-Cart { --mode: var(--teal); } .mode.Cart { --mode: var(--teal); }
@@ -155,6 +157,16 @@ header > .field, .field.side { display: flex; align-items: center; gap: 8px; whi
 .records section > ul { list-style: none; margin: 0; padding: 0; } .records section > ul li { display: flex; align-items: center; gap: 14px; padding: 6px 0; border-top: 1px solid var(--rule); font-variant-numeric: tabular-nums; } .records li button { margin-left: auto; min-height: 28px; padding: 2px 11px; font-size: 13.5px; }
 .import { display: grid; gap: 14px; } .pick { display: flex; align-items: center; gap: 12px; } .columns { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; } .columns .field { min-width: 0; align-content: start; } .columns small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plan { display: grid; gap: 9px; justify-items: start; padding: 13px 16px; border-radius: 8px; background: #eaf2fb; } .plan.warn { background: #fceed2; } .plan ul { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+
+.mode-Collect, .mode.Collect { --mode: #9a3d6b; } .mode-Audit, .mode.Audit { --mode: #4a5563; }
+progress { width: 70px; height: 9px; accent-color: var(--green); vertical-align: middle; } progress.long { width: 180px; } td.how progress { width: 100%; }
+.choices.many { display: block; } .choices.many > div { display: flex; flex-wrap: wrap; gap: 7px; max-height: 230px; overflow: auto; } .choices.many label { padding: 5px 11px; } .choices.many legend .link { margin-left: 8px; font-size: 14px; }
+a { color: var(--cobalt); } .operator .link { font-weight: 400; margin-left: 8px; font-size: 13px; }
+.settings { flex: 1; min-height: 0; overflow: auto; } .settings > div { columns: 2 400px; column-gap: 40px; max-width: 1200px; padding: 16px 20px 28px; }
+.settings section { break-inside: avoid; display: grid; gap: 12px; padding-bottom: 26px; } .settings h2 { font-size: 19px; } .settings p { color: var(--slate); }
+.settings .field.number, .settings .field.time { grid-template-columns: 1fr 96px; align-items: center; } .settings .number small { grid-column: 1 / -1; margin-top: -3px; }
+.settings textarea { width: 100%; padding: 7px 9px; border: 1px solid #b2bbc5; border-radius: 6px; font: inherit; line-height: 1.4; resize: vertical; }
+.foot button.main { --mode: var(--cobalt); }
 
 .sheet { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; background: #6b747e; }
 .sheet .bar { display: flex; align-items: center; gap: 10px; padding: 9px 18px; background: var(--paper); } .sheet .bar p { margin-right: auto; } .sheet .bar .main { --mode: var(--cobalt); }

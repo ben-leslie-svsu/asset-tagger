@@ -29,6 +29,8 @@ public static class Web
         var view = new View(station, new Desk(station), demo);
         var gate = new Lock();
         var session = "";
+        var google = new GoogleSignIn(station.Folder);
+        station.SignInReady = () => google.Ready;
 
         app.Use(async (ctx, next) =>
         {
@@ -65,11 +67,32 @@ public static class Web
             lock (gate) { session = Guid.NewGuid().ToString("N"); return Results.Json(view.Everything(session)); }
         });
         app.MapGet("/api/all", () => { lock (gate) return Results.Json(view.Everything(session)); });
+        // Google's page, then back here. The answer comes from another site, so it proves itself with what Start gave it.
+        app.MapPost("/api/sign-in", (HttpContext ctx) =>
+        {
+            try { return Results.Json(new { url = google.Start(ctx.Connection.LocalPort) }); }
+            catch (RefusedException e) { lock (gate) view.Do(d => d.SignInFailed(e.Message)); return Results.Json(new { url = "" }); }
+        });
+        app.MapGet(GoogleSignIn.Path, async (HttpContext ctx, string? state, string? code, string? error) =>
+        {
+            Action<Desk> done;
+            try { var email = await google.Finish(state, code, error); done = d => d.SignIn(email); }
+            catch (RefusedException e) { done = d => d.SignInFailed(e.Message); }
+            lock (gate) view.Do(done);
+            ctx.Response.Headers.CacheControl = "no-store";
+            return Results.Redirect($"http://localhost:{ctx.Connection.LocalPort}/");
+        });
+        app.MapPost("/api/sign-out", () => { lock (gate) return Results.Json(view.After(d => d.SignOut())); });
+        app.MapGet("/api/settings", () => { lock (gate) return Results.Json(view.Settings()); });
+        app.MapGet("/api/collections", () => { lock (gate) return Results.Json(view.Collections()); });
+        app.MapGet("/api/audits", () => { lock (gate) return Results.Json(view.Audits()); });
         app.MapGet("/api/ping", () => Results.NoContent());
         app.MapGet("/api/people", (string q) => { lock (gate) return Results.Json(station.Suggest(q, 8).Select(p => new { id = p.Key, name = p.Name, info = p.Info })); });
         void Look(string path, Func<long, object> read) => app.MapGet(path, (long id) => { lock (gate) { try { return Results.Json(read(id)); } catch (RefusedException) { return Results.NotFound(); } } });
         Look("/api/devices/{id:long}", view.Detail);
         Look("/api/person/{id:long}", view.Person);
+        Look("/api/collections/{id:long}", view.Collection);
+        Look("/api/audits/{id:long}", view.Audit);
         app.MapGet("/api/repairs", (bool? finished) => { lock (gate) return Results.Json(view.Repairs(finished == true)); });
         app.MapGet("/api/loaners", () => { lock (gate) return Results.Json(view.Loaners()); });
         app.MapGet("/api/everyone", () => { lock (gate) return Results.Json(view.Everyone()); });
@@ -77,7 +100,7 @@ public static class Web
         Look("/api/carts/{id:long}", view.Cart);
         Look("/api/carts/{id:long}/labels", view.Labels);
         app.MapGet("/api/cards", (string? grade, bool? without) => { lock (gate) return Results.Json(view.Cards(grade ?? "", without == true)); });
-        app.MapGet("/api/report", (string key, DateOnly from, DateOnly to, string? grade) => { lock (gate) { try { return Results.Json(view.Report(key, from, to, grade ?? "")); } catch (RefusedException) { return Results.NotFound(); } } });
+        app.MapGet("/api/report", (string key, DateOnly from, DateOnly to, string? grade, long? before, long? after) => { lock (gate) { try { return Results.Json(view.Report(key, from, to, grade ?? "", before ?? 0, after ?? 0)); } catch (RefusedException) { return Results.NotFound(); } } });
         app.MapGet("/api/backups", () => { lock (gate) return Results.Json(view.Backups()); });
 
         // A list to import: read, looked at as often as needed, then brought in. Only the last one read is kept.
@@ -99,6 +122,7 @@ public static class Web
         app.MapPost("/api/cancel", () => { lock (gate) return Results.Json(view.After(d => d.Cancel())); });
         app.MapPost("/api/undo", () => { lock (gate) return Results.Json(view.After(d => d.UndoLast())); });
         Act<PlanBody>("/api/list/apply", (d, b) => d.Import(view.PlanFor(b.Kind, b.Values, b.Replace), b.Shown));
+        Act<Dictionary<string, string>>("/api/settings", (d, b) => d.SaveSettings(b));
         Act<NameBody>("/api/restore", (d, b) => d.AskRestore(b.Name));
         app.MapPost("/api/backup", () => { lock (gate) return Results.Json(view.After(d => d.BackUpNow())); });
         Act<OptionBody>("/api/option", (d, b) =>
@@ -108,6 +132,7 @@ public static class Web
                 case "bulkSwap": d.SetBulkSwap(b.Value == "true"); break;
                 case "bulkReturn": d.SetBulkReturn(b.Value == "true"); break;
                 case "batch": d.SetBatch(b.Value); break;
+                case "checkLabels": d.SetCheckLabels(b.Value == "true"); break;
                 case "slot" when int.TryParse(b.Value, out var n): d.PickSlot(n); break;
                 case "loansDue": d.SetLoansDue(b.Value == "true"); break;
                 case "workingOn": d.SetWorkingOn(b.Value); break;
@@ -118,20 +143,20 @@ public static class Web
         });
 
         // Copies: when it starts, every few minutes if something changed, and when it stops.
-        var stopped = false; var every = TimeSpan.FromMinutes(station.Settings.BackupEveryMinutes);
+        var stopped = false; var copied = DateTime.UtcNow; var minute = TimeSpan.FromMinutes(1);
         void Copy(bool last)
         {
             lock (gate)
             {
                 if (stopped) return;
-                stopped = last;
+                stopped = last; copied = DateTime.UtcNow;
                 try { station.Backup(); view.BackupProblem = ""; }
                 // Whatever it is: a copy that fails is shown on the screen, and never stops the work.
                 catch (Exception e) { view.BackupProblem = e.Message; }
             }
         }
-        var timer = new Timer(_ => Copy(false), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-        app.Lifetime.ApplicationStarted.Register(() => { Copy(false); timer.Change(every, every); });
+        var timer = new Timer(_ => { if (DateTime.UtcNow - copied >= TimeSpan.FromMinutes(station.Settings.BackupEveryMinutes) - minute / 2) Copy(false); }, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        app.Lifetime.ApplicationStarted.Register(() => { Copy(false); timer.Change(minute, minute); });
         app.Lifetime.ApplicationStopping.Register(() => { timer.Dispose(); Copy(true); });
 
         var asm = Assembly.GetExecutingAssembly();

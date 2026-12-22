@@ -90,18 +90,21 @@ public sealed partial class Station
         if (d.Holder is not { Loan: false } h) throw new RefusedException($"{d.Asset} is not checked out to anyone. Nothing changed.");
         if (exceptionBy != "") note = $"EXCEPTION: returned by {exceptionBy}; checked out to {h}{(note == "" ? "" : $"; {note}")}";
         using var c = new Change(this, _cn);
-        CheckInStep(c, d, note, main: true);
-        var repair = "";
-        if (RepairOfLoaner(d) is { } r)
-        {
-            c.Set("repair", r.Id, ("loaner_back", 1));
-            c.Log("repair.loanerback", GetDevice(r.DeviceId), r.PersonId, "", d.Asset);
-            repair = $" It was the loaner for {r.Asset}'s repair.{(r.State == "Ready" ? $" {r.Asset} is repaired and kept for {r.Who}: Swap back hands it to them." : "")}";
-        }
+        var repair = CheckInAll(c, d, note);
         c.Commit();
         return exceptionBy != ""
             ? new($"EXCEPTION {d.Asset}", $"Checked in anyway and flagged red in the list. Returned by {exceptionBy}; it was checked out to {h}.{repair}", "warn", c.Id)
             : new($"CHECKED IN {d.Asset}", $"{d.Tagged} is checked in from {h} and is now a spare, ready to hand out again.{(d.Cart == "" ? "" : $" It belongs in {d.Cart}.")}{repair}", "ok", c.Id);
+    }
+
+    /// <summary>The check-in, and the repair it was the loaner for. Returns what to say of that.</summary>
+    string CheckInAll(Change c, Device d, string note)
+    {
+        CheckInStep(c, d, note, main: true);
+        if (RepairOfLoaner(d) is not { } r) return "";
+        c.Set("repair", r.Id, ("loaner_back", 1));
+        c.Log("repair.loanerback", GetDevice(r.DeviceId), r.PersonId, "", d.Asset);
+        return $" It was the loaner for {r.Asset}'s repair.{(r.State == "Ready" ? $" {r.Asset} is repaired and kept for {r.Who}: Swap back hands it to them." : "")}";
     }
 
     void CheckInStep(Change c, Device d, string note, bool main = false)

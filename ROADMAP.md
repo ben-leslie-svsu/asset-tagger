@@ -96,7 +96,7 @@ rethink; almost nothing has been spent.
 *Current ATS: normal use.*
 
 - [x] Scan box, device list, Hand out, Check in, Tag, bulk modes.
-- [ ] Sign-in.
+- [x] Sign-in with Google (still to try against the real one).
 - [ ] Labels, on the Brother PT-E550W. **Put off on 2026-12-21.** Until then, devices tagged
       in the new version are listed as needing one.
 - [ ] **Rehearsal 2:** a tech runs a practice hand-out with the real scanner and
@@ -121,8 +121,8 @@ rethink; almost nothing has been spent.
 
 - [ ] Go through every menu item: keep, change or drop.
 - [x] Carts, reports, imports of students, staff and asset IDs, and backups.
-- [ ] Audits, collection day, recycling, old-list imports, batch actions,
-      buildings, settings.
+- [x] Audits, collection days and settings.
+- [ ] Recycling, old-list imports, batch actions, buildings.
 - [ ] Front office mode with its own database, syncing through the test Sheet.
 - [ ] **Rehearsal 3:** the front office lends, takes back and takes in a repair,
       including with the internet unplugged.

@@ -21,14 +21,19 @@ sealed class View(Station st, Desk desk, bool demo)
         {
             session, state = State(), rows = st.TaggedDevices().Select(Row).Concat(Free(old).Select(Row)).Concat(old.Select(Row)),
             types = st.Settings.DeviceTypes, defaultType = st.Settings.DefaultDeviceType, buildings = st.Buildings(), typedGapMs = st.Settings.TypedKeyGapMs, alarmVolume = st.Settings.DupAlarmVolume,
-            reports = Station.ReportList.Select(r => new { key = r.Key, group = r.Group, title = r.Title, about = r.About, asks = r.Asks }), grades = st.Grades(),
+            reports = Station.ReportList.Select(r => new { key = r.Key, group = r.Group, title = r.Title, about = r.About, asks = r.Asks }), grades = st.Grades(), ticketUrl = st.Settings.HelpdeskTicketUrl,
         };
+    }
+
+    public void Do(Action<Desk> act)
+    {
+        try { act(desk); }
+        catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException or RefusedException) { desk.Failed(e.Message); }
     }
 
     public object After(Action<Desk> act)
     {
-        try { act(desk); }
-        catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException or RefusedException) { desk.Failed(e.Message); }
+        Do(act);
         var rows = new List<object>(); var gone = new List<string>();
         foreach (var id in st.Touched)
             if (st.GetDevice(id) is { Asset: not "" } d) rows.Add(Row(d)); else gone.Add("d" + id);
@@ -53,17 +58,19 @@ sealed class View(Station st, Desk desk, bool demo)
         return new
         {
             practice = st.Settings.Practice, demo, @operator = st.Operator, station = st.Name,
+            signIn = new { ready = st.SignInReady(), needed = st.NeedsSignIn, email = st.SignedIn },
             mode = desk.Mode,
             banner = new { id = desk.Banner.Id, main = desk.Banner.Main, sub = desk.Banner.Sub, kind = desk.Banner.Kind, buttons = desk.Banner.Buttons.Select(b => new { text = b.Text, style = b.Style }) },
             hold = desk.HeldPerson is { } p ? new { kind = "person", name = p.Name, detail = p.Info == "" ? p.Key : $"{p.Key}, {p.Info}", seconds = desk.SecondsHeldLeft }
                 : desk.HeldDevice is { } d ? new { kind = "device", name = d.Asset, detail = $"serial {d.Serial}", seconds = desk.SecondsHeldLeft }
-                : desk.Linking is { } o ? new { kind = "label", name = o.Asset, detail = $"on the old list{o.For}", seconds = desk.SecondsLinkLeft } : null,
+                : desk.Linking is { } o ? new { kind = "label", name = o.Asset, detail = $"on the old list{o.For}", seconds = desk.SecondsLinkLeft }
+                : desk.Label is { } l ? new { kind = "sticker", name = l.Asset, detail = $"serial {l.Serial}", seconds = 0 } : null,
             ask = desk.Ask is { } a ? new { id = a.Id, kind = a.Kind, title = a.Title, text = a.Text, yes = a.Yes, no = a.No, required = a.Required, suggestions = a.Suggestions, ignored = desk.Ignored, error = a.Error,
                 fields = a.Fields?.Select(f => new { name = f.Name, kind = f.Kind, label = f.Label, value = f.Value, required = f.Required, options = (f.Options ?? []).Select(x => new { value = x.Value, text = x.Text, when = x.When }) }) } : null,
             @lock = desk.Lock == null ? null : new { seconds = desk.LockSecondsLeft, alarms = desk.Alarms },
-            options = new { bulkSwap = desk.BulkSwap, bulkReturn = desk.BulkReturn, batch = desk.Batch, tagType = desk.TagType, tagBuilding = desk.TagBuilding, serialMustContain = st.Settings.SerialMustContain, loansDue = desk.LoansDue, workingOn = desk.WorkingOn },
+            options = new { bulkSwap = desk.BulkSwap, bulkReturn = desk.BulkReturn, batch = desk.Batch, tagType = desk.TagType, tagBuilding = desk.TagBuilding, serialMustContain = st.Settings.SerialMustContain, loansDue = desk.LoansDue, checkLabels = desk.CheckLabels, workingOn = desk.WorkingOn },
             repairs, late, backupProblem = BackupProblem,
-            cart = desk.Cart is { } c ? new { id = c, slot = desk.Slot, counting = desk.Counted != null } : null,
+            cart = desk.Cart is { } c ? new { id = c, slot = desk.Slot, counting = desk.Counted != null } : null, collection = desk.Collection ?? 0, audit = desk.AuditId ?? 0,
             undo = desk.LastUndo, select = desk.Select, keepText = desk.KeepText,
             nextId = next, idsLeft = left, idsLow = left <= st.Settings.LowStockWarning, nextFree = st.NextFree() is { } f ? new { key = "d" + f.Id, asset = f.Asset } : null,
         };
@@ -147,9 +154,51 @@ sealed class View(Station st, Desk desk, bool demo)
     public object Cards(string grade, bool without) => st.PeopleRows().Where(p => !p.Staff && p.Active && (grade == "" || p.Grade == grade) && (!without || p.Status == "Needs a device") && p.Key.All(ch => ch is >= ' ' and <= '~'))
         .Select(p => new { id = p.Key, name = p.Name, grade = p.Grade, homeroom = p.Homeroom, devices = p.Devices, barcode = Barcode.Svg(p.Key, 0.013, 0.42) });
 
-    public object Report(string key, DateOnly from, DateOnly to, string grade)
+    // ------------------------------------------------------------ collection days, audits and settings
+
+    static object Row(ScanList l, string name) => new { key = "l" + l.Id, id = l.Id, name, started = l.Info.Started, by = l.Info.By, about = About(l) };
+    static string About(ScanList l) => l.Info.Kind switch { "" => "", "All" => "Everyone with a device", "Old" => "Old devices still out", var k => $"{(l.Info.Values.Count == 1 ? k : k + "s")} {string.Join(", ", l.Info.Values)}" };
+
+    public object Collections() => st.ScanLists("collection").Select(l => { var p = st.Progress(l); return new { key = "l" + l.Id, list = Row(l, l.Info.Name == "" ? l.Key : l.Info.Name), total = p.Total, back = p.Back }; });
+
+    public object Collection(long id)
     {
-        var t = st.Report(key, from, to, grade);
+        var l = st.GetList("collection", id); var p = st.Progress(l);
+        var ids = st.TaggedDevices().ToDictionary(d => d.Asset, d => "d" + d.Id, StringComparer.OrdinalIgnoreCase);
+        return new
+        {
+            list = Row(l, l.Info.Name == "" ? l.Key : l.Info.Name), reason = l.Info.Reason, progress = p.ToString(), total = p.Total, back = p.Back,
+            groups = p.Groups.Select(g => new { key = g.Group, expected = g.Expected, back = g.Back }),
+            items = p.Items.Select((x, i) => new { key = $"{i}", device = ids.GetValueOrDefault(x.Item.AssetId, ""), asset = x.Item.AssetId, serial = x.Item.Serial, id = x.Item.StudentId, name = x.Item.Name, group = x.Item.Group, old = x.Item.Out == "Not collected", back = x.Back }),
+            scans = st.CollectionScans(id).Select(s => new { key = "s" + s.Id, device = s.DeviceId is { } d ? "d" + d : "", at = s.At, asset = s.Asset, serial = s.Serial, who = Named(s.StudentId), result = s.Result, by = s.By }),
+        };
+    }
+
+    string Named(string id) => id == "" ? "" : st.FindPerson(id)?.ToString() ?? id;
+
+    public object Audits() => st.ScanLists("audit").Select(a =>
+    {
+        var rows = st.AuditRows(a.Id);
+        return new { key = "u" + a.Id, list = Row(a, Station.AuditTitle(a)), scanned = rows.Count, flagged = rows.Count(r => r.Flags.Count > 0), expected = a.Info.Expected.Count, missing = a.Info.Expected.Count == 0 ? 0 : st.AuditMissing(a).Count };
+    });
+
+    public object Audit(long id)
+    {
+        var a = st.GetList("audit", id); var now = st.TaggedDevices().ToDictionary(d => d.Id); var by = now.Values.ToDictionary(d => d.Asset, StringComparer.OrdinalIgnoreCase);
+        string Now(Device? d) => d == null ? "Not tagged" : d.Holder is { } h ? h.ToString() : d.Status;
+        return new
+        {
+            list = Row(a, Station.AuditTitle(a)), expected = a.Info.Expected.Count,
+            rows = st.AuditRows(id).Select(r => new { key = "r" + r.Id, device = r.DeviceId is { } d ? "d" + d : "", at = r.At, asset = r.Asset, serial = r.Serial, then = r.StudentId == "" ? r.AtStation : r.Who == "" ? r.StudentId : $"{r.Who} ({r.StudentId})", now = Now(now.GetValueOrDefault(r.DeviceId ?? 0)), flags = string.Join("; ", r.Flags), label = r.LabelCheck, by = r.By, missing = false })
+                .Concat(st.AuditMissing(a).Select(e => { var d = by.GetValueOrDefault(e.AssetId); return new { key = "x" + e.AssetId, device = d == null ? "" : "d" + d.Id, at = "", asset = e.AssetId, serial = e.Serial, then = e.StudentId == "" ? e.Out : $"{e.Name} ({e.StudentId})", now = Now(d), flags = "Not scanned", label = "", by = "", missing = true }; })),
+        };
+    }
+
+    public object Settings() => Station.SettingList.Select(s => new { key = s.Key, group = s.Group, text = s.Text, kind = s.Kind, min = s.Min, max = s.Max, about = s.About, value = st.Settings.Shown(s.Key) });
+
+    public object Report(string key, DateOnly from, DateOnly to, string grade, long before, long after)
+    {
+        var t = st.Report(key, from, to, grade, before, after);
         return new { title = t.Title, totals = t.Totals.Select(x => new { text = x.Text, value = x.Value }), columns = t.Columns.Select(c => new { text = c.Text, kind = c.Kind }), rows = t.Rows, keys = t.Keys };
     }
 

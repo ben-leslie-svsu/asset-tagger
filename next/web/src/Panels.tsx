@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { Ticket } from './Ticket';
 import { detail, localTime, person, type Action, type Detail, type PersonDetail, type Repair, type Row } from './api';
 import type { Send } from './App';
 import { dot } from './DeviceList';
@@ -38,7 +39,7 @@ function Actions({ of, actions, locked, send }: { of: string; actions: Action[];
   );
 }
 
-const About = ({ r }: { r: Repair }) => <><b>{r.problem}</b>{r.ticket && <>, ticket #{r.ticket}</>}{r.warranty && ', warranty'}</>;
+const About = ({ r }: { r: Repair }) => <><b>{r.problem}</b>{r.ticket && <>, ticket <Ticket number={r.ticket} /></>}{r.warranty && ', warranty'}</>;
 
 /** One device: what it is now, what can be done with it, and everything that happened to it. */
 export function DevicePanel({ id, stamp, locked, send, onOpen, onClose }: Props) {
@@ -65,7 +66,7 @@ export function DevicePanel({ id, stamp, locked, send, onOpen, onClose }: Props)
         <h3>Maintenance</h3>
         <ol>{d.maintenance.map((m) => (
           <li key={m.key}><span>{m.type}</span>{m.note && <q>{m.note}</q>}
-            <small>{localTime(m.at)}{m.by && `, ${m.by}`} <button className="link" disabled={locked} onClick={() => void send('do', { key: m.key, action: 'ticket' })}>{m.ticket ? `Ticket #${m.ticket}` : 'Add a ticket #'}</button></small></li>
+            <small>{localTime(m.at)}{m.by && `, ${m.by}`} {m.ticket && <Ticket number={m.ticket} before="Ticket #" />}<button className="link" disabled={locked} onClick={() => void send('do', { key: m.key, action: 'ticket' })}>{m.ticket ? 'Change' : 'Add a ticket #'}</button></small></li>
         ))}</ol>
       </>}
       <h3>History</h3>

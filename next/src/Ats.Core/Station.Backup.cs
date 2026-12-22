@@ -13,7 +13,7 @@ public sealed record BackupFile(string Name, DateTime When, long Bytes);
 /// </summary>
 public sealed partial class Station
 {
-    string BackupFolder => Path.Combine(Path.GetDirectoryName(_path)!, "backups");
+    string BackupFolder => Path.Combine(Folder, "backups");
     string _backedUp = "";
 
     [GeneratedRegex(@"^ats-(\d{8}-\d{6})\.db$")] private static partial Regex BackupName();
@@ -77,8 +77,8 @@ public sealed partial class Station
         }
         Database.Migrate(_cn);
         _backedUp = "";
-        Load();
-        using var c = new Change(this, _cn);
+        Load(); SaveSignIn(SignedIn);
+        using var c = new Change(this, _cn, always: true);
         c.Log("restored", null, null, $"as it was at {when.ToString("yyyy-MM-dd h:mm tt", CultureInfo.InvariantCulture)}", name);
         c.Commit();
         return new("RECORDS PUT BACK", $"Everything is as it was at {when.ToString("yyyy-MM-dd h:mm tt", CultureInfo.InvariantCulture)}. How it was just now is kept as the backup of {BackupTime(safety)!.Value.ToString("yyyy-MM-dd h:mm tt", CultureInfo.InvariantCulture)}, if you need to go back.", "warn");

@@ -2,12 +2,12 @@
 
 The C# and database version, built beside the current station (see
 `../ROADMAP.md`). **The station in the parent folder is still the real one.**
-Nothing here changes its files, and nothing here talks to Google, Jamf or
-SolarWinds.
+Nothing here changes its files, and nothing here sends records to Google,
+Jamf or SolarWinds. Signing in asks Google who you are, and nothing else.
 
-Built so far: **the database and importer (step 1), the rules and the main screen
-without label printing (steps 2 and 3), and carts, reports, list imports and
-backups from step 5.**
+Built so far: **the database and importer (step 1), the rules, the main screen and
+sign-in without label printing (steps 2 and 3), and carts, collection days, audits,
+reports, list imports, backups and settings from step 5.**
 
 ## One app, on Windows, Mac and Linux
 
@@ -60,8 +60,11 @@ Only this PC can open it, in one window at a time. What works:
 | **Repairs, Loaners** | Send for repair with or without a loaner, ready, back or beyond repair. Loans with a due date, and what's overdue |
 | **People** | Who has what, who needs a device, who left with one. Add staff. Student IDs as barcodes, a homeroom to a page |
 | **Carts** | Add, fill by scanning, count, print the cart's label and slot numbers |
-| **Reports** | 13 of them, by date or grade where it fits. Any list or report prints, or saves as a CSV |
+| **Collections** | Collect from grades, homerooms, everyone, or old devices still out. A scan checks the device in, and you see who is left. Ones started in the old ATS carry on |
+| **Audits** | Scan a pile or a room: what doesn't add up is flagged, and what should be there and isn't is listed. Check that labels are on the right devices |
+| **Reports** | 16 of them, by date or grade where it fits, with audits due, suspected missing, and two audits compared. Any list or report prints, or saves as a CSV |
 | **Records** | Bring in students, staff or asset IDs (CSV, text or `.xlsx`), or make a run of asset IDs. Backups, and putting one back |
+| **Settings** | The station's settings for what works so far, with the same limits. Saved together, or not at all |
 
 A list import says what it would do before it does it, and makes a backup first.
 It can't be undone with Undo: put that backup back instead.
@@ -69,6 +72,21 @@ It can't be undone with Undo: put that backup back instead.
 Backups go in `backups` beside the database: when ATS starts and stops, and every
 10 minutes if something changed. It keeps the newest 30, and the last of each day
 for 90 days. They hold student data.
+
+### Sign in
+
+Without this, what is done is recorded under the computer's user name.
+
+1. Copy the `client_secret...json` that ATS uses (in its `data` folder) beside
+   `ats.db`. Keep it on the PC: never in Drive or GitHub.
+2. Reload the page. **Sign in with Google** appears at the top right, and nothing
+   can be changed until somebody signs in.
+3. In Settings, put the school's domain under "Who may sign in". Empty lets in any
+   Google account.
+
+It asks Google for the address only, keeps no password or key, and stays signed in
+on that computer until **Sign out**. Tested against a stand-in for Google, not the
+real one yet.
 
 **On purpose, not the same as the station:**
 
@@ -81,6 +99,10 @@ for 90 days. They hold student data.
 - **A tagged-again device keeps its condition.** If it was broken, it says so.
 - **Untagging or decommissioning takes a device out of its cart.**
 - **A loaner can't go in a cart.** Take it out of the loaners first.
+- **An audit doesn't show what Google says** of a device yet, so it flags only what the
+  station's own records show. A missing device it finds is flagged, not marked found.
+- **A device expected on a collection day** can be a staff member's too, with "Everyone".
+  Staff with two devices aren't listed as having an old one.
 - **A count of a cart** can be left for something else and gone back to.
 - **One student list import replaces the list,** as before, but warns when more
   than half of the students would come off it.
@@ -88,10 +110,10 @@ for 90 days. They hold student data.
 
 **Not in yet:**
 
-- Label printing, and sign-in (it uses the computer's user name).
-- Audits of a pile of devices, collection days and recycling.
+- Label printing.
+- Recycling.
 - Importing an old list, and adding a device that already has a tag.
-- A settings screen, command barcodes, and backups to a second place.
+- Command barcodes, and backups to a second place.
 - The "check the records" report, and a student's own printed history.
 - School and OU checks, and everything that talks to Google, Jamf, SolarWinds or
   email.

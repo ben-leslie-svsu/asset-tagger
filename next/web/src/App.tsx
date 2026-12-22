@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { act, all as readAll, open, ping, Unreachable, type Everything, type Mode, type Reply, type Row, type State } from './api';
+import { act, all as readAll, open, ping, signIn, Unreachable, type Everything, type Mode, type Reply, type Row, type State } from './api';
 import { Ask } from './Ask';
 import { Banner } from './Banner';
 import { CartList } from './Carts';
+import { AuditList, CollectionList } from './Collections';
 import { DeviceList } from './DeviceList';
 import { LoanerList, PeopleList, RepairList } from './Lists';
 import { DevicePanel, OldPanel, PersonPanel } from './Panels';
@@ -10,15 +11,21 @@ import { Paper, Sheet } from './paper';
 import { Records } from './Records';
 import { Reports } from './Reports';
 import { Choice, ScanBar } from './ScanBar';
+import { SettingsPage } from './SettingsPage';
+import { TicketUrl } from './Ticket';
 
 const modes: { mode: Mode; text: string; key: string }[] = [
   { mode: 'HandOut', text: 'Hand out', key: 'F2' },
   { mode: 'CheckIn', text: 'Check in', key: 'F3' },
   { mode: 'Tag', text: 'Tag new devices', key: '' },
   { mode: 'Cart', text: 'Carts', key: '' },
+  { mode: 'Collect', text: 'Collection day', key: '' },
+  { mode: 'Audit', text: 'Audit', key: '' },
 ];
 
-const tabs = ['Devices', 'Repairs', 'Loaners', 'People', 'Carts', 'Reports', 'Records'] as const;
+const tabs = ['Devices', 'Repairs', 'Loaners', 'People', 'Carts', 'Collections', 'Audits', 'Reports', 'Records', 'Settings'] as const;
+/** These are worked on in their own list. */
+const listOf: Partial<Record<Mode, (typeof tabs)[number]>> = { Cart: 'Carts', Collect: 'Collections', Audit: 'Audits' };
 
 export type Send = (path: string, body?: unknown) => Promise<void>;
 
@@ -72,7 +79,7 @@ export function App() {
     if (blocked) return;
     const down = (e: KeyboardEvent) => {
       const at = document.activeElement;
-      const writing = at instanceof HTMLInputElement && at.type !== 'checkbox' || at instanceof HTMLSelectElement;
+      const writing = at instanceof HTMLInputElement && at.type !== 'checkbox' || at instanceof HTMLSelectElement || at instanceof HTMLTextAreaElement;
       if (e.key === 'F2' || e.key === 'F3') { e.preventDefault(); void send('mode', { mode: e.key === 'F2' ? 'HandOut' : 'CheckIn' }); focusScan(); return; }
       if (e.key.toLowerCase() === 'z' && (e.ctrlKey || e.metaKey) && !e.shiftKey && (!writing || (at === scanBox.current && !scanBox.current?.value))) { e.preventDefault(); void send('undo'); return; }
       // A scan goes to the scan box wherever the cursor was left, unless somebody is writing in another box.
@@ -82,8 +89,12 @@ export function App() {
     return () => window.removeEventListener('keydown', down, true);
   }, [blocked, focusScan, send]);
 
-  // Carts are worked on in their own list; coming away from them, the devices are what matters.
-  useEffect(() => { setTab((t) => (state?.mode === 'Cart' ? 'Carts' : t === 'Carts' ? 'Devices' : t)); }, [state?.mode]);
+  // Coming away from carts, a collection or an audit, the devices are what matters.
+  useEffect(() => { setTab((t) => (state && listOf[state.mode]) ?? (Object.values(listOf).includes(t) ? 'Devices' : t)); }, [state?.mode]);
+
+  const toGoogle = async () => {
+    try { const r = await signIn(); if (r.url) window.location.assign(r.url); else show(await readAll()); } catch (e) { setAway(e instanceof Unreachable ? e.why : 'off'); }
+  };
 
   const list = useMemo(() => [...rows.values()], [rows]);
   const openPanel = useCallback((k: string) => { setPanel(k); focusScan(); }, [focusScan]);
@@ -95,6 +106,7 @@ export function App() {
   const shared = { stamp: state.banner.id, select: state.select, open: shownPanel, onOpen: openPanel, focusScan };
   return (
     <Paper.Provider value={setSheet}>
+    <TicketUrl.Provider value={all.ticketUrl}>
     <div className={`app mode-${state.mode}`}>
       {state.practice && (
         <div className="practice" role="note">
@@ -114,7 +126,8 @@ export function App() {
         <button className="undo" disabled={!state.undo || !!state.lock} onClick={() => { void send('undo'); focusScan(); }} title={state.undo ? `Undo: ${state.undo}` : 'Nothing to undo'}>
           Undo last{state.undo && <span>{state.undo}</span>}
         </button>
-        <div className="operator">{state.operator}<small>{state.station}</small></div>
+        <div className="operator">{state.operator}<small>{state.station}{state.signIn.email && <button className="link" onClick={() => void send('sign-out')}>Sign out</button>}</small></div>
+        {state.signIn.ready && !state.signIn.email && <button className={state.signIn.needed ? 'main' : ''} onClick={() => void toGoogle()}>Sign in with Google</button>}
       </header>
       <ScanBar state={state} all={all} box={scanBox} send={send} blocked={blocked} />
       <Banner state={state} volume={all.alarmVolume} send={send} />
@@ -129,7 +142,8 @@ export function App() {
           </div>
           {tab === 'Devices' ? <DeviceList rows={list} state={state} defaultType={all.defaultType} open={shownPanel} onOpen={openPanel} focusScan={focusScan} />
             : tab === 'Repairs' ? <RepairList {...shared} /> : tab === 'Loaners' ? <LoanerList {...shared} /> : tab === 'People' ? <PeopleList {...shared} send={send} />
-            : tab === 'Carts' ? <CartList {...shared} state={state} send={send} /> : tab === 'Reports' ? <Reports {...shared} all={all.reports} grades={all.grades} /> : <Records stamp={state.banner.id} problem={state.backupProblem} send={send} />}
+            : tab === 'Carts' ? <CartList {...shared} state={state} send={send} /> : tab === 'Collections' ? <CollectionList {...shared} at={state.mode === 'Collect' ? state.collection : 0} send={send} /> : tab === 'Audits' ? <AuditList {...shared} at={state.mode === 'Audit' ? state.audit : 0} send={send} />
+            : tab === 'Settings' ? <SettingsPage stamp={state.banner.id} state={state} send={send} /> : tab === 'Reports' ? <Reports {...shared} all={all.reports} grades={all.grades} /> : <Records stamp={state.banner.id} problem={state.backupProblem} send={send} />}
         </section>
         {shownPanel?.[0] === 'd' && <DevicePanel id={shownPanel} stamp={state.banner.id} locked={!!state.lock} send={send} onOpen={openPanel} onClose={closePanel} />}
         {shownPanel?.[0] === 'p' && <PersonPanel id={shownPanel} stamp={state.banner.id} locked={!!state.lock} send={send} onOpen={openPanel} onClose={closePanel} />}
@@ -139,6 +153,7 @@ export function App() {
       {sheet && <Sheet close={() => setSheet(null)}>{sheet}</Sheet>}
       {away && <Away why={away} retry={start} />}
     </div>
+    </TicketUrl.Provider>
     </Paper.Provider>
   );
 }

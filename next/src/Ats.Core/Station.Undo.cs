@@ -95,7 +95,8 @@ public sealed partial class Station
                 {
                     case "repair": Tell(on, null, $"The repair of {on!.Asset} is off the record.", "the repair"); break;
                     case "missing": Tell(on, null, $"{on!.Asset} is not marked missing.", "not missing"); break;
-                    case "maintenance": lines.Add((on, null, "Undone: the maintenance entry")); break;
+                    case "maintenance": if (Change.Value(made.Now.GetProperty("type")) as string != "Audited") lines.Add((on, null, "Undone: the maintenance entry")); break;
+                    case "scan_list_row" when g.Key.Table == "scan_list_row" && _cn.Scalar("SELECT kind FROM scan_list WHERE id = ?1", Change.Value(made.Now.GetProperty("scan_list_id"))) as string == "audit": Tell(on, null, $"{on?.Asset ?? row[3]} is out of the audit.", "not in the audit"); break;
                     case "cart_slot": Tell(on, null, $"{on!.Asset} is out of {on.Cart}.", $"out of {on.Cart}"); break;
                     case "no_device": Tell(null, id, $"{GetPerson(id).Name} counts as needing a device again.", "needs a device"); break;
                     case "cart": Tell(null, null, "The cart is gone.", "the cart"); break;
@@ -161,7 +162,7 @@ public sealed partial class Station
     long? DeviceOf(string table, long id) => table switch
     {
         "device" or "cart_slot" => id,
-        "checkout" or "tag" or "missing" or "repair" or "maintenance" => _cn.Scalar($"SELECT device_id FROM {table} WHERE id = ?1", id) as long?,
+        "checkout" or "tag" or "missing" or "repair" or "maintenance" or "scan_list_row" => _cn.Scalar($"SELECT device_id FROM {table} WHERE id = ?1", id) as long?,
         _ => null,
     };
 

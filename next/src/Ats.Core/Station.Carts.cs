@@ -139,6 +139,8 @@ public sealed partial class Station
         using var c = new Change(this, _cn);
         c.Insert("cart_audit", ("cart_code", n.Cart.Code), ("cart_id", n.Cart.Id), ("at", c.At), ("operator", Operator), ("present", n.Present.Count), ("missing", n.Missing.Count), ("wrong", n.Wrong.Count), ("loose", n.Loose.Count), ("unknown", n.Unknown.Count));
         c.Log("cart-audit", null, null, $"{n.Present.Count} in place, {n.Missing.Count} missing, {n.Wrong.Count + n.Loose.Count + n.Unknown.Count} that don't belong", n.Cart.Code);
+        // Each device that was there has been seen, as in an audit.
+        foreach (var d in n.Present.Select(x => x.Device).Concat(n.Wrong).Concat(n.Loose)) SeenStep(c, d, $"cart {n.Cart.Code}");
         c.Commit();
         static string Some<T>(string what, IReadOnlyList<T> list, Func<T, string> say) => list.Count == 0 ? "" : $" {what}: {string.Join(", ", list.Take(8).Select(say))}{(list.Count > 8 ? $" and {list.Count - 8} more" : "")}.";
         return n.Complete ? new($"CART {n.Cart.Code} IS COMPLETE", $"{n.Present.Count} {(n.Present.Count == 1 ? "device" : "devices")}, all in place.", "ok")

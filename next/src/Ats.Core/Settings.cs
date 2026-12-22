@@ -37,8 +37,11 @@ public sealed class Settings(SqliteConnection cn)
     public TimeOnly LoanerDueTime => TimeOnly.TryParseExact(Text("LoanerDueTime", "").Trim(), ["H:mm", "HH:mm"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var t) ? t : new(15, 30);
     public int RepeatRepairCount => Number("RepeatRepairCount", 3) is >= 2 and var n ? n : 3;
     public int SchoolYearStartMonth => Number("SchoolYearStartMonth", 7) is >= 1 and <= 12 and var m ? m : 7;
+    /// <summary>A cart or a school is due for an audit after this many days, and a device nobody has seen for this many may be missing (39-AuditPlus.ps1).</summary>
+    public int AuditEveryDays => Number("AuditEveryDays", 90) is > 0 and var n ? n : 90;
+    public int MissingDays => Number("MissingDays", 60) is > 0 and var n ? n : 60;
     /// <summary>Words in a check-in reason that sound like a repair.</summary>
-    public IReadOnlyList<string> MaintenanceReasonWords => List("MaintenanceReasonWords", ["Damaged", "Not working", "Broken", "Cracked", "Battery", "Charging", "Screen", "Keyboard"]);
+    public IReadOnlyList<string> MaintenanceReasonWords => List("MaintenanceReasonWords", ["Damaged", "Not working", "Broken", "Cracked", "Battery", "Charging", "Screen", "Keyboard"], true);
     public IReadOnlyList<string> MaintenanceTypes => List("MaintenanceTypes",
     [
         "Cleaned", "Inspected / tested", "Screen replaced", "Keyboard replaced", "Battery replaced", "Charging port repaired", "Hinge or case repaired",
@@ -50,6 +53,17 @@ public sealed class Settings(SqliteConnection cn)
     public int BackupKeep => Math.Max(1, Number("BackupKeep", 30));
     public int BackupKeepDays => Math.Max(0, Number("BackupKeepDays", 90));
     public int BackupEveryMinutes => Math.Max(1, Number("BackupEveryMinutes", 10));
+
+    /// <summary>The helpdesk's page for a ticket, with {ticket} in it. "": ticket numbers aren't links.</summary>
+    public string HelpdeskTicketUrl => Text("HelpdeskTicketUrl", "https://os.suzorit.com/apps/customer-support/tickets/{ticket}").Trim();
+    public bool RequireSignIn => Text("RequireSignIn", "true") != "false";
+    public IReadOnlyList<string> SignInAllowed => List("SignInAllowed", [], true);
+
+    /// <summary>A setting as the settings screen has it: lists one to a line.</summary>
+    public string Shown(string key) => typeof(Settings).GetProperty(key)!.GetValue(this) switch
+    {
+        bool b => b ? "true" : "false", TimeOnly t => t.ToString("HH:mm", CultureInfo.InvariantCulture), IEnumerable<string> list => string.Join('\n', list), var x => Convert.ToString(x, CultureInfo.InvariantCulture)!,
+    };
 
     /// <summary>What every serial in the batch contains, as typed: "MPT, CND".</summary>
     public string SerialMustContain
@@ -68,10 +82,10 @@ public sealed class Settings(SqliteConnection cn)
     string Text(string key, string fallback) => _all.GetValueOrDefault("station." + key) ?? fallback;
     int Number(string key, int fallback) => int.TryParse(Text(key, ""), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : fallback;
 
-    IReadOnlyList<string> List(string key, string[] fallback)
+    IReadOnlyList<string> List(string key, string[] fallback, bool mayBeEmpty = false)
     {
         if (!_all.TryGetValue("station." + key, out var json)) return fallback;
-        try { return JsonSerializer.Deserialize<string[]>(json) is { Length: > 0 } a ? [.. a.Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s.Trim())] : fallback; }
+        try { return JsonSerializer.Deserialize<string[]>(json) is { } a && (a.Length > 0 || mayBeEmpty) ? [.. a.Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s.Trim())] : fallback; }
         catch (JsonException) { return fallback; }
     }
 }

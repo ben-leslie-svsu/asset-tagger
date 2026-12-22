@@ -27,7 +27,12 @@ sealed class Change : IDisposable
     public string Id { get; } = Guid.NewGuid().ToString();
     public string At { get; }
 
-    public Change(Station st, SqliteConnection cn) { _st = st; _cn = cn; _tx = cn.BeginTransaction(); At = st.Now.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture); }
+    public Change(Station st, SqliteConnection cn, bool always = false)
+    {
+        // The screen asks first. This is for whatever forgets to.
+        if (st.NeedsSignIn && !always) throw new RefusedException(Station.SignInFirst);
+        _st = st; _cn = cn; _tx = cn.BeginTransaction(); At = st.Now.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
+    }
 
     /// <summary>A key for a row that has the same one on every station.</summary>
     public string NewKey() => _keys++ == 0 ? Id : Guid.NewGuid().ToString();
