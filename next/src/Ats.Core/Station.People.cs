@@ -34,7 +34,7 @@ public sealed partial class Station
         SELECT d.id, coalesce((SELECT x.asset_id FROM tag x WHERE x.device_id = d.id AND x.started_at <= c.started_at ORDER BY x.started_at DESC LIMIT 1), (SELECT x.asset_id FROM tag x WHERE x.device_id = d.id ORDER BY x.started_at LIMIT 1)), d.serial,
           c.kind = 'loan', c.started_at, c.started_by, c.ended_at, c.ended_by, c.note, c.end_note, c.return_reason
         FROM checkout c JOIN device d ON d.id = c.device_id WHERE c.person_id = ?1 AND coalesce(c.end_reason, '') <> 'undone' ORDER BY c.ended_at IS NOT NULL, c.started_at DESC, c.id DESC
-        """, personId).Select(r => new HadDevice(long.Parse(r[0]), r[1], r[2], r[3] == "1", r[4], r[5], r[6], r[7], string.Join("; ", new[] { r[8], r[9] }.Where(x => x != "")), r[10]))];
+        """, personId).Select(r => new HadDevice(long.Parse(r[0]), r[1], r[2], r[3] == "1", r[4], r[5], r[6], r[7], string.Join("; ", new[] { r[8], r[9] }.Where(x => x != "")), r[10], r[9]))];
 
     /// <summary>The repairs of their devices, the newest first.</summary>
     public List<Repair> RepairsOf(long personId) => ReadRepairs("WHERE r.person_id = ?1 ORDER BY r.opened_at DESC", personId);

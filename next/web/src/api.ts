@@ -54,7 +54,7 @@ export interface Loaner { key: string; asset: string; serial: string; state: str
 export interface PersonRow { key: string; id: string; name: string; staff: boolean; grade: string; homeroom: string; building: string; devices: string; loaner: string; noDevice: string; status: string }
 export interface PersonDetail {
   row: PersonRow; active: boolean; actions: Action[]; repairs: Repair[];
-  had: { key: string; asset: string; serial: string; loan: boolean; from: string; fromBy: string; to: string; toBy: string; note: string; reason: string }[];
+  had: { key: string; asset: string; serial: string; loan: boolean; from: string; fromBy: string; to: string; toBy: string; note: string; reason: string; why: string }[];
 }
 export interface CartRow { key: string; id: number; code: string; name: string; building: string; ou: string; slots: number; filled: number; counted: string; countedAs: string }
 export interface CartDetail {

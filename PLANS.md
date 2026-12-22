@@ -227,6 +227,12 @@ techs seeing and picking devices that aren't in their building.
 - Student data rule: the preferred name stays in ATS and the district
   Google Sheet only.
 
+## New version: admin log (idea, 2026-12-22)
+
+The device and person windows now show only what a tech needs. If the full detail is
+wanted (import notes, who did each step, undone steps), it would go in an "admin log"
+area of its own, under Manage. Not started.
+
 ## Enrollment stick (Pico)
 - [ ] After the Wi-Fi step (the SSID entry and whatever that window needs),
       once the Chromebook is connected: wait 10 seconds, then press Tab and

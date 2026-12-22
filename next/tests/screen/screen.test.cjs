@@ -51,10 +51,11 @@ test('names are offered while typing', async () => {
 
 test('a scan goes to the scan box after any click', async () => {
   await row('DEMO1007').click(); await page.locator('.panel h2', { hasText: 'DEMO1007' }).waitFor();
-  await page.locator('.panel h3').click();
+  await page.locator('.panel dl').click();
   await scan('9100009'); await banner('STUDENT:');
   await page.locator('.panel').getByRole('button', { name: 'Hand out...' }).click(); await banner('HANDED OUT DEMO1007');
-  await page.locator('.panel li', { hasText: 'Handed out to' }).first().waitFor();
+  await page.locator('.panel').getByRole('button', { name: /^History/ }).click(); await page.locator('.window li', { hasText: 'Handed out to' }).first().waitFor();
+  await page.keyboard.press('Escape'); await t.many(page.locator('.window'), 0); await page.locator('.panel h2', { hasText: 'DEMO1007' }).waitFor();   // Esc closes the history, and not the device
   await page.getByRole('columnheader', { name: 'Serial' }).getByRole('button').click();
   await scan('DEMO1009'); await banner('SCAN THE STUDENT FIRST');
   await page.getByRole('searchbox').click(); await page.keyboard.type('1009'); assert.equal(await page.locator('tbody tr').count(), 1);

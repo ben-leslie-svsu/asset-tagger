@@ -68,7 +68,9 @@ A device or person opens in a window over the middle of the list. For a device, 
 record is on the left, and Google, Jamf and SolarWinds are on the right when ATS was
 started with the station's sign-ins (looked up as it opens, read-only). What can be done
 with it is in a bar along the bottom. Esc or Close shuts it. The list around it can still
-be clicked, and a scan goes on as usual.
+be clicked, and a scan goes on as usual. **History** and Google's **Recent users** (newest
+first, read-only, not kept) each open in a window of their own. A person's window lists only
+their device now (since when) and the ones before it (when each came back, and why if noted).
 
 What works:
 

@@ -7,7 +7,7 @@ import { CartList } from './Carts';
 import { AuditList, CollectionList } from './Collections';
 import { DeviceList } from './DeviceList';
 import { LoanerList, MissingList, PeopleList, RepairList } from './Lists';
-import { DevicePanel, OldPanel, PersonPanel } from './Panels';
+import { DevicePanel, OldPanel, PersonPanel, windowOpen } from './Panels';
 import { Paper, Sheet } from './paper';
 import { Records } from './Records';
 import { RecycleList } from './Recycling';
@@ -129,7 +129,7 @@ export function App() {
       const writing = at instanceof HTMLInputElement && at.type !== 'checkbox' || at instanceof HTMLSelectElement || at instanceof HTMLTextAreaElement;
       if (e.key === 'F2' || e.key === 'F3') { e.preventDefault(); if (!office) { void send('mode', { mode: e.key === 'F2' ? 'HandOut' : 'CheckIn' }); setPanel(null); } focusScan(); return; }
       // Esc closes the device or person that is open (in the scan box too, when it is empty: ScanBar).
-      if (e.key === 'Escape' && !writing) { setPanel(null); focusScan(); return; }
+      if (e.key === 'Escape' && !writing) { if (!windowOpen()) setPanel(null); focusScan(); return; }
       if (e.key === 'F4') { e.preventDefault(); if (!office) { void send('mode', { mode: 'Look' }); setTab('Devices'); setPanel(null); } focusScan(); return; }
       if (e.key.toLowerCase() === 'z' && (e.ctrlKey || e.metaKey) && !e.shiftKey && (!writing || (at === scanBox.current && !scanBox.current?.value))) { e.preventDefault(); void send('undo'); return; }
       // A scan goes to the scan box wherever the cursor was left, unless somebody is writing in another box.
@@ -202,7 +202,7 @@ export function App() {
         <div className="operator">{state.operator}<small>{state.station}{state.signIn.email && <button className="link" onClick={() => void send('sign-out')}>Sign out</button>}</small></div>
         {state.signIn.ready && !state.signIn.email && <button className={state.signIn.needed ? 'main' : ''} onClick={() => void toGoogle()}>Sign in with Google</button>}
       </header>
-      <ScanBar state={state} all={all} box={scanBox} send={send} blocked={blocked} onCancel={() => setPanel(null)} />
+      <ScanBar state={state} all={all} box={scanBox} send={send} blocked={blocked} onCancel={() => { if (!windowOpen()) setPanel(null); }} />
       <Banner state={state} volume={all.alarmVolume} send={send} />
       {managing && (
         <div className="tabs manage" role="tablist" aria-label="Manage">

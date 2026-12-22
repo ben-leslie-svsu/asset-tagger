@@ -217,4 +217,11 @@ main { position: relative; }
 .panel .cols > section { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .panel .theirs { padding-left: 30px; margin-left: -15px; border-left: 1px solid var(--rule); } .panel .theirs h3 { margin-top: 0; }
 .panel .quick { position: sticky; bottom: -24px; z-index: 1; margin: auto -18px -24px; padding: 12px 18px 16px; background: #fafbfc; border-top: 1px solid var(--rule); border-radius: 0 0 10px 10px; }
-.panel .recent-head { margin-top: 4px; } .panel .recent-head small { color: var(--slate); } .panel ol.recent li { padding: 5px 0; font-family: var(--mono, ui-monospace, monospace); font-size: 14px; }
+.panel .recent-head { margin-top: 4px; } .panel .recent-head small { color: var(--slate); } ol.recent li { padding: 5px 0; font-family: var(--mono, ui-monospace, monospace); font-size: 14px; }
+/* History and recent users open in a window of their own. */
+.panel .opens { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; } .panel .opens small { color: var(--slate); min-width: 0; overflow-wrap: anywhere; }
+.list-window { width: min(760px, calc(100vw - 48px)); max-height: calc(100vh - 64px); overflow: hidden; display: flex; flex-direction: column; padding: 0; }
+.list-window .head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 22px 12px; border-bottom: 1px solid var(--rule); }
+.list-window .head h2 { font-size: 21px; } .list-window .body { overflow: auto; padding: 4px 22px 18px; }
+.list-window ol { list-style: none; padding: 0; margin: 0; } .list-window li { display: grid; padding: 9px 0; border-top: 1px solid var(--rule); } .list-window li:first-child { border-top: 0; }
+.list-window li q { quotes: none; color: var(--slate); font-size: 14px; } .list-window li small { color: var(--slate); }

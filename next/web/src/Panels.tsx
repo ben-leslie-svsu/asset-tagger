@@ -1,4 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Ticket } from './Ticket';
 import { detail, localTime, outside, outsideLinked, person, problem, type Action, type Detail, type OutsideAnswer, type PersonDetail, type Repair, type Row } from './api';
 import type { Send } from './App';
@@ -29,6 +30,31 @@ function Frame({ title, sub, mono, wide, quick, onClose, children }: { title: st
   );
 }
 
+/** How many windows of a device's own are open: Esc closes the window, and not the device under it (App). */
+let windows = 0;
+export const windowOpen = () => windows > 0;
+
+/** A list of a device's in a window of its own, over everything: its history, or who signed in to it. */
+function Window({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const close = useRef<HTMLButtonElement>(null);
+  const shut = useRef(onClose); shut.current = onClose;
+  useEffect(() => {
+    windows++; close.current?.focus();
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); shut.current(); } };
+    window.addEventListener('keydown', esc, true);
+    return () => { windows--; window.removeEventListener('keydown', esc, true); };
+  }, []);
+  return createPortal(
+    <div className="veil window" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="dialog list-window" role="dialog" aria-label={title}>
+        <div className="head"><h2>{title}</h2><button ref={close} onClick={onClose} title="Close (Esc)">Close</button></div>
+        <div className="body">{children}</div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
 /** Whether ATS was started with the station's sign-ins. */
 function useLinked() {
   const [linked, setLinked] = useState(false);
@@ -56,6 +82,7 @@ const About = ({ r }: { r: Repair }) => <><b>{r.problem}</b>{r.ticket && <>, tic
 export function DevicePanel({ id, stamp, locked, send, onOpen, onClose }: Props) {
   const d = useDetail<Detail>(id, stamp, detail);
   const linked = useLinked();
+  const [history, setHistory] = useState(false);
   if (!d) return <div className="popout"><aside className="panel" /></div>;
   return (
     <Frame title={d.row.asset || 'No asset tag'} sub={d.row.serial} mono wide={linked} onClose={onClose} quick={<Actions of={id} actions={d.actions} locked={locked} send={send} />}>
@@ -82,21 +109,29 @@ export function DevicePanel({ id, stamp, locked, send, onOpen, onClose }: Props)
             <small>{localTime(m.at)}{m.by && `, ${m.by}`} {m.ticket && <Ticket number={m.ticket} before="Ticket #" />}<button className="link" disabled={locked} onClick={() => void send('do', { key: m.key, action: 'ticket' })}>{m.ticket ? 'Change' : 'Add a ticket #'}</button></small></li>
         ))}</ol>
       </>}
-      <h3>History</h3>
-      <ol>
-        {d.timeline.map((t, i) => <li key={i} className={t.undone ? 'undone' : ''}><span>{t.text}{t.undone && <em> (undone)</em>}</span>{t.note && <q>{t.note}</q>}<small>{localTime(t.at)}{t.by && `, ${t.by}`}</small></li>)}
-        {d.timeline.length === 0 && <li>Nothing recorded yet.</li>}
-      </ol>
+      <p className="opens">
+        <button onClick={() => setHistory(true)}>History ({d.timeline.length})</button>
+        {d.timeline[0] && <small>Last: {d.timeline[0].text}, {localTime(d.timeline[0].at)}</small>}
+      </p>
+      {history && (
+        <Window title={`History of ${d.row.asset || d.row.serial}`} onClose={() => setHistory(false)}>
+          <ol>
+            {d.timeline.map((t, i) => <li key={i} className={t.undone ? 'undone' : ''}><span>{t.text}{t.undone && <em> (undone)</em>}</span>{t.note && <q>{t.note}</q>}<small>{localTime(t.at)}{t.by && `, ${t.by}`}</small></li>)}
+            {d.timeline.length === 0 && <li>Nothing recorded yet.</li>}
+          </ol>
+        </Window>
+      )}
       </section>
-      {linked && <section className="theirs"><Outside key={d.id} id={d.id} /></section>}
+      {linked && <section className="theirs"><Outside key={d.id} id={d.id} name={d.row.asset || d.row.serial} /></section>}
       </div>
     </Frame>
   );
 }
 
 /** Google, Jamf and SolarWinds, looked up when asked: they are read, and nothing is ever sent to them from here. */
-function Outside({ id }: { id: number }) {
+function Outside({ id, name }: { id: number; name: string }) {
   const [answers, setAnswers] = useState<OutsideAnswer[] | null>(null);
+  const [users, setUsers] = useState<string[] | null>(null);
   const [busy, setBusy] = useState(false);
   const look = () => { setBusy(true); outside(id).then((r) => setAnswers(r.answers)).catch(problem).finally(() => setBusy(false)); };
   // Looked up as it opens: it only reads.
@@ -113,10 +148,16 @@ function Outside({ id }: { id: number }) {
             <div key={f.name} className={differs(f) ? 'differs' : ''}><dt>{f.name}</dt><dd>{f.theirs || <em>blank</em>}{differs(f) && <small> (ATS has {f.ours})</small>}</dd></div>
           ))}</dl>}
           {a.system === 'Google' && a.state === 'found' && (a.recent?.length
-            ? <><p className="recent-head"><b>Recent users</b> <small>newest first</small></p><ol className="recent">{a.recent.map((u, i) => <li key={i}>{u}</li>)}</ol></>
+            ? <p className="opens"><button onClick={() => setUsers(a.recent!)}>Recent users ({a.recent.length})</button><small>Last: {a.recent[0]}</small></p>
             : <p><small>Google has no recent sign-ins for it.</small></p>)}
         </div>
       ))}
+      {users && (
+        <Window title={`Recent users of ${name}`} onClose={() => setUsers(null)}>
+          <p><small>Who signed in to it lately, newest first, as Google has it. Read-only, and not kept in ATS.</small></p>
+          <ol className="recent">{users.map((u, i) => <li key={i}>{u}</li>)}</ol>
+        </Window>
+      )}
     </>
   );
 }
@@ -140,7 +181,7 @@ export function PersonPanel({ id, stamp, locked, send, onOpen, onClose }: Props)
       <ol>
         {p.had.map((h, i) => (
           <li key={i}><span><button className="link tag" onClick={() => onOpen(h.key)}>{h.asset || h.serial}</button>{h.loan && ' (loaner)'}{!h.to && <em> has it now</em>}</span>
-            {(h.reason || h.note) && <q>{[h.reason, h.note].filter(Boolean).join('. ')}</q>}<small>{localTime(h.from)}{h.fromBy && `, ${h.fromBy}`}{h.to && ` to ${localTime(h.to)}${h.toBy && `, ${h.toBy}`}`}</small></li>
+            <small>{h.to ? `${localTime(h.from)} to ${localTime(h.to)}` : `since ${localTime(h.from)}`}</small>{h.to && h.why && <q>Returned: {h.why}</q>}</li>
         ))}
         {p.had.length === 0 && <li>No device so far.</li>}
       </ol>

@@ -61,7 +61,8 @@ public sealed record PersonRow(long Id, string Key, string Name, bool Staff, boo
 }
 
 /// <summary>One time somebody had a device.</summary>
-public sealed record HadDevice(long DeviceId, string Asset, string Serial, bool Loan, string From, string FromBy, string To, string ToBy, string Note, string Reason);
+/// <param name="EndNote">What was noted when it came back (Note has the hand-out's note too).</param>
+public sealed record HadDevice(long DeviceId, string Asset, string Serial, bool Loan, string From, string FromBy, string To, string ToBy, string Note, string Reason, string EndNote = "");
 
 public sealed record MaintenanceEntry(long Id, string At, string Type, string Operator, string Note, string Ticket);
 

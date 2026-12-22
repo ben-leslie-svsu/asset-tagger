@@ -277,7 +277,7 @@ sealed class View(Station st, Desk desk, bool demo)
         return new
         {
             row = Row(p), active = p.Active, actions = Actions(desk.PersonActions(p)),
-            had = st.Had(id).Select(h => new { key = "d" + h.DeviceId, asset = h.Asset, serial = h.Serial, loan = h.Loan, from = h.From, fromBy = h.FromBy, to = h.To, toBy = h.ToBy, note = h.Note, reason = h.Reason }),
+            had = st.Had(id).Select(h => new { key = "d" + h.DeviceId, asset = h.Asset, serial = h.Serial, loan = h.Loan, from = h.From, fromBy = h.FromBy, to = h.To, toBy = h.ToBy, note = h.Note, reason = h.Reason, why = string.Join(". ", new[] { h.Reason, h.EndNote }.Where(x => x != "")) }),
             repairs = st.RepairsOf(id).Select(Row),
         };
     }
