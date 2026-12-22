@@ -287,6 +287,33 @@ Small changes to the new version's screens, gathered here and built together lat
       - To settle when building: Manage, Devices (no scanning there, so keep its Find
         box); whether a half-typed filter is kept when a scan comes in.
 
+## New version: where the front office Sheets live (decided 2026-12-22)
+
+- **One shared drive for everything: "ATS-Next".** The user doesn't want a drive per school.
+  There is a folder per school (`FES`, `AMHS`, then one for each building that joins), and
+  each school's Sheet goes in its folder.
+- **Members:** IT are Managers. Each front office account (or a Google Group per office) is
+  a **Contributor**: they can add and edit files, but not delete or move them.
+- **Why the offices are drive members:** the drive's "only drive members can open files"
+  setting is on, and the user can't change it (it's a Workspace setting). So a Sheet can't
+  be shared with an office on its own.
+- **What keeps the schools apart:**
+  - Each Sheet is encrypted with its own school's passphrase (SheetCipher), so an office
+    that opens another school's Sheet sees only scrambled cells.
+  - A Sheet edited by mistake is repaired: ATS notices and sends again what was lost.
+  - The offices will see the other schools' folder and Sheet names, so name them by
+    school only.
+- **Optional:** if a folder's Share dialog offers **Limit access** (Google's limited-access
+  folders), lock each school's folder to IT and that school's office. Not checked yet
+  whether the domain has it.
+- **Trial:** FES and AMHS folders first. Each school gets a new, empty Sheet (ATS-Next
+  refuses the current ATS's Sheet).
+- [ ] **Later idea, not started: "Add a school" on IT's station.** It makes the school's
+      folder and empty Sheet in the ATS-Next drive and asks for the passphrase. It goes
+      with the automatic new-building setup planned after the trial. The Drive connector
+      Claude uses can't add files to this drive, so this would be ATS-Next's own sign-in
+      doing it.
+
 ## New version: admin log (idea, 2026-12-22)
 
 The device and person windows now show only what a tech needs. If the full detail is
