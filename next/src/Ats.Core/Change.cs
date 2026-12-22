@@ -113,9 +113,18 @@ sealed class Change : IDisposable
             _cn.Run("INSERT INTO event(id, at, station, operator, action, device_id, person_id, note, data, undoes) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
                 i == _main ? Id : Guid.NewGuid().ToString(), At, _station ?? _st.Name, By, e.Action, e.Device, e.Person, e.Note, JsonSerializer.Serialize(data), e.Undoes);
         }
+        // Google is told about a hand-out or check-in here, after the save (GoogleSend.cs). An office doesn't tell it.
+        if (!_st.Office)
+            foreach (var d in _entries.Where(e => e.Device != null && e.Action is "handout.issued" or "handout.returned" or "undo").Select(e => e.Device!.Value).Concat(CheckoutDevices()).Distinct())
+                _cn.Run("INSERT INTO google_send(device_id, asked_at) VALUES(?1, ?2) ON CONFLICT(device_id) WHERE state = 'waiting' DO UPDATE SET asked_at = excluded.asked_at, asks = asks + 1, tried_at = NULL", d, At);
         if (_station == null && KeepSteps && _st.Office) _st.ShareAction(Id, At, _entries[_main].Undoes, _main, [.. _entries.Select(e => (e.Action, e.Device, e.Person, e.Note, e.Data))], _steps);
         _tx.Commit();
     }
+
+    /// <summary>The devices whose hand-out this changed, undone ones too.</summary>
+    IEnumerable<long> CheckoutDevices() => _steps.Where(s => s.Table == "checkout").Select(s =>
+        s.Col == "" ? s.Now : s.Col == "*" ? s.Was : JsonSerializer.SerializeToElement(_cn.Scalar("SELECT device_id FROM checkout WHERE id = ?1", s.Id))).Select(j =>
+        j.ValueKind == JsonValueKind.Object && j.TryGetProperty("device_id", out var d) ? d : j).Where(d => d.ValueKind == JsonValueKind.Number).Select(d => d.GetInt64());
 
     /// <summary>Not committed: nothing happened.</summary>
     public void Dispose() => _tx.Dispose();

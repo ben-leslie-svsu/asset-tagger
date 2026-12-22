@@ -180,6 +180,22 @@ ATS prints the asset label on the station's Brother printer, with Brother's b-PA
 - b-PAC works only in a 32-bit program, so printing goes through `ats-print.exe`, which has to be beside `ats.exe`. It sends exactly what ATS gives it, and checks that each object on the template took its text before it prints.
 - Made-up records (`--demo`) never reach a printer.
 
+### Updates to Google (locked)
+
+Each hand-out and check-in of a Chromebook is meant for Google, as the current ATS does it: a hand-out sets the
+asset ID and the user (the student ID, nothing else); a check-in clears the user and fills in an asset ID Google
+doesn't have. Only what differs is sent, from what ATS has now, so an undo is sent as things stand. Google's own
+data is never copied into ATS. **Records, Updates to Google** lists each one.
+
+- **Sending is locked in this version.** ATS looks the Chromebook up (a read, through the read-only lock) and records
+  what it would have sent, as "Would send (locked)". Nothing is changed in Google; the current ATS still does that.
+- **The write lock is a second one** (`GoogleWriteGate` in `GoogleSend.cs`). Even unlocked, it lets out one kind of
+  request only: a PATCH of one Chromebook's `annotatedAssetId` and `annotatedUser`, to Google's Admin API, with
+  nothing else in it. Unlocking it is a one-line change in `Program.cs` for go-live, not a setting, and needs the
+  station's Google sign-in to allow changes to Chrome devices.
+- An iPad, Mac or Windows device is not for Google. A Chromebook Google doesn't know yet (not enrolled) is tried again every 5 minutes.
+- Made-up records (`--demo`) are never linked, so their list only shows what is waiting.
+
 ### Share with a front office
 
 A Google Sheet for each school carries what's new between IT and that front office. Both keep

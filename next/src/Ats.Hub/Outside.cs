@@ -150,12 +150,15 @@ public sealed class Outside
     readonly StationSignIns.GoogleKey? _google;
     readonly StationSignIns.JamfKey? _jamf;
     readonly StationSignIns.SolarWindsKey? _sw;
-    readonly HttpClient _http;
+    readonly HttpClient _http, _write;
     public ReadOnlyGate Gate { get; }
+    /// <summary>The separate lock for the one change to Google there is (GoogleSend.cs).</summary>
+    public GoogleWriteGate Writes { get; }
+    public bool GoogleLinked => _google != null;
     (string Token, DateTimeOffset Until)? _googleAccess, _jamfAccess;
     readonly SemaphoreSlim _one = new(1, 1);
 
-    internal Outside(StationSignIns keys, HttpMessageHandler? inner = null)
+    internal Outside(StationSignIns keys, HttpMessageHandler? inner = null, bool sendToGoogle = false)
     {
         _keys = keys;
         if (keys.Found) (_google, _jamf, _sw) = (keys.Google(), keys.Jamf(), keys.SolarWinds());
@@ -165,6 +168,8 @@ public sealed class Outside
         if (_sw != null) hosts.Add(_sw.Api.Host);
         Gate = new ReadOnlyGate(hosts, signIns, inner);
         _http = new HttpClient(Gate) { Timeout = TimeSpan.FromSeconds(20) };
+        Writes = new GoogleWriteGate(sendToGoogle && _google != null, inner);
+        _write = new HttpClient(Writes) { Timeout = TimeSpan.FromSeconds(20) };
     }
 
     /// <summary>Which are linked, for the screen.</summary>
@@ -248,6 +253,51 @@ public sealed class Outside
             F("Asset ID", S(g, "annotatedAssetId"), d.Asset), F("User", S(g, "annotatedUser"), d.Holder), F("Location", S(g, "annotatedLocation"), d.School),
             F("OU", S(g, "orgUnitPath")), F("Status", S(g, "status")), F("Model", S(g, "model")), F("Last sync", S(g, "lastSync")),
         ], Recent(g));
+    }
+
+    public sealed record Chromebook(string Id, string Asset, string User);
+    const string ChromeOs = "https://admin.googleapis.com/admin/directory/v1/customer/my_customer/devices/chromeos";
+    Task<string> GoogleToken() { var k = _google!; return Token(k.TokenUri, new() { ["client_id"] = k.ClientId, ["client_secret"] = k.ClientSecret, ["refresh_token"] = k.RefreshToken, ["grant_type"] = "refresh_token" }, () => _googleAccess, t => _googleAccess = t); }
+    static Chromebook Book(JsonElement g) => new(S(g, "deviceId"), S(g, "annotatedAssetId"), S(g, "annotatedUser"));
+
+    /// <summary>The Chromebooks Google has with this serial, read through the read-only lock.</summary>
+    public async Task<List<Chromebook>> FindChromebooks(string serial)
+    {
+        await _one.WaitAsync();
+        try
+        {
+            var token = await GoogleToken();
+            using var doc = await Get($"{ChromeOs}?projection=BASIC&maxResults=5&query={Uri.EscapeDataString("id:" + serial)}", q => q.Headers.Authorization = new("Bearer", token));
+            return doc != null && doc.RootElement.TryGetProperty("chromeosdevices", out var a)
+                ? [.. a.EnumerateArray().Where(x => S(x, "serialNumber").Equals(serial, StringComparison.OrdinalIgnoreCase) && S(x, "deviceId") != "").Select(Book)] : [];
+        }
+        finally { _one.Release(); }
+    }
+
+    /// <summary>One Chromebook by its Google ID, to check a change: Google's search can lag behind it.</summary>
+    public async Task<Chromebook?> ReadChromebook(string id)
+    {
+        await _one.WaitAsync();
+        try { var token = await GoogleToken(); using var doc = await Get($"{ChromeOs}/{Uri.EscapeDataString(id)}?projection=BASIC", q => q.Headers.Authorization = new("Bearer", token)); return doc == null ? null : Book(doc.RootElement); }
+        finally { _one.Release(); }
+    }
+
+    /// <summary>Sets a Chromebook's asset ID and user, through the write lock. Locked, it throws GoogleLockedException and nothing leaves.</summary>
+    public async Task PatchChromebook(string id, Dictionary<string, string> fields)
+    {
+        await _one.WaitAsync();
+        try
+        {
+            // Locked, not even a token is asked for.
+            if (!Writes.Unlocked) throw new GoogleLockedException("Sending to Google is locked in this version: nothing was sent.");
+            var token = await GoogleToken();
+            using var q = new HttpRequestMessage(HttpMethod.Patch, $"{ChromeOs}/{Uri.EscapeDataString(id)}?projection=BASIC") { Content = new StringContent(JsonSerializer.Serialize(fields), System.Text.Encoding.UTF8, "application/json") };
+            q.Headers.Authorization = new("Bearer", token);
+            using var r = await _write.SendAsync(q);
+            if (r.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) throw new OutsideException($"Google refused the change ({(int)r.StatusCode}): the station's sign-in may only allow look-ups. Sign in again at the station and allow changes to Chrome devices.");
+            if (!r.IsSuccessStatusCode) throw new OutsideException($"Google answered {(int)r.StatusCode} {r.ReasonPhrase}.");
+        }
+        finally { _one.Release(); }
     }
 
     /// <summary>Google keeps the last few sign-ins, newest first. One without an email is from outside the school.</summary>

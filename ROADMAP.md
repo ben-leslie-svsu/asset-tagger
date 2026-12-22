@@ -108,7 +108,8 @@ rethink; almost nothing has been spent.
 
 *Current ATS: normal use, and still the only one sending changes.*
 
-- [ ] Look-ups first, then the changes, listed but not sent.
+- [ ] Look-ups first, then the changes, listed but not sent. Done for Google hand-outs and check-ins
+      (asset ID and user, 2026-12-22); SolarWinds next, then Jamf, OUs and email.
 - [ ] Compare the "would send" list with what ATS really sent for the same work.
 - [ ] Send a few real changes from the new version to one or two spare test
       devices that ATS isn't using.

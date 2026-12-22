@@ -40,7 +40,10 @@ public static class Web
         var keys = new SheetKeys(station.Folder); var sharing = new Sharing(station, desk, gate, new(keys, google), keys);
         (view.Sharing, view.SheetsAccount) = (sharing, keys.Account);
         desk.SheetsAllowed = () => keys.Permission != ""; desk.SheetId = GoogleSheets.IdFrom;
-        object Send(Action<Desk> act) { view.Do(act); sharing.Look(); view.SheetsAccount = keys.Account; return view.After(_ => { }); }
+        // Hand-outs and check-ins for Google (locked: recorded, not sent). Never with made-up records: they aren't linked.
+        var toGoogle = outside == null ? null : new GoogleSender(station, gate, outside);
+        if (toGoogle != null) app.Lifetime.ApplicationStarted.Register(() => _ = toGoogle.Run(app.Lifetime.ApplicationStopping));
+        object Send(Action<Desk> act) { view.Do(act); sharing.Look(); toGoogle?.Poke(); view.SheetsAccount = keys.Account; return view.After(_ => { }); }
 
         app.Use(async (ctx, next) =>
         {
@@ -130,6 +133,14 @@ public static class Web
                 catch (RefusedException) { return null; }
             }
         }
+        app.MapGet("/api/google-sends", () =>
+        {
+            lock (gate) return Results.Json(new
+            {
+                linked = outside?.GoogleLinked == true, unlocked = outside?.Writes.Unlocked == true,
+                rows = station.GoogleSends().Select(g => new { id = g.Id, at = g.AskedAt, asset = g.Asset, serial = g.Serial, state = g.State, kind = g.Kind, plan = g.Plan, note = g.Note, tries = g.Tries }),
+            });
+        });
         app.MapGet("/api/outside", () => Results.Json(outside?.Status ?? new { linked = false }));
         app.MapGet("/api/outside/{id:long}", async (long id) =>
             outside == null ? Results.Json(new { answers = Array.Empty<object>(), stopped = 0 })
