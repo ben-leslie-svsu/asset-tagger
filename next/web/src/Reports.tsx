@@ -5,7 +5,7 @@ import { Table, type Column } from './Table';
 
 const day = (back = 0) => { const d = new Date(); d.setDate(d.getDate() - back); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const spans: { text: string; from: number; to: number }[] = [{ text: 'Today', from: 0, to: 0 }, { text: 'Yesterday', from: 1, to: 1 }, { text: 'Last 7 days', from: 6, to: 0 }, { text: 'Last 30 days', from: 29, to: 0 }];
-const widths: Record<string, string> = { time: '168px', number: '96px', mono: '132px' };
+const widths: Record<string, string> = { time: '184px', number: '104px', mono: '124px' };
 
 interface Line { key: string; about: string; cells: string[] }
 
@@ -25,7 +25,7 @@ export function Reports({ all, grades, stamp, open, onOpen, focusScan }: ListPro
   const table = got && got.key === key ? got.table : null;
   const rows = useMemo<Line[]>(() => (table?.rows ?? []).map((cells, i) => ({ key: `${i}`, about: table!.keys[i], cells })), [table]);
   const columns = useMemo<Column<Line>[]>(() => (table?.columns ?? []).map((c, i) => ({
-    id: `r${i}`, text: c.text, width: widths[c.kind], mono: c.kind === 'mono', value: (r) => (c.kind === 'number' && r.cells[i] && !Number.isNaN(Number(r.cells[i])) ? Number(r.cells[i]) : r.cells[i]),
+    id: `r${i}`, text: c.text, width: widths[c.kind], mono: c.kind === 'mono', empty: table!.rows.length > 0 && table!.rows.every((r) => !r[i]), value: (r) => (c.kind === 'number' && r.cells[i] && !Number.isNaN(Number(r.cells[i])) ? Number(r.cells[i]) : r.cells[i]),
     ...(c.kind === 'time' ? { plain: (r: Line) => r.cells[i] && localTime(r.cells[i]), cell: (r: Line) => r.cells[i] && localTime(r.cells[i]) } : {}),
   })), [table]);
   const groups = [...new Set(all.map((r) => r.group))];

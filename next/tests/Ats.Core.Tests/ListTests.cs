@@ -58,8 +58,8 @@ public sealed class ListTests : IDisposable
     [Fact]
     public void Staff_stay_unless_the_list_is_replaced()
     {
-        var f = Csv("Email,Name,School,Role", "Ann.Teal@Example.org,Ann Teal,South School,Teacher", "not an email,Bo,,", "<ann.teal@example.org>,Ann Again,,");
-        var plan = Plan("staff", f); Assert.Equal(1, plan.Count); Assert.Equal(2, plan.Notes.Count); plan.Apply();
+        var f = Csv("Email,Name,School,Role", "Ann.Teal@Example.org,Ann Teal,South School,Teacher", "not an email,Bo,,", "<ann.teal@example.org>,Ann Again,,", "1000001@example.org,Ada Lark,,");
+        var plan = Plan("staff", f); Assert.Equal(1, plan.Count); Assert.Equal(3, plan.Notes.Count); Assert.Contains(plan.Notes, n => n.Contains("a student's account")); plan.Apply(); Assert.Null(_r.Station.FindPerson("1000001@example.org") is { Staff: true } wrong ? wrong : null);
         Assert.Contains("South School", _r.Station.FindPerson("ann.teal@example.org")!.Info); Assert.NotNull(_r.Station.FindPerson("pat@example.org"));
         plan = Plan("staff", f, true); Assert.Contains(plan.Notes, n => n.Contains("Pat Quill")); plan.Apply(); Assert.NotNull(_r.Station.FindPerson("pat@example.org"));   // has 31012
         _r.Mode(ScanMode.CheckIn).Scan("31012", "pat@example.org"); Plan("staff", f, true).Apply(); Assert.Null(_r.Station.FindPerson("pat@example.org")); Assert.Equal(8, _r.Station.PeopleRows().Count(p => !p.Staff));

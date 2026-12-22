@@ -37,6 +37,7 @@ public sealed class ReportTests : IDisposable
         // Yesterday isn't today, and undone is as if it never was.
         _r.Clock.Pass(86400); Assert.Empty(Get("activity").Rows);
         _r.Mode(ScanMode.CheckIn).Scan("31003", "1000006"); Assert.Single(Get("activity").Rows); _r.Desk.UndoLast(); Assert.Empty(Get("activity").Rows);
+        _r.Do("31002", "service"); if (_r.Desk.Ask != null) _r.Answer("yes"); Assert.Single(Get("activity").Rows); _r.Desk.UndoLast(); Assert.Empty(Get("activity").Rows);
     }
 
     [Fact]

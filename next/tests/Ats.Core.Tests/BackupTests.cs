@@ -26,6 +26,25 @@ public sealed class BackupTests : IDisposable
     }
 
     [Fact]
+    public void There_is_always_a_way_back()
+    {
+        var name = _r.Station.Backup(); _r.Clock.Pass(60); _r.Station.Restore(name); Assert.Equal(2, _r.Station.Backups().Count);
+    }
+
+    /// <summary>It opens, and most of it reads: only a full look finds the damage.</summary>
+    [Fact]
+    public void Damage_inside_is_found()
+    {
+        var path = Path.Combine(Folder, _r.Station.Backup()); var bytes = File.ReadAllBytes(path); var size = bytes[16] << 8 | bytes[17]; var damaged = 0;
+        for (var page = 2; page < bytes.Length / size; page++)
+        {
+            var bad = (byte[])bytes.Clone(); Array.Fill(bad, (byte)0xA5, page * size, size); File.WriteAllBytes(path, bad); damaged++;
+            Assert.Throws<RefusedException>(() => _r.Station.Restore(Path.GetFileName(path)));
+        }
+        Assert.True(damaged > 20);
+    }
+
+    [Fact]
     public void A_bad_one_changes_nothing()
     {
         var name = _r.Station.Backup(); var was = _r.Everything(); var bytes = File.ReadAllBytes(Path.Combine(Folder, name));

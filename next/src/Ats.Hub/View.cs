@@ -28,7 +28,7 @@ sealed class View(Station st, Desk desk, bool demo)
     public object After(Action<Desk> act)
     {
         try { act(desk); }
-        catch (Exception e) when (e is SqliteException or IOException or RefusedException) { desk.Failed(e.Message); }
+        catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException or RefusedException) { desk.Failed(e.Message); }
         var rows = new List<object>(); var gone = new List<string>();
         foreach (var id in st.Touched)
             if (st.GetDevice(id) is { Asset: not "" } d) rows.Add(Row(d)); else gone.Add("d" + id);

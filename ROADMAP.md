@@ -84,8 +84,9 @@ rethink; almost nothing has been spent.
 - [x] Hand-out, check-in, swap, undo, tagging, conditions, lending a loaner and
       the duplicate guard, with tests. What's on purpose not the same as today is
       in `next/README.md`.
-- [ ] Repairs, reassigning, devices on an old list, loan due dates and the record
-      check.
+- [x] Repairs, lost and stolen, reassigning, devices on an old list, loan due
+      dates.
+- [ ] The record check.
 - [ ] You answer questions where today's behaviour is unclear or unwanted.
 
 **Move on when** the tests pass, with the ones we chose to drop written down.
@@ -119,8 +120,9 @@ rethink; almost nothing has been spent.
 *Current ATS: fixes only from here.*
 
 - [ ] Go through every menu item: keep, change or drop.
-- [ ] Carts, audits, collection day, recycling, reports, imports, batch actions,
-      buildings.
+- [x] Carts, reports, imports of students, staff and asset IDs, and backups.
+- [ ] Audits, collection day, recycling, old-list imports, batch actions,
+      buildings, settings.
 - [ ] Front office mode with its own database, syncing through the test Sheet.
 - [ ] **Rehearsal 3:** the front office lends, takes back and takes in a repair,
       including with the internet unplugged.

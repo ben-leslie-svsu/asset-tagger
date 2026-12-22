@@ -126,11 +126,12 @@ public static class Web
                 if (stopped) return;
                 stopped = last;
                 try { station.Backup(); view.BackupProblem = ""; }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException) { view.BackupProblem = e.Message; }
+                // Whatever it is: a copy that fails is shown on the screen, and never stops the work.
+                catch (Exception e) { view.BackupProblem = e.Message; }
             }
         }
         var timer = new Timer(_ => Copy(false), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-        app.Lifetime.ApplicationStarted.Register(() => timer.Change(TimeSpan.Zero, every));
+        app.Lifetime.ApplicationStarted.Register(() => { Copy(false); timer.Change(every, every); });
         app.Lifetime.ApplicationStopping.Register(() => { timer.Dispose(); Copy(true); });
 
         var asm = Assembly.GetExecutingAssembly();

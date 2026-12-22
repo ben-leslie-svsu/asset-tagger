@@ -11,6 +11,8 @@ export interface Column<T> {
   mono?: boolean;
   /** What a file or a printout says, when it isn't the value. */
   plain?: (row: T) => string;
+  /** Nothing in any row: only a file has it. */
+  empty?: boolean;
 }
 
 /** Empty ones go last; IDs with numbers in them go in number order. */
@@ -18,7 +20,7 @@ const compare = (a: string | number, b: string | number) =>
   typeof a === 'number' && typeof b === 'number' ? a - b : (a === '') !== (b === '') ? (a === '' ? 1 : -1) : String(a).localeCompare(String(b), 'en', { numeric: true, sensitivity: 'base' });
 
 /** A long list, of which only the rows in sight are drawn. Rows come in their own order; a heading sorts them. */
-export function Table<T extends { key: string }>({ rows, columns, tint, select, stamp, open, onOpen, focusScan, none, title, about }: {
+export function Table<T extends { key: string }>({ rows, columns: given, tint, select, stamp, open, onOpen, focusScan, none, title, about }: {
   title: string; about?: string; rows: T[]; columns: Column<T>[]; tint: (row: T) => string; select: string; stamp: number; open: string | null; onOpen: (row: T) => void; focusScan: () => void; none: ReactNode;
 }) {
   const [sort, setSort] = useState<{ by: string; down: boolean } | null>(null);
@@ -26,7 +28,7 @@ export function Table<T extends { key: string }>({ rows, columns, tint, select, 
   const [tall, setTall] = useState(400);
   const frame = useRef<HTMLDivElement>(null);
 
-  const by = sort && columns.find((c) => c.id === sort.by);
+  const by = sort && given.find((c) => c.id === sort.by);
   const shown = useMemo(() => {
     if (!by) return rows;
     const list = rows.map((r, i) => ({ r, i, v: by.value(r) })).sort((a, b) => compare(a.v, b.v) || a.i - b.i).map((x) => x.r);
@@ -50,8 +52,8 @@ export function Table<T extends { key: string }>({ rows, columns, tint, select, 
     if (y < el.scrollTop || y > el.scrollTop + room) el.scrollTop = Math.max(0, y - room / 2);
   }, [stamp, select]);
 
-  const show = usePaper();
-  const grid = (): Grid => ({ title, about, columns: columns.map((c) => c.text), rows: shown.map((r) => columns.map((c) => c.plain?.(r) ?? String(c.value(r)))) });
+  const show = usePaper(), columns = given.filter((c) => !c.empty);
+  const grid = (from: Column<T>[]): Grid => ({ title, about, columns: from.map((c) => c.text), rows: shown.map((r) => from.map((c) => c.plain?.(r) ?? String(c.value(r)))) });
   const from = Math.max(0, Math.floor(top / height) - 8), to = Math.min(shown.length, Math.ceil((top + tall) / height) + 8);
   return (
     <>
@@ -74,7 +76,7 @@ export function Table<T extends { key: string }>({ rows, columns, tint, select, 
       </table>
       {shown.length === 0 && <div className="none">{none}</div>}
     </div>
-    <div className="foot"><span>{shown.length.toLocaleString('en')} listed</span><button disabled={!shown.length} onClick={() => { saveCsv(grid()); focusScan(); }}>Save as CSV</button><button disabled={!shown.length} onClick={() => show(<GridSheet grid={grid()} />)}>Print</button></div>
+    <div className="foot"><span>{shown.length.toLocaleString('en')} listed</span><button disabled={!shown.length} onClick={() => { saveCsv(grid(given)); focusScan(); }}>Save as CSV</button><button disabled={!shown.length} onClick={() => show(<GridSheet grid={grid(columns)} />)}>Print</button></div>
     </>
   );
 }

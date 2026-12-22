@@ -13,7 +13,7 @@ public sealed class HubTests : IAsyncLifetime
     Uri _at = null!;
 
     public async Task InitializeAsync() { _app = Web.Build(_r.Station, 0); await _app.StartAsync(); _at = new(_app.Urls.First()); }
-    public async Task DisposeAsync() { await _app.DisposeAsync(); _r.Dispose(); }
+    public async Task DisposeAsync() { await _app.StopAsync(); await _app.DisposeAsync(); _r.Dispose(); }
 
     async Task<HttpResponseMessage> Send(HttpMethod method, string path, object? body = null, params (string, string)[] headers)
     {
@@ -39,6 +39,36 @@ public sealed class HubTests : IAsyncLifetime
         Assert.Equal("a31015", Assert.Single(r.GetProperty("gone").EnumerateArray()).GetString());
         r = await (await Send(HttpMethod.Post, "api/undo", null, me)).Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("a31015", Assert.Single(r.GetProperty("rows").EnumerateArray()).GetProperty("key").GetString()); Assert.Single(r.GetProperty("gone").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task A_list_is_only_brought_in_as_it_was_shown()
+    {
+        var me = (Web.SessionHeader, (await Open()).GetProperty("session").GetString()!);
+        async Task<JsonElement> Post(string path, object body) => await (await Send(HttpMethod.Post, path, body, me)).Content.ReadFromJsonAsync<JsonElement>();
+        var ask = new { kind = "sequence", values = new Dictionary<string, string> { ["prefix"] = "Z", ["start"] = "1", ["digits"] = "3", ["count"] = "2" }, replace = false };
+        var text = (await Post("api/list/plan", ask)).GetProperty("text").GetString()!; var ids = _r.Station.FreeIds().Count;
+        _r.Mode(ScanMode.Tag).Scan("5CND2001A");                                                       // one fewer left than it said
+        var r = await Post("api/list/apply", new { ask.kind, ask.values, ask.replace, shown = text }); Assert.Equal("LOOK AGAIN", r.GetProperty("state").GetProperty("banner").GetProperty("main").GetString()); Assert.Equal(ids - 1, _r.Station.FreeIds().Count);
+        text = (await Post("api/list/plan", ask)).GetProperty("text").GetString()!; r = await Post("api/list/apply", new { ask.kind, ask.values, ask.replace, shown = text });
+        Assert.True(r.GetProperty("reload").GetBoolean()); Assert.Equal(ids + 1, _r.Station.FreeIds().Count);
+        Assert.Contains("Choose the file", (await Post("api/list/plan", new { kind = "students", ask.values, ask.replace })).GetProperty("error").GetString());
+    }
+
+    [Fact]
+    public async Task Stopping_makes_a_copy()
+    {
+        Assert.Single(_r.Station.Backups()); _r.Scan("1000006", "31003"); _r.Clock.Pass(60); await _app.StopAsync(); Assert.Equal(2, _r.Station.Backups().Count);
+    }
+
+    [Fact]
+    public async Task A_backup_that_fails_is_shown_and_stops_nothing()
+    {
+        var folder = Path.Combine(Path.GetDirectoryName(_r.Db)!, "backups"); Directory.Delete(folder, true); File.WriteAllText(folder, "in the way");
+        var me = (Web.SessionHeader, (await Open()).GetProperty("session").GetString()!); await Send(HttpMethod.Post, "api/scan", new { text = "1000006", typed = false }, me);
+        var r = await (await Send(HttpMethod.Post, "api/backup", null, me)).Content.ReadFromJsonAsync<JsonElement>(); Assert.Equal("NOT BACKED UP", r.GetProperty("state").GetProperty("banner").GetProperty("main").GetString());
+        r = await (await Send(HttpMethod.Post, "api/scan", new { text = "31003", typed = false }, me)).Content.ReadFromJsonAsync<JsonElement>(); Assert.Equal("1000006", _r.Holder("31003"));
+        await _app.StopAsync();
     }
 
     [Fact]

@@ -115,7 +115,8 @@ public sealed class Desk
     public void BackUpNow()
     {
         if (Busy) return;
-        Try("NOT BACKED UP", () => { _st.Backup(true); Say("BACKED UP", "A copy of all the records is in the backups folder, beside the database.", "ok"); });
+        try { _st.Backup(true); Say("BACKED UP", "A copy of all the records is in the backups folder, beside the database.", "ok"); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException) { Say("NOT BACKED UP", $"{e.Message} The records themselves are fine.", "error"); }
     }
 
     public void AskRestore(string name)
