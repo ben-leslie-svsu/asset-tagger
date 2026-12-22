@@ -1,5 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
+/** Keys as fast as only a scanner types, this many or more, are a scan. */
+export const scanLength = 6;
+
 /**
  * Tells a scanner from a person by the gaps between the keys, as ATS does (Test-TypedEntry): slow keys, or a
  * Backspace on the way, mean it was typed.
@@ -54,4 +57,42 @@ export function useCutScans(gapMs: number, question: number): number {
     return () => window.removeEventListener('keydown', down, true);
   }, []);
   return cuts;
+}
+
+/**
+ * A scan that lands in another box that takes typing, such as Batch / PO, a Find box or a list to pick from: its Enter
+ * would save the barcode there, and the scan would be lost. It is taken out of that box, the box is put back as it was,
+ * and it goes on as a scan. Questions and forms (.dialog) tell scans from typing themselves, and other places (buttons,
+ * the page) already send the keys to the scan box.
+ */
+export function useScansElsewhere(gapMs: number, on: boolean, scan: (text: string) => void) {
+  const latest = useRef({ gapMs, on, scan }); latest.current = { gapMs, on, scan };
+  useEffect(() => {
+    let keys: { key: string; at: number }[] = [], box: EventTarget | null = null, before = '';
+    const down = (e: KeyboardEvent) => {
+      const t = e.target, { gapMs, on, scan } = latest.current;
+      const writing = (t instanceof HTMLInputElement && t.type !== 'checkbox') || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement;
+      if (!writing || t.id === 'scan' || t.closest('.dialog')) { keys = []; box = null; return; }
+      const fast = keys.length > 0 && e.timeStamp - keys[keys.length - 1].at <= gapMs;
+      if (t !== box || (!fast && e.key !== 'Enter')) { keys = []; box = t; before = t.value; }
+      if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) { keys.push({ key: e.key, at: e.timeStamp }); return; }
+      if (e.key === 'Shift') return;
+      const text = keys.map((k) => k.key).join(''), scanned = e.key === 'Enter' && fast && keys.length >= scanLength;
+      keys = [];
+      if (!scanned || !on || gapMs <= 0) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (t.value !== before) put(t, before);
+      // After the box has its own value back, so leaving it saves nothing.
+      setTimeout(() => scan(text), 0);
+    };
+    window.addEventListener('keydown', down, true);
+    return () => window.removeEventListener('keydown', down, true);
+  }, []);
+}
+
+/** Changes a box as if somebody had, so the screen hears of it. */
+function put(box: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, value: string) {
+  const proto = box instanceof HTMLSelectElement ? HTMLSelectElement.prototype : box instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+  Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(box, value);
+  box.dispatchEvent(new Event(box instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
 }

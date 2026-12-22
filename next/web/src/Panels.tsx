@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Ticket } from './Ticket';
-import { detail, localTime, person, type Action, type Detail, type PersonDetail, type Repair, type Row } from './api';
+import { detail, localTime, person, problem, type Action, type Detail, type PersonDetail, type Repair, type Row } from './api';
 import type { Send } from './App';
 import { dot } from './DeviceList';
 
@@ -10,7 +10,7 @@ function useDetail<T>(id: string, stamp: number, read: (id: string) => Promise<T
   const [now, setNow] = useState<{ id: string; is: T } | null>(null);
   useEffect(() => {
     let current = true;
-    read(id.slice(1)).then((is) => { if (current) setNow({ id, is }); }).catch(() => {});
+    read(id.slice(1)).then((is) => { if (current) setNow({ id, is }); }).catch(problem);
     return () => { current = false; };
   }, [id, stamp]);
   return now?.id === id ? now.is : null;

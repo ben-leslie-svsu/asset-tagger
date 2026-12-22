@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { backups, planList, readList, type ListFile, type ListPlan } from './api';
+import { backups, planList, problem, readList, type ListFile, type ListPlan } from './api';
 import type { Send } from './App';
 import { useLatest } from './Lists';
 
@@ -54,7 +54,7 @@ function Import({ kind, types, send, done }: { kind: string; types: string[]; se
     setPlan(null);
     if (!ready) return;
     let current = true;
-    const t = setTimeout(() => { planList({ kind, values, replace }).then((p) => { if (current) setPlan(p); }).catch(() => {}); }, 150);
+    const t = setTimeout(() => { planList({ kind, values, replace }).then((p) => { if (current) setPlan(p); }).catch(problem); }, 150);
     return () => { current = false; clearTimeout(t); };
   }, [values, replace, file]);
 

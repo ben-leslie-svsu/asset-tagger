@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { cart, cartLabels, carts, localTime, type CartRow, type State } from './api';
+import { cart, cartLabels, carts, localTime, problem, type CartRow, type State } from './api';
 import type { Send } from './App';
 import { dot } from './DeviceList';
 import { useLatest, type ListProps } from './Lists';
@@ -42,7 +42,7 @@ function CartView({ id, state, send, stamp, select, open, onOpen, focusScan }: L
     <div className="labels">
       <div className="cart"><b>{l.name}</b><small>{l.building}</small><Bars svg={l.barcode} text={l.code} /><span className="tag">{l.code}</span></div>
       <div className="slots">{Array.from({ length: l.slots }, (_, i) => <div key={i}><b>{i + 1}</b><small>{l.name}</small></div>)}</div>
-    </div>)).catch(() => {}); };
+    </div>)).catch(problem); };
   const tile = (d: (typeof it.devices)[number], n: string) => (
     <button key={d.key} className={['slot', d.key === select ? 'selected' : '', d.key === open ? 'open' : '', at.counting ? (d.seen ? 'seen' : 'unseen') : ''].join(' ')} onClick={() => onOpen(d.key)}>
       <small>{n}</small><b className="tag">{d.asset}</b><span>{at.counting ? (d.seen ? 'Here' : 'Not scanned yet') : <><i className={dot(d.status)} />{d.who || d.status}</>}</span>

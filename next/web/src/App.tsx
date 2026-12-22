@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { act, all as readAll, open, ping, signIn, Unreachable, type Everything, type Mode, type Reply, type Row, type State } from './api';
+import { act, all as readAll, Failed, open, ping, signIn, Unreachable, type Everything, type Mode, type Reply, type Row, type State } from './api';
 import { Ask } from './Ask';
 import { Banner } from './Banner';
 import { BatchList } from './Batch';
@@ -17,7 +17,7 @@ import { Choice, ScanBar } from './ScanBar';
 import { SettingsPage } from './SettingsPage';
 import { FrontOffice, howItGoes } from './Sharing';
 import { TicketUrl } from './Ticket';
-import { useCutScans } from './typing';
+import { useCutScans, useScansElsewhere } from './typing';
 
 const modes: { mode: Mode; text: string; key: string }[] = [
   { mode: 'HandOut', text: 'Hand out', key: 'F2' },
@@ -45,6 +45,10 @@ export function App() {
   const [state, setState] = useState<State | null>(null);
   const [rows, setRows] = useState<Map<string, Row>>(new Map());
   const [away, setAway] = useState<'elsewhere' | 'off' | null>(null);
+  // What went wrong in the program, which is still running: not the same as it not answering at all.
+  const [failed, setFailed] = useState<string | null>(null);
+  const trouble = useCallback((e: unknown) => { if (e instanceof Failed) setFailed(e.message); else setAway(e instanceof Unreachable ? e.why : 'off'); }, []);
+  useEffect(() => { const on = (e: Event) => trouble((e as CustomEvent).detail); window.addEventListener('ats-problem', on); return () => window.removeEventListener('ats-problem', on); }, [trouble]);
   const [panel, setPanel] = useState<string | null>(null);
   const [picked, setTab] = useState<Tab>('Devices');
   const [everywhere, setEverywhere] = useState(false);
@@ -58,8 +62,8 @@ export function App() {
 
   const show = useCallback((e: Everything) => { setAll(e); setState(e.state); setRows(new Map(e.rows.map((r) => [r.key, r]))); setAway(null); }, []);
   const start = useCallback(async () => {
-    try { show(await open()); } catch (e) { setAway(e instanceof Unreachable ? e.why : 'off'); }
-  }, [show]);
+    try { show(await open()); } catch (e) { trouble(e); }
+  }, [show, trouble]);
   useEffect(() => { void start(); }, [start]);
 
   const take = useCallback((r: Reply) => {
@@ -72,26 +76,34 @@ export function App() {
     });
   }, []);
 
-  // One at a time and in order, so a quick second scan waits for the first.
+  // One at a time and in order, so a quick second scan waits for the first. A second click on the same button before
+  // the first is done does nothing: a double-click does it once. Scans are all sent, and ATS decides about repeats.
+  const pending = useRef(new Set<string>());
   const send = useCallback<Send>((path, body) => {
+    const same = path === 'scan' ? '' : `${path} ${JSON.stringify(body ?? null)}`;
+    if (same && pending.current.has(same)) return queue.current;
+    if (same) pending.current.add(same);
     queue.current = queue.current.then(async () => {
-      try { const r = await act(path, body); if (r.reload) show(await readAll()); else take(r); } catch (e) { setAway(e instanceof Unreachable ? e.why : 'off'); }
+      try { const r = await act(path, body); if (r.reload) show(await readAll()); else take(r); } catch (e) { trouble(e); } finally { if (same) pending.current.delete(same); }
     });
     return queue.current;
-  }, [take, show]);
+  }, [take, show, trouble]);
 
   // Another window may have taken over, or the program may have been closed. Or something came in from the Google Sheet.
   const news = useRef(0); news.current = state?.news ?? 0;
   useEffect(() => {
     if (away === 'elsewhere' || !all) return;
-    const t = setInterval(() => { ping().then((p) => { if (p.news !== news.current) void send('news'); }).catch((e) => setAway(e instanceof Unreachable ? e.why : 'off')); }, 3000);
+    const t = setInterval(() => { ping().then((p) => { if (p.news !== news.current) void send('news'); }).catch(trouble); }, 3000);
     return () => clearInterval(t);
   }, [away, all, send]);
 
   useEffect(() => { if (!state?.ask) lost.current = false; }, [state?.ask]);
-  const asking = !!state?.ask, blocked = asking || !!away || !!sheet;
+  const asking = !!state?.ask, blocked = asking || !!away || !!sheet || failed != null;
   const focusScan = useCallback(() => scanBox.current?.focus({ preventScroll: true }), []);
-  useEffect(() => { if (!blocked) focusScan(); }, [blocked, state?.banner.id, focusScan]);
+  // Back to the scan box after each thing done, but not out of another box somebody is writing in (news from the other
+  // computer changes the banner too).
+  useEffect(() => { if (!blocked && !writingElsewhere(scanBox.current)) focusScan(); }, [blocked, state?.banner.id, focusScan]);
+  useScansElsewhere(all?.typedGapMs ?? 0, !blocked, (text) => { focusScan(); void send('scan', { text, typed: false }); });
 
   useEffect(() => {
     if (blocked) return;
@@ -111,7 +123,7 @@ export function App() {
   useEffect(() => { setTab((t) => (state && listOf[state.mode]) ?? (Object.values(listOf).includes(t) ? 'Devices' : t)); }, [state?.mode]);
 
   const toGoogle = async (sheets = false) => {
-    try { const r = await signIn(sheets); if (r.url) window.location.assign(r.url); else show(await readAll()); } catch (e) { setAway(e instanceof Unreachable ? e.why : 'off'); }
+    try { const r = await signIn(sheets); if (r.url) window.location.assign(r.url); else show(await readAll()); } catch (e) { trouble(e); }
   };
 
   /** What another page lists, onto the Batch list. */
@@ -184,9 +196,23 @@ export function App() {
       {state.ask && !away && <Ask key={state.ask.id} ask={state.ask} gapMs={all.typedGapMs} cuts={cuts} lost={lost} send={send} />}
       {sheet && <Sheet close={() => setSheet(null)}>{sheet}</Sheet>}
       {away && <Away why={away} retry={start} />}
+      {failed != null && !away && <Failure text={failed} close={() => { setFailed(null); void readAll().then(show, trouble); }} />}
     </div>
     </TicketUrl.Provider>
     </Paper.Provider>
+  );
+}
+
+function Failure({ text, close }: { text: string; close: () => void }) {
+  return (
+    <div className="veil">
+      <div className="dialog" role="alertdialog" aria-labelledby="failed" aria-describedby="failed-text">
+        <h2 id="failed">That didn't work</h2>
+        <p id="failed-text">ATS had a problem with it: {text}</p>
+        <p>It may not have been saved. Check it in the list, then go on.</p>
+        <div className="answers"><button className="main" onClick={close}>OK</button></div>
+      </div>
+    </div>
   );
 }
 
@@ -200,4 +226,10 @@ function Away({ why, retry }: { why: 'elsewhere' | 'off'; retry: () => Promise<v
       </div>
     </div>
   );
+}
+
+/** Somebody is in a box other than the scan box, where keys go into it. */
+function writingElsewhere(scan: HTMLInputElement | null): boolean {
+  const at = document.activeElement;
+  return at !== scan && ((at instanceof HTMLInputElement && at.type !== 'checkbox') || at instanceof HTMLSelectElement || at instanceof HTMLTextAreaElement);
 }

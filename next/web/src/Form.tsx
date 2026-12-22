@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import type { FormField, Question } from './api';
 import type { Send } from './App';
-import { useTyping } from './typing';
+import { scanLength, useTyping } from './typing';
 
-const scanLength = 6;
 
 /**
  * Several things to fill in at once. Only a scan box takes a barcode: scanned anywhere else, the barcode is taken out

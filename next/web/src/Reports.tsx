@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { audits, localTime, report, type ReportInfo, type ReportTable } from './api';
+import { audits, localTime, problem, report, type ReportInfo, type ReportTable } from './api';
 import { useLatest, type ListProps } from './Lists';
 import { Table, type Column } from './Table';
 
@@ -27,7 +27,7 @@ export function Reports({ scope, all, grades, stamp, open, onOpen, focusScan, to
   useEffect(() => {
     if (!key || (dates && (!from || !to))) return;
     let current = true;
-    report(key, from || day(), to || day(), byGrade ? grade : '', before, after, scope.all).then((table) => { if (current) setGot({ key, table }); }).catch(() => {});
+    report(key, from || day(), to || day(), byGrade ? grade : '', before, after, scope.all).then((table) => { if (current) setGot({ key, table }); }).catch(problem);
     return () => { current = false; };
   }, [key, from, to, grade, before, after, stamp, scope]);
   const table = got && got.key === key ? got.table : null;

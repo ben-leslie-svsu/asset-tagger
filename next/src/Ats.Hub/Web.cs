@@ -64,7 +64,14 @@ public static class Web
                     return;
                 }
             }
-            await next(ctx);
+            // The screen says what went wrong, rather than that ATS isn't running.
+            try { await next(ctx); }
+            catch (Exception e) when (api && !ctx.Response.HasStarted)
+            {
+                Console.Error.WriteLine($"{DateTime.Now:HH:mm:ss} {ctx.Request.Path}: {e}");
+                ctx.Response.StatusCode = 500;
+                await ctx.Response.WriteAsJsonAsync(new { error = e.Message });
+            }
         });
 
         app.MapGet("/api/hello", () => "ATS");

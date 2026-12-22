@@ -90,6 +90,12 @@ export interface Detail {
 /** elsewhere: another window has taken over. off: the program isn't answering. */
 export class Unreachable extends Error { constructor(readonly why: 'elsewhere' | 'off') { super(why); } }
 
+/** A list, a detail or a print that couldn't be read: the screen says so, rather than showing what it had before (App listens). */
+export function problem(e: unknown) { window.dispatchEvent(new CustomEvent('ats-problem', { detail: e })); }
+
+/** The program answered, but what was asked went wrong there. It is still running. */
+export class Failed extends Error { constructor(readonly status: number, message: string) { super(message); } }
+
 let session = '';
 
 async function call<T>(method: string, path: string, body?: unknown | Blob): Promise<T> {
@@ -101,7 +107,7 @@ async function call<T>(method: string, path: string, body?: unknown | Blob): Pro
     });
   } catch { throw new Unreachable('off'); }
   if (r.status === 409) throw new Unreachable('elsewhere');
-  if (!r.ok) throw new Unreachable('off');
+  if (!r.ok) throw new Failed(r.status, await r.json().then((j: { error?: string }) => j.error ?? '', () => '') || `${r.status} ${r.statusText}`);
   return (r.status === 204 ? undefined : await r.json()) as T;
 }
 

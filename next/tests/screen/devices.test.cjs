@@ -64,3 +64,11 @@ test('a lost scan stops the scanning, so no label is saved with the wrong serial
   await click('Done'); await dialog().waitFor({ state: 'detached' }); assert.equal(await page.locator('#scan').inputValue(), ''); await click('Add several by scanning...'); await scan('OLD-84'); await stopped(); await click('Done'); await dialog().waitFor({ state: 'detached' });
   await tab('Devices'); await chip('All devices').click(); await page.getByPlaceholder(/Find/).first().fill('OLDSER08'); await row('OLDSER083').waitFor(); for (const n of [1, 2, 3]) await shows(row(`OLD-8${n}`), new RegExp(`OLDSER08${n}`)); await many(page.locator('tbody tr'), 3);
 });
+
+test('a scan into the Batch / PO box is a scan, and typing there still works', async () => {
+  const po = page.getByLabel('Batch / PO');
+  await po.click(); await scan('DEMO1001');
+  await page.waitForFunction(() => document.activeElement?.id === 'scan'); assert.equal(await po.inputValue(), '');
+  await po.click(); await po.pressSequentially('PO-7', { delay: 150 }); await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.activeElement?.id === 'scan'); assert.equal(await po.inputValue(), 'PO-7');
+});

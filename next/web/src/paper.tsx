@@ -36,12 +36,17 @@ export const GridSheet = ({ grid: g }: { grid: Grid }) => (
 export function Sheet({ children, close }: { children: ReactNode; close: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(true);
+  // Something scanned while it is open isn't done, and says so, rather than being lost without a word.
+  const [ignored, setIgnored] = useState(false);
   useEffect(() => {
     if (!box.current?.contains(document.activeElement)) box.current?.focus();
+    let keys = 0;
     const down = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p') return;
       if (e.key === 'Escape') close();
       else if (e.target instanceof HTMLInputElement && box.current?.contains(e.target)) return;
+      else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) keys++;
+      else if (e.key === 'Enter') { if (keys > 0) setIgnored(true); keys = 0; }
       if (!['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End'].includes(e.key)) { e.preventDefault(); e.stopPropagation(); }
     };
     window.addEventListener('keydown', down, true);
@@ -50,7 +55,7 @@ export function Sheet({ children, close }: { children: ReactNode; close: () => v
   }, []);
   return createPortal(
     <div className="sheet" role="dialog" aria-label="Print">
-      <div className="bar"><p>Print at 100% or "Actual size", not "Fit to page", so barcodes scan.</p><button className="main" disabled={!ready} onClick={() => window.print()}>Print</button><button onClick={close}>Close</button></div>
+      <div className="bar"><p className={ignored ? 'ignored' : ''} role={ignored ? 'alert' : undefined}>{ignored ? 'A scan was ignored. Close this first, then scan again.' : 'Print at 100% or "Actual size", not "Fit to page", so barcodes scan.'}</p><button className="main" disabled={!ready} onClick={() => window.print()}>Print</button><button onClick={close}>Close</button></div>
       <div className="paper" tabIndex={-1} ref={box}><PrintReady.Provider value={setReady}>{children}</PrintReady.Provider></div>
     </div>, document.body);
 }

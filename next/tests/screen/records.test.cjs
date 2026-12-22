@@ -25,7 +25,7 @@ test('a new cart: add it, fill it, count it, print its labels', async () => {
 
   await click('Print labels'); await page.locator('.sheet .bars').waitFor();
   assert.ok(await page.locator('.sheet .bars').evaluate((i) => i.naturalWidth > 100)); await many(page.locator('.labels .slots > div'), 4);
-  await scan('DEMO1009'); await many(page.locator('.sheet'), 1);                      // a scan here does nothing
+  await scan('DEMO1009'); await many(page.locator('.sheet'), 1); await page.locator('.sheet .bar').getByText('A scan was ignored').waitFor();   // a scan here does nothing, and says so
   await click('Close'); await banner('CART T1: 1 MISSING'); await click('All carts'); await shows(row('T1'), /2 of 4[\s\S]*1 missing/);
 });
 
