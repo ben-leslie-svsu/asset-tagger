@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { schools, settings, type Setting, type State } from './api';
+import { labelPrinters, schools, settings, type LabelPrinters, type Setting, type State } from './api';
 import type { Send } from './App';
 import { useLatest } from './Lists';
 import { SharingSettings } from './Sharing';
@@ -49,6 +49,7 @@ function AllSettings({ stamp, state, send, allow }: Props) {
             <h2>{g}</h2>
             {g === 'Sign-in' && <p>{state.signIn.email ? `Signed in as ${state.signIn.email}.` : state.signIn.ready ? 'Nobody is signed in.' : 'Sign-in is not set up on this computer: there is no Google client file (client_secret...json) beside the database. Until there is, what is done is recorded under the computer\'s user name.'}</p>}
             {all.filter((s) => s.group === g).map((s) => <One key={s.key} setting={s} value={edits[s.key] ?? s.value} set={(v) => set(s.key, v)} />)}
+            {g === 'Labels' && <LabelTools send={send} saved={changed.every((s) => s.group !== 'Labels')} />}
           </section>
         ))}
         <Schools stamp={stamp} send={send} />
@@ -96,5 +97,24 @@ function One({ setting: s, value, set }: { setting: Setting; value: string; set:
         : <input name={s.key} value={value} inputMode={s.kind === 'number' ? 'numeric' : undefined} maxLength={400} autoComplete="off" spellCheck={false} onChange={(e) => set(e.target.value)} />}
       {about && <small>{about}</small>}
     </label>
+  );
+}
+
+/** Which printers Brother's software can see, and one made-up label to check the template and printer. */
+function LabelTools({ send, saved }: { send: Send; saved: boolean }) {
+  const [found, setFound] = useState<LabelPrinters | 'looking' | null>(null);
+  const look = () => { setFound('looking'); labelPrinters().then(setFound).catch((e: unknown) => setFound({ ok: false, error: String(e) })); };
+  return (
+    <div className="label-tools">
+      <div>
+        <button onClick={look} disabled={found === 'looking'}>Check printers</button>
+        <button onClick={() => void send('label', { id: 0 })} disabled={!saved} title={saved ? '' : 'Save the label settings first'}>Print a test label</button>
+      </div>
+      {found === 'looking' && <p>Asking Brother's software...</p>}
+      {found && found !== 'looking' && (found.ok
+        ? <ul aria-label="Label printers">{(found.printers ?? []).map((p) => <li key={p.name}>{p.name}: {p.online ? 'on' : 'off or not connected'}</li>)}{found.printers?.length === 0 && <li>No Brother printers are set up on this computer.</li>}</ul>
+        : <p className="refused" role="alert">{found.error}</p>)}
+      <p>The test label has asset ID 00000 and serial TESTLABEL. Throw it away.</p>
+    </div>
   );
 }

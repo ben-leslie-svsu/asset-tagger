@@ -60,7 +60,10 @@ try
         outside = new Outside(new StationSignIns(Path.GetFullPath(stationData)));
     }
 
-    var app = Web.Build(station, port, demo, outside);
+    // A label template named without a full path: beside the database, or in the station's folder (templates\Brother\...).
+    var stationFolder = Path.GetDirectoryName(Path.GetFullPath(stationData ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Documents", "asset-tagger", "data")))!;
+    var labels = new Labels(demo, [station.Folder, stationFolder]);
+    var app = Web.Build(station, port, demo, outside, labels);
     await app.StartAsync();
     Console.WriteLine($"ATS (practice{(demo ? ", made-up records" : "")}) is running at {address}\nKeep this window open. Close it to stop ATS.");
     if (outside?.Status is { } s) Console.WriteLine($"Read-only links (station sign-ins in {stationData}): {Linked(s)}. Nothing is ever sent to change them.");

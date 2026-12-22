@@ -243,6 +243,7 @@ public sealed partial class Station : IDisposable
         "tag.void" => $"Untagged {detail}",
         "tag.reprint" => "Label printed again",
         "tag.labelled" => "Label put on",
+        "tag.printed" => "Label printed",
         "handout.issued" => $"Handed out to {who}",
         "handout.returned" => $"Checked in from {who}",
         "return-reason" => "Why it came back",

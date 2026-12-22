@@ -48,7 +48,10 @@ sealed class View(Station st, Desk desk, bool demo)
         }
         st.Touched.Clear(); st.TouchedIds.Clear();
         var reload = desk.Reload; desk.Reload = false;
-        return new { state = State(), rows, gone, reload };
+        // Just tagged, and labels are printed then: the screen asks for it, so the print goes outside the lock.
+        var tagged = desk.JustTagged; desk.JustTagged = null;
+        var printLabel = st.Settings.LabelAfterTag && st.Settings.LabelTemplate != "" ? tagged : null;
+        return new { state = State(), rows, gone, reload, printLabel };
     }
 
     /// <summary>The asset IDs to use. One waiting on the old list is on a device somewhere, and is listed as that.</summary>

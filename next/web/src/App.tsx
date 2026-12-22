@@ -101,7 +101,11 @@ export function App() {
     if (same && pending.current.has(same)) return queue.current;
     if (same) pending.current.add(same);
     queue.current = queue.current.then(async () => {
-      try { const r = await act(path, body); if (r.reload) show(await readAll()); else take(r); } catch (e) { trouble(e); } finally { if (same) pending.current.delete(same); }
+      try {
+        const r = await act(path, body); if (r.reload) show(await readAll()); else take(r);
+        // Just tagged, with labels printed then: print it now, in its turn.
+        if (r.printLabel) { const l = await act('label', { id: r.printLabel }); take(l); }
+      } catch (e) { trouble(e); } finally { if (same) pending.current.delete(same); }
     });
     return queue.current;
   }, [take, show, trouble]);

@@ -169,6 +169,17 @@ Open a device and choose **Look it up** under *In Google, Jamf and SolarWinds*. 
 - **It is locked to reading.** Every request goes through one lock in the program (`ReadOnlyGate` in `Outside.cs`). It lets out only `GET` requests, over https, to Google's Admin API, the station's Jamf and its SolarWinds, plus the one request each that gets an access token. Anything else, such as a change, a move, a wipe, another site or a redirect, is stopped before it is sent. No setting turns the lock off.
 - Made-up records (`--demo`) are never linked.
 
+### Brother labels
+
+ATS prints the asset label on the station's Brother printer, with Brother's b-PAC as the current ATS does. The import takes the label profile the station is using (its template, printer, copies and the template's object names); **Settings, Labels** shows and changes them.
+
+- **Print label** (or **Reprint label**) is in a device's window. A printed label takes it off *Needs a label*, and its history says so.
+- **Print a label as soon as a device is tagged** does that in New asset setup. It is off until you tick it.
+- **Check printers** lists the printers b-PAC can see and whether each is on. **Print a test label** prints asset ID 00000 and serial TESTLABEL.
+- A template named without a full path, like `templates\Brother\label.lbx`, is looked for beside the database and then in the station's folder (`Documents\asset-tagger`, or the folder above `--station-data`).
+- b-PAC works only in a 32-bit program, so printing goes through `ats-print.exe`, which has to be beside `ats.exe`. It sends exactly what ATS gives it, and checks that each object on the template took its text before it prints.
+- Made-up records (`--demo`) never reach a printer.
+
 ### Share with a front office
 
 A Google Sheet for each school carries what's new between IT and that front office. Both keep
@@ -251,7 +262,8 @@ npx --prefix tests/screen playwright install chromium
 node --test tests/screen/*.test.cjs
 ```
 
-To make the programs, once for `src/Ats.Import` and once for `src/Ats.Hub`. For
+To make the programs, once for `src/Ats.Import` and once for `src/Ats.Hub`, and on Windows the label
+helper (`dotnet publish src/Ats.Print -c Release -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish`, always 32-bit). For
 another system, put `linux-x64`, `linux-arm64`, `osx-arm64` or `osx-x64` in place
 of `win-x64`:
 

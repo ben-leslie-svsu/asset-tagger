@@ -10,6 +10,7 @@ public static class Web
     public const string SessionHeader = "X-ATS-Session";
 
     sealed record ScanBody(string Text, bool Typed);
+    sealed record LabelBody(long Id);
     sealed record AnswerBody(int Id, string? Value);
     sealed record PressBody(int Banner, int Button);
     sealed record ModeBody(ScanMode Mode);
@@ -22,8 +23,9 @@ public static class Web
     sealed record PileBody(long[] Devices);
     sealed record FillBody(int Id, Dictionary<string, string> Values, string[] Typed);
 
-    public static WebApplication Build(Station station, int port, bool demo = false, Outside? outside = null)
+    public static WebApplication Build(Station station, int port, bool demo = false, Outside? outside = null, Labels? labels = null)
     {
+        labels ??= new Labels(demo, [station.Folder]);
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { ContentRootPath = AppContext.BaseDirectory });
         builder.Logging.SetMinimumLevel(LogLevel.Warning);
         builder.WebHost.ConfigureKestrel(k => { k.Listen(IPAddress.Loopback, port); k.AddServerHeader = false; k.Limits.MaxRequestBodySize = 100_000_000; });
@@ -146,6 +148,22 @@ public static class Web
         app.MapGet("/api/cards", (string? grade, bool? without) => { lock (gate) return Results.Json(view.Cards(grade ?? "", without == true)); });
         app.MapPost("/api/name-label", (NameLabelBody b) => Results.Json(View.NameLabel(b.Name, b.Id, b.Copies)));
         app.MapGet("/api/report", (string key, DateOnly from, DateOnly to, string? grade, long? before, long? after, bool? everywhere) => { lock (gate) { try { return Results.Json(view.Report(key, from, to, grade ?? "", before ?? 0, after ?? 0, everywhere == true)); } catch (RefusedException) { return Results.NotFound(); } } });
+        // A Brother label: made ready inside the lock, printed outside it (it takes seconds), then recorded. Id 0 is a test label.
+        app.MapPost("/api/label", async (LabelBody b) =>
+        {
+            Labels.Job? job = null; var error = "";
+            lock (gate)
+            {
+                if (station.NeedsSignIn) error = Station.SignInFirst;
+                else if (b.Id == 0) (job, error) = labels.For(station.Settings, "00000", "TESTLABEL");
+                else
+                    try { var d = station.GetDevice(b.Id); (job, error) = d.Asset == "" ? (null, $"{d.Serial} has no asset ID, so it has no label.") : labels.For(station.Settings, d.Asset, d.Serial); }
+                    catch (RefusedException e) { error = e.Message; }
+            }
+            var done = job == null ? new Labels.Outcome(false, error, 0) : await labels.Print(job);
+            lock (gate) return Results.Json(Send(d => d.LabelOutcome(b.Id, done.Copies, done.Error)));
+        });
+        app.MapGet("/api/label/printers", async () => Results.Json(await labels.Printers()));
         app.MapGet("/api/backups", () => { lock (gate) return Results.Json(view.Backups()); });
 
         // A list to import: read, looked at as often as needed, then brought in. Only the last one read is kept.

@@ -71,3 +71,14 @@ test('signing in, by way of Google and back', async () => {
     await click('Sign out'); await banner('SIGNED OUT'); await scan('9100001'); await banner('SIGN IN FIRST');
   } finally { g.close(); await fs.rm(file, { force: true }); }
 });
+
+test('labels: checked, a test print, printed after tagging, and reprinted (made-up records never reach a printer)', async () => {
+  await tab('Settings'); const save = page.getByRole('button', { name: 'Save settings' }), template = page.locator('[name=LabelTemplate]');
+  await template.fill('label.txt'); await save.click(); await banner('SETTINGS NOT SAVED');
+  await template.fill('templates\\Brother\\made-up.lbx'); await page.locator('[name=LabelAfterTag]').check(); await save.click(); await banner('SETTINGS SAVED');
+  await click('Check printers'); await page.getByText('Made-up label printer: on').waitFor();
+  await click('Print a test label'); await banner('TEST LABEL PRINTED');
+  await tab('New asset setup'); await t.scan('5CD0000091'); await banner(/^LABEL PRINTED DEMO\d+/);
+  const asset = (await page.locator('.banner h1').innerText()).replace('LABEL PRINTED ', '');
+  await tab('Devices'); await click('Reprint label'); await banner(`LABEL PRINTED ${asset}`); await page.getByText('Last: Label printed').waitFor();   // its window is open await banner(`LABEL PRINTED ${asset}`);
+});

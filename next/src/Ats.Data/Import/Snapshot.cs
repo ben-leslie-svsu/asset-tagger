@@ -31,9 +31,26 @@ public sealed record LegacyConfig(string AssetIdColumn = "AssetID", string Defau
             foreach (var k in Carried)
                 if (doc.RootElement.TryGetProperty(k, out var v) && v.ValueKind != JsonValueKind.Null)
                     station[k] = v.ValueKind == JsonValueKind.String ? v.GetString()! : v.GetRawText();
+            Label(doc.RootElement, station);
             return new(Get("AssetIdColumn", "AssetID"), Get("DefaultDeviceType", "Chromebook")) { Station = station };
         }
         catch (JsonException) { throw new ImportException($"{path} can't be read as settings (JSON)."); }
+    }
+
+    /// <summary>The station's label profile in use, when it prints with Brother's b-PAC.</summary>
+    static void Label(JsonElement root, Dictionary<string, string> station)
+    {
+        if (!root.TryGetProperty("ActiveTemplate", out var a) || a.ValueKind != JsonValueKind.String || !root.TryGetProperty("Templates", out var all) || all.ValueKind != JsonValueKind.Array) return;
+        foreach (var t in all.EnumerateArray())
+        {
+            string S(string name) => t.ValueKind == JsonValueKind.Object && t.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()!.Trim() : "";
+            if (!S("Name").Equals(a.GetString(), StringComparison.OrdinalIgnoreCase) || !S("Engine").Equals("bpac", StringComparison.OrdinalIgnoreCase)) continue;
+            station["LabelTemplate"] = S("TemplatePath"); station["LabelPrinter"] = S("PrinterName");
+            if (t.TryGetProperty("Copies", out var c) && c.ValueKind == JsonValueKind.Number && c.TryGetInt32(out var n)) station["LabelCopies"] = n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            station["LabelAssetObject"] = S("AssetIdObjectName"); station["LabelAssetBarcodeObject"] = S("AssetIdBarcodeObjectName");
+            station["LabelSerialObject"] = S("SerialObjectName"); station["LabelSerialBarcodeObject"] = S("SerialBarcodeObjectName");
+            return;
+        }
     }
 }
 

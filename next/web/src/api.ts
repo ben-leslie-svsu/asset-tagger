@@ -43,7 +43,7 @@ export interface State {
 }
 
 export interface Everything { session: string; state: State; rows: Row[]; types: string[]; defaultType: string; buildings: string[]; typedGapMs: number; alarmVolume: number; reports: ReportInfo[]; grades: string[]; ticketUrl: string }
-export interface Reply { state: State; rows: Row[]; gone: string[]; reload: boolean }
+export interface Reply { state: State; rows: Row[]; gone: string[]; reload: boolean; printLabel?: number | null }
 export interface Person { id: string; name: string; info: string }
 export interface Action { name: string; text: string; main: boolean; more: boolean }
 export interface Repair {
@@ -145,6 +145,8 @@ export const schools = () => call<School[]>('GET', 'schools');
 export const recycles = () => call<{ key: string; list: ListRow; scanned: number; done: number }[]>('GET', 'recycles');
 export const recycle = (id: number) => call<{ list: ListRow; rows: RecycleItem[] }>('GET', `recycles/${id}`);
 export const settings = () => call<Setting[]>('GET', 'settings');
+export interface LabelPrinters { ok: boolean; printers?: { name: string; online: boolean }[]; error?: string }
+export const labelPrinters = () => call<LabelPrinters>('GET', 'label/printers');
 /** Where to go to sign in, or nowhere: then the banner says why. */
 export const signIn = (sheets = false) => call<{ url: string }>('POST', sheets ? 'sign-in?sheets' : 'sign-in');
 export const backups = () => call<{ name: string; at: string; mb: number }[]>('GET', 'backups');

@@ -277,6 +277,17 @@ public sealed partial class Station
         return serial;
     }
 
+    /// <summary>ATS printed its label. One it was waiting for takes it off the Needs a label list.</summary>
+    public Result LabelPrinted(long id, int copies)
+    {
+        var d = NeedTag(GetDevice(id));
+        using var c = new Change(this, _cn);
+        if (d.LabelNeeded) c.Set("tag", (long)_cn.Scalar("SELECT id FROM tag WHERE device_id = ?1 AND ended_at IS NULL", d.Id)!, ("label_needed", 0));
+        c.Log("tag.printed", d, null, copies == 1 ? "" : $"{copies} copies", d.Asset);
+        c.Commit();
+        return new($"LABEL PRINTED {d.Asset}", $"{d.Tagged}: {(copies == 1 ? "its label was" : $"{copies} labels were")} sent to the printer.", "ok", c.Id);
+    }
+
     /// <summary>Somebody made its label another way.</summary>
     public Result LabelDone(Device device)
     {

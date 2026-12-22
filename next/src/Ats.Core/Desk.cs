@@ -106,6 +106,16 @@ public sealed partial class Desk
 
     /// <summary>Everything may be different now: the screen reads it all again.</summary>
     public bool Reload { get; set; }
+    /// <summary>The device just tagged, for its label to be printed. Whoever prints it clears it.</summary>
+    public long? JustTagged { get; set; }
+
+    /// <summary>How printing a label went: a device's label, or a test one (id 0).</summary>
+    public void LabelOutcome(long id, int copies, string error)
+    {
+        if (error != "") { Say("LABEL NOT PRINTED", error, "error"); return; }
+        if (id == 0) { Say("TEST LABEL PRINTED", $"{(copies == 1 ? "A test label was" : $"{copies} test labels were")} sent to the printer.", "ok"); return; }
+        Try("LABEL NOT RECORDED", () => Say(_st.LabelPrinted(id, copies)));
+    }
 
     /// <summary>Brings a list in, if it would still do what the screen said.</summary>
     public void Import(ListPlan plan, string shown)
@@ -777,7 +787,7 @@ public sealed partial class Desk
     {
         var r = _st.Tag(serial, TagType, TagBuilding, Batch, checkedLabel: true);
         Say(r);
-        if (_st.Find(serial).Device is { } d) Select = "d" + d.Id;
+        if (_st.Find(serial).Device is { } d) { Select = "d" + d.Id; JustTagged = d.Id; }
     }, " Nothing was changed.");
 
     // ------------------------------------------------------------ carts
@@ -904,6 +914,8 @@ public sealed partial class Desk
         else if (!d.InService) list.Add(new("service", "Back in service...", true));
         else if (free && !d.Loaner) list.Add(new("handout", "Hand out...", true));
         if (d.MissingSince != "") list.Add(new("found", "Found", true));
+        // The screen prints it (it goes through ats-print.exe), not the desk.
+        if (_st.Settings.LabelTemplate != "") list.Add(new("print", d.LabelNeeded ? "Print label" : "Reprint label", d.LabelNeeded));
         if (d.LabelNeeded) list.Add(new("labelled", "It has a label now"));
 
         if (d.RepairId == null && d.Holder is not { Loan: true } && d.Condition is "InService" or "Broken" or "NotCollected") list.Add(new("repair", "Send for repair..."));

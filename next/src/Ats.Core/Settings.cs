@@ -66,6 +66,16 @@ public sealed class Settings(SqliteConnection cn)
     public bool RequireSignIn => Text("RequireSignIn", "true") != "false";
     public IReadOnlyList<string> SignInAllowed => List("SignInAllowed", [], true);
 
+    /// <summary>The Brother label (b-PAC): its template, printer, copies, and the template's object names. A relative template is looked for beside the database and in the station's folder.</summary>
+    public string LabelTemplate => Text("LabelTemplate", "").Trim();
+    public string LabelPrinter => Text("LabelPrinter", "").Trim();
+    public int LabelCopies => Number("LabelCopies", 1) is >= 1 and <= 10 and var n ? n : 1;
+    public string LabelAssetObject => Text("LabelAssetObject", "AssetID").Trim();
+    public string LabelAssetBarcodeObject => Text("LabelAssetBarcodeObject", "AssetIDBarcode").Trim();
+    public string LabelSerialObject => Text("LabelSerialObject", "Serial").Trim();
+    public string LabelSerialBarcodeObject => Text("LabelSerialBarcodeObject", "SerialBarcode").Trim();
+    public bool LabelAfterTag => Text("LabelAfterTag", "false") == "true";
+
     /// <summary>A setting as the settings screen has it: lists one to a line.</summary>
     public string Shown(string key) => typeof(Settings).GetProperty(key)!.GetValue(this) switch
     {

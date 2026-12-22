@@ -33,6 +33,14 @@ public sealed partial class Station
         new("BackupKeep", "Backups", "Copies to keep", "number", 1, 1000),
         new("BackupKeepDays", "Backups", "Also keep the last copy of each day for (days)", "number", 0, 3650, "0 keeps only the newest copies."),
         new("RequireSignIn", "Sign-in", "Nobody can change anything until they sign in with Google", "check"),
+        new("LabelTemplate", "Labels", "Brother label template (.lbx)", "text", About: "A full path, or one inside the station's folder like templates\\Brother\\label.lbx. Empty: no labels."),
+        new("LabelPrinter", "Labels", "Printer", "text", About: "As Windows names it. Empty: the one the template was made for."),
+        new("LabelCopies", "Labels", "Copies of each label", "number", 1, 10),
+        new("LabelAssetObject", "Labels", "Template object for the asset ID", "text", About: "Empty: not on the label."),
+        new("LabelAssetBarcodeObject", "Labels", "Template object for the asset ID barcode", "text", About: "Empty: not on the label."),
+        new("LabelSerialObject", "Labels", "Template object for the serial", "text", About: "Empty: not on the label."),
+        new("LabelSerialBarcodeObject", "Labels", "Template object for the serial barcode", "text", About: "Empty: not on the label."),
+        new("LabelAfterTag", "Labels", "Print a label as soon as a device is tagged", "check"),
         new("SignInAllowed", "Sign-in", "Who may sign in: a domain (school.org) or an address, one to a line", "lines", About: "Empty: any Google account."),
     ];
 
@@ -54,6 +62,7 @@ public sealed partial class Station
                 case "lines" when s.Key is "CheckInReasons" or "MaintenanceTypes" && lines.Length == 0: throw No("there has to be at least one.");
             }
             if (s.Key == "HelpdeskTicketUrl" && now != "" && !(Regex.IsMatch(now, "^https?://", RegexOptions.IgnoreCase) && now.Contains("{ticket}", StringComparison.Ordinal))) throw No("the link must start with http:// or https:// and have {ticket} in it.");
+            if (s.Key == "LabelTemplate" && now != "" && !now.EndsWith(".lbx", StringComparison.OrdinalIgnoreCase)) throw No("this is a Brother template, a file ending in .lbx.");
             if (s.Key == "SignInAllowed" && lines.FirstOrDefault(l => !Regex.IsMatch(l, @"^([^@\s]+)?@?[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$")) is { } odd) throw No($"'{odd}' isn't a domain or an email address.");
             // Whoever does this has to be able to go on working.
             if (s.Key == "SignInAllowed" && SignedIn != "" && !Allowed(SignedIn, lines)) throw No($"you are signed in as {SignedIn}, who isn't on the list.");

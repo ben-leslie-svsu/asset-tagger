@@ -65,7 +65,7 @@ function useLinked() {
 function Actions({ of, actions, locked, send }: { of: string; actions: Action[]; locked: boolean; send: Send }) {
   const [more, setMore] = useState(false);
   useEffect(() => setMore(false), [of]);
-  const button = (a: Action) => <button key={a.name} className={a.main ? 'main' : ''} disabled={locked} onClick={() => { void send('do', { key: of, action: a.name }); document.getElementById('scan')?.focus(); }}>{a.text}</button>;
+  const button = (a: Action) => <button key={a.name} className={a.main ? 'main' : ''} disabled={locked} onClick={() => { void (a.name === 'print' ? send('label', { id: Number(of.replace(/^d/, '')) }) : send('do', { key: of, action: a.name })); document.getElementById('scan')?.focus(); }}>{a.text}</button>;
   const first = actions.filter((a) => !a.more), rest = actions.filter((a) => a.more);
   return (
     <div className="buttons">
