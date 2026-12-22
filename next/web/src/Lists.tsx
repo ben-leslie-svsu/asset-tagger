@@ -107,7 +107,7 @@ export function MissingList({ rows, scope, stamp, select, open, onOpen, focusSca
   const shown = useMemo(() => within(rows.filter((r) => r.status === 'Missing'), scope, find).filter((r) => has(find, r.asset, r.serial, r.who)), [rows, find, scope]);
   return (
     <>
-      <div className="tools"><Find value={find} set={setFind} focusScan={focusScan} hint="Find a device or a name" /><p>{shown.length} missing. Scanned here or anywhere, one is found</p></div>
+      <div className="tools"><Find value={find} set={setFind} focusScan={focusScan} hint="Find a device or a name" /><p>{shown.length} marked missing by IT. If one turns up, tell them</p></div>
       <Table
         title="Missing" rows={shown} columns={missingColumns} tint={() => ''} select={select} stamp={stamp} open={open} onOpen={(r) => onOpen(r.key)} focusScan={focusScan}
         none={find ? <Nothing find={find} where="missing devices" clear={() => setFind('')} /> : 'Nothing is marked missing.'}

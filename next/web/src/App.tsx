@@ -31,7 +31,7 @@ const modes: { mode: Mode; text: string; key: string }[] = [
 
 const tabs = ['Devices', 'Repairs', 'Loaners', 'People', 'Carts', 'Collections', 'Audits', 'Recycling', 'Batch', 'Reports', 'Records', 'Settings', 'Missing'] as const;
 type Tab = (typeof tabs)[number];
-const itTabs = tabs.filter((t) => t !== 'Missing'), officeTabs: Tab[] = ['Loaners', 'Repairs', 'Missing', 'Reports', 'Settings'];
+const itTabs = tabs.filter((t) => t !== 'Missing'), officeTabs: Tab[] = ['Loaners', 'Repairs', 'Missing', 'Settings'];
 /** These show one school's, or everything. */
 const bySchool: string[] = ['Devices', 'Repairs', 'Loaners', 'People', 'Carts', 'Reports'];
 /** These are worked on in their own list. */
@@ -171,7 +171,7 @@ export function App() {
             : tab === 'Carts' ? <CartList {...shared} state={state} send={send} /> : tab === 'Collections' ? <CollectionList {...shared} at={state.mode === 'Collect' ? state.collection : 0} send={send} /> : tab === 'Audits' ? <AuditList {...shared} at={state.mode === 'Audit' ? state.audit : 0} send={send} />
             : tab === 'Recycling' ? <RecycleList {...shared} at={state.mode === 'Recycle' ? state.recycle : 0} send={send} />
             : tab === 'Batch' ? <BatchList {...shared} state={state} schools={all.buildings.length > 0} types={all.types.length} send={send} />
-            : tab === 'Settings' ? <SettingsPage stamp={state.banner.id} state={state} send={send} /> : tab === 'Reports' ? <Reports {...shared} toBatch={office ? undefined : toBatch} all={all.reports} grades={all.grades} /> : <Records stamp={state.banner.id} problem={state.backupProblem} types={all.types} send={send} />}
+            : tab === 'Settings' ? <SettingsPage stamp={state.banner.id} state={state} send={send} /> : tab === 'Reports' ? <Reports {...shared} toBatch={toBatch} all={all.reports} grades={all.grades} /> : <Records stamp={state.banner.id} problem={state.backupProblem} types={all.types} send={send} />}
         </section>
         {shownPanel?.[0] === 'd' && <DevicePanel id={shownPanel} stamp={state.banner.id} locked={!!state.lock} send={send} onOpen={openPanel} onClose={closePanel} />}
         {shownPanel?.[0] === 'p' && <PersonPanel id={shownPanel} stamp={state.banner.id} locked={!!state.lock} send={send} onOpen={openPanel} onClose={closePanel} />}

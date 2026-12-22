@@ -33,13 +33,14 @@ public static class Demo
         File.WriteAllLines(Path.Combine(data, "loans.csv"), ["LoanId,Event,AssetID,Serial,StudentID,StudentName,DueUtc,TimestampUtc,Operator,Notes", "L1,Out,DEMO1025,DMX24125Z,9100006,Malik Thompson,2026-12-08T20:30:00Z,2026-12-07T13:00:00Z,demo,"]);
     }
 
-    /// <summary>And two repairs, one ready to go back.</summary>
+    /// <summary>And two repairs, one ready to go back, and one missing.</summary>
     public static void OpenOffice(Station st)
     {
         if (st.Buildings() is [var first, ..]) st.WorkAt(first);
         st.StartRepair(st.Find("DEMO1003").Device!, "Will not charge");
         st.StartRepair(st.Find("DEMO1011").Device!, "Cracked screen");
         st.FinishRepair(st.OpenRepair(st.Find("DEMO1011").Device!)!.Id, "hold", "New screen");
+        st.MarkMissing(st.Find("DEMO1007").Device!, "not seen since Friday");
         st.UseOffice("");
     }
 

@@ -21,7 +21,7 @@ sealed class View(Station st, Desk desk, bool demo)
         {
             session, state = State(), rows = st.TaggedDevices().Select(Row).Concat(Free(old).Select(Row)).Concat(old.Select(Row)),
             types = st.Settings.DeviceTypes, defaultType = st.Settings.DefaultDeviceType, buildings = st.Buildings(), typedGapMs = st.Settings.TypedKeyGapMs, alarmVolume = st.Settings.DupAlarmVolume,
-            reports = Station.ReportList.Where(r => !st.Office || r.Key == "activity").Select(r => new { key = r.Key, group = r.Group, title = r.Title, about = r.About, asks = r.Asks }), grades = st.Grades(), ticketUrl = st.Settings.HelpdeskTicketUrl,
+            reports = Station.ReportList.Where(_ => !st.Office).Select(r => new { key = r.Key, group = r.Group, title = r.Title, about = r.About, asks = r.Asks }), grades = st.Grades(), ticketUrl = st.Settings.HelpdeskTicketUrl,
         };
     }
 

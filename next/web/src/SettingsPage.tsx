@@ -14,7 +14,7 @@ function OfficeSettings({ state, send }: { state: State; send: Send }) {
     <div className="settings"><div>
       <section aria-label="Front office">
         <h2>Front office</h2>
-        <p>This computer is the front office desk{state.here && ` of ${state.here}`}: it lends loaners and takes them back, takes in broken devices, and marks what is missing. IT does the rest.</p>
+        <p>This computer is the front office desk{state.here && ` of ${state.here}`}: it lends loaners and takes them back, sends broken devices for repair, and shows what is marked missing. IT does the rest.</p>
         <p>{state.officePin ? 'Changing it back to a tech desk takes the PIN.' : 'There is no PIN: anyone can change it back to a tech desk.'}</p>
         <div><button onClick={() => void send('do', { key: 'f0', action: 'change' })}>Change it back...</button></div>
       </section>
@@ -50,7 +50,7 @@ function AllSettings({ stamp, state, send }: { stamp: number; state: State; send
         <Schools stamp={stamp} send={send} />
         <section aria-label="Front office">
           <h2>Front office</h2>
-          <p>For the computer at a school's front office: it only lends loaners, takes them and broken devices in, and marks what is missing.</p>
+          <p>For the computer at a school's front office: it only lends loaners and takes them back, sends broken devices for repair, and shows what is marked missing.</p>
           <div><button onClick={() => void send('do', { key: 'f0', action: 'change' })}>Make this the front office desk...</button></div>
         </section>
       </div></div>

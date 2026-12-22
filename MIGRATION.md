@@ -310,9 +310,10 @@ Google Sheet. Where the hub runs is still open.
 | Front office | IT, on the hub |
 |---|---|
 | Lending and taking back its building's loaners | Assigning devices to students |
-| Taking devices in for repair | Completing repairs |
-| Marking a device missing | The loaner pool |
-| Giving a repaired device back to its student | Google, Jamf and SolarWinds |
+| Sending devices for repair | Completing repairs, and giving the devices back |
+| | Marking devices missing (the office sees the list) |
+| | The loaner pool |
+| | Google, Jamf, SolarWinds and tickets |
 | | Tagging, and all label printing |
 
 IT can still act on the front office's items from the hub. If both sides change

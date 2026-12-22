@@ -19,14 +19,13 @@ public sealed partial class Station
         return due;
     }
 
-    /// <summary>The device as it is now, when it can be lent to them. Once: it needn't be a loaner.</summary>
-    Device CanLend(Person p, Device device, bool once = false)
+    /// <summary>The device as it is now, when it can be lent to them.</summary>
+    Device CanLend(Person p, Device device)
     {
         var d = NeedTag(GetDevice(device.Id));
-        if (!d.Loaner && !once) throw new RefusedException($"{d.Asset} is not a loaner.");
+        if (!d.Loaner) throw new RefusedException($"{d.Asset} is not a loaner.");
         if (d.Holder is { } h) throw new RefusedException(h.Loan ? $"{d.Asset} is already on loan to {h}, {Words.Due(h.Due, Now)}. Check it in first." : $"{d.Asset} is with {h}. Check it in first.");
         if (!d.InService) throw new RefusedException($"{d.Asset} is {d.ConditionText}: it can't be lent.");
-        if (!d.Loaner && NotLentOnce(d) is { Length: > 0 } why) throw new RefusedException(why);
         if (DevicesOf(p, loans: true) is [var has, ..]) throw new RefusedException($"{p} already has loaner {has.Asset}, {Words.Due(has.Holder!.Due, Now)}. Check it in first.");
         NeedHere(p);
         return d;
@@ -35,6 +34,7 @@ public sealed partial class Station
     void LoanStep(Change c, Person p, Device d, string note, string? dueAt)
     {
         c.Insert("checkout", ("key", c.Id), ("device_id", d.Id), ("person_id", p.Id), ("kind", "loan"), ("one_per_person", p.Staff ? 0 : 1), ("started_at", c.At), ("started_by", Operator), ("note", note), ("due_at", dueAt));
+        InHand(c, d);
         c.Log("loan.out", d, p.Id, note, d.Asset, main: true);
     }
 
@@ -57,6 +57,7 @@ public sealed partial class Station
         var late = h.Due != null && Words.Parse(h.Due) < Now;
         using var c = new Change(this, _cn);
         EndCheckout(c, h, "returned", note == "" && late ? "late" : note);
+        InHand(c, d);
         c.Log("loan.back", d, h.PersonId, note == "" && late ? "late" : note, d.Asset, main: true);
         var repair = "";
         // Lent at the front office while theirs is in repair.

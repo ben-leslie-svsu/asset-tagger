@@ -132,8 +132,8 @@ rethink; almost nothing has been spent.
       building and a loaner OU per school (step 4), and a Sheet for each school
       (below).
 - [x] Front office mode with its own database, locked to its school. It lends and
-      takes back loaners, takes in repairs, gives repaired devices back and marks
-      devices missing. Nothing else, and no labels.
+      takes back loaners, sends devices for repair, and sees what IT marked missing.
+      Nothing else (decided 2026-12-22).
 - [ ] The front office syncing with IT through the test Sheet.
 - [ ] **Rehearsal 3:** the front office lends, takes back and takes in a repair,
       including with the internet unplugged.

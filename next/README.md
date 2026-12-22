@@ -118,15 +118,19 @@ that runs the current ATS brings its mode and PIN along.
 
 | To | Scan |
 |---|---|
-| **Lend a loaner** | The student's card, the loaner, then the device they brought. That one goes in repair and the loaner is lent, in one go. No device with them: **Skip**, and theirs is marked missing and the loaner is due in 3 days |
+| **Lend a loaner** | The student's card, the loaner, then the device they brought. That one goes in repair and the loaner is lent, in one go. No device with them: **Skip**, and the loaner is due in 3 days |
 | **Take a loaner back** | The loaner on its own |
 | **Take in a broken device** | The device on its own |
-| **Give a repaired one back** | The device, once IT has marked it ready. Their loaner is due from then on, and it says to collect it |
-| **Lend a spare just once** | The student's card, then the spare, and give a reason. IT sees it marked one-time |
 
-- **What it shows:** Loaners, Repairs, Missing, the daily activity report, and a small Settings
-  page. The first time it's opened each day, it starts with the overdue loaners.
-- **What it can't do:** everything else, labels included. That is refused by the records
+- **What it shows:** Loaners, Repairs, Missing, and a small Settings page. The first time it's opened each day, it starts with the overdue loaners.
+- **Only loaners can be lent.** Until step 4 those are the ones in the loaner pool that was
+  imported. After it, they are what is in the school's loaner OU.
+- **Missing** lists what IT marked missing in ATS, and never anything from SolarWinds. The office
+  only looks at it. Scanning one says to keep it and tell IT. Lending it, taking it back or
+  sending it for repair clears the mark, because it's there.
+- **Repairs stay in ATS.** Nothing goes to the ticket system, and there's no ticket number to fill in.
+- **What it can't do:** everything else: giving repaired devices back, marking things missing,
+  one-time loans, reports, labels. That is refused by the records
   themselves, not only hidden.
 - **Its school** is asked for once and then fixed.
 - **PIN lost?** Close ATS, then start it at that computer with `ats --leave-office`.
@@ -135,9 +139,9 @@ that runs the current ATS brings its mode and PIN along.
 
 To look at it with made-up records: `ats --demo --office`.
 
-It differs from the current ATS in a few ways. A student whose own device is already in repair
-gets the loaner without a third scan. A loaner knows which repair it was lent for. A missing
-device that turns up is marked found and stays with its student, until you say it's broken.
+It does less than the current ATS's front office, on purpose (see above). Also, a student whose own
+device is already in repair gets the loaner without a third scan, and a loaner knows which repair
+it was lent for.
 
 **On purpose, not the same as the station:**
 

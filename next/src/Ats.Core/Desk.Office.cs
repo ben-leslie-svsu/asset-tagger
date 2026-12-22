@@ -6,8 +6,8 @@ namespace Ats.Core;
 /// </summary>
 public sealed partial class Desk
 {
-    /// <summary>A loaner picked for a student: it waits for the device it stands in for. Once: why something that isn't a loaner is lent.</summary>
-    public sealed record WaitingLoan(Person Person, Device Loaner, string Once, DateTimeOffset At);
+    /// <summary>A loaner picked for a student: it waits for the device it stands in for.</summary>
+    public sealed record WaitingLoan(Person Person, Device Loaner, DateTimeOffset At);
     /// <summary>Getting a device out of a bag takes longer than a second scan.</summary>
     const int LoanHoldSeconds = 600;
     WaitingLoan? _loan;
@@ -38,7 +38,7 @@ public sealed partial class Desk
         if (_st.Office)
             AskForm("Change this computer back to a tech desk", "Hand-outs, check-ins, tagging and everything else can be done on it again.", "Change it back", _st.OfficePin ? [new("pin", "pin", "The front office PIN", Required: true)] : [], f => Changed(_st.LeaveOffice(f["pin"])));
         else
-            AskForm("Make this the front office desk", $"{(_st.Here == "" ? "" : $"For {_st.Here}. ")}It lends loaners and takes them back, takes in broken devices, and marks what is missing. Everything else is hidden and refused until it is changed back here.\n\nWith a PIN, only somebody who knows it can change it back.", "Make it the front office",
+            AskForm("Make this the front office desk", $"{(_st.Here == "" ? "" : $"For {_st.Here}. ")}It lends loaners and takes them back, sends broken devices for repair, and shows what is marked missing. Everything else is hidden and refused until it is changed back here.\n\nWith a PIN, only somebody who knows it can change it back.", "Make it the front office",
                 [new("pin", "pin", "PIN, 4 characters or more (optional)"), new("again", "pin", "The PIN again")], f =>
                 {
                     if (f["pin"] != f["again"]) throw new RefusedException("The two PINs are not the same.");
@@ -108,17 +108,16 @@ public sealed partial class Desk
             Say($"HAS LOANER {has.Asset}", $"{before}{p}{info} has loaner {has.Asset}, {Words.Due(has.Holder!.Due, _st.Now)}. Scan it to take it back.{(waiting == null ? "" : $" {waiting.Asset} was not lent: one loaner at a time.")} Esc cancels.", "warn");
             return;
         }
-        if (waiting != null) { PickLoaner(p, waiting, ""); return; }
+        if (waiting != null) { PickLoaner(p, waiting); return; }
         Hold(p);
         var repair = _st.WaitingFor(p);
-        var theirs = repair is { State: "Ready" } ? $" {repair.Asset} is repaired and kept for them: scan it to hand it back." : repair != null ? $" {repair.Asset} is in repair." : own.Count > 0 ? $" They have {Station.Names(own)}." : " They have no device on record.";
+        var theirs = repair is { State: "Ready" } ? $" {repair.Asset} is repaired and kept for them: IT gives it back." : repair != null ? $" {repair.Asset} is in repair." : own.Count > 0 ? $" They have {Station.Names(own)}." : " They have no device on record.";
         Say($"STUDENT: {p.Name}", $"{before}{p.Key}{info}.{theirs} Scan a loaner to lend it. Esc cancels.", "info");
 
         string l0() => _loan is { } was ? $"{was.Loaner.Asset} was not lent to {was.Person.Name}. " : "";
     }
 
-    /// <summary>A device, found if it was missing. Found: what to say of that; Undo for it is still possible while nothing else is done.</summary>
-    void DeskDevice(Device d, Result? found)
+    void DeskDevice(Device d)
     {
         if (DeskExpired()) return;
         if (_st.AtOther(d)) { Say($"BELONGS TO {d.Building}", $"{d.Tagged} belongs to {d.Building}, and this is the front office of {_st.Here}. Give it to IT. Nothing was done.{Waiting}", "warn", LoanButtons()); return; }
@@ -133,15 +132,15 @@ public sealed partial class Desk
         if (d.Type != WorkingOn) { Say("WRONG DEVICE TYPE", $"{d.Asset} is recorded as {d.Type}. This desk takes {WorkingOn} devices: give it to IT. Nothing was done.{Waiting}", "error", LoanButtons()); return; }
         if (d.Holder != null && _st.RepairOfLoaner(d) is { } mine)
         {
-            Say($"LOANER {d.Asset}", $"IT handed {d.Asset} out while {mine.Asset} is in repair. {(mine.State == "Ready" ? $"{mine.Asset} is repaired: scan that one to hand it back, and keep {d.Asset} here." : $"Give it to IT if it is broken, or if {mine.Asset} is back.")} Nothing was done.{Waiting}", "warn", LoanButtons());
+            Say($"LOANER {d.Asset}", $"IT handed {d.Asset} out while {mine.Asset} is in repair. Give it to IT if it is broken, or if {mine.Asset} is back. Nothing was done.{Waiting}", "warn", LoanButtons());
             return;
         }
         var repair = _st.OpenRepair(d);
         if (_loan is { } l)
         {
-            if (repair is { State: "Ready", PersonId: { } theirs } && theirs == l.Person.Id) { HandBack(d, repair, $"{l.Loaner.Asset} was not lent. "); return; }
             var other = d.Holder != null && d.Holder.PersonId != l.Person.Id || repair is { PersonId: { } whose } && whose != l.Person.Id;
             if (other) { Say("NOT THEIR DEVICE", $"{d.Asset} is somebody else's, not {l.Person.Name}'s. Nothing was done. Scan their own device, or choose Skip.{Waiting}", "warn", LoanButtons()); return; }
+            if (repair is { State: "Ready" }) { Repaired(repair); return; }
             LendHeld(d);
             return;
         }
@@ -150,18 +149,17 @@ public sealed partial class Desk
             Say("NOT THEIR DEVICE", $"{d.Asset} is somebody else's, not {p.Name}'s. Nothing was done. Scan {p.Name}'s own device, or a loaner. To send this one for repair, press Esc and scan it on its own.{Waiting}", "warn");
             return;
         }
-        if (repair is { State: "Ready", PersonId: not null }) { HandBack(d, repair); return; }
-        if (repair != null) { Say($"IN REPAIR {d.Asset}", $"{d.Asset} is {(repair.State == "Ready" ? "repaired, with no student on its repair: IT says where it goes" : "already in repair. IT marks it repaired, and brings it back to the office")}.{Waiting}", "info"); return; }
-        if (found != null && d.InService)
+        if (repair is { State: "Ready" }) { Repaired(repair); return; }
+        if (repair != null) { Say($"IN REPAIR {d.Asset}", $"{d.Asset} is already in repair. Nothing was done.{Waiting}", "info"); return; }
+        if (d.MissingSince != "" && d.InService)
         {
             // Turned up, which doesn't mean broken.
-            Say(found, after: $" {(d.Holder is { } h ? $"It is {h.Name}'s." : "Nobody has it.")} If it is broken, scan it again or choose Send for repair. If it isn't, {(d.Holder == null ? "keep it for IT" : "hand it back to them")}.{Waiting}", buttons: new BannerButton("Send for repair", "plain", () => TakeIn(d)));
+            Say($"MARKED MISSING {d.Asset}", $"IT marked {d.Tagged} missing on {Words.LocalTime(d.MissingSince)}. {(d.Holder is { } h ? $"It is {h.Name}'s." : "Nobody has it.")} Keep it here and tell IT. If it is broken, send it for repair.{Waiting}", "warn", new BannerButton("Send for repair", "main", () => TakeIn(d)));
             return;
         }
-        if (HeldPerson is { } q && d.Holder == null && d.InService && _st.NotLentOnce(d) == "")
+        if (HeldPerson is { } q && d.Holder == null && d.InService)
         {
-            Say($"{d.Asset} IS NOT A LOANER", $"{d.Tagged} is a spare, not in the loaner pool. Scan a loaner, or lend this one to {q.Name} just this once: IT sees it marked one-time. If it is the broken device {q.Name} brought, send it for repair. Esc cancels.", "warn",
-                new BannerButton("Lend once...", "main", () => AskOnce(d)), new BannerButton("Send for repair", "plain", () => TakeIn(d)));
+            Say($"{d.Asset} IS NOT A LOANER", $"{d.Tagged} is not in the loaner pool, so it can't be lent. Scan a loaner. If this is the broken device {q.Name} brought, send it for repair. Esc cancels.", "warn", new BannerButton("Send for repair", "plain", () => TakeIn(d)));
             return;
         }
         TakeIn(d);
@@ -188,25 +186,25 @@ public sealed partial class Desk
             else Say($"HOLDING LOANER {l.Loaner.Asset}", $"It is for {l.Person.Name}. Scan the device they brought first, or choose Skip. To lend {d.Asset} instead, press Esc and start with their card.", "warn", LoanButtons());
             return;
         }
-        if (HeldPerson is { } p) { PickLoaner(p, d, ""); return; }
+        if (HeldPerson is { } p) { PickLoaner(p, d); return; }
         Hold(d);
         Say($"LOANER {d.Asset}", $"Now scan the student's card, or type their name, to lend {d.Asset} to them. Esc cancels.", "info");
     }
 
     /// <summary>This loaner for this student. When their own is in repair already there is nothing to wait for.</summary>
-    void PickLoaner(Person p, Device d, string once)
+    void PickLoaner(Person p, Device d)
     {
         if (_st.DevicesOf(p, loans: true) is [var has, ..]) { Hold(p); Say("LOANER NOT LENT", $"{p} already has loaner {has.Asset}. Scan it to take it back first.", "error"); return; }
         Drop();
-        if (_st.DevicesOf(p).Count == 0) { Try("LOANER NOT LENT", () => Say(_st.OfficeLend(p, d, null, once), buttons: DueButton(d))); return; }
-        _loan = new(p, d, once, _st.Now);
+        if (_st.DevicesOf(p).Count == 0) { Try("LOANER NOT LENT", () => Say(_st.OfficeLend(p, d), buttons: DueButton(d))); return; }
+        _loan = new(p, d, _st.Now);
         ShowLoan();
     }
 
     void ShowLoan()
     {
         if (_loan is not { } l) return;
-        Say($"LOANER {l.Loaner.Asset} FOR {l.Person.Name}", $"Now scan the device they brought (theirs: {Station.Names(_st.DevicesOf(l.Person))}). It goes in repair, and {l.Loaner.Asset} is lent. If they have no device with them (lost, at home), choose Skip: theirs is marked missing. Esc cancels.", "info", LoanButtons());
+        Say($"LOANER {l.Loaner.Asset} FOR {l.Person.Name}", $"Now scan the device they brought (theirs: {Station.Names(_st.DevicesOf(l.Person))}). It goes in repair, and {l.Loaner.Asset} is lent. If they have no device with them (lost, at home), choose Skip: the loaner is due in 3 days. Esc cancels.", "info", LoanButtons());
     }
 
     BannerButton DueButton(Device d) => new("Due date...", "plain", () => AskDue(d.Id));
@@ -215,14 +213,8 @@ public sealed partial class Desk
     void LendHeld(Device? broken)
     {
         if (_loan is not { } l || LoanExpired()) return;
-        try { var r = _st.OfficeLend(l.Person, l.Loaner, broken, l.Once); Drop(); Say(r, buttons: DueButton(l.Loaner)); Select = "d" + l.Loaner.Id; }
+        try { var r = _st.OfficeLend(l.Person, l.Loaner, broken); Drop(); Say(r, buttons: DueButton(l.Loaner)); Select = "d" + l.Loaner.Id; }
         catch (RefusedException e) { Say("LOANER NOT LENT", e.Message + Waiting, "error", LoanButtons()); }
-    }
-
-    void AskOnce(Device d)
-    {
-        if (HeldPerson is not { } p) return;
-        AskReason("Lend it once", $"{d.Asset} is not a loaner. Lend it to {p} just this once? IT sees the loan marked one-time, with the reason.", "Lend once", ["No loaners left", "The loaners are all charging", "Needs this one for a test"], why => PickLoaner(p, d, why));
     }
 
     /// <summary>In repair, in one scan. What is wrong with it is in the teacher's ticket.</summary>
@@ -236,19 +228,8 @@ public sealed partial class Desk
         Say(r, after: p != null ? $" Scan a loaner to lend it to {p.Name}, or press Esc." : "", buttons: owner is { Staff: false } && !_st.AtOther(owner) ? [new($"Lend {owner.Name} a loaner", "plain", () => DeskPerson(owner))] : []);
     }, Waiting);
 
-    /// <summary>Repaired, and its student is here for it.</summary>
-    void HandBack(Device d, Repair r, string before = "")
-    {
-        Drop();
-        // IT handed one out as their own meanwhile, and a student has one device: it has to be here.
-        if (r is { LoanerOut: true, LoanerId: { } id } && _st.GetDevice(id).Holder is { Loan: false })
-        {
-            AskYesNo("Is the other one here?", $"{r.Who} has {r.Loaner} while {d.Asset} was in repair. It is checked in when {d.Asset} is handed back.\n\nHave they given you {r.Loaner}?", "Yes, I have it", Back, () => Say("NOT HANDED BACK", $"{before}{d.Asset} stays here until they bring {r.Loaner}.", "warn"));
-            return;
-        }
-        Back();
-        void Back() => Try("NOT HANDED BACK", () => Say(_st.FinishRepair(r.Id, "back", "handed back at the front office"), before));
-    }
+    /// <summary>Its repair is IT's to finish.</summary>
+    void Repaired(Repair r) => Say($"REPAIRED {r.Asset}", $"{r.Asset} is repaired{(r.PersonId == null ? "" : $" and kept for {r.Who}")}. IT gives it back. Nothing was done.{Waiting}", "info", LoanButtons());
 
     /// <summary>What the front office can do with a device, on its panel.</summary>
     List<DeskAction> OfficeActions(Device d)
@@ -258,14 +239,7 @@ public sealed partial class Desk
         var repair = _st.OpenRepair(d);
         if (d.Holder is { Loan: true }) { list.Add(new("loanback", "Check loaner in", true)); list.Add(new("due", "Due date...")); }
         else if (d is { Loaner: true, Holder: null, InService: true }) list.Add(new("lend", "Lend...", true));
-        if (repair != null)
-        {
-            if (repair is { State: "Ready", PersonId: not null } && d.Holder == null) list.Add(new("swapback", $"Give back to {repair.PersonName}", true));
-            list.Add(new("repairticket", "Repair ticket #..."));
-        }
-        if (d.MissingSince != "") list.Add(new("found", "Found", true));
         if (repair == null && d.Holder is not { Loan: true } && d.Condition is "InService" or "Broken" or "NotCollected" or "InRepair" && d.Type == WorkingOn) list.Add(new("repair", "Send for repair..."));
-        if (d.MissingSince == "" && d.Condition != "Decommissioned" && repair == null) list.Add(new("missing", "Mark missing"));
         return list;
     }
 }

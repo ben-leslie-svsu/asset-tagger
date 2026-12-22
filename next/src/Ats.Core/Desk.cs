@@ -376,9 +376,9 @@ public sealed partial class Desk
         {
             Select = "d" + d.Id;
             if (d.Gone) { ShowStolen(d); return; }
+            if (Mode == ScanMode.Desk) { DeskDevice(d); return; }
             var turnedUp = d.MissingSince == "" ? null : _st.MarkFound(d, "scanned"); var before = turnedUp == null ? "" : turnedUp.Sub + " ";
             if (before != "") d = _st.GetDevice(d.Id);
-            if (Mode == ScanMode.Desk) { var said = Banner.Id; DeskDevice(d, turnedUp); if (before != "" && Ask == null && Banner.Id != said && !Banner.Sub.StartsWith(before.Trim(), StringComparison.Ordinal)) Banner = Banner with { Sub = before + Banner.Sub }; return; }
             // Tagging and Batch only show or list it, and so does a count.
             if (_st.AtOther(d) && (Mode is ScanMode.HandOut or ScanMode.CheckIn || Mode == ScanMode.Cart && Cart != null && _counted == null || Mode == ScanMode.Collect && Collection != null)) ShowElsewhere(d, () => Scan(d.Asset, false));
             else if (Mode is not (ScanMode.Cart or ScanMode.Collect or ScanMode.Recycle or ScanMode.Batch) && (d.Loaner || d.Holder is { Loan: true })) LoanerScan(d);
@@ -1000,7 +1000,7 @@ public sealed partial class Desk
             case "notloaner": Try("NOT CHANGED", () => Say(_st.RemoveLoaner(d))); break;
             case "repair": AskRepair(d.Id, null, d.Condition is "Broken" or "InRepair" ? d.ConditionNote.Trim() : ""); break;
             case "repairdone": AskRepairDone(d); break;
-            case "swapback": if (_st.Office) HandBack(d, _st.OpenRepair(d)!); else FinishRepair(d.RepairId!.Value, "back"); break;
+            case "swapback": FinishRepair(d.RepairId!.Value, "back"); break;
             case "repairloaner": AskRepairLoaner(d); break;
             case "repairticket":
                 AskForm("Helpdesk ticket", $"The helpdesk ticket number for the repair of {d.Asset}. Empty clears it.", "Save", [new("ticket", "digits", "Ticket #", _st.OpenRepair(d)!.Ticket)], f => Say(_st.SetRepairTicket(d.RepairId!.Value, f["ticket"])));
@@ -1045,9 +1045,8 @@ public sealed partial class Desk
         var fields = new List<Field>
         {
             new("problem", "text", "What is wrong", problem, true, Ideas(Station.RepairProblems)),
-            new("ticket", "digits", "Helpdesk ticket # (if there is one)"),
         };
-        if (!_st.Office) fields.Add(new("warranty", "check", "Warranty repair, shipped to a repair facility"));
+        if (!_st.Office) fields.AddRange([new("ticket", "digits", "Helpdesk ticket # (if there is one)"), new("warranty", "check", "Warranty repair, shipped to a repair facility")]);
         if (who != null && !_st.Office) fields.Add(new("loaner", "scan", $"Loaner for {who.Name} now (scan its asset tag, or leave empty)", Options: Ideas(_st.Spares())));
         AskForm("Send for repair", $"Send {d.Tagged} for repair? It can't be handed out until it comes back.{(who == null ? "" : $"\n\nIt is {who.Name}'s ({who.Key}): they stay on the repair{(d.Holder == null ? "" : ", and it is checked in from them")}.")}", "Send for repair", fields,
             f => Say(_st.StartRepair(d, f["problem"], f["ticket"], f["warranty"] == "true", owner, f["loaner"])));

@@ -5,21 +5,22 @@ using Ats.Data;
 namespace Ats.Core;
 
 /// <summary>
-/// Front office mode (47-SheetSync.ps1, MIGRATION.md): a desk with records of its own that lends its school's loaners and
-/// takes them back, takes in broken devices, and marks what is missing. Everything else is IT's, and is refused here
+/// Front office mode (MIGRATION.md): a desk with records of its own that lends its school's loaners and takes them back,
+/// sends broken devices for repair, and sees what IT has marked missing. Everything else is IT's, and is refused here
 /// whatever asks for it.
 /// </summary>
 public sealed partial class Station
 {
     public const string ItDoesThat = "This computer is the front office desk. IT does that at their own station. Nothing was changed.";
     public const string OfficeProblem = "Brought to the office (see the ticket)";
-    /// <summary>A loan of something that isn't a loaner has a note that starts with this, as in ATS.</summary>
-    public const string OneTimeTag = "One-time loaner:";
 
     public bool Office => Settings.Office;
 
-    /// <summary>What a front office may do, by the main line of its history. Finishing a repair is looked at again in FinishRepair.</summary>
-    static bool OfficeMay(string action) => action is "loan.out" or "loan.back" or "loan.due" or "repair.opened" or "repair.closed" or "repair.ticket" or "missing.missing" or "missing.found" or "undo" or "station-mode";
+    /// <summary>What a front office may do, by the main line of its history.</summary>
+    static bool OfficeMay(string action) => action is "loan.out" or "loan.back" or "loan.due" or "repair.opened" or "undo" or "station-mode";
+
+    /// <summary>What the front office has in hand isn't missing, whatever IT marked: lending it, taking it back or sending it for repair says so.</summary>
+    void InHand(Change c, Device d) { if (Office && d.MissingSince != "") MarkFoundStep(c, d, "brought to the front office"); }
 
     internal void NeedAllowed(string action) { if (Office && !OfficeMay(action)) throw new RefusedException(ItDoesThat); }
 
@@ -63,28 +64,19 @@ public sealed partial class Station
 
     // ------------------------------------------------------------ the loaner desk
 
-    /// <summary>Why it can't be lent just this once, or "". Only a spare can: nobody's, in service, not in a cart.</summary>
-    public string NotLentOnce(Device d) =>
-        d.Holder is { } h ? $"{d.Asset} is {(h.Loan ? "on loan" : "handed out")} already."
-        : d.Cart != "" ? $"{d.Asset} is in {d.Cart}. Only a spare can be lent."
-        : !d.InService ? $"{d.Asset} is {d.ConditionText}: it can't be lent."
-        : d.FollowUp != "" || d.Flag != "" ? $"{d.Asset} needs a look from IT first."
-        : "";
-
     /// <summary>What a student is waiting for: their open repairs, without a loaner for them.</summary>
     public Repair? WaitingFor(Person p) => ReadRepairs("WHERE r.person_id = ?1 AND r.closed_at IS NULL ORDER BY r.id DESC", p.Id).FirstOrDefault(r => !r.LoanerOut);
 
     /// <summary>
     /// Lends a loaner for the device they brought, which goes in repair in the same save: the loan has no due date, and the
-    /// repair knows its loaner. Without a device, theirs is marked missing and the loaner is due in 3 days. With nothing
-    /// of their own on record, it is for a repair of theirs that is still open. Once: why something that isn't a loaner is lent.
+    /// repair knows its loaner. Without a device, the loaner is due in 3 days and theirs is left as it is. With nothing of
+    /// their own on record, it is for a repair of theirs that is still open.
     /// </summary>
-    public Result OfficeLend(Person p, Device loaner, Device? broken = null, string once = "")
+    public Result OfficeLend(Person p, Device loaner, Device? broken = null)
     {
         if (!Office) throw new RefusedException("This is not a front office desk.");
         if (p.Staff) throw new RefusedException($"{p} is not a student. IT lends to staff.");
-        once = OneLine(once);
-        var l = CanLend(p, loaner, once != "");
+        var l = CanLend(p, loaner);
         var own = DevicesOf(p); var d = broken == null ? null : NeedTag(GetDevice(broken.Id));
         if (d?.Id == l.Id) throw new RefusedException($"{l.Asset} is the loaner. Scan the student's own device.");
         if (d is { Holder: { } h } && h.PersonId != p.Id) throw new RefusedException($"{d.Asset} is handed out to someone else, not {p.Name}.");
@@ -106,14 +98,13 @@ public sealed partial class Station
         }
         else
         {
-            foreach (var o in own.Where(o => o.MissingSince == "" && !o.Gone)) MissingStep(c, o, $"not turned in at the loaner desk; loaner {l.Asset} lent");
             due = InDays(3);
-            (note, before) = ("no device turned in", own.Count == 0 ? "They have no device of their own on record. " : $"{Names(own)} {(own.Count == 1 ? "was" : "were")} not turned in, and {(own.Count == 1 ? "is" : "are")} marked missing. ");
+            (note, before) = ("no device turned in", own.Count == 0 ? "They have no device of their own on record. " : $"{Names(own)} {(own.Count == 1 ? "was" : "were")} not turned in. ");
         }
         var dueAt = due is { } at ? Utc(at) : null;
-        LoanStep(c, p, l, once == "" ? note : $"{OneTimeTag} {once}; {note}", dueAt);
+        LoanStep(c, p, l, note, dueAt);
         c.Commit();
-        return new($"LOANED {l.Asset}", $"{before}{l.Tagged} is lent to {p}, {(dueAt == null ? "until their own is back" : Words.Due(dueAt, Now))}.{(once == "" ? "" : " It is not a loaner: this is a one-time loan.")}", "ok", c.Id);
+        return new($"LOANED {l.Asset}", $"{before}{l.Tagged} is lent to {p}, {(dueAt == null ? "until their own is back" : Words.Due(dueAt, Now))}.", "ok", c.Id);
     }
 
     /// <summary>That many days from now at LoanerDueTime, or the Monday after.</summary>

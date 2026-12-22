@@ -43,11 +43,10 @@ public sealed class OfficeTests : IDisposable
     }
 
     [Fact]
-    public void Skip_marks_theirs_missing_and_the_loaner_is_due_in_three_days()
+    public void Skip_lends_it_for_three_days_and_leaves_theirs_as_it_is()
     {
         Office(); var before = _r.Everything(); _r.Scan(Ada, "31008"); _r.Press("Skip (no device)");
-        Assert.Equal("LOANED 31008", _r.Main); Assert.Contains("31001 was not turned in, and is marked missing", _r.Sub); var d = _r.Device("31001"); Assert.NotEqual("", d.MissingSince); Assert.Equal(Ada, _r.Holder("31001"));
-        Assert.Equal("not turned in at the loaner desk; loaner 31008 lent", _r.Sql("SELECT note FROM missing WHERE device_id = ?1 AND ended_at IS NULL", d.Id));
+        Assert.Equal("LOANED 31008", _r.Main); Assert.Contains("31001 was not turned in", _r.Sub); Assert.DoesNotContain("missing", _r.Sub); Assert.Equal("", _r.Device("31001").MissingSince); Assert.Equal(Ada, _r.Holder("31001")); Assert.Equal(Ada, _r.Holder("31008"));
         // Monday the 21st, and three days on.
         Assert.Equal("2026-12-24", Words.Parse(_r.Device("31008").Holder!.Due!)!.Value.ToLocalTime().ToString("yyyy-MM-dd")); Assert.Contains("Due date...", Buttons);
         _r.Press("Undo"); Assert.Equal(before, _r.Everything());
@@ -118,13 +117,12 @@ public sealed class OfficeTests : IDisposable
     }
 
     [Fact]
-    public void A_spare_can_be_lent_once_with_a_reason()
+    public void Only_a_loaner_can_be_lent()
     {
-        Office(); _r.Scan(Ada, "31003"); Assert.Equal("31003 IS NOT A LOANER", _r.Main); Assert.Equal(["Lend once...", "Send for repair"], Buttons); _r.Press("Lend once..."); _r.Answer("No loaners left"); Assert.Equal("LOANER 31003 FOR Ada Lark", _r.Main); _r.Scan("31001");
-        Assert.Equal("LOANED 31003", _r.Main); Assert.Contains("one-time loan", _r.Sub); var d = _r.Device("31003"); Assert.False(d.Loaner); Assert.Equal("One-time loaner: No loaners left; for 31001 in repair", _r.Sql("SELECT note FROM checkout WHERE id = ?1", d.Holder!.CheckoutId)); Assert.Contains(St.Loaners(), x => x.Asset == "31003");
-        _r.Scan("31003"); Assert.Equal("LOANER BACK 31003", _r.Main); Assert.Contains("one-time loaner, not in the pool", _r.Sub); Assert.DoesNotContain(St.Loaners(), x => x.Asset == "31003");
-        // Not one in a cart.
-        _r.Scan(Ada, "31013"); Assert.Equal("IN REPAIR 31013", _r.Main); Assert.Throws<RefusedException>(() => St.OfficeLend(St.FindPerson(Ben)!, _r.Device("31005"), null, "why")); Assert.Throws<RefusedException>(() => St.OfficeLend(St.FindPerson(Ben)!, _r.Device("31004")));
+        Office(); _r.Scan(Ada); var before = _r.Everything(); _r.Scan("31003"); Assert.Equal("31003 IS NOT A LOANER", _r.Main); Assert.Equal(["Send for repair"], Buttons); Assert.Equal(before, _r.Everything()); Assert.Equal(Ada, _r.Desk.HeldPerson!.Key);
+        Assert.Contains("not a loaner", Assert.Throws<RefusedException>(() => St.OfficeLend(St.FindPerson(Ben)!, _r.Device("31003"))).Message); Assert.Equal(before, _r.Everything());
+        // Their own, with nothing on record: it is sent for repair for them.
+        _r.Press("Send for repair"); Assert.Equal("IN REPAIR 31003", _r.Main); Assert.Equal(Ada, Repair("31003").PersonKey);
     }
 
     // ------------------------------------------------------------ coming back
@@ -134,34 +132,28 @@ public sealed class OfficeTests : IDisposable
     {
         Office(); _r.Scan("31009"); Assert.Equal("LOANER BACK 31009", _r.Main); Assert.Equal("", _r.Holder("31009")); Assert.Equal(["Undo", "Send for repair..."], Buttons);
         _r.Scan(Ada, "31008", "31001", "31008"); Assert.Equal("LOANER BACK 31008", _r.Main); Assert.Contains("31001, which it was lent for, is still in repair", _r.Sub); Assert.False(Repair("31001").LoanerOut); Assert.Null(St.RepairOfLoaner(_r.Device("31008")));
-        _r.Press("Undo"); Assert.True(Repair("31001").LoanerOut); _r.Scan("31008"); _r.Press("Send for repair..."); Assert.Equal(["problem", "ticket"], _r.Desk.Ask!.Fields!.Select(f => f.Name)); _r.Fill(("problem", "Cracked screen")); Assert.Equal("In repair", _r.Device("31008").Status);
+        _r.Press("Undo"); Assert.True(Repair("31001").LoanerOut); _r.Scan("31008"); _r.Press("Send for repair..."); Assert.Equal(["problem"], _r.Desk.Ask!.Fields!.Select(f => f.Name)); _r.Fill(("problem", "Cracked screen")); Assert.Equal("In repair", _r.Device("31008").Status);
         _r.Scan("31008"); Assert.Equal("LOANER 31008", _r.Main); Assert.Contains("can't be lent", _r.Sub);
     }
 
     [Fact]
-    public void A_repaired_device_goes_back_to_its_student_and_the_loaner_is_due()
+    public void A_repaired_device_is_for_IT_to_give_back()
     {
-        Office(); _r.Scan(Ada, "31008", "31001"); _r.Scan("31001"); Assert.Equal("IN REPAIR 31001", _r.Main); Assert.Contains("IT marks it repaired", _r.Sub); Assert.Equal("", _r.Holder("31001"));
+        Office(); _r.Scan(Ada, "31008", "31001"); _r.Scan("31001"); Assert.Equal("IN REPAIR 31001", _r.Main); Assert.Contains("already in repair", _r.Sub);
         AsIt(() => St.FinishRepair(Repair("31001").Id, "hold")); var before = _r.Everything();
-        _r.Scan(Ada); Assert.Equal("HAS LOANER 31008", _r.Main); _r.Scan(Ben, "31001"); Assert.Equal("NOT THEIR DEVICE", _r.Main); Assert.Equal(before, _r.Everything()); _r.Desk.Cancel();
-        _r.Scan("31001"); Assert.Equal("COLLECT LOANER 31008", _r.Main); Assert.Equal(Ada, _r.Holder("31001")); Assert.Equal(Ada, _r.Holder("31008")); Assert.Null(St.OpenRepair(_r.Device("31001")));
-        _r.Press("Undo"); Assert.Equal(before, _r.Everything()); _r.Scan("31001"); _r.Clock.Pass(60); Assert.Equal("Overdue", St.LoanerState(_r.Device("31008"))); _r.Scan("31008"); Assert.Equal("LOANER BACK 31008", _r.Main); Assert.Equal("", _r.Holder("31008"));
+        _r.Scan(Ben, "31001"); Assert.Equal("NOT THEIR DEVICE", _r.Main); _r.Desk.Cancel(); _r.Scan("31001"); Assert.Equal("REPAIRED 31001", _r.Main); Assert.Contains("kept for Ada Lark", _r.Sub); Assert.Contains("IT gives it back", _r.Sub); Assert.Empty(Buttons); Assert.Equal(before, _r.Everything());
+        // The loaner still comes back here.
+        _r.Scan("31008"); Assert.Equal("LOANER BACK 31008", _r.Main); Assert.Contains("31001 is repaired and kept for Ada", _r.Sub); Assert.False(Repair("31001").LoanerOut);
+        _r.Scan(Ada); Assert.Contains("IT gives it back", _r.Sub);
+        // A loaner is held, and theirs is the repaired one.
+        AsIt(() => { St.StartRepair(_r.Device("31002"), "screen"); St.FinishRepair(Repair("31002").Id, "hold"); St.HandOut(St.FindPerson(Ben)!, _r.Device("31003")); }); before = _r.Everything(); _r.Scan(Ben, "31008", "31002"); Assert.Equal("REPAIRED 31002", _r.Main); Assert.Equal(["Skip (no device)"], Buttons); Assert.Equal(before, _r.Everything());
     }
 
-    [Fact]
-    public void Repaired_with_the_loaner_back_already_or_picked_while_one_is_held()
-    {
-        Office(); _r.Scan("31001"); AsIt(() => St.FinishRepair(Repair("31001").Id, "hold")); _r.Scan(Ada); Assert.Contains("scan it to hand it back", _r.Sub); _r.Scan("31001"); Assert.Equal("BACK TO STUDENT 31001", _r.Main); Assert.Equal(Ada, _r.Holder("31001"));
-        // Two in repair, one ready: no loaner is needed.
-        AsIt(() => { St.StartRepair(_r.Device("31002"), "screen"); St.FinishRepair(Repair("31002").Id, "hold"); St.HandOut(St.FindPerson(Ben)!, _r.Device("31003")); }); _r.Scan(Ben, "31008", "31002"); Assert.Equal("NOT HANDED BACK", _r.Main); Assert.Contains("31003", _r.Sub); Assert.Equal("", _r.Holder("31008"));
-    }
 
     [Fact]
-    public void One_that_IT_handed_out_meanwhile_has_to_be_there()
+    public void One_that_IT_handed_out_meanwhile_is_not_taken_in()
     {
-        Office(first: () => { St.StartRepair(_r.Device("31001"), "screen", loaner: "31003"); }); _r.Scan("31003"); Assert.Equal("LOANER 31003", _r.Main); Assert.Contains("while 31001 is in repair", _r.Sub); Assert.Equal(Ada, _r.Holder("31003"));
-        AsIt(() => St.FinishRepair(Repair("31001").Id, "hold")); _r.Scan("31001"); Assert.Equal("yesno", _r.Desk.Ask!.Kind); _r.Answer(null); Assert.Equal("NOT HANDED BACK", _r.Main); Assert.Equal(Ada, _r.Holder("31003"));
-        _r.Scan("31001"); _r.Answer("yes"); Assert.Equal("BACK TO STUDENT 31001", _r.Main); Assert.Equal(Ada, _r.Holder("31001")); Assert.Equal("", _r.Holder("31003"));
+        Office(first: () => { St.StartRepair(_r.Device("31001"), "screen", loaner: "31003"); }); var before = _r.Everything(); _r.Scan("31003"); Assert.Equal("LOANER 31003", _r.Main); Assert.Contains("while 31001 is in repair", _r.Sub); Assert.Equal(before, _r.Everything());
     }
 
     [Fact]
@@ -175,11 +167,19 @@ public sealed class OfficeTests : IDisposable
     // ------------------------------------------------------------ devices brought in
 
     [Fact]
-    public void Missing_ones_that_turn_up_are_not_taken_for_broken()
+    public void What_IT_marked_missing_is_only_shown()
     {
-        Office(); _r.Scan("31011"); Assert.Equal("FOUND 31011", _r.Main); Assert.Contains("Eli Voss's", _r.Sub); Assert.Equal(("", Eli), (_r.Device("31011").MissingSince, _r.Holder("31011"))); _r.Press("Send for repair"); Assert.Equal("IN REPAIR 31011", _r.Main); Assert.Equal(Eli, Repair("31011").PersonKey);
-        _r.Desk.UndoLast(); _r.Desk.UndoLast(); Assert.NotEqual("", _r.Device("31011").MissingSince); Assert.Equal(Eli, _r.Holder("31011"));
-        _r.Scan(Eli, "31008", "31011"); Assert.Equal("LOANED 31008", _r.Main); Assert.StartsWith("31011 was marked missing", _r.Sub); Assert.Equal("In repair", _r.Device("31011").Status);
+        Office(); var before = _r.Everything(); _r.Scan("31011"); Assert.Equal("MARKED MISSING 31011", _r.Main); Assert.Contains("Eli Voss's", _r.Sub); Assert.Contains("tell IT", _r.Sub); Assert.Equal(["Send for repair"], Buttons); Assert.Equal(before, _r.Everything());
+        _r.Scan(Eli, "31008"); _r.Press("Skip (no device)"); Assert.NotEqual("", _r.Device("31011").MissingSince); _r.Press("Undo"); Assert.Equal(before, _r.Everything());
+    }
+
+    [Fact]
+    public void What_the_office_takes_in_or_lends_is_not_missing_any_more()
+    {
+        Office(first: () => { St.MarkMissing(_r.Device("31009")); St.MarkMissing(_r.Device("31008")); }); var before = _r.Everything();
+        _r.Scan("31011"); _r.Press("Send for repair"); Assert.Equal("IN REPAIR 31011", _r.Main); Assert.Equal((Eli, ""), (Repair("31011").PersonKey, _r.Device("31011").MissingSince)); _r.Press("Undo"); Assert.Equal(before, _r.Everything());
+        _r.Scan(Eli, "31008", "31011"); Assert.Equal("LOANED 31008", _r.Main); Assert.Equal(("", "", "In repair"), (_r.Device("31008").MissingSince, _r.Device("31011").MissingSince, _r.Device("31011").Status)); _r.Press("Undo"); Assert.Equal(before, _r.Everything());
+        _r.Scan("31009"); Assert.Equal("LOANER BACK 31009", _r.Main); Assert.Equal("", _r.Device("31009").MissingSince); _r.Press("Undo"); Assert.Equal(before, _r.Everything());
     }
 
     [Theory]
@@ -204,9 +204,10 @@ public sealed class OfficeTests : IDisposable
     [Fact]
     public void The_panel_has_only_what_the_office_does()
     {
-        Office(); Assert.Equal(["repair", "missing"], Actions("31001")); Assert.Equal(["lend", "repair", "missing"], Actions("31008")); Assert.Equal(["loanback", "due", "missing"], Actions("31009")); Assert.Equal(["repairticket"], Actions("31014")); Assert.Equal(["found", "repair"], Actions("31011")); Assert.Empty(Actions("31010"));
-        _r.Do("31008", "lend"); Assert.Equal("31008", _r.Desk.HeldDevice!.Asset); _r.Desk.Cancel(); _r.Do("31001", "missing"); Assert.Equal("MISSING 31001", _r.Main); _r.Do("31001", "found"); _r.Do("31014", "repairticket"); _r.Fill(("ticket", "12345")); Assert.Equal("12345", Repair("31014").Ticket);
-        _r.Do("31001", "repair"); Assert.DoesNotContain(_r.Desk.Ask!.Fields!, f => f.Name is "loaner" or "warranty"); _r.Fill(("problem", "Hinge")); AsIt(() => St.FinishRepair(Repair("31001").Id, "hold")); _r.Do("31001", "swapback"); Assert.Equal(Ada, _r.Holder("31001"));
+        Office(); Assert.Equal(["repair"], Actions("31001")); Assert.Equal(["lend", "repair"], Actions("31008")); Assert.Equal(["loanback", "due"], Actions("31009")); Assert.Empty(Actions("31014")); Assert.Equal(["repair"], Actions("31011")); Assert.Empty(Actions("31010"));
+        _r.Do("31008", "lend"); Assert.Equal("31008", _r.Desk.HeldDevice!.Asset); _r.Desk.Cancel(); var before = _r.Everything(); foreach (var no in new[] { "missing", "found", "repairticket", "swapback" }) _r.Desk.Do(_r.Device("31001").Id, no); Assert.Equal(before, _r.Everything());
+        _r.Do("31001", "repair"); Assert.Equal(["problem"], _r.Desk.Ask!.Fields!.Select(f => f.Name)); _r.Fill(("problem", "Hinge")); Assert.Equal("Hinge", Repair("31001").Problem);
+        AsIt(() => St.FinishRepair(Repair("31001").Id, "hold")); Assert.Empty(Actions("31001"));
         _r.Do("31009", "due"); _r.Fill(("due", "2026-12-23T15:30")); _r.Do("31009", "loanback"); Assert.Equal("LOANER BACK 31009", _r.Main); Assert.Empty(_r.Desk.PersonActions(St.PeopleRows().First(p => p.Key == Fay)));
     }
 
@@ -217,7 +218,7 @@ public sealed class OfficeTests : IDisposable
         Action[] no =
         [
             () => St.HandOut(St.FindPerson(Fay)!, _r.Device("31003")), () => St.CheckIn(_r.Device("31001")), () => St.Tag("5CND7777X"), () => St.SetCondition(_r.Device("31003"), "Broken", "x"), () => St.AddLoaner(_r.Device("31003")), () => St.RemoveLoaner(_r.Device("31008")),
-            () => St.FinishRepair(r14, "spare"), () => St.FinishRepair(r14, "dead"), () => St.StartRepair(_r.Device("31001"), "x", loaner: "31003"), () => St.RepairLoaner(r14, "31003"), () => St.ReportGone(_r.Device("31001"), true, "x"), () => St.LogMaintenance(_r.Device("31001"), "Cleaned"),
+            () => St.FinishRepair(r14, "spare"), () => St.FinishRepair(r14, "dead"), () => St.FinishRepair(r14, "hold"), () => St.FinishRepair(r14, "back"), () => St.SetRepairTicket(r14, "123"), () => St.StartRepair(_r.Device("31001"), "x", "123"), () => St.StartRepair(_r.Device("31001"), "x", warranty: true), () => St.MarkMissing(_r.Device("31001")), () => St.MarkFound(_r.Device("31011"), "x"), () => St.StartRepair(_r.Device("31001"), "x", loaner: "31003"), () => St.RepairLoaner(r14, "31003"), () => St.ReportGone(_r.Device("31001"), true, "x"), () => St.LogMaintenance(_r.Device("31001"), "Cleaned"),
             () => St.SetType(_r.Device("31001"), "iPad"), () => St.SetBuilding(_r.Device("31001"), "South School"), () => St.Untag(_r.Device("31003"), "x"), () => St.SetNoDevice(ben.Id, "x"), () => St.AddStaff("a@example.org", "A B", "", ""), () => St.SaveSettings(new Dictionary<string, string> { ["DupLockSeconds"] = "3" }),
             () => St.WorkAt("South School"), () => St.Lend(ben, _r.Device("31008")), () => St.Restore("x"), () => St.TakeOutOfCart(_r.Device("31013")), () => St.LabelDone(_r.Device("31002")),
         ];

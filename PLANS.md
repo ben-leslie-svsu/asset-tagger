@@ -89,6 +89,12 @@ techs seeing and picking devices that aren't in their building.
       user, so IT's station reads it.
 
 ## Loaners: front office and loaner OUs
+- **Decided 2026-12-22, for the new version:** the front office does three things
+  only. It scans loaners out and in (only devices from the loaner OU), it sends
+  devices for repair (in ATS only, nothing goes to the ticket system), and it sees
+  the devices marked missing in ATS (not SolarWinds' missing ones). So it has no
+  one-time loans, doesn't mark things missing, and doesn't give repaired devices
+  back: IT does.
 - [x] **One-time loaner override (front office):** *(Done 2026-12-21.)* in the Loaners window, after
       scanning a student, a device that isn't in the pool can be lent once with
       a typed reason. Only a spare of the office's school, in service, not in a
@@ -255,7 +261,7 @@ techs seeing and picking devices that aren't in their building.
   changes it by hand.
 - The front office never closes repairs. IT marks a repair complete
   (Repaired -> Hold), the office scans it back to the student, and the
-  loaner is due then.
+  loaner is due then. *(In the new version IT gives it back, 2026-12-22.)*
 - Missing devices stay assigned and enabled; lost devices are disabled.
   Missing-device emails go only to the last signed-in user when that isn't
   the assigned student, with a copy to the front office.
