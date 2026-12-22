@@ -116,8 +116,8 @@ function Entry({ field: f, values, set, off, fresh, left }: { off: boolean; fiel
     <div className="entrybox">
       <label className="field">{f.label}
         <input
-          name={f.name} value={value} disabled={off} type={f.kind === 'when' ? 'datetime-local' : 'text'} className={f.kind === 'scan' ? 'tag' : ''} inputMode={f.kind === 'digits' ? 'numeric' : undefined}
-          autoComplete="off" spellCheck={f.kind === 'text'} maxLength={f.kind === 'when' ? undefined : f.kind === 'digits' ? 14 : 300} onFocus={fresh} onBlur={f.kind === 'scan' ? left : fresh} onChange={(e) => set(f.name, e.target.value)}
+          name={f.name} value={value} disabled={off} type={f.kind === 'when' ? 'datetime-local' : f.kind === 'pin' ? 'password' : 'text'} className={f.kind === 'scan' ? 'tag' : ''} inputMode={f.kind === 'digits' ? 'numeric' : undefined}
+          autoComplete={f.kind === 'pin' ? 'new-password' : 'off'} spellCheck={f.kind === 'text'} maxLength={f.kind === 'when' ? undefined : f.kind === 'digits' ? 14 : 300} onFocus={fresh} onBlur={f.kind === 'scan' ? left : fresh} onChange={(e) => set(f.name, e.target.value)}
         />
       </label>
       {options.length > 0 && <div className="ideas">{options.map((o) => <button key={o.value} type="button" aria-pressed={value === o.value} onClick={() => set(f.name, o.value)}>{o.text}</button>)}</div>}

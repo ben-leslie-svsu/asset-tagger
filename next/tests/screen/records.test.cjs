@@ -79,7 +79,7 @@ test("students' IDs print as barcodes", async () => {
 });
 
 test('name labels: any name and ID, only on paper', async () => {
-  await tab('People'); await click('Print name labels...'); const sheet = page.locator('.sheet'), print = sheet.getByRole('button', { name: 'Print', exact: true }); await sheet.waitFor(); assert.ok(await print.isDisabled());
+  await tab('People'); await click('Print name labels...'); const sheet = page.locator('.sheet'), print = sheet.getByRole('button', { name: 'Print', exact: true }); await sheet.waitFor(); await sheet.locator('button:disabled', { hasText: /^Print$/ }).waitFor();
   const sent = []; page.on('request', (r) => { if (r.method() === 'POST') sent.push(r.url().split('/api/')[1]); });
   await type('Sammy Example'); await scan('NOT-ON-THE-LIST-9'); await sheet.locator('.cards b', { hasText: 'Sammy Example' }).waitFor(); await many(sheet.locator('.cards .bars'), 1); assert.equal(await sheet.locator('[name=name]').inputValue(), '');
   await scan('9100001'); assert.equal(await sheet.locator('[name=id]').inputValue(), '9100001'); await sheet.locator('[name=name]').fill('Alex Example'); await sheet.locator('[name=copies]').fill('3'); await click('Add label'); await page.waitForFunction(() => document.querySelectorAll('.sheet .cards > div').length === 4);

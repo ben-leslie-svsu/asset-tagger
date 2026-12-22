@@ -68,7 +68,7 @@ public static class Web
         app.MapPost("/api/open", (HttpContext ctx) =>
         {
             if (!ctx.Request.Headers.ContainsKey(SessionHeader)) return Results.StatusCode(403);
-            lock (gate) { session = Guid.NewGuid().ToString("N"); return Results.Json(view.Everything(session)); }
+            lock (gate) { session = Guid.NewGuid().ToString("N"); view.Do(d => d.Opened()); return Results.Json(view.Everything(session)); }
         });
         app.MapGet("/api/all", () => { lock (gate) return Results.Json(view.Everything(session)); });
         // Google's page, then back here. The answer comes from another site, so it proves itself with what Start gave it.

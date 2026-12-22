@@ -8,6 +8,7 @@ function prompt(s: State): string {
   if (s.hold?.kind === 'label') return `Now scan the serial of ${s.hold.name}`;
   if (s.mode === 'Cart') return !s.cart ? "Scan a cart's label" : s.cart.counting ? 'Scan every device in the cart' : s.cart.slot ? `Scan the device for slot ${s.cart.slot}` : 'Scan a device to put it in the cart';
   if (s.signIn.needed) return 'Sign in at the top right to start';
+  if (s.mode === 'Desk') return s.hold?.kind === 'loaner' ? `Now scan the device ${s.hold.name} brought` : s.hold?.kind === 'person' ? `Now scan a loaner for ${s.hold.name}` : s.hold ? `Now scan the student who gets ${s.hold.name}` : 'Scan a student card, a loaner or a broken device';
   if (s.mode === 'Collect') return s.collection ? 'Scan each device as it comes in' : 'Start or pick a collection day below';
   if (s.mode === 'Batch') return 'Scan each device onto the list';
   if (s.mode === 'Recycle') return s.recycle ? 'Scan each device in the pile' : 'Start or pick a recycling list below';
@@ -32,7 +33,7 @@ export function ScanBar({ state, all, box, send, blocked }: { state: State; all:
   useEffect(() => { if (state.keepText) setText((t) => t || state.keepText); }, [state.keepText, state.banner.id]);
 
   // Names to pick from, for somebody typing. A scan is over before this starts.
-  const suggest = (state.mode === 'HandOut' || state.mode === 'CheckIn') && !state.options.bulkReturn && text.trim().length >= 2;
+  const suggest = (state.mode === 'HandOut' || state.mode === 'CheckIn' || state.mode === 'Desk') && !state.options.bulkReturn && text.trim().length >= 2;
   useEffect(() => {
     const n = ++latest.current;
     setPick(-1);
@@ -76,7 +77,7 @@ export function ScanBar({ state, all, box, send, blocked }: { state: State; all:
         )}
       </div>
       {state.hold && <Hold key={`${state.banner.id}`} hold={state.hold} cancel={() => void send('cancel')} />}
-      <Options state={state} all={all} send={send} />
+      {!state.office && <Options state={state} all={all} send={send} />}
     </section>
   );
 }
@@ -86,7 +87,7 @@ function Hold({ hold, cancel }: { hold: NonNullable<State['hold']>; cancel: () =
   useEffect(() => { const t = setInterval(() => setLeft((s) => Math.max(0, s - 1)), 1000); return () => clearInterval(t); }, []);
   return (
     <div className="hold">
-      <span>{hold.kind === 'person' ? 'Waiting for a device' : hold.kind === 'label' || hold.kind === 'sticker' ? 'Waiting for its serial' : 'Waiting for a student'}{hold.seconds > 0 && <time className={left <= 15 ? 'short' : ''}>{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</time>}</span>
+      <span>{hold.kind === 'person' || hold.kind === 'loaner' ? 'Waiting for a device' : hold.kind === 'label' || hold.kind === 'sticker' ? 'Waiting for its serial' : 'Waiting for a student'}{hold.seconds > 0 && <time className={left <= 15 ? 'short' : ''}>{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</time>}</span>
       <b>{hold.name}</b><small>{hold.detail}</small>
       <button onClick={cancel} aria-label={`Stop waiting for ${hold.name}`}>Cancel<kbd>Esc</kbd></button>
     </div>

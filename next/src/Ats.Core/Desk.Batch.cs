@@ -33,7 +33,7 @@ public sealed partial class Desk
     /// <summary>The devices listed on another page become the list, as they are there: whatever was on it before is off it.</summary>
     public void Take(IReadOnlyList<long> ids)
     {
-        if (Busy || SignInNeeded()) return;
+        if (Busy || SignInNeeded() || ItDoes()) return;
         Try("NOT PUT ON THE LIST", () =>
         {
             var found = _st.GetDevices(ids); var before = _pile.ToList();

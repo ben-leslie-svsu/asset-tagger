@@ -7,7 +7,8 @@ Jamf or SolarWinds. Signing in asks Google who you are, and nothing else.
 
 Built so far: **the database and importer (step 1), the rules, the main screen and
 sign-in without label printing (steps 2 and 3), and carts, collection days, audits,
-recycling, batch actions, reports, list imports, backups and settings from step 5.**
+recycling, batch actions, reports, list imports, backups, settings and front office mode
+from step 5.**
 
 ## One app, on Windows, Mac and Linux
 
@@ -108,6 +109,35 @@ Change it during the day at the top of the page. With one school, or none, nothi
 - **Not limited:** audits, finding a missing device, tagging for another school, imports and Undo.
 - **No school recorded** counts as yours, so older records aren't locked. Handing a device out
   records your school.
+
+### Front office mode
+
+For the computer at a school's front office. Turn it on in **Settings, Front office**, with a
+PIN if you like: changing it back then takes the PIN. Importing the records of a front office
+that runs the current ATS brings its mode and PIN along.
+
+| To | Scan |
+|---|---|
+| **Lend a loaner** | The student's card, the loaner, then the device they brought. That one goes in repair and the loaner is lent, in one go. No device with them: **Skip**, and theirs is marked missing and the loaner is due in 3 days |
+| **Take a loaner back** | The loaner on its own |
+| **Take in a broken device** | The device on its own |
+| **Give a repaired one back** | The device, once IT has marked it ready. Their loaner is due from then on, and it says to collect it |
+| **Lend a spare just once** | The student's card, then the spare, and give a reason. IT sees it marked one-time |
+
+- **What it shows:** Loaners, Repairs, Missing, the daily activity report, and a small Settings
+  page. The first time it's opened each day, it starts with the overdue loaners.
+- **What it can't do:** everything else, labels included. That is refused by the records
+  themselves, not only hidden.
+- **Its school** is asked for once and then fixed.
+- **PIN lost?** Close ATS, then start it at that computer with `ats --leave-office`.
+- **Not in yet:** sharing with IT through the Sheet. Until then a front office's records stay on
+  its own computer.
+
+To look at it with made-up records: `ats --demo --office`.
+
+It differs from the current ATS in a few ways. A student whose own device is already in repair
+gets the loaner without a third scan. A loaner knows which repair it was lent for. A missing
+device that turns up is marked found and stays with its student, until you say it's broken.
 
 **On purpose, not the same as the station:**
 

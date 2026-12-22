@@ -14,10 +14,11 @@ public sealed partial class Station
     /// </summary>
     public Result Undo(string actionId, string why = "")
     {
-        var row = _cn.Rows("SELECT device_id, json_extract(data, '$.steps'), person_id, json_extract(data, '$.detail') FROM event WHERE id = ?1", actionId).FirstOrDefault()
+        var row = _cn.Rows("SELECT device_id, json_extract(data, '$.steps'), person_id, json_extract(data, '$.detail'), action FROM event WHERE id = ?1", actionId).FirstOrDefault()
             ?? throw new RefusedException("There is nothing to undo.");
         if (row[1] == "") throw new RefusedException("That was done in the old ATS, so it can't be undone here.");
         if (_cn.Scalar("SELECT 1 FROM event WHERE undoes = ?1", actionId) != null) throw new RefusedException("That has been undone already.");
+        NeedAllowed(row[4]);
         var steps = JsonSerializer.Deserialize<List<Change.Step>>(row[1])!;
         steps.Reverse();
 

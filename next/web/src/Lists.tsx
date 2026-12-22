@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { cards, everyone, loaners, localTime, repairs, type Card, type Loaner, type PersonRow, type Repair } from './api';
+import { cards, everyone, loaners, localTime, repairs, type Card, type Loaner, type PersonRow, type Repair, type Row } from './api';
 import { dot } from './DeviceList';
 import type { Send } from './App';
 import { NameLabels } from './NameLabels';
@@ -8,7 +8,7 @@ import { Ticket } from './Ticket';
 import { School, elsewhere, within, type Scope } from './school';
 import { Chips, Find, Nothing, Table, type Column } from './Table';
 
-export interface ListProps { stamp: number; select: string; open: string | null; onOpen: (key: string) => void; focusScan: () => void; scope: Scope }
+export interface ListProps { stamp: number; select: string; open: string | null; onOpen: (key: string) => void; focusScan: () => void; scope: Scope; office?: boolean }
 
 /** The School column: another school's name stands out. */
 const schoolColumn = <T extends { building: string }>(scope: Scope, width: string) => ({ id: 'building', text: 'School', width, value: (r: T) => r.building, cell: (r: T) => <School name={r.building} scope={scope} /> });
@@ -38,7 +38,7 @@ const repairColumns: Column<Repair & { key: string }>[] = [
   { id: 'loaner', text: 'Loaner', width: '12%', mono: true, value: (r) => r.loaner },
 ];
 
-export function RepairList({ scope, stamp, select, open, onOpen, focusScan }: ListProps) {
+export function RepairList({ scope, stamp, select, open, onOpen, focusScan, office }: ListProps) {
   const [finished, setFinished] = useState(false);
   const [find, setFind] = useState('');
   const all = useLatest(() => repairs(finished), [stamp, finished]);
@@ -55,22 +55,25 @@ export function RepairList({ scope, stamp, select, open, onOpen, focusScan }: Li
       <Table
         title="Repairs" rows={shown} columns={shown.some((r) => elsewhere(scope, r.building)) ? [...repairColumns, schoolColumn(scope, '12%')] : repairColumns} tint={(r) => (r.state === 'Ready' ? 'green' : r.state === 'Status only' ? 'amber' : r.open ? '' : 'retired')} select={shown.find((r) => r.device === select && r.open)?.key ?? ''} stamp={stamp}
         open={shown.find((r) => r.device === open && r.open)?.key ?? null} onOpen={(r) => onOpen(r.device)} focusScan={focusScan}
-        none={all && (find ? <Nothing find={find} where="repairs" clear={() => setFind('')} /> : 'Nothing is in repair. To send a device, open it in Devices and choose Send for repair.')}
+        none={all && (find ? <Nothing find={find} where="repairs" clear={() => setFind('')} /> : office ? 'Nothing is in repair. To send a device, scan it on its own.' : 'Nothing is in repair. To send a device, open it in Devices and choose Send for repair.')}
       />
     </>
   );
 }
 
+/** Lent just once, by the front office: it isn't in the pool. */
+const oneTime = (r: Loaner) => !r.pool;
+
 const loanerColumns: Column<Loaner>[] = [
   { id: 'asset', text: 'Asset ID', width: '14%', mono: true, value: (r) => r.asset },
   { id: 'serial', text: 'Serial', width: '14%', mono: true, value: (r) => r.serial },
-  { id: 'state', text: 'State', width: '14%', value: (r) => r.state, cell: (r) => <Mark text={r.state} /> },
+  { id: 'state', text: 'State', width: '190px', value: (r) => r.state, plain: (r) => `${r.state}${oneTime(r) ? ', one-time' : ''}`, cell: (r) => <><Mark text={r.state} />{oneTime(r) && <em>One-time</em>}</> },
   { id: 'who', text: 'Lent to', value: (r) => r.who },
-  { id: 'since', text: 'Since', width: '170px', value: (r) => r.since, plain: (r) => r.since && localTime(r.since), cell: (r) => r.since && localTime(r.since) },
+  { id: 'since', text: 'Since', width: '182px', value: (r) => r.since, plain: (r) => r.since && localTime(r.since), cell: (r) => r.since && localTime(r.since) },
   { id: 'due', text: 'Due back', width: '190px', value: (r) => r.due, plain: (r) => r.due && localTime(r.due), cell: (r) => (r.due ? localTime(r.due) : r.dueText && 'No due date') },
 ];
 
-export function LoanerList({ scope, stamp, select, open, onOpen, focusScan }: ListProps) {
+export function LoanerList({ scope, stamp, select, open, onOpen, focusScan, office }: ListProps) {
   const [view, setView] = useState('All');
   const [find, setFind] = useState('');
   const all = useLatest(loaners, [stamp]);
@@ -85,8 +88,29 @@ export function LoanerList({ scope, stamp, select, open, onOpen, focusScan }: Li
         <Chips from={['All', 'Overdue', 'On loan', 'In', 'Other'].filter((v) => v === 'All' || v === view || counts[v])} counts={counts} value={view} set={(v) => { setView(v); focusScan(); }} mark={(v) => (v === 'All' || v === 'Other' ? undefined : dot(v))} />
       </div>
       <Table
-        title="Loaners" rows={shown} columns={shown.some((r) => r.building) ? [...loanerColumns, schoolColumn(scope, '12%')] : loanerColumns} tint={(r) => (r.state === 'Overdue' ? 'flag' : ['On loan', 'In'].includes(r.state) ? '' : 'amber')} select={select} stamp={stamp} open={open} onOpen={(r) => onOpen(r.key)} focusScan={focusScan}
-        none={all && (find || view !== 'All' ? <Nothing find={find} where="loaners" clear={() => setFind('')} /> : 'There are no loaners yet. To add one, open a spare in Devices, then More, Make it a loaner.')}
+        title="Loaners" rows={shown} columns={shown.some((r) => (office ? elsewhere(scope, r.building) : r.building)) ? [...loanerColumns, schoolColumn(scope, '12%')] : loanerColumns} tint={(r) => (r.state === 'Overdue' ? 'flag' : ['On loan', 'In'].includes(r.state) ? '' : 'amber')} select={select} stamp={stamp} open={open} onOpen={(r) => onOpen(r.key)} focusScan={focusScan}
+        none={all && (find || view !== 'All' ? <Nothing find={find} where="loaners" clear={() => setFind('')} /> : office ? 'There are no loaners yet. IT adds them.' : 'There are no loaners yet. To add one, open a spare in Devices, then More, Make it a loaner.')}
+      />
+    </>
+  );
+}
+
+const missingColumns: Column<Row>[] = [
+  { id: 'asset', text: 'Asset ID', width: '16%', mono: true, value: (r) => r.asset, cell: (r) => <button>{r.asset}</button> },
+  { id: 'serial', text: 'Serial', width: '16%', mono: true, value: (r) => r.serial },
+  { id: 'who', text: 'Issued to', value: (r) => r.who },
+];
+
+/** For the front office, which has no list of every device. */
+export function MissingList({ rows, scope, stamp, select, open, onOpen, focusScan }: ListProps & { rows: Row[] }) {
+  const [find, setFind] = useState('');
+  const shown = useMemo(() => within(rows.filter((r) => r.status === 'Missing'), scope, find).filter((r) => has(find, r.asset, r.serial, r.who)), [rows, find, scope]);
+  return (
+    <>
+      <div className="tools"><Find value={find} set={setFind} focusScan={focusScan} hint="Find a device or a name" /><p>{shown.length} missing. Scanned here or anywhere, one is found</p></div>
+      <Table
+        title="Missing" rows={shown} columns={missingColumns} tint={() => ''} select={select} stamp={stamp} open={open} onOpen={(r) => onOpen(r.key)} focusScan={focusScan}
+        none={find ? <Nothing find={find} where="missing devices" clear={() => setFind('')} /> : 'Nothing is marked missing.'}
       />
     </>
   );

@@ -30,10 +30,15 @@ public sealed partial class Station
         if (d.MissingSince != "") throw new RefusedException($"{d.Asset} is already marked missing.");
         if (d.Gone) throw new RefusedException($"{d.Asset} is already marked {d.LostOrStolen}.");
         using var c = new Change(this, _cn);
-        c.Insert("missing", ("device_id", d.Id), ("person_id", d.Holder?.PersonId), ("started_at", c.At), ("started_by", Operator), ("note", OneLine(note)));
-        c.Log("missing.missing", d, d.Holder?.PersonId, OneLine(note), d.Asset);
+        MissingStep(c, d, note);
         c.Commit();
         return new($"MISSING {d.Asset}", $"{d.Tagged} is marked missing.{(d.Holder == null ? "" : $" It stays with {d.Holder}.")} Scanned anywhere, it is found.", "warn", c.Id);
+    }
+
+    void MissingStep(Change c, Device d, string note)
+    {
+        c.Insert("missing", ("device_id", d.Id), ("person_id", d.Holder?.PersonId), ("started_at", c.At), ("started_by", Operator), ("note", OneLine(note)));
+        c.Log("missing.missing", d, d.Holder?.PersonId, OneLine(note), d.Asset);
     }
 
     /// <summary>Lost or stolen. Whoever has it is checked in, and it is out of service until it is recovered.</summary>

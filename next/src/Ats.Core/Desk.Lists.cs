@@ -36,7 +36,7 @@ public sealed partial class Desk
 
     public void SaveSettings(IReadOnlyDictionary<string, string> values)
     {
-        if (Busy || SignInNeeded()) return;
+        if (Busy || SignInNeeded() || ItDoes()) return;
         Try("SETTINGS NOT SAVED", () => { Say(_st.SaveSettings(values)); Reload = true; });
     }
 
@@ -197,7 +197,7 @@ public sealed partial class Desk
     /// <summary>What to do with the ticked devices: mark or remove.</summary>
     public void Recycle(long listId, IReadOnlyCollection<long> rows, string action)
     {
-        if (Busy || SignInNeeded()) return;
+        if (Busy || SignInNeeded() || ItDoes()) return;
         Try("NOT CHANGED", () =>
         {
             if (action == "remove") { Say(_st.RemoveFromRecycle(listId, rows)); return; }

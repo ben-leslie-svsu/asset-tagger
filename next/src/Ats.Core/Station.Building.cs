@@ -18,7 +18,7 @@ public sealed partial class Station
     /// <summary>Its name, or "" when none has been picked: then nothing is limited.</summary>
     public string Here => Settings.School == 0 ? "" : _cn.Scalar("SELECT name FROM building WHERE id = ?1 AND listed = 1", Settings.School) as string ?? "";
 
-    public void WorkAt(string school) => Settings.School = (long)(_cn.Scalar("SELECT id FROM building WHERE name = ?1 AND listed = 1", school) ?? throw new RefusedException($"'{school}' is not one of the schools."));
+    public void WorkAt(string school) => Settings.School = Office && Here != "" ? throw new RefusedException(ItDoesThat) : (long)(_cn.Scalar("SELECT id FROM building WHERE name = ?1 AND listed = 1", school) ?? throw new RefusedException($"'{school}' is not one of the schools."));
 
     static bool Other(string school, string here) => here != "" && school != "" && !school.Equals(here, StringComparison.OrdinalIgnoreCase);
     public bool AtOther(Device d) => d.Building != "" && Other(d.Building, Here);

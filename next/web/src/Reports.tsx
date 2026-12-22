@@ -13,7 +13,7 @@ const Pick = ({ text, value, set, from }: { text: string; value: number; set: (i
   <label className="field side">{text}<select value={value} onChange={(e) => set(Number(e.target.value))}>{from.map((a) => <option key={a.list.id} value={a.list.id}>{a.list.name}</option>)}</select></label>
 );
 
-export function Reports({ scope, all, grades, stamp, open, onOpen, focusScan, toBatch }: ListProps & { toBatch: (keys: string[]) => void; all: ReportInfo[]; grades: string[] }) {
+export function Reports({ scope, all, grades, stamp, open, onOpen, focusScan, toBatch }: ListProps & { toBatch?: (keys: string[]) => void; all: ReportInfo[]; grades: string[] }) {
   const [key, setKey] = useState('');
   const [from, setFrom] = useState(day()), [to, setTo] = useState(day());
   const [grade, setGrade] = useState('');
@@ -56,7 +56,7 @@ export function Reports({ scope, all, grades, stamp, open, onOpen, focusScan, to
           {table && <Table
             key={key} title={table.title} about={[dates ? (from === to ? from : `${from} to ${to}`) : '', byGrade && grade ? `Grade ${grade}` : '', two ? [before, after].map((id) => lists.find((a) => a.list.id === id)?.list.name).filter(Boolean).join(', then ') : '', ...table.totals.map((t) => `${t.text}: ${t.value}`)].filter(Boolean).join('. ')} rows={rows} columns={columns} tint={() => ''} select="" stamp={stamp}
             open={rows.find((r) => r.about && r.about === open)?.key ?? null} onOpen={(r) => { if (r.about) onOpen(r.about); }} focusScan={focusScan} none="Nothing to list."
-            toBatch={rows.some((r) => r.about[0] === 'd') ? (list) => toBatch(list.map((r) => r.about)) : undefined}
+            toBatch={toBatch && rows.some((r) => r.about[0] === 'd') ? (list) => toBatch(list.map((r) => r.about)) : undefined}
           />}
         </div>
       )}

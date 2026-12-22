@@ -14,7 +14,8 @@ techs seeing and picking devices that aren't in their building.
 - [ ] Every time ATS opens, it asks for the building (school), with the last
       one already picked, so a tech at one building just presses Enter.
 - [ ] Techs who cover several buildings pick a different one when they open ATS.
-- [ ] The front office is locked to its building (set once by IT).
+- [ ] The front office is locked to its building (set once by IT). *(Done in the
+      new version.)*
 - [ ] If no building is picked, ATS pulls no lists. It never falls back to the
       whole district.
 
@@ -137,7 +138,8 @@ techs seeing and picking devices that aren't in their building.
       missing/misplaced (the ATS-only status), not lost/stolen (those change
       Workspace and SolarWinds).
 - [ ] **Hide more menu items in Office mode.** Go through every menu and hide
-      what the front office doesn't need.
+      what the front office doesn't need. *(Done in the new version. Decided
+      2026-12-22: the front office doesn't print labels.)*
 
 ## Tech station menus
 - [x] **Setup > Students window doesn't fit the workflow.** *(Done 2026-12-21.)* It repeats hand-out

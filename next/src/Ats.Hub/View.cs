@@ -21,7 +21,7 @@ sealed class View(Station st, Desk desk, bool demo)
         {
             session, state = State(), rows = st.TaggedDevices().Select(Row).Concat(Free(old).Select(Row)).Concat(old.Select(Row)),
             types = st.Settings.DeviceTypes, defaultType = st.Settings.DefaultDeviceType, buildings = st.Buildings(), typedGapMs = st.Settings.TypedKeyGapMs, alarmVolume = st.Settings.DupAlarmVolume,
-            reports = Station.ReportList.Select(r => new { key = r.Key, group = r.Group, title = r.Title, about = r.About, asks = r.Asks }), grades = st.Grades(), ticketUrl = st.Settings.HelpdeskTicketUrl,
+            reports = Station.ReportList.Where(r => !st.Office || r.Key == "activity").Select(r => new { key = r.Key, group = r.Group, title = r.Title, about = r.About, asks = r.Asks }), grades = st.Grades(), ticketUrl = st.Settings.HelpdeskTicketUrl,
         };
     }
 
@@ -59,9 +59,10 @@ sealed class View(Station st, Desk desk, bool demo)
         {
             practice = st.Settings.Practice, demo, @operator = st.Operator, station = st.Name,
             signIn = new { ready = st.SignInReady(), needed = st.NeedsSignIn, email = st.SignedIn },
-            mode = desk.Mode,
+            mode = desk.Mode, office = st.Office, officePin = st.OfficePin,
             banner = new { id = desk.Banner.Id, main = desk.Banner.Main, sub = desk.Banner.Sub, kind = desk.Banner.Kind, buttons = desk.Banner.Buttons.Select(b => new { text = b.Text, style = b.Style }) },
-            hold = desk.HeldPerson is { } p ? new { kind = "person", name = p.Name, detail = p.Info == "" ? p.Key : $"{p.Key}, {p.Info}", seconds = desk.SecondsHeldLeft }
+            hold = desk.HeldLoan is { } w ? new { kind = "loaner", name = w.Person.Name, detail = $"loaner {w.Loaner.Asset}", seconds = desk.SecondsLoanLeft }
+                : desk.HeldPerson is { } p ? new { kind = "person", name = p.Name, detail = p.Info == "" ? p.Key : $"{p.Key}, {p.Info}", seconds = desk.SecondsHeldLeft }
                 : desk.HeldDevice is { } d ? new { kind = "device", name = d.Asset, detail = $"serial {d.Serial}", seconds = desk.SecondsHeldLeft }
                 : desk.Linking is { } o ? new { kind = "label", name = o.Asset, detail = $"on the old list{o.For}", seconds = desk.SecondsLinkLeft }
                 : desk.Label is { } l ? new { kind = "sticker", name = l.Asset, detail = $"serial {l.Serial}", seconds = 0 } : null,
@@ -103,7 +104,8 @@ sealed class View(Station st, Desk desk, bool demo)
         var d = st.GetDevice(id);
         return new
         {
-            id = d.Id, row = Row(d), condition = d.InService ? "" : d.ConditionText, conditionAt = d.ConditionAt, flag = d.Flag, loaner = d.Loaner, cart = d.Cart, label = d.LabelNeeded,
+            id = d.Id, row = Row(d), condition = d.InService ? "" : d.ConditionText, conditionAt = d.ConditionAt, flag = d.Flag, loaner = d.Loaner, cart = d.Cart, label = d.LabelNeeded && !st.Office,   // labels are IT's
+
             missing = d.MissingSince,
             holder = d.Holder is { } h ? new { key = "p" + h.PersonId, name = h.Name, id = h.PersonKey, loan = h.Loan, since = h.Since, due = h.Loan ? Words.Due(h.Due, st.Now) : "" } : null,
             actions = Actions(desk.DeviceActions(d)),

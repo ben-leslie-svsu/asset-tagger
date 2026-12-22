@@ -1,4 +1,5 @@
 using System.Reflection;
+using Ats.Core;
 using Ats.Data.Import;
 
 namespace Ats.Hub;
@@ -6,7 +7,7 @@ namespace Ats.Hub;
 /// <summary>Made-up records (the station's own demo), imported fresh each time.</summary>
 public static class Demo
 {
-    public static string Create(int port, bool schools = true)
+    public static string Create(int port, bool schools = true, bool office = false)
     {
         var root = Path.Combine(Path.GetTempPath(), $"ats-demo-{Environment.UserName}-{port}");
         var data = Path.Combine(root, "data"); var output = Path.Combine(root, "new");
@@ -19,8 +20,27 @@ public static class Demo
             from.CopyTo(to);
         }
         if (schools) AddSchools(data);
+        if (office) AddLoaners(data);
         ImportRun.Run(data, output);
         return Path.Combine(output, ImportRun.DatabaseName);
+    }
+
+    /// <summary>For a front office: three loaners, one of them late.</summary>
+    static void AddLoaners(string data)
+    {
+        string[] pool = ["DEMO1023", "DEMO1024", "DEMO1025"];
+        File.WriteAllLines(Path.Combine(data, "loaner-pool.csv"), ["AssetID,Serial,Action,School,TimestampUtc,Operator,Notes", .. pool.Select((a, i) => $"{a},DMX241{23 + i}{"XYZ"[i]},Added,,2026-11-05T12:00:00Z,demo,")]);
+        File.WriteAllLines(Path.Combine(data, "loans.csv"), ["LoanId,Event,AssetID,Serial,StudentID,StudentName,DueUtc,TimestampUtc,Operator,Notes", "L1,Out,DEMO1025,DMX24125Z,9100006,Malik Thompson,2026-12-08T20:30:00Z,2026-12-07T13:00:00Z,demo,"]);
+    }
+
+    /// <summary>And two repairs, one ready to go back.</summary>
+    public static void OpenOffice(Station st)
+    {
+        if (st.Buildings() is [var first, ..]) st.WorkAt(first);
+        st.StartRepair(st.Find("DEMO1003").Device!, "Will not charge");
+        st.StartRepair(st.Find("DEMO1011").Device!, "Cracked screen");
+        st.FinishRepair(st.OpenRepair(st.Find("DEMO1011").Device!)!.Id, "hold", "New screen");
+        st.UseOffice("");
     }
 
     /// <summary>Two schools: the last four students are at the second one, with their devices and two spares.</summary>

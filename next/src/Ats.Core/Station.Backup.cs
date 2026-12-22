@@ -64,6 +64,7 @@ public sealed partial class Station
     /// <summary>Puts everything back as it was in a copy. How things are now is copied first, so this can be put back too.</summary>
     public Result Restore(string name)
     {
+        if (Office) throw new RefusedException(ItDoesThat);
         var path = Path.Combine(BackupFolder, name);
         if (BackupTime(name) is not { } when || !File.Exists(path)) throw new RefusedException("That backup is not there any more.");
         string safety;

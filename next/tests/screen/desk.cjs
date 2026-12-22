@@ -7,11 +7,11 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 
 /** Each file has a port of its own, so they can run side by side. */
-module.exports = function desk(offset, schools = false) {
+module.exports = function desk(offset, schools = false, more = []) {
   const port = Number(process.env.ATS_TEST_PORT ?? 5290) + offset, at = `http://localhost:${port}/`;
   const t = { at, folder: () => path.join(os.tmpdir(), `ats-demo-${os.userInfo().username}-${port}`, 'new') };
   let hub, errors;
-  t.startHub = async (from = ['--demo', ...(schools ? [] : ['--no-schools'])]) => {
+  t.startHub = async (from = ['--demo', ...(schools ? [] : ['--no-schools']), ...more]) => {
     hub = spawn('dotnet', [path.join(__dirname, '../../src/Ats.Hub/bin/Debug/net10.0/ats.dll'), ...from, '--no-browser', '--port', String(port)], { stdio: ['ignore', 'pipe', 'inherit'] });
     await new Promise((ok, no) => { hub.stdout.on('data', (d) => { if (String(d).includes('is running')) ok(); }); hub.on('exit', () => no(new Error('ATS did not start'))); });
   };

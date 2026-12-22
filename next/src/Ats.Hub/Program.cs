@@ -4,8 +4,8 @@ using Ats.Data.Import;
 using Ats.Hub;
 using Microsoft.Data.Sqlite;
 
-// ats [--db <ats.db>] [--port <n>] [--demo] [--no-browser]. For the tests: --no-schools leaves them out of the made-up records.
-string? db = null; var port = 5280; var demo = false; var schools = true; var browser = true;
+// ats [--db <ats.db>] [--port <n>] [--demo] [--office] [--leave-office] [--no-browser]. For the tests: --no-schools leaves them out of the made-up records.
+string? db = null; var port = 5280; var demo = false; var schools = true; var browser = true; var office = false; var leave = false;
 for (var i = 0; i < args.Length; i++)
     switch (args[i])
     {
@@ -14,7 +14,9 @@ for (var i = 0; i < args.Length; i++)
         case "--demo": demo = true; break;
         case "--no-schools": schools = false; break;
         case "--no-browser": browser = false; break;
-        default: Console.WriteLine("ats [--db <the database>] [--port <number>] [--demo] [--no-browser]"); return 2;
+        case "--office": office = true; break;         // the made-up records as a front office has them
+        case "--leave-office": leave = true; break;    // the front office's PIN is lost
+        default: Console.WriteLine("ats [--db <the database>] [--port <number>] [--demo [--office]] [--leave-office] [--no-browser]"); return 2;
     }
 var address = $"http://localhost:{port}/";
 
@@ -34,7 +36,7 @@ try
             demo = string.IsNullOrEmpty(db);
         }
     }
-    if (demo) db = Demo.Create(port, schools);
+    if (demo) db = Demo.Create(port, schools, office);
     if (Directory.Exists(db)) db = Path.Combine(db, ImportRun.DatabaseName);
     if (!File.Exists(db)) { Console.WriteLine($"There is no database at {db}."); Wait(); return 2; }
 
@@ -42,6 +44,9 @@ try
     using var only = ImportRun.Claim(db);
     using var station = new Station(db, Environment.MachineName, Environment.UserName);
     if (!station.Settings.Practice) { Console.WriteLine($"{db} is not a practice database. This version only opens practice ones."); Wait(); return 2; }
+
+    if (demo && office) Demo.OpenOffice(station);
+    if (leave && station.Office) { station.ResetOffice(); Console.WriteLine("This computer is a tech desk again, and the front office PIN is gone."); }
 
     var app = Web.Build(station, port, demo);
     await app.StartAsync();

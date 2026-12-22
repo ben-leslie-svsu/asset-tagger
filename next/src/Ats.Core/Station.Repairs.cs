@@ -71,27 +71,35 @@ public sealed partial class Station
         var d = NeedTag(GetDevice(device.Id));
         problem = OneLine(problem); ticket = Ticket(ticket);
         if (problem == "") throw new RefusedException("Say what is wrong with it.");
+        if (Office && Words.Clean(loaner) != "") throw new RefusedException(ItDoesThat);
+        owner = d.Holder?.PersonId ?? owner;
+
+        using var c = new Change(this, _cn);
+        var id = RepairStep(c, d, problem, ticket, warranty, owner, main: true);
+        var r = OpenRepairNow(id);
+        var lent = Words.Clean(loaner) == "" ? "" : " " + RepairLoanerStep(c, r, loaner);
+        c.Commit();
+        return new($"IN REPAIR {d.Asset}", $"{(d.Holder == null ? "" : $"Checked in from {d.Holder}. ")}{d.Tagged} is in repair: {problem}.{(ticket == "" ? "" : $" Ticket #{ticket}.")}{(warranty ? " Warranty repair, shipped out." : "")}{(owner == null ? "" : $" It is {r.Who}'s.")}{RepeatText(d.Id, owner)}{lent}", "ok", c.Id);
+    }
+
+    /// <summary>Loaner: one that is being lent for it in the same save.</summary>
+    long RepairStep(Change c, Device d, string problem, string ticket, bool warranty, long? owner, long? loaner = null, bool main = false)
+    {
         if (d.RepairId != null) throw new RefusedException($"{d.Asset} is already in repair.");
         if (d.Condition == "Decommissioned") throw new RefusedException($"{d.Asset} is decommissioned.");
         if (d.Gone) throw new RefusedException($"{d.Asset} was reported {d.LostOrStolen}. Mark it recovered first.");
         if (d.Holder is { Loan: true } l) throw new RefusedException($"{d.Asset} is on loan to {l}. Check the loaner in first.");
         if (RepairOfLoaner(d) is { } mine) throw new RefusedException($"{d.Asset} is out as the loaner for {mine.Asset}'s repair. Check it in first.");
-        owner = d.Holder?.PersonId ?? owner;
-
-        using var c = new Change(this, _cn);
         if (d.Holder is { } h)
         {
             CheckInStep(c, d, $"sent for repair: {problem}");
             ReasonStep(c, d, h, $"Sent for repair: {problem}");
         }
         if (d.Condition != "InRepair") ConditionStep(c, d, "InRepair", problem, log: false);
-        var id = c.Insert("repair", ("key", c.NewKey()), ("device_id", d.Id), ("person_id", owner), ("problem", problem), ("ticket", ticket), ("warranty", warranty ? 1 : 0), ("opened_at", c.At), ("opened_by", Operator));
+        var id = c.Insert("repair", ("key", c.NewKey()), ("device_id", d.Id), ("person_id", owner), ("problem", problem), ("ticket", ticket), ("loaner_device_id", loaner), ("warranty", warranty ? 1 : 0), ("opened_at", c.At), ("opened_by", Operator));
         MaintenanceStep(c, d, "Sent for repair", problem, ticket, log: false);
-        c.Log("repair.opened", d, owner, $"{problem}{(ticket == "" ? "" : $" (ticket #{ticket})")}{(warranty ? ", warranty" : "")}", main: true);
-        var r = OpenRepairNow(id);
-        var lent = Words.Clean(loaner) == "" ? "" : " " + RepairLoanerStep(c, r, loaner);
-        c.Commit();
-        return new($"IN REPAIR {d.Asset}", $"{(d.Holder == null ? "" : $"Checked in from {d.Holder}. ")}{d.Tagged} is in repair: {problem}.{(ticket == "" ? "" : $" Ticket #{ticket}.")}{(warranty ? " Warranty repair, shipped out." : "")}{(owner == null ? "" : $" It is {r.Who}'s.")}{RepeatText(d.Id, owner)}{lent}", "ok", c.Id);
+        c.Log("repair.opened", d, owner, $"{problem}{(ticket == "" ? "" : $" (ticket #{ticket})")}{(warranty ? ", warranty" : "")}", main: main);
+        return id;
     }
 
     /// <summary>A loaner for whoever is waiting for this repair. It is theirs until the repaired one comes back.</summary>
@@ -142,6 +150,8 @@ public sealed partial class Station
         var r = OpenRepairNow(repairId); note = OneLine(note);
         var d = GetDevice(r.DeviceId);
         if (next is not ("back" or "hold" or "spare" or "dead")) throw new RefusedException("Pick what happens to it now.");
+        // The front office gives back what IT has repaired. What becomes of the rest, IT says.
+        if (Office && (next != "back" || r.State != "Ready")) throw new RefusedException(r.State == "Ready" ? ItDoesThat : $"{r.Asset} is still in repair. IT marks it repaired.");
         if (next is "back" or "hold" && r.PersonId == null) throw new RefusedException($"No student is on the repair of {r.Asset}. Make it a spare instead.");
         if (next == "hold" && r.State == "Ready") throw new RefusedException($"{r.Asset} is already kept for {r.Who}.");
         if (d.Holder != null) throw new RefusedException($"{r.Asset} is with {d.Holder} now. Check it in first.");
@@ -156,8 +166,17 @@ public sealed partial class Station
         {
             var p = FindPerson(r.PersonKey) ?? throw new RefusedException($"{r.Who} is no longer on the list. Make it a spare instead.");
             if (!p.Staff && DevicesOf(p).Where(x => !(r.LoanerOut && x.Id == r.LoanerId)).ToList() is { Count: > 0 } other) throw new RefusedException($"{p} has {Names(other)}. Check it in first.");
-            var text = "";
-            if (r.LoanerOut)
+            var text = ""; var collect = new List<Device>();
+            // The front office may not have the loaner in hand yet: it is due from now on, and scanned when it comes.
+            if (Office)
+                foreach (var out1 in DevicesOf(p, loans: true))
+                {
+                    collect.Add(out1);
+                    if (out1.Holder!.Due != null && Words.Parse(out1.Holder.Due) <= Now) continue;
+                    c.Set("checkout", out1.Holder.CheckoutId, ("due_at", c.At));
+                    c.Log("loan.due", out1, p.Id, $"{r.Asset} handed back", out1.Asset);
+                }
+            if (r.LoanerOut && !collect.Exists(x => x.Id == r.LoanerId))
             {
                 var l = GetDevice(r.LoanerId!.Value);
                 if (l.Holder!.Loan) { EndCheckout(c, l.Holder, "returned", $"{r.Asset} back from repair"); c.Log("loan.back", l, p.Id, $"{r.Asset} back from repair", l.Asset); }
@@ -169,6 +188,7 @@ public sealed partial class Station
             Close(r.LoanerOut ? "Swapped back" : "Back to student");
             HandOutStep(c, p, d, "back from repair");
             c.Commit();
+            if (collect.Count > 0) return new($"COLLECT LOANER {Names(collect)}", $"{d.Tagged} is back with {p}. Their loaner {Names(collect)} is due now: scan it to check it in. Until then it is listed as overdue.", "warn", c.Id);
             return new($"BACK TO STUDENT {r.Asset}", $"{text}{d.Tagged} is handed out to {p}.", "ok", c.Id);
         }
         if (next == "hold")

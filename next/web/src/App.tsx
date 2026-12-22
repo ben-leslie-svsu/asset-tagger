@@ -6,7 +6,7 @@ import { BatchList } from './Batch';
 import { CartList } from './Carts';
 import { AuditList, CollectionList } from './Collections';
 import { DeviceList } from './DeviceList';
-import { LoanerList, PeopleList, RepairList } from './Lists';
+import { LoanerList, MissingList, PeopleList, RepairList } from './Lists';
 import { DevicePanel, OldPanel, PersonPanel } from './Panels';
 import { Paper, Sheet } from './paper';
 import { Records } from './Records';
@@ -29,11 +29,13 @@ const modes: { mode: Mode; text: string; key: string }[] = [
   { mode: 'Batch', text: 'Batch', key: '' },
 ];
 
-const tabs = ['Devices', 'Repairs', 'Loaners', 'People', 'Carts', 'Collections', 'Audits', 'Recycling', 'Batch', 'Reports', 'Records', 'Settings'] as const;
-/** These are worked on in their own list. */
+const tabs = ['Devices', 'Repairs', 'Loaners', 'People', 'Carts', 'Collections', 'Audits', 'Recycling', 'Batch', 'Reports', 'Records', 'Settings', 'Missing'] as const;
+type Tab = (typeof tabs)[number];
+const itTabs = tabs.filter((t) => t !== 'Missing'), officeTabs: Tab[] = ['Loaners', 'Repairs', 'Missing', 'Reports', 'Settings'];
 /** These show one school's, or everything. */
 const bySchool: string[] = ['Devices', 'Repairs', 'Loaners', 'People', 'Carts', 'Reports'];
-const listOf: Partial<Record<Mode, (typeof tabs)[number]>> = { Cart: 'Carts', Collect: 'Collections', Audit: 'Audits', Recycle: 'Recycling', Batch: 'Batch' };
+/** These are worked on in their own list. */
+const listOf: Partial<Record<Mode, Tab>> = { Cart: 'Carts', Collect: 'Collections', Audit: 'Audits', Recycle: 'Recycling', Batch: 'Batch' };
 
 export type Send = (path: string, body?: unknown) => Promise<void>;
 
@@ -43,12 +45,13 @@ export function App() {
   const [rows, setRows] = useState<Map<string, Row>>(new Map());
   const [away, setAway] = useState<'elsewhere' | 'off' | null>(null);
   const [panel, setPanel] = useState<string | null>(null);
-  const [tab, setTab] = useState<(typeof tabs)[number]>('Devices');
+  const [picked, setTab] = useState<Tab>('Devices');
   const [everywhere, setEverywhere] = useState(false);
   const [sheet, setSheet] = useState<ReactNode>(null);
   const scanBox = useRef<HTMLInputElement>(null);
   const queue = useRef<Promise<void>>(Promise.resolve());
 
+  const office = !!state?.office, tab = office ? (officeTabs.includes(picked) ? picked : 'Loaners') : picked === 'Missing' ? 'Devices' : picked;
   const lost = useRef(false);
   const cuts = useCutScans(all?.typedGapMs ?? 0, state?.ask?.id ?? 0);
 
@@ -93,14 +96,14 @@ export function App() {
     const down = (e: KeyboardEvent) => {
       const at = document.activeElement;
       const writing = at instanceof HTMLInputElement && at.type !== 'checkbox' || at instanceof HTMLSelectElement || at instanceof HTMLTextAreaElement;
-      if (e.key === 'F2' || e.key === 'F3') { e.preventDefault(); void send('mode', { mode: e.key === 'F2' ? 'HandOut' : 'CheckIn' }); focusScan(); return; }
+      if (e.key === 'F2' || e.key === 'F3') { e.preventDefault(); if (!office) void send('mode', { mode: e.key === 'F2' ? 'HandOut' : 'CheckIn' }); focusScan(); return; }
       if (e.key.toLowerCase() === 'z' && (e.ctrlKey || e.metaKey) && !e.shiftKey && (!writing || (at === scanBox.current && !scanBox.current?.value))) { e.preventDefault(); void send('undo'); return; }
       // A scan goes to the scan box wherever the cursor was left, unless somebody is writing in another box.
       if (!writing && (e.key.length === 1 || e.key === 'Enter') && !e.ctrlKey && !e.metaKey && !e.altKey) focusScan();
     };
     window.addEventListener('keydown', down, true);
     return () => window.removeEventListener('keydown', down, true);
-  }, [blocked, focusScan, send]);
+  }, [blocked, focusScan, send, office]);
 
   // Coming away from carts, a collection or an audit, the devices are what matters.
   useEffect(() => { setTab((t) => (state && listOf[state.mode]) ?? (Object.values(listOf).includes(t) ? 'Devices' : t)); }, [state?.mode]);
@@ -124,7 +127,7 @@ export function App() {
   const shownPanel = panel?.[0] === 'o' && !rows.has(panel) ? null : panel;
 
   if (!state || !all) return away ? <Away why={away} retry={start} /> : <p className="loading">Opening the records...</p>;
-  const shared = { stamp: state.banner.id, select: state.select, open: shownPanel, onOpen: openPanel, focusScan, scope };
+  const shared = { stamp: state.banner.id, select: state.select, open: shownPanel, onOpen: openPanel, focusScan, scope, office };
   return (
     <Paper.Provider value={setSheet}>
     <TicketUrl.Provider value={all.ticketUrl}>
@@ -136,15 +139,15 @@ export function App() {
         </div>
       )}
       <header>
-        <nav aria-label="Scan mode">
+        {office ? <h1 className="desk">Front office{here && <small>{here}</small>}</h1> : <nav aria-label="Scan mode">
           {modes.map((m) => (
             <button key={m.mode} className={`mode ${m.mode}`} aria-pressed={state.mode === m.mode} disabled={!!state.lock} onClick={() => { void send('mode', { mode: m.mode }); setTab((t) => listOf[m.mode] ?? t); focusScan(); }}>
               {m.text}{m.key && <kbd>{m.key}</kbd>}
             </button>
           ))}
-        </nav>
-        {all.buildings.length > 1 && <Choice text="At" value={here} from={here ? all.buildings : ['', ...all.buildings]} set={(v) => void send('option', { name: 'school', value: v })} />}
-        {all.types.length > 1 && <Choice text="Working on" value={state.options.workingOn} from={all.types} set={(v) => void send('option', { name: 'workingOn', value: v })} />}
+        </nav>}
+        {!office && all.buildings.length > 1 && <Choice text="At" value={here} from={here ? all.buildings : ['', ...all.buildings]} set={(v) => void send('option', { name: 'school', value: v })} />}
+        {!office && all.types.length > 1 && <Choice text="Working on" value={state.options.workingOn} from={all.types} set={(v) => void send('option', { name: 'workingOn', value: v })} />}
         <button className="undo" disabled={!state.undo || !!state.lock} onClick={() => { void send('undo'); focusScan(); }} title={state.undo ? `Undo: ${state.undo}` : 'Nothing to undo'}>
           Undo last{state.undo && <span>{state.undo}</span>}
         </button>
@@ -156,19 +159,19 @@ export function App() {
       <main>
         <section className="list" aria-label={tab}>
           <div className="tabs" role="tablist" aria-label="Lists">
-            {tabs.map((t) => (
+            {(office ? officeTabs : itTabs).map((t) => (
               <button key={t} role="tab" aria-selected={tab === t} onClick={() => { setTab(t); focusScan(); }}>
-                {t}{t === 'Repairs' && state.repairs > 0 && <b>{state.repairs}</b>}{t === 'Loaners' && state.late > 0 && <b className="late">{state.late} overdue</b>}{t === 'Records' && state.backupProblem && <b className="late">No backup</b>}
+                {t}{t === 'Repairs' && state.repairs > 0 && <b>{state.repairs}</b>}{t === 'Loaners' && state.late > 0 && <b className="late">{state.late} overdue</b>}{t === (office ? 'Settings' : 'Records') && state.backupProblem && <b className="late">No backup</b>}
               </button>
             ))}
-            {here && all.buildings.length > 1 && bySchool.includes(tab) && <label className="tick" title={`Off: only ${here}, and what has no school. A search looks everywhere either way`}><input type="checkbox" checked={everywhere} onChange={(e) => { setEverywhere(e.target.checked); focusScan(); }} />All schools</label>}
+            {here && !office && all.buildings.length > 1 && bySchool.includes(tab) && <label className="tick" title={`Off: only ${here}, and what has no school. A search looks everywhere either way`}><input type="checkbox" checked={everywhere} onChange={(e) => { setEverywhere(e.target.checked); focusScan(); }} />All schools</label>}
           </div>
           {tab === 'Devices' ? <DeviceList scope={scope} rows={list} state={state} defaultType={all.defaultType} open={shownPanel} onOpen={openPanel} focusScan={focusScan} toBatch={toBatch} />
-            : tab === 'Repairs' ? <RepairList {...shared} /> : tab === 'Loaners' ? <LoanerList {...shared} /> : tab === 'People' ? <PeopleList {...shared} send={send} />
+            : tab === 'Missing' ? <MissingList {...shared} rows={list} /> : tab === 'Repairs' ? <RepairList {...shared} /> : tab === 'Loaners' ? <LoanerList {...shared} /> : tab === 'People' ? <PeopleList {...shared} send={send} />
             : tab === 'Carts' ? <CartList {...shared} state={state} send={send} /> : tab === 'Collections' ? <CollectionList {...shared} at={state.mode === 'Collect' ? state.collection : 0} send={send} /> : tab === 'Audits' ? <AuditList {...shared} at={state.mode === 'Audit' ? state.audit : 0} send={send} />
             : tab === 'Recycling' ? <RecycleList {...shared} at={state.mode === 'Recycle' ? state.recycle : 0} send={send} />
             : tab === 'Batch' ? <BatchList {...shared} state={state} schools={all.buildings.length > 0} types={all.types.length} send={send} />
-            : tab === 'Settings' ? <SettingsPage stamp={state.banner.id} state={state} send={send} /> : tab === 'Reports' ? <Reports {...shared} toBatch={toBatch} all={all.reports} grades={all.grades} /> : <Records stamp={state.banner.id} problem={state.backupProblem} types={all.types} send={send} />}
+            : tab === 'Settings' ? <SettingsPage stamp={state.banner.id} state={state} send={send} /> : tab === 'Reports' ? <Reports {...shared} toBatch={office ? undefined : toBatch} all={all.reports} grades={all.grades} /> : <Records stamp={state.banner.id} problem={state.backupProblem} types={all.types} send={send} />}
         </section>
         {shownPanel?.[0] === 'd' && <DevicePanel id={shownPanel} stamp={state.banner.id} locked={!!state.lock} send={send} onOpen={openPanel} onClose={closePanel} />}
         {shownPanel?.[0] === 'p' && <PersonPanel id={shownPanel} stamp={state.banner.id} locked={!!state.lock} send={send} onOpen={openPanel} onClose={closePanel} />}

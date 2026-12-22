@@ -10,7 +10,7 @@ public sealed partial class Desk
     public void Start()
     {
         var all = _st.Buildings();
-        if (all.Count == 0 || Busy) return;
+        if (all.Count == 0 || Busy || (_st.Office && _st.Here != "")) return;
         if (all.Count == 1) { _st.WorkAt(all[0]); TagBuilding = all[0]; return; }
         var last = _st.Here;
         AskForm("Which school are you at?", "Hand-outs, check-ins and changes are for this school's devices. You can still look up any device or person.", "Start",
@@ -20,9 +20,10 @@ public sealed partial class Desk
 
     public void SetSchool(string name)
     {
-        if (Busy || _st.Buildings().FirstOrDefault(b => b.Equals(name, StringComparison.OrdinalIgnoreCase)) is not { } school) return;
+        if (Busy || _st.Buildings().FirstOrDefault(b => b.Equals(name, StringComparison.OrdinalIgnoreCase)) is not { } school || (_st.Here != "" && ItDoes())) return;
         _st.WorkAt(school); TagBuilding = school; _pileLeft.Clear();
         Drop();
+        if (_st.Office) { Say("FRONT OFFICE", $"This is the front office of {school}. Scan a student's card, a loaner or a broken device.", "info"); return; }
         Say($"WORKING AT: {school}", $"Hand out and Check in take {school}'s devices, and the lists show those. A search still finds everything.", "info");
     }
 

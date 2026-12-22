@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 
 namespace Ats.Core;
 
-public enum ScanMode { HandOut, CheckIn, Tag, Cart, Collect, Audit, Recycle, Batch }
+public enum ScanMode { HandOut, CheckIn, Tag, Cart, Collect, Audit, Recycle, Batch, Desk }
 
 /// <summary>A button on the banner. Style: main, plain or danger.</summary>
 public sealed record BannerButton(string Text, string Style, Action Run);
@@ -16,7 +16,7 @@ public sealed record Option(string Value, string Text, string When = "");
 
 /// <summary>
 /// A box in a form. Kind: text (its options are ideas to pick), digits, scan (a barcode may go in it), choice (one of
-/// its options), many (some of its options, one to a line), lines (a longer text), check, or when (a date and time on this PC, "2026-12-21T15:30").
+/// its options), pin (not shown), many (some of its options, one to a line), lines (a longer text), check, or when (a date and time on this PC, "2026-12-21T15:30").
 /// </summary>
 public sealed record Field(string Name, string Kind, string Label, string Value = "", bool Required = false, IReadOnlyList<Option>? Options = null);
 
@@ -98,6 +98,7 @@ public sealed partial class Desk
     {
         _st = station;
         TagType = station.Settings.WorkingType;
+        if (station.Office) Mode = ScanMode.Desk;
         ShowMode();
     }
 
@@ -107,7 +108,7 @@ public sealed partial class Desk
     /// <summary>Brings a list in, if it would still do what the screen said.</summary>
     public void Import(ListPlan plan, string shown)
     {
-        if (Busy || SignInNeeded()) return;
+        if (Busy || SignInNeeded() || ItDoes()) return;
         if (plan.Text != shown) { Say("LOOK AGAIN", "The records have changed since this was shown. Nothing was imported. Check what it says now, then import.", "warn"); return; }
         Try("NOT IMPORTED", () => { var r = plan.Apply(); Drop(); Say(r); Reload = true; });
     }
@@ -121,13 +122,13 @@ public sealed partial class Desk
 
     public void AskRestore(string name)
     {
-        if (Busy || SignInNeeded() || _st.Backups().FirstOrDefault(b => b.Name == name) is not { } b) return;
+        if (Busy || SignInNeeded() || ItDoes() || _st.Backups().FirstOrDefault(b => b.Name == name) is not { } b) return;
         var when = b.When.ToString("yyyy-MM-dd h:mm tt", CultureInfo.InvariantCulture);
         AskYesNo("Put the records back?", $"Everything goes back to how it was at {when}. All that was done after that is gone from the records: hand-outs, check-ins, repairs, everything.\n\nHow things are now is backed up first, so you can change your mind.", "Yes, put them back", () => Try("NOT PUT BACK", () =>
         {
             var r = _st.Restore(name);
             // What was waiting, and what could be undone, belongs to records that are gone.
-            Drop(); _undo.Clear(); Cart = null; Slot = 0; _counted = null; _unknown.Clear(); Collection = null; AuditId = null; RecycleId = null; ClearPile(); TagType = _st.Settings.WorkingType; TagBuilding = _st.Here;
+            MatchMode(); TagType = _st.Settings.WorkingType; TagBuilding = _st.Here;
             Say(r); Reload = true;
             if (_st.Here == "") Start();
         }), () => Say("Ready", "Nothing was put back.", "idle"));
@@ -215,7 +216,7 @@ public sealed partial class Desk
     public void SetMode(ScanMode mode)
     {
         if (Busy) return;
-        Mode = mode;
+        Mode = _st.Office ? ScanMode.Desk : mode == ScanMode.Desk ? ScanMode.HandOut : mode;
         Drop();
         ShowMode();
     }
@@ -237,6 +238,7 @@ public sealed partial class Desk
             else if (_counted != null) Say($"COUNTING {_st.GetCart(id).Code}", $"{_counted.Count} scanned so far. Scan the rest, then choose Finish count.", "info", CountButtons());
             else OpenCart(id);
         }
+        else if (Mode == ScanMode.Desk) Say("FRONT OFFICE", "To lend: scan the student's card, then a loaner. To take one back: scan the loaner on its own. A broken device: scan it on its own to send it for repair.", "info");
         else if (Mode == ScanMode.Collect) ShowCollection();
         else if (Mode == ScanMode.Audit) ShowAudit();
         else if (Mode == ScanMode.Recycle) ShowRecycle();
@@ -251,7 +253,7 @@ public sealed partial class Desk
     /// <summary>One type at a time in Hand out and Check in, so Chromebooks and iPads are never mixed. Tagging follows it.</summary>
     public void SetWorkingOn(string type)
     {
-        if (Busy || _st.Settings.DeviceTypes.FirstOrDefault(t => t.Equals(type, StringComparison.OrdinalIgnoreCase)) is not { } t || t == WorkingOn || SignInNeeded()) return;
+        if (Busy || _st.Settings.DeviceTypes.FirstOrDefault(t => t.Equals(type, StringComparison.OrdinalIgnoreCase)) is not { } t || t == WorkingOn || SignInNeeded() || ItDoes()) return;
         _st.Settings.WorkingType = TagType = t;
         Drop();
         Say($"WORKING ON: {t.ToUpperInvariant()}", $"Hand out and Check in now take {t} devices only, and the list shows those. A scan of another type does nothing.", "info");
@@ -265,7 +267,7 @@ public sealed partial class Desk
     {
         if (Busy) return;
         var tidy = string.Join(", ", text.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
-        if (tidy == _st.Settings.SerialMustContain || SignInNeeded()) return;
+        if (tidy == _st.Settings.SerialMustContain || SignInNeeded() || ItDoes()) return;
         _st.Settings.SerialMustContain = tidy;
         Say("Ready", tidy == "" ? "Any serial is accepted." : $"Only serials containing {Qualifiers} will be tagged.", "idle");
     }
@@ -276,7 +278,7 @@ public sealed partial class Desk
 
     void Hold(Person p) { (HeldPerson, HeldDevice, _heldAt) = (p, null, _st.Now); }
     void Hold(Device d) { (HeldDevice, HeldPerson, _heldAt) = (d, null, _st.Now); }
-    void Drop() { HeldPerson = null; HeldDevice = null; _link = null; _looked = null; Label = null; }
+    void Drop() { HeldPerson = null; HeldDevice = null; _link = null; _looked = null; Label = null; _loan = null; }
 
     /// <summary>True when the hold had run out: it is dropped, and this scan does nothing, because it may not belong with it.</summary>
     bool Expired()
@@ -295,7 +297,9 @@ public sealed partial class Desk
         if (Slot != 0) { PickSlot(Slot); return; }
         if (Label is { } label) { Label = null; Say("AUDIT", $"Label {label.Asset} dropped. Scan an asset tag.", "info"); return; }
         if (Linking is { } old) { Drop(); Say("TAG NEW DEVICES", $"{old.Asset} was not linked. Scan the next box.", "idle"); return; }
-        if (HeldPerson is { } p) { Drop(); Say("HAND OUT", $"No longer holding {p}. Scan the next student's card.", "info"); }
+        if (_loan is { } l) { Drop(); Say("FRONT OFFICE", $"{l.Loaner.Asset} was not lent to {l.Person.Name}. Scan the next card or device.", "info"); }
+        else if (Mode == ScanMode.Desk && (HeldPerson != null || HeldDevice != null)) { var was = HeldPerson?.ToString() ?? HeldDevice!.Asset; Drop(); Say("FRONT OFFICE", $"No longer holding {was}. Scan the next card or device.", "info"); }
+        else if (HeldPerson is { } p) { Drop(); Say("HAND OUT", $"No longer holding {p}. Scan the next student's card.", "info"); }
         else if (HeldDevice is { } d)
         {
             Drop();
@@ -342,12 +346,12 @@ public sealed partial class Desk
         if (_st.FindCart(text) is { } cart && (Mode == ScanMode.Cart || text.StartsWith(Station.CartPrefix, StringComparison.OrdinalIgnoreCase)))
         {
             if (Mode == ScanMode.Cart) OpenCart(cart.Id);
-            else Say($"CART {cart.Code}", $"That is the label of {cart.Name}. Nothing was done.", "warn", new BannerButton("Open this cart", "main", () => OpenCart(cart.Id)));
+            else Say($"CART {cart.Code}", $"That is the label of {cart.Name}. Nothing was done.{(_st.Office ? Waiting : "")}", "warn", _st.Office ? LoanButtons() : [new BannerButton("Open this cart", "main", () => OpenCart(cart.Id))]);
             return;
         }
         // An audit looks at a device as it is: a missing one isn't marked found.
         if (Mode == ScanMode.Audit) { AuditScan(text); return; }
-        if (Mode is ScanMode.HandOut or ScanMode.CheckIn)
+        if (Mode is ScanMode.HandOut or ScanMode.CheckIn or ScanMode.Desk)
         {
             var who = _st.FindPerson(text) == null ? _st.MatchPeople(text) : [];
             if (who.Count == 1) text = who[0].Key;
@@ -372,8 +376,9 @@ public sealed partial class Desk
         {
             Select = "d" + d.Id;
             if (d.Gone) { ShowStolen(d); return; }
-            var before = d.MissingSince == "" ? "" : _st.MarkFound(d, "scanned").Sub + " ";
+            var turnedUp = d.MissingSince == "" ? null : _st.MarkFound(d, "scanned"); var before = turnedUp == null ? "" : turnedUp.Sub + " ";
             if (before != "") d = _st.GetDevice(d.Id);
+            if (Mode == ScanMode.Desk) { var said = Banner.Id; DeskDevice(d, turnedUp); if (before != "" && Ask == null && Banner.Id != said && !Banner.Sub.StartsWith(before.Trim(), StringComparison.Ordinal)) Banner = Banner with { Sub = before + Banner.Sub }; return; }
             // Tagging and Batch only show or list it, and so does a count.
             if (_st.AtOther(d) && (Mode is ScanMode.HandOut or ScanMode.CheckIn || Mode == ScanMode.Cart && Cart != null && _counted == null || Mode == ScanMode.Collect && Collection != null)) ShowElsewhere(d, () => Scan(d.Asset, false));
             else if (Mode is not (ScanMode.Cart or ScanMode.Collect or ScanMode.Recycle or ScanMode.Batch) && (d.Loaner || d.Holder is { Loan: true })) LoanerScan(d);
@@ -391,6 +396,7 @@ public sealed partial class Desk
         switch (Mode)
         {
             case ScanMode.HandOut: HandOutScan(value, found); break;
+            case ScanMode.Desk: DeskScan(value, found); break;
             case ScanMode.CheckIn when BulkReturn: BulkReturnScan(value, found); break;
             case ScanMode.CheckIn: CheckInScan(value, found); break;
             case ScanMode.Cart: CartScan(value, found); break;
@@ -402,8 +408,8 @@ public sealed partial class Desk
     }
 
     void ShowStolen(Device d) =>
-        Say($"REPORTED {d.LostOrStolen.ToUpperInvariant()} {d.Asset}", $"{d.Tagged} was reported {d.LostOrStolen}{(d.ConditionAt == "" ? "" : $" on {Words.LocalTime(d.ConditionAt)}")}{(d.ConditionBy == "" ? "" : $" by {d.ConditionBy}")}.{(d.ConditionNote.Trim() == "" ? "" : $" {d.ConditionNote.Trim().TrimEnd('.')}.")} Keep it aside. Recovered puts it back in service as a spare.", "error",
-            new BannerButton("Recovered...", "main", () => AskCondition(d.Id, "InService")));
+        Say($"REPORTED {d.LostOrStolen.ToUpperInvariant()} {d.Asset}", $"{d.Tagged} was reported {d.LostOrStolen}{(d.ConditionAt == "" ? "" : $" on {Words.LocalTime(d.ConditionAt)}")}{(d.ConditionBy == "" ? "" : $" by {d.ConditionBy}")}.{(d.ConditionNote.Trim() == "" ? "" : $" {d.ConditionNote.Trim().TrimEnd('.')}.")} Keep it aside{(_st.Office ? $", and tell IT.{Waiting}" : ". Recovered puts it back in service as a spare.")}", "error",
+            _st.Office ? LoanButtons() : [new BannerButton("Recovered...", "main", () => AskCondition(d.Id, "InService"))]);
 
     void NotADevice(string value, string tail) => Say("NOT A TAGGED DEVICE", $"'{value}' is not an asset tag or serial of a device in the records. {tail}", "error");
 
@@ -420,8 +426,7 @@ public sealed partial class Desk
         {
             if (_st.AtOther(p))
             {
-                if (_st.DevicesOf(p) is [var theirs, ..]) Select = "d" + theirs.Id;
-                Say($"STUDENT AT {_st.SchoolOf(p)}", $"{p}{(p.Info == "" ? "" : $" ({p.Info})")} is at {_st.SchoolOf(p)}, and this station is working at {_st.Here}. Nothing was done. If they have moved here, that has to be in Google and in the student list first.{(HeldDevice is { } w ? $" {w.Asset} is still waiting for its student." : HeldPerson is { } h ? $" Still holding {h}." : "")}", "warn");
+                ShowOtherSchool(p, HeldDevice is { } w ? $" {w.Asset} is still waiting for its student." : HeldPerson is { } h ? $" Still holding {h}." : "");
                 return;
             }
             // The device was picked with its Hand out button: this is who gets it.
@@ -460,6 +465,12 @@ public sealed partial class Desk
             return;
         }
         GiveScanned(d);
+    }
+
+    void ShowOtherSchool(Person p, string still, params BannerButton[] buttons)
+    {
+        if (_st.DevicesOf(p) is [var theirs, ..]) Select = "d" + theirs.Id;
+        Say($"STUDENT AT {_st.SchoolOf(p)}", $"{p}{(p.Info == "" ? "" : $" ({p.Info})")} is at {_st.SchoolOf(p)}, and this station is working at {_st.Here}. Nothing was done. If they have moved here, that has to be in Google and in the student list first.{still}", "warn", buttons);
     }
 
     /// <summary>The held person gets this device. Each question's answer comes back in here with one more thing settled.</summary>
@@ -636,9 +647,9 @@ public sealed partial class Desk
     {
         if (d.Holder is { Loan: true } l)
         {
-            if (Mode == ScanMode.CheckIn) { Drop(); Try("LOANER NOT CHANGED", () => Say(_st.LoanBack(d))); return; }
+            if (Mode == ScanMode.CheckIn) { Drop(); LoanBack(d); return; }
             var due = Words.Due(l.Due, _st.Now); var late = due.StartsWith("OVERDUE", StringComparison.Ordinal);
-            Say($"{(late ? "OVERDUE LOANER" : "LOANER")} {d.Asset}", $"{d.Tagged} is on loan to {l}, {due}. Check in takes it back.", late ? "error" : "warn", new BannerButton("Check loaner in", "main", () => Try("LOANER NOT CHANGED", () => Say(_st.LoanBack(d)))), new BannerButton("Due date...", "plain", () => AskDue(d.Id)));
+            Say($"{(late ? "OVERDUE LOANER" : "LOANER")} {d.Asset}", $"{d.Tagged} is on loan to {l}, {due}. Check in takes it back.", late ? "error" : "warn", new BannerButton("Check loaner in", "main", () => LoanBack(d)), new BannerButton("Due date...", "plain", () => AskDue(d.Id)));
             return;
         }
         // In the loaner pool, but handed out as somebody's own.
@@ -651,6 +662,14 @@ public sealed partial class Desk
         }
         Say($"LOANER {d.Asset}", $"{d.Tagged} is a loaner, in the pool. {(d.InService ? "To lend it, go to Hand out, scan the student, then this loaner. The student keeps their own device." : $"It is {d.ConditionText}, so it can't be lent.")}", "info");
     }
+
+    /// <summary>Lent for a repair that is ready: they can have their own back in the same go.</summary>
+    void LoanBack(Device d) => Try("LOANER NOT CHANGED", () =>
+    {
+        if (_st.Office) { TakeBack(d, Waiting, LoanButtons()); return; }
+        var repair = _st.RepairOfLoaner(d);
+        Say(_st.LoanBack(d), buttons: repair is { State: "Ready", PersonId: not null } ? [new($"Give {repair.Asset} back", "main", () => FinishRepair(repair.Id, "back"))] : []);
+    });
 
     // ------------------------------------------------------------ tag
 
@@ -853,6 +872,7 @@ public sealed partial class Desk
     {
         var list = new List<DeskAction>();
         if (d.Asset == "") return list;
+        if (_st.Office) return OfficeActions(d);
         // Another school's: to look at, or to move here.
         if (_st.AtOther(d)) return [new("movehere", $"Move to {_st.Here}", true)];
         var free = d.Holder == null;
@@ -890,14 +910,14 @@ public sealed partial class Desk
     }
 
     /// <summary>A button on somebody's panel.</summary>
-    public IReadOnlyList<DeskAction> PersonActions(PersonRow p) => p.Staff || !p.Active || _st.AtOther(p) ? [] : p.NoDevice == ""
+    public IReadOnlyList<DeskAction> PersonActions(PersonRow p) => _st.Office || p.Staff || !p.Active || _st.AtOther(p) ? [] : p.NoDevice == ""
         ? p.Devices == "" ? [new("nodevice", "Doesn't need a device...")] : []
         : [new("needsdevice", "Needs a device after all"), new("nodevice", "Change the reason...")];
 
     /// <summary>A button beside something in the list: d a device, p a person, o an entry on the old list, m a maintenance entry, c a cart, l a collection day, u an audit.</summary>
     public void Do(string key, string action)
     {
-        if (Busy || key.Length < 2) return;
+        if (Busy || key.Length < 2 || (key[0] is not ('d' or 'f') && ItDoes())) return;
         if ((key[0] is not ('c' or 'l' or 'u' or 'r') || action is not "open") && SignInNeeded()) return;
         if (!long.TryParse(key[1..], NumberStyles.None, CultureInfo.InvariantCulture, out var id)) return;
         switch (key[0])
@@ -930,6 +950,7 @@ public sealed partial class Desk
             case 'u': Try("NOT CHANGED", () => { if (action == "open") OpenAudit(id == 0 ? null : id); else if (action == "start") AskAudit(null); else if (action == "expect") AskAudit(id); }); break;
             case 'r': Try("NOT CHANGED", () => { if (action == "open") OpenRecycle(id == 0 ? null : id); else if (action == "start") AskRecycle(); else if (action == "paste") AskPaste(id); }); break;
             case 'b': DoPile(id, action); break;
+            case 'f' when action == "change": AskOffice(); break;
             case 'h': Try("NOT CHANGED", () => { if (action == "edit") AskSchool(id == 0 ? null : id); else if (action == "remove") AskRemoveSchool(id); }); break;
             case 'i': Try("NOT CHANGED", () => { if (action == "add") AskExisting(); else if (action == "several") AskSeveral(); else if (action == "undo") AskUndoImport(); }); break;
             case 's' when action == "add":
@@ -972,13 +993,14 @@ public sealed partial class Desk
                 SetMode(ScanMode.CheckIn); Hold(d);
                 Say($"RETURNING {d.Asset}", $"Serial {d.Serial}. Who is returning it? Scan their card, or type their student ID or name. Esc cancels.", "info");
                 break;
-            case "loanback": Try("LOANER NOT CHANGED", () => Say(_st.LoanBack(d))); break;
+            case "loanback": LoanBack(d); break;
+            case "lend": if (!DeskExpired()) DeskLoaner(d); break;
             case "due": AskDue(d.Id); break;
             case "loaner": Try("NOT CHANGED", () => Say(_st.AddLoaner(d))); break;
             case "notloaner": Try("NOT CHANGED", () => Say(_st.RemoveLoaner(d))); break;
             case "repair": AskRepair(d.Id, null, d.Condition is "Broken" or "InRepair" ? d.ConditionNote.Trim() : ""); break;
             case "repairdone": AskRepairDone(d); break;
-            case "swapback": FinishRepair(d.RepairId!.Value, "back"); break;
+            case "swapback": if (_st.Office) HandBack(d, _st.OpenRepair(d)!); else FinishRepair(d.RepairId!.Value, "back"); break;
             case "repairloaner": AskRepairLoaner(d); break;
             case "repairticket":
                 AskForm("Helpdesk ticket", $"The helpdesk ticket number for the repair of {d.Asset}. Empty clears it.", "Save", [new("ticket", "digits", "Ticket #", _st.OpenRepair(d)!.Ticket)], f => Say(_st.SetRepairTicket(d.RepairId!.Value, f["ticket"])));
@@ -1024,9 +1046,9 @@ public sealed partial class Desk
         {
             new("problem", "text", "What is wrong", problem, true, Ideas(Station.RepairProblems)),
             new("ticket", "digits", "Helpdesk ticket # (if there is one)"),
-            new("warranty", "check", "Warranty repair, shipped to a repair facility"),
         };
-        if (who != null) fields.Add(new("loaner", "scan", $"Loaner for {who.Name} now (scan its asset tag, or leave empty)", Options: Ideas(_st.Spares())));
+        if (!_st.Office) fields.Add(new("warranty", "check", "Warranty repair, shipped to a repair facility"));
+        if (who != null && !_st.Office) fields.Add(new("loaner", "scan", $"Loaner for {who.Name} now (scan its asset tag, or leave empty)", Options: Ideas(_st.Spares())));
         AskForm("Send for repair", $"Send {d.Tagged} for repair? It can't be handed out until it comes back.{(who == null ? "" : $"\n\nIt is {who.Name}'s ({who.Key}): they stay on the repair{(d.Holder == null ? "" : ", and it is checked in from them")}.")}", "Send for repair", fields,
             f => Say(_st.StartRepair(d, f["problem"], f["ticket"], f["warranty"] == "true", owner, f["loaner"])));
     }

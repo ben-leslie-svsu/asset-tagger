@@ -189,3 +189,5 @@ a { color: var(--cobalt); } .operator .link { font-weight: 400; margin-left: 8px
 header > .field select { max-width: 150px; }
 /* What is picked says what it is. The name is still there for a screen reader. */
 @media (max-width: 1500px) { header { gap: 9px; } header > .field { font-size: 0; gap: 0; } }
+.mode-Desk { --mode: #1f5f7a; }
+header .desk { display: flex; align-items: baseline; gap: 10px; margin: 0 auto 0 0; font-size: 21px; } header .desk small { font-size: 15px; font-weight: 400; color: var(--slate); }

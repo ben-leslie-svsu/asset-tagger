@@ -129,9 +129,12 @@ rethink; almost nothing has been spent.
 - [x] One school per station: it asks which one at the start. Search and details
       cover every school, changes only the station's own. A device from another
       school can be moved in or kept there. Still to come: moving its OU or Jamf
-      building and a loaner OU per school (step 4), and locking the front office
-      to its school, with a Sheet for each (below).
-- [ ] Front office mode with its own database, syncing through the test Sheet.
+      building and a loaner OU per school (step 4), and a Sheet for each school
+      (below).
+- [x] Front office mode with its own database, locked to its school. It lends and
+      takes back loaners, takes in repairs, gives repaired devices back and marks
+      devices missing. Nothing else, and no labels.
+- [ ] The front office syncing with IT through the test Sheet.
 - [ ] **Rehearsal 3:** the front office lends, takes back and takes in a repair,
       including with the internet unplugged.
 - [ ] Build and test the way back (see below).

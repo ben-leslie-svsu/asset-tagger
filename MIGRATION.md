@@ -312,7 +312,8 @@ Google Sheet. Where the hub runs is still open.
 | Lending and taking back its building's loaners | Assigning devices to students |
 | Taking devices in for repair | Completing repairs |
 | Marking a device missing | The loaner pool |
-| | Google, Jamf and SolarWinds |
+| Giving a repaired device back to its student | Google, Jamf and SolarWinds |
+| | Tagging, and all label printing |
 
 IT can still act on the front office's items from the hub. If both sides change
 the same device before they sync, **both records are kept and IT is asked**. ATS

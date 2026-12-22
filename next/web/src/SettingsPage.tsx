@@ -4,7 +4,31 @@ import type { Send } from './App';
 import { useLatest } from './Lists';
 
 /** What can be changed about how ATS works. Nothing is saved until Save, and then all of it or none. */
-export function SettingsPage({ stamp, state, send }: { stamp: number; state: State; send: Send }) {
+export function SettingsPage(props: { stamp: number; state: State; send: Send }) {
+  return props.state.office ? <OfficeSettings {...props} /> : <AllSettings {...props} />;
+}
+
+/** The front office changes nothing about how ATS works. */
+function OfficeSettings({ state, send }: { state: State; send: Send }) {
+  return (
+    <div className="settings"><div>
+      <section aria-label="Front office">
+        <h2>Front office</h2>
+        <p>This computer is the front office desk{state.here && ` of ${state.here}`}: it lends loaners and takes them back, takes in broken devices, and marks what is missing. IT does the rest.</p>
+        <p>{state.officePin ? 'Changing it back to a tech desk takes the PIN.' : 'There is no PIN: anyone can change it back to a tech desk.'}</p>
+        <div><button onClick={() => void send('do', { key: 'f0', action: 'change' })}>Change it back...</button></div>
+      </section>
+      <section>
+        <h2>Backups</h2>
+        <p>All the records are copied when ATS starts and stops, and every few minutes when something has changed.</p>
+        {state.backupProblem && <p className="refused" role="alert">The last backup could not be made: {state.backupProblem}</p>}
+        <div><button onClick={() => void send('backup')}>Back up now</button></div>
+      </section>
+    </div></div>
+  );
+}
+
+function AllSettings({ stamp, state, send }: { stamp: number; state: State; send: Send }) {
   const all = useLatest(settings, [stamp]);
   const [edits, setEdits] = useState<Record<string, string>>({});
   // Saved, or changed by an undo: what is in the records counts.
@@ -24,6 +48,11 @@ export function SettingsPage({ stamp, state, send }: { stamp: number; state: Sta
           </section>
         ))}
         <Schools stamp={stamp} send={send} />
+        <section aria-label="Front office">
+          <h2>Front office</h2>
+          <p>For the computer at a school's front office: it only lends loaners, takes them and broken devices in, and marks what is missing.</p>
+          <div><button onClick={() => void send('do', { key: 'f0', action: 'change' })}>Make this the front office desk...</button></div>
+        </section>
       </div></div>
       <div className="foot">
         <span>{changed.length ? `${changed.length} not saved yet` : 'Everything is saved. Settings for Google, Jamf, SolarWinds, email and labels come with those parts.'}</span>

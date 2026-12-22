@@ -1,6 +1,6 @@
 // What the program sends, and how to ask it for things. The rules are all on its side.
 
-export type Mode = 'HandOut' | 'CheckIn' | 'Tag' | 'Cart' | 'Collect' | 'Audit' | 'Recycle' | 'Batch';
+export type Mode = 'HandOut' | 'CheckIn' | 'Tag' | 'Cart' | 'Collect' | 'Audit' | 'Recycle' | 'Batch' | 'Desk';
 export type Kind = 'info' | 'ok' | 'warn' | 'error' | 'idle';
 
 export interface Row {
@@ -9,7 +9,7 @@ export interface Row {
 }
 
 export interface FormField {
-  name: string; kind: 'text' | 'digits' | 'scan' | 'choice' | 'many' | 'lines' | 'check' | 'when'; label: string; value: string; required: boolean;
+  name: string; kind: 'text' | 'digits' | 'scan' | 'choice' | 'many' | 'lines' | 'check' | 'when' | 'pin'; label: string; value: string; required: boolean;
   options: { value: string; text: string; when: string }[];
 }
 
@@ -20,8 +20,10 @@ export interface Question {
 
 export interface State {
   practice: boolean; demo: boolean; operator: string; station: string; mode: Mode;
+  /** The front office's desk, and whether it takes a PIN to change it back. */
+  office: boolean; officePin: boolean;
   banner: { id: number; main: string; sub: string; kind: Kind; buttons: { text: string; style: 'main' | 'plain' | 'danger' }[] };
-  hold: { kind: 'person' | 'device' | 'label' | 'sticker'; name: string; detail: string; seconds: number } | null;
+  hold: { kind: 'person' | 'device' | 'label' | 'sticker' | 'loaner'; name: string; detail: string; seconds: number } | null;
   ask: Question | null;
   lock: { seconds: number; alarms: number } | null;
   /** The school being worked at, or "". */

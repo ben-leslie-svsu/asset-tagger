@@ -98,6 +98,7 @@ sealed class Change : IDisposable
 
     public void Commit()
     {
+        _st.NeedAllowed(_entries[_main].Action);
         for (var i = 0; i < _entries.Count; i++)
         {
             var e = _entries[i];

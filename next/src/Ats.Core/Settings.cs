@@ -31,10 +31,14 @@ public sealed class Settings(SqliteConnection cn)
     public IReadOnlyList<string> DeviceTypes => [.. List("DeviceTypes", ["Chromebook", "iPad", "Mac", "Windows", "Other"]).Prepend(DefaultDeviceType).Distinct(StringComparer.OrdinalIgnoreCase)];
 
     /// <summary>The device type being worked on: hand-outs and check-ins take only these (27-WorkType.ps1).</summary>
-    public string WorkingType { get => DeviceTypes.FirstOrDefault(t => t.Equals(Text("WorkingType", "").Trim(), StringComparison.OrdinalIgnoreCase)) ?? DefaultDeviceType; set => Save("WorkingType", value); }
+    public string WorkingType { get => Office ? DefaultDeviceType : DeviceTypes.FirstOrDefault(t => t.Equals(Text("WorkingType", "").Trim(), StringComparison.OrdinalIgnoreCase)) ?? DefaultDeviceType; set => Save("WorkingType", value); }
 
     /// <summary>The school this station is working at, by its ID. 0: none picked.</summary>
     public long School { get => long.TryParse(Text("School", ""), NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : 0; set => Save("School", value.ToString(CultureInfo.InvariantCulture)); }
+
+    /// <summary>The front office's desk, and not IT's. The hash of what it takes to change it back, or "".</summary>
+    public bool Office => Text("StationMode", "").Equals("Office", StringComparison.OrdinalIgnoreCase);
+    public string OfficePinHash => Text("OfficePinHash", "").Trim();
 
     /// <summary>When a loan for the day is due back: 15:30 unless the setting is a time.</summary>
     public TimeOnly LoanerDueTime => TimeOnly.TryParseExact(Text("LoanerDueTime", "").Trim(), ["H:mm", "HH:mm"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var t) ? t : new(15, 30);
