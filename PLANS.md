@@ -248,6 +248,19 @@ Small changes to the new version's screens, gathered here and built together lat
       line and a heading ("Danger area"), the buttons in red outline. Other actions
       that are hard to take back (Untag, Wrong serial) may belong there too: decide
       when building. Works with the item above: everything else stays in the bar.
+- [ ] **Repairs start at the front office; techs log maintenance and say when it's ready.**
+      (2026-12-22)
+      - The tech's device window drops **Send for repair...**. Techs record their work
+        with **Log maintenance...** only.
+      - **Send for repair** is the front office's step, when a student hands a device
+        in to them directly.
+      - A device the front office marked in repair shows that plainly in the tech's
+        window: in repair, sent by the front office, when, and the problem given.
+      - From there the tech marks it **Ready for pickup** when the work is done, and the
+        front office hands it back.
+      - To settle when building: a device a tech finds broken without the front office
+        (does Log maintenance put it in repair, or only note the work?); repairs already
+        open from the tech side; where the loaner and the Repairs list fit.
 
 ## New version: admin log (idea, 2026-12-22)
 
