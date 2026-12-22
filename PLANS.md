@@ -14,6 +14,9 @@ techs seeing and picking devices that aren't in their building.
 - [ ] Every time ATS opens, it asks for the building (school), with the last
       one already picked, so a tech at one building just presses Enter.
 - [ ] Techs who cover several buildings pick a different one when they open ATS.
+- **Decided 2026-12-22:** a student from another building is refused a device or
+  a loaner, at the tech desk and the front office. They have to be moved in
+  Google and the student list first. *(The new version does this.)*
 - [ ] The front office is locked to its building (set once by IT). *(Done in the
       new version.)*
 - [ ] If no building is picked, ATS pulls no lists. It never falls back to the
