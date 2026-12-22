@@ -61,8 +61,9 @@ try
     }
 
     // A label template named without a full path: beside the database, or in the station's folder (templates\Brother\...).
-    var stationFolder = Path.GetDirectoryName(Path.GetFullPath(stationData ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Documents", "asset-tagger", "data")))!;
-    var labels = new Labels(demo, [station.Folder, stationFolder]);
+    var usual = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Documents", "asset-tagger");
+    var stationFolder = stationData == null ? usual : Path.GetDirectoryName(Path.GetFullPath(stationData))!;
+    var labels = new Labels(demo, [station.Folder, stationFolder, usual]);
     var app = Web.Build(station, port, demo, outside, labels);
     await app.StartAsync();
     Console.WriteLine($"ATS (practice{(demo ? ", made-up records" : "")}) is running at {address}\nKeep this window open. Close it to stop ATS.");

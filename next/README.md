@@ -176,7 +176,7 @@ ATS prints the asset label on the station's Brother printer, with Brother's b-PA
 - **Print label** (or **Reprint label**) is in a device's window. A printed label takes it off *Needs a label*, and its history says so.
 - **Print a label as soon as a device is tagged** does that in New asset setup. It is off until you tick it.
 - **Check printers** lists the printers b-PAC can see and whether each is on. **Print a test label** prints asset ID 00000 and serial TESTLABEL.
-- A template named without a full path, like `templates\Brother\label.lbx`, is looked for beside the database and then in the station's folder (`Documents\asset-tagger`, or the folder above `--station-data`).
+- A template named without a full path, like `templates\Brother\label.lbx`, is looked for beside the database, then in the folder above `--station-data`, then in `Documents\asset-tagger`.
 - b-PAC works only in a 32-bit program, so printing goes through `ats-print.exe`, which has to be beside `ats.exe`. It sends exactly what ATS gives it, and checks that each object on the template took its text before it prints.
 - Made-up records (`--demo`) never reach a printer.
 
