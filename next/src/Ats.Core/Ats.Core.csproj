@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="../Ats.Data/Ats.Data.csproj" />
+    <InternalsVisibleTo Include="Ats.Core.Tests" />
   </ItemGroup>
 </Project>

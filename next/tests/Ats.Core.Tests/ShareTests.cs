@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using System.Text;
 using Ats.Data;
 
@@ -251,6 +252,78 @@ public sealed class ShareTests : IDisposable
         It.SetDue(_it.Device("31009"), null); await _ia.Once(S(It).Id); _g.Tabs["IT"].RemoveAt(_g.Tabs["IT"].Count - 1); It.StartRepair(_it.Device("31002"), "x", ""); await _ia.Once(S(It).Id); await Go(); await Go(); await Go(); Same();
         // Cleared out altogether.
         foreach (var t in new[] { "IT", "Front office" }) _g.Tabs[t].Clear(); _office.Scan("31008"); It.StartRepair(_it.Device("31003"), "y", ""); for (var i = 0; i < 4; i++) await Go(); Same(); Assert.Equal("", _it.Holder("31008"));
+    }
+
+    [Theory]
+    [InlineData("issued to")]
+    [InlineData("handed out")]
+    [InlineData("sql")]
+    [InlineData("main")]
+    [InlineData("table")]
+    public async Task IT_does_only_front_office_work_whatever_a_front_office_sends(string meddle)
+    {
+        await Linked(); var before = _it.Everything();
+        _office.Scan(Fay, "31008");
+        Meddle(a =>
+        {
+            var steps = a["steps"]!.AsArray(); var add = steps.Select(s => s!.AsObject()).First(s => (string?)s["table"] == "checkout" && (string?)s["col"] == "");
+            switch (meddle)
+            {
+                case "issued to": steps.Add(new JsonObject { ["table"] = "checkout", ["key"] = (string)add["key"]!, ["col"] = "person_id", ["was"] = Fay, ["now"] = Ben }); break;
+                case "handed out": add["now"]!["kind"] = "assigned"; break;
+                case "sql": add["now"]!["note) VALUES(1); DROP TABLE device; --"] = "x"; break;
+                case "main": a["lines"]![0]!["action"] = "handout.issued"; break;
+                case "table": steps.Add(new JsonObject { ["table"] = "person", ["key"] = Fay, ["col"] = "name", ["was"] = "Fay Marsh", ["now"] = "Somebody" }); break;
+            }
+        });
+        await Go();
+        Assert.Equal(before, _it.Everything()); Assert.NotNull(_it.Sql("SELECT 1 FROM device"));
+        var c = Assert.Single(It.Clashes()); Assert.Contains("can't do", c.Why);
+        Assert.Throws<RefusedException>(() => It.Settle(c.Id, true)); Assert.Equal(before, _it.Everything());
+        // What it does after that is done as usual, and keeping IT's puts the front office right.
+        Assert.NotEqual("", _it.Holder("31009")); _office.Scan("31009"); await Go(); Assert.Equal("", _it.Holder("31009"));
+        It.Settle(c.Id, false); await Go(); Assert.Equal("", _office.Holder("31008")); Same();
+    }
+
+    [Theory]
+    [InlineData("unreadable")]
+    [InlineData("breaks")]
+    public async Task A_row_IT_cant_use_waits_for_IT_and_holds_nothing_up(string meddle)
+    {
+        await Linked(); var before = _it.Everything();
+        _office.Scan(Fay, "31008");
+        Meddle(a =>
+        {
+            if (meddle == "unreadable") a.Remove("lines");
+            else a["steps"]!.AsArray().Select(s => s!.AsObject()).First(s => (string?)s["table"] == "checkout" && (string?)s["col"] == "")["now"]!.AsObject().Remove("device_id");
+        });
+        await Go(); Assert.Equal(before, _it.Everything());
+        var c = Assert.Single(It.Clashes()); Assert.Contains("Nothing was changed here", c.Why);
+        Assert.Throws<RefusedException>(() => It.Settle(c.Id, true));
+        Assert.NotEqual("", _it.Holder("31009")); _office.Scan("31009"); await Go(); Assert.Equal("", _it.Holder("31009"));
+        It.Settle(c.Id, false); await Go(); Assert.Empty(It.Clashes()); Assert.Equal("", _office.Holder("31008")); Same();
+    }
+
+    [Fact]
+    public async Task Taking_ITs_records_that_goes_wrong_leaves_the_front_offices_as_they_were()
+    {
+        await Connect(_it, _ia); await Connect(_office, _oa);
+        string Records() => $"{_office.Everything()}\n{Off("SELECT group_concat(external_id || name, ',') FROM person")}\n{Off("SELECT count(*) FROM share_out")}";
+        var before = Records();
+        Of.WhileRenewing = () => throw new IOException("The disk is full");
+        for (var i = 0; i < 2; i++) { try { await Go(); } catch (IOException) { } }
+        Assert.Equal(before, Records()); Assert.NotEqual("IT'S RECORDS ARE HERE", _office.Main);
+        // Next time it works.
+        Of.WhileRenewing = null; await Go(); Renewed(_office); await Go(); Same();
+    }
+
+    /// <summary>The front office's last row, changed before it goes: as a changed copy of ATS, or somebody with the passphrase, could.</summary>
+    void Meddle(Action<JsonObject> change)
+    {
+        var seq = (long)Off("SELECT max(seq) FROM share_out")!;
+        var m = JsonNode.Parse((string)Off("SELECT body FROM share_out WHERE seq = ?1", seq)!)!.AsObject();
+        change(m["action"]!.AsObject());
+        Off("UPDATE share_out SET body = ?2 WHERE seq = ?1", seq, m.ToJsonString());
     }
 
     /// <summary>The front office's records are a copy from before it sent its last row: it sends that again, under another number.</summary>

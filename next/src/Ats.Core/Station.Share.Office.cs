@@ -54,14 +54,26 @@ public sealed partial class Station
                     foreach (var r in rows.Skip(i)) if (r.Message is { Again: true } x && x.To == me && _resent.Add(r.Seq)) _cn.Run("UPDATE share_out SET sent = 2 WHERE share_id = ?1 AND seq > ?2", id, x.Ack);
                     return false;
                 }
-                Renew(); id = (long)_cn.Scalar("SELECT id FROM share")!;
-                using var c = new Change(this, _cn, true) { KeepSteps = false };
-                _cn.Run("UPDATE share SET them = ?2 WHERE id = ?1", id, m.From);
-                TakeSchool(id, m);
-                for (var k = i; k <= last; k++) TakeCards(id, rows[k].Message, null);
-                _cn.Run("UPDATE share SET in_seq = ?2 WHERE id = ?1", id, rows[last].Seq);
-                c.Log("it.update", null, null, "everything");
-                c.Commit(); Settings = new(_cn); Load(); WhenRenewed();
+                // Clearing the records and taking IT's is one step: when taking them fails, the records here are put back as
+                // they were, and it is tried again next time.
+                using (var before = new SqliteConnection("Data Source=:memory:"))
+                {
+                    before.Open(); _cn.BackupDatabase(before);
+                    try
+                    {
+                        Renew(); id = (long)_cn.Scalar("SELECT id FROM share")!;
+                        WhileRenewing?.Invoke();
+                        using var c = new Change(this, _cn, true) { KeepSteps = false };
+                        _cn.Run("UPDATE share SET them = ?2 WHERE id = ?1", id, m.From);
+                        TakeSchool(id, m);
+                        for (var k = i; k <= last; k++) TakeCards(id, rows[k].Message, null);
+                        _cn.Run("UPDATE share SET in_seq = ?2 WHERE id = ?1", id, rows[last].Seq);
+                        c.Log("it.update", null, null, "everything");
+                        c.Commit();
+                    }
+                    catch { before.BackupDatabase(_cn); Settings = new(_cn); Load(); throw; }
+                }
+                Settings = new(_cn); Load(); WhenRenewed();
                 i = last;
                 continue;
             }
@@ -84,6 +96,9 @@ public sealed partial class Station
         }
         return true;
     }
+
+    /// <summary>For tests: something going wrong while IT's records are being taken.</summary>
+    internal Action? WhileRenewing;
 
     /// <summary>
     /// The records are IT's from here on. Whatever was here is backed up and cleared; the settings, and what was done here

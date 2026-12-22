@@ -92,9 +92,12 @@ public sealed partial class Station
         if (m.Type != "done" || m.Action is not { } a) return;
         // It can come twice, when the front office wasn't sure it had arrived.
         if (_cn.Scalar("SELECT 1 FROM share_in WHERE json_extract(body, '$.id') = ?1", a.Id) != null || _cn.Scalar("SELECT 1 FROM event WHERE action = 'share.kept' AND json_extract(data, '$.detail') = ?1", a.Id) != null) return;
+        // A row that is missing parts is kept for IT to see, with only the parts that can be read.
+        if (Malformed(a)) { a = a with { Id = a.Id ?? Guid.NewGuid().ToString(), At = a.At ?? "", Station = a.Station ?? "", Operator = a.Operator ?? "", Main = 0, Lines = [.. (a.Lines ?? []).Where(WellFormed)], Steps = [] }; Put("clash", Unreadable); return; }
         var open = OpenKeys(s.Id);
         if (KeysOf(a).Any(open.Contains)) { Put("waiting", ""); return; }
-        try { DoTheirs(a, false); Again(s.Id, a); } catch (ClashException e) { Put("clash", e.Message); }
+        // Anything else that goes wrong with it waits for IT too, so what came after it isn't held up. A busy disk or database is tried again.
+        try { DoTheirs(a, false); Again(s.Id, a); } catch (ClashException e) { Put("clash", e.Message); } catch (Exception e) when (Unusable(e)) { Put("clash", CouldNot(e)); }
         // Nothing is said about these until IT has decided, only that it was read.
         void Put(string state, string why)
         {
@@ -119,9 +122,69 @@ public sealed partial class Station
 
     static ActionCard Card(string body) => JsonSerializer.Deserialize<ActionCard>(body, ShareJson)!;
 
+    // ------------------------------------------------------------ what a front office may send
+
+    // IT checks for itself what a front office sends. A front office only refuses IT's work on its own computer, and a
+    // changed copy, or anybody with the passphrase, could send anything. Only what its own work changes is done here.
+
+    /// <summary>The main line of what a front office may do here.</summary>
+    static bool OfficeMain(string action) => action is "loan.out" or "loan.back" or "loan.due" or "repair.opened" or "undo";
+
+    /// <summary>What it may change in a row here, table by table. Who a device is handed out to is not among them.</summary>
+    static readonly Dictionary<string, string[]> OfficeChanges = new()
+    {
+        ["checkout"] = ["ended_at", "ended_by", "end_reason", "end_note", "return_reason", "due_at"],
+        ["device"] = ["returned", "condition", "condition_note", "condition_at", "condition_by"],
+        ["repair"] = ["loaner_device_id", "loaner_back", "person_id", "ticket"],
+        ["missing"] = ["ended_at", "ended_by", "end_note"],
+        ["maintenance"] = ["ticket"],
+    };
+
+    /// <summary>The rows it may add, and take away again when it undoes them. A checkout only when it is a loan.</summary>
+    static readonly string[] OfficeRows = ["checkout", "repair", "maintenance"];
+
+    const string Unreadable = "ATS couldn't read all of what the front office sent. Nothing was changed here. Keep what is here, and do it again at IT if it is needed.";
+
+    static bool WellFormed(LineCard? l) => l is { Action: not null, Device: not null, Person: not null, Note: not null };
+
+    static bool Malformed(ActionCard a) => a.Id == null || a.At == null || a.Station == null || a.Operator == null || a.Lines == null || a.Steps == null
+        || a.Main < 0 || a.Main >= a.Lines.Count || !a.Lines.All(WellFormed) || a.Steps.Any(s => s is not { Table: not null, Key: not null, Col: not null });
+
+    /// <summary>Why this isn't front office work, or null when it is.</summary>
+    string? NotOfficeWork(ActionCard a)
+    {
+        if (Malformed(a)) return Unreadable;
+        string No(string what) => $"The front office sent something it can't do: {what}. Nothing was changed here. Keep what is here.";
+        if (!OfficeMain(a.Lines[a.Main].Action)) return No($"\"{a.Lines[a.Main].Action}\"");
+        foreach (var s in a.Steps)
+        {
+            if (s.Col == "*" || s.Col == "")
+            {
+                if (!OfficeRows.Contains(s.Table)) return No($"{(s.Col == "" ? "adding to" : "taking away from")} {s.Table}");
+                if (s.Col == "*") continue;
+                if (s.Now.ValueKind != JsonValueKind.Object) return No($"a {s.Table} row with nothing in it");
+                var columns = Columns(s.Table);
+                var unknown = s.Now.EnumerateObject().Select(p => p.Name).FirstOrDefault(n => !columns.Contains(n));
+                if (unknown != null) return No($"{s.Table}.{unknown}");
+                if (s.Table == "checkout" && !(s.Now.TryGetProperty("kind", out var k) && k.ValueKind == JsonValueKind.String && k.GetString() == "loan")) return No("handing out a device that isn't a loan");
+            }
+            else if (!(OfficeChanges.TryGetValue(s.Table, out var cols) && cols.Contains(s.Col))) return No($"changing {s.Table}.{s.Col}");
+        }
+        return null;
+    }
+
+    /// <summary>The columns a table has here.</summary>
+    HashSet<string> Columns(string table) => [.. _cn.Rows("SELECT name FROM pragma_table_info(?1)", table).Select(r => r[0])];
+
+    /// <summary>Not a clash, and not something that goes away by trying again: a row that doesn't fit these records.</summary>
+    static bool Unusable(Exception e) => e is not (ClashException or IOException or OperationCanceledException or OutOfMemoryException) && e is not SqliteException { SqliteErrorCode: 5 or 6 };
+
+    static string CouldNot(Exception e) => $"ATS couldn't do what the front office sent ({e.Message}). Nothing was changed here. Keep what is here, or update ATS on both computers and use the front office's.";
+
     /// <summary>Does here what was done there, as it was done there. Force: what is in its way here gives way.</summary>
     void DoTheirs(ActionCard a, bool force)
     {
+        if (NotOfficeWork(a) is { } no) throw new ClashException(no, true);
         if (_cn.Scalar("SELECT 1 FROM event WHERE id = ?1", a.Id) != null) return;     // read twice
         using var c = new Change(this, _cn, a.Id, a.At, a.Station, a.Operator);
         long Dev(string serial) => _cn.Scalar("SELECT id FROM device WHERE serial = ?1", serial) as long? ?? throw new ClashException($"There is no device with serial {serial} in the records here.", true);
@@ -170,6 +233,8 @@ public sealed partial class Station
                 {
                     if (s.Table == "repair" && !force && _cn.Record("SELECT ready_at, closed_at, ticket, problem FROM repair WHERE id = ?1", row)!.Any(x => !Change.Same(x.Value, s.Was.GetProperty(x.Key))))
                         throw new ClashException($"The repair of {GetDevice(DeviceOf("repair", row)!.Value).Asset} has been worked on here since.");
+                    if (s.Table == "checkout" && _cn.Scalar("SELECT kind FROM checkout WHERE id = ?1", row) as string != "loan")
+                        throw new ClashException("The front office sent something it can't do: taking back a device that isn't a loan. Nothing was changed here. Keep what is here.", true);
                     c.Delete(s.Table, row);
                     continue;
                 }
@@ -232,7 +297,12 @@ public sealed partial class Station
         if (NeedsSignIn) throw new RefusedException(SignInFirst);
         var row = _cn.Rows("SELECT share_id, body FROM share_in WHERE id = ?1 AND state = 'clash'", clash).FirstOrDefault() ?? throw new RefusedException("That has been settled already.");
         var share = long.Parse(row[0]); var a = Card(row[1]); var what = TheyDid(a);
-        if (theirs) { try { DoTheirs(a, true); } catch (ClashException e) { throw new RefusedException($"The front office's can't be used: {e.Message} Keep what is here."); } }
+        if (theirs)
+        {
+            try { DoTheirs(a, true); }
+            catch (ClashException e) { throw new RefusedException($"The front office's can't be used: {e.Message} Keep what is here."); }
+            catch (Exception e) when (Unusable(e)) { throw new RefusedException($"The front office's can't be used: {CouldNot(e)}"); }
+        }
         else
         {
             using var c = new Change(this, _cn) { AnySchool = true };
@@ -240,6 +310,8 @@ public sealed partial class Station
             foreach (var l in a.Lines.DistinctBy(l => l.Device))
                 if (_cn.Scalar("SELECT id FROM device WHERE serial = ?1", l.Device) is long d) { c.Log("share.kept", GetDevice(d), null, what, a.Id); lines++; }
             if (lines == 0) c.Log("share.kept", null, null, what, a.Id);
+            // Not known what it was about: the front office gets all of IT's records again.
+            if (a.Lines.Count == 0) _cn.Run("UPDATE share SET fresh = 1 WHERE id = ?1", share);
             c.Commit();
         }
         _cn.Run("DELETE FROM share_in WHERE id = ?1", clash);
@@ -251,6 +323,7 @@ public sealed partial class Station
             if (KeysOf(next).Any(before.Contains)) continue;
             try { DoTheirs(next, false); _cn.Run("DELETE FROM share_in WHERE id = ?1", w[0]); Again(share, next); }
             catch (ClashException e) { _cn.Run("UPDATE share_in SET state = 'clash', why = ?2 WHERE id = ?1", w[0], e.Message); }
+            catch (Exception e) when (Unusable(e)) { _cn.Run("UPDATE share_in SET state = 'clash', why = ?2 WHERE id = ?1", w[0], CouldNot(e)); }
         }
         return new(theirs ? "FRONT OFFICE'S USED" : "KEPT AS IT IS HERE", $"{what}. {(theirs ? "That is in the records here now." : "That was not done here. The front office is told how it stands.")}", "ok");
     }

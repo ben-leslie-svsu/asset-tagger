@@ -18,18 +18,23 @@ sealed class SheetKeys(string folder)
     string File => Path.Combine(folder, "google-sheets.key");
     readonly Lock _gate = new();
     Kept? _kept;
+    /// <summary>The file there couldn't be opened, and isn't what is in use: it is kept beside the next one, not saved over.</summary>
+    bool _unreadable;
+    static readonly Kept Empty = new("", "", []);
 
-    Kept Now
+    /// <summary>Null when the file couldn't be read just now (busy, or locked by a backup or virus check): asked again next time.</summary>
+    Kept? Read()
     {
-        get
-        {
-            if (_kept != null) return _kept;
-            try { if (System.IO.File.Exists(File)) return _kept = JsonSerializer.Deserialize<Kept>(Open(System.IO.File.ReadAllBytes(File)))!; }
-            // From another computer or user, or damaged: it has to be allowed again.
-            catch (Exception e) when (e is CryptographicException or JsonException or IOException or UnauthorizedAccessException) { }
-            return _kept = new("", "", []);
-        }
+        if (_kept != null) return _kept;
+        byte[] file;
+        try { if (!System.IO.File.Exists(File)) return _kept = Empty; file = System.IO.File.ReadAllBytes(File); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+        try { return _kept = JsonSerializer.Deserialize<Kept>(Open(file)) is { Account: not null, Permission: not null, Keys: not null } k ? k : throw new JsonException("Nothing in it."); }
+        // From another computer or user, or damaged: it has to be allowed again.
+        catch (Exception e) when (e is CryptographicException or JsonException) { _unreadable = true; return _kept = Empty; }
     }
+
+    Kept Now => Read() ?? Empty;
 
     public string Account { get { lock (_gate) return Now.Account; } }
     public string Permission { get { lock (_gate) return Now.Permission; } }
@@ -42,16 +47,19 @@ sealed class SheetKeys(string folder)
     {
         lock (_gate)
         {
-            var next = change(Now); var part = File + ".part";
+            // Not over a file that couldn't be read just now: Google's permission and every Sheet's key would be lost.
+            var next = change(Read() ?? throw new RefusedException("What opens the Sheets can't be read just now, so nothing was changed. Try again in a moment."));
+            var part = File + ".part";
             try
             {
                 var o = new FileStreamOptions { Mode = FileMode.Create, Access = FileAccess.Write };
                 if (!OperatingSystem.IsWindows()) { System.IO.File.Delete(part); o.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite; }
                 using (var f = new FileStream(part, o)) f.Write(Close(JsonSerializer.SerializeToUtf8Bytes(next)));
+                if (_unreadable && System.IO.File.Exists(File)) System.IO.File.Copy(File, $"{File}.unreadable-{DateTime.Now:yyyyMMdd-HHmmss}", true);
                 System.IO.File.Move(part, File, true);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new RefusedException($"What opens the Sheet can't be saved: {e.Message}"); }
-            _kept = next;
+            (_kept, _unreadable) = (next, false);
         }
     }
 
