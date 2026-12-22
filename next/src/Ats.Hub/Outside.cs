@@ -1,0 +1,287 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Runtime.Versioning;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Ats.Core;
+
+namespace Ats.Hub;
+
+/// <summary>A request the read-only lock stopped before it left this computer.</summary>
+public sealed class ReadOnlyException(string why) : Exception(why);
+
+/// <summary>
+/// The lock. Every request to Google, Jamf and SolarWinds goes through here, and only reading gets out: GET, over https,
+/// to the hosts that were signed in to. The one other thing let through is getting an access token, a POST to the exact
+/// address for it. Anything else (a change, a move, a delete, another host, a redirect) is stopped before it is sent,
+/// whatever asked for it. Nothing turns it off: the sign-ins can change things, so this is what keeps them from it.
+/// </summary>
+public sealed class ReadOnlyGate : DelegatingHandler
+{
+    readonly HashSet<string> _hosts;
+    readonly Uri[] _signIns;
+    int _stopped;
+
+    public ReadOnlyGate(IEnumerable<string> readHosts, IEnumerable<Uri> signIns, HttpMessageHandler? inner = null)
+        // A redirect would be followed below this, unchecked: none are.
+        : base(inner ?? new SocketsHttpHandler { AllowAutoRedirect = false, PooledConnectionLifetime = TimeSpan.FromMinutes(10) })
+    {
+        _hosts = new(readHosts, StringComparer.OrdinalIgnoreCase);
+        _signIns = [.. signIns];
+    }
+
+    /// <summary>How many requests were stopped since ATS started.</summary>
+    public int Stopped => Volatile.Read(ref _stopped);
+
+    public bool Allows(HttpMethod method, Uri u) => u.Scheme == Uri.UriSchemeHttps && u.UserInfo == "" && (
+        (method == HttpMethod.Get && _hosts.Contains(u.Host))
+        || (method == HttpMethod.Post && u.Query == "" && _signIns.Any(s => Uri.Compare(s, u, UriComponents.SchemeAndServer | UriComponents.Path, UriFormat.Unescaped, StringComparison.OrdinalIgnoreCase) == 0)));
+
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage q, CancellationToken ct)
+    {
+        if (!Allows(q.Method, q.RequestUri!))
+        {
+            Interlocked.Increment(ref _stopped);
+            throw new ReadOnlyException($"Read-only: ATS didn't send {q.Method} {q.RequestUri!.Host}{q.RequestUri.AbsolutePath}.");
+        }
+        return base.SendAsync(q, ct);
+    }
+
+    protected override HttpResponseMessage Send(HttpRequestMessage q, CancellationToken ct) => throw new NotSupportedException();
+}
+
+/// <summary>
+/// The station's own sign-ins, read from its data folder as it saved them (17-Google.ps1, 26-Jamf.ps1, 44-SolarWinds.ps1):
+/// encrypted for this Windows user on this PC, so they open only here. They are read, never written, copied or shown, and
+/// the station keeps working with them as before. Of Jamf's, only the read-only client is read: the update client's
+/// secret is never opened.
+/// </summary>
+public sealed class StationSignIns(string folder)
+{
+    public sealed record GoogleKey(string ClientId, string ClientSecret, Uri TokenUri, string RefreshToken, string Account);
+    public sealed record JamfKey(Uri Url, string ClientId, string Secret);
+    public sealed record SolarWindsKey(Uri Api, string Token);
+
+    public string Folder => folder;
+    public bool Found => Directory.Exists(folder);
+
+    static readonly Uri GoogleToken = new("https://oauth2.googleapis.com/token");
+
+    public GoogleKey? Google()
+    {
+        var file = Read("google-signin.dat"); if (file == null) return null;
+        var client = Directory.GetFiles(folder, "client_secret*.json").Order(StringComparer.Ordinal).FirstOrDefault();
+        if (client == null) return null;
+        using var c = JsonDocument.Parse(ReadText(client));
+        if (!c.RootElement.TryGetProperty("installed", out var i)) return null;
+        // Only Google's own address: a client file can't send the sign-in anywhere else.
+        var token = i.TryGetProperty("token_uri", out var t) && t.GetString() is { Length: > 0 } s ? new Uri(s) : GoogleToken;
+        if (token != GoogleToken) return null;
+        var refresh = Open(Get(file, "Token")); if (refresh == "") return null;
+        return new(Get(i, "client_id"), Get(i, "client_secret"), token, refresh, Get(file, "Email"));
+    }
+
+    public JamfKey? Jamf()
+    {
+        var file = Read("jamf-signin.dat"); if (file == null) return null;
+        var url = Get(file, "Url").Trim().TrimEnd('/');
+        if (!url.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || !Uri.TryCreate(url, UriKind.Absolute, out var u)) return null;
+        var secret = Open(Get(file, "Secret")); var id = Get(file, "ClientId");
+        return secret == "" || id == "" ? null : new(u, id, secret);
+    }
+
+    public SolarWindsKey? SolarWinds()
+    {
+        var file = Read("solarwinds-signin.dat"); if (file == null) return null;
+        var api = Get(file, "Api").Trim().TrimEnd('/');
+        if (!api.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || !Uri.TryCreate(api, UriKind.Absolute, out var u)) return null;
+        var token = Open(Get(file, "Token"));
+        return token == "" ? null : new(u, token);
+    }
+
+    JsonElement? Read(string name)
+    {
+        var path = Path.Combine(folder, name);
+        if (!File.Exists(path)) return null;
+        try { using var doc = JsonDocument.Parse(ReadText(path)); return doc.RootElement.Clone(); }
+        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>Without locking it: the station may have it open.</summary>
+    static string ReadText(string path)
+    {
+        using var f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var r = new StreamReader(f, Encoding.UTF8, true);
+        return r.ReadToEnd();
+    }
+
+    static string Get(JsonElement? e, string name) => e is { ValueKind: JsonValueKind.Object } o && o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : "";
+
+    /// <summary>What PowerShell's ConvertFrom-SecureString wrote: DPAPI for this Windows user, as hex, of UTF-16 text.</summary>
+    static string Open(string hex)
+    {
+        if (hex == "" || !OperatingSystem.IsWindows()) return "";
+        try { return Dpapi(Convert.FromHexString(hex)); }
+        catch (Exception e) when (e is FormatException or CryptographicException) { return ""; }
+    }
+
+    [SupportedOSPlatform("windows")]
+    static string Dpapi(byte[] b) => Encoding.Unicode.GetString(ProtectedData.Unprotect(b, null, DataProtectionScope.CurrentUser));
+
+    /// <summary>For the tests: a value as the station saves it.</summary>
+    [SupportedOSPlatform("windows")]
+    internal static string Close(string text) => Convert.ToHexString(ProtectedData.Protect(Encoding.Unicode.GetBytes(text), null, DataProtectionScope.CurrentUser));
+}
+
+/// <summary>
+/// What Google, Jamf and SolarWinds say about one device right now, beside what ATS has. Read-only (ReadOnlyGate): the
+/// new version looks, and never sends.
+/// </summary>
+public sealed class Outside
+{
+    public sealed record Field(string Name, string Theirs, string Ours);
+    public sealed record Answer(string System, string State, string Note, List<Field> Fields);
+    /// <summary>What ATS has about the device, to set beside theirs.</summary>
+    public sealed record Ours(string Serial, string Asset, string Type, string Holder, string School);
+
+    readonly StationSignIns _keys;
+    readonly StationSignIns.GoogleKey? _google;
+    readonly StationSignIns.JamfKey? _jamf;
+    readonly StationSignIns.SolarWindsKey? _sw;
+    readonly HttpClient _http;
+    public ReadOnlyGate Gate { get; }
+    (string Token, DateTimeOffset Until)? _googleAccess, _jamfAccess;
+    readonly SemaphoreSlim _one = new(1, 1);
+
+    internal Outside(StationSignIns keys, HttpMessageHandler? inner = null)
+    {
+        _keys = keys;
+        if (keys.Found) (_google, _jamf, _sw) = (keys.Google(), keys.Jamf(), keys.SolarWinds());
+        var hosts = new List<string>(); var signIns = new List<Uri>();
+        if (_google != null) { hosts.Add("admin.googleapis.com"); signIns.Add(_google.TokenUri); }
+        if (_jamf != null) { hosts.Add(_jamf.Url.Host); signIns.Add(new Uri(_jamf.Url, "/api/oauth/token")); }
+        if (_sw != null) hosts.Add(_sw.Api.Host);
+        Gate = new ReadOnlyGate(hosts, signIns, inner);
+        _http = new HttpClient(Gate) { Timeout = TimeSpan.FromSeconds(20) };
+    }
+
+    /// <summary>Which are linked, for the screen.</summary>
+    public object Status => new
+    {
+        folder = _keys.Folder, found = _keys.Found,
+        google = _google != null, jamf = _jamf != null, solarWinds = _sw != null, stopped = Gate.Stopped,
+    };
+
+    public async Task<List<Answer>> Look(Ours d)
+    {
+        await _one.WaitAsync();
+        try
+        {
+            var type = d.Type.ToLowerInvariant();
+            var apple = type.Contains("ipad") || type.Contains("mac") || type.Contains("iphone");
+            var list = new List<Answer>();
+            if (!apple) list.Add(await Safely("Google", _google != null, () => Google(d)));
+            if (!type.Contains("chromebook")) list.Add(await Safely("Jamf", _jamf != null, () => Jamf(d, type)));
+            list.Add(await Safely("SolarWinds", _sw != null, () => SolarWinds(d)));
+            return list;
+        }
+        finally { _one.Release(); }
+    }
+
+    async Task<Answer> Safely(string system, bool linked, Func<Task<Answer>> look)
+    {
+        if (!linked) return new(system, "not linked", _keys.Found ? $"The station isn't signed in to {system} on this PC, or its sign-in can't be opened by this Windows user." : $"The station's data folder wasn't found ({_keys.Folder}).", []);
+        try { return await look(); }
+        catch (ReadOnlyException e) { return new(system, "stopped", e.Message, []); }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { return new(system, "error", $"{system} can't be reached: {e.Message}", []); }
+        catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or FormatException) { return new(system, "error", $"{system}'s answer couldn't be read.", []); }
+        catch (OutsideException e) { return new(system, "error", e.Message, []); }
+    }
+
+    sealed class OutsideException(string why) : Exception(why);
+
+    static Field F(string name, string theirs, string ours = "") => new(name, theirs, ours);
+    static string S(JsonElement e, params string[] path)
+    {
+        foreach (var p in path) { if (e.ValueKind != JsonValueKind.Object || !e.TryGetProperty(p, out e)) return ""; }
+        return e.ValueKind switch { JsonValueKind.String => e.GetString()!, JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False => e.ToString(), _ => "" };
+    }
+
+    async Task<JsonDocument?> Get(string url, Action<HttpRequestMessage> sign)
+    {
+        using var q = new HttpRequestMessage(HttpMethod.Get, url);
+        q.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        sign(q);
+        using var r = await _http.SendAsync(q);
+        if (r.StatusCode == HttpStatusCode.NotFound) return null;
+        if (r.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) throw new OutsideException($"It refused the station's sign-in ({(int)r.StatusCode}). Sign in again at the station.");
+        if (!r.IsSuccessStatusCode) throw new OutsideException($"It answered {(int)r.StatusCode} {r.ReasonPhrase}.");
+        return JsonDocument.Parse(await r.Content.ReadAsStringAsync());
+    }
+
+    async Task<string> Token(Uri at, Dictionary<string, string> form, Func<(string, DateTimeOffset)?> cached, Action<(string, DateTimeOffset)> keep)
+    {
+        if (cached() is { } c && c.Item2 > DateTimeOffset.UtcNow) return c.Item1;
+        using var q = new HttpRequestMessage(HttpMethod.Post, at) { Content = new FormUrlEncodedContent(form) };
+        q.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        using var r = await _http.SendAsync(q);
+        using var doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync());
+        if (!r.IsSuccessStatusCode || S(doc.RootElement, "access_token") is not { Length: > 0 } token)
+            throw new OutsideException($"The station's sign-in didn't work ({S(doc.RootElement, "error")}{(int)r.StatusCode}). Sign in again at the station.");
+        var life = doc.RootElement.TryGetProperty("expires_in", out var e) && e.TryGetInt32(out var n) && n > 0 ? n : 300;
+        keep((token, DateTimeOffset.UtcNow.AddSeconds(life - 60)));
+        return token;
+    }
+
+    async Task<Answer> Google(Ours d)
+    {
+        var k = _google!;
+        var token = await Token(k.TokenUri, new() { ["client_id"] = k.ClientId, ["client_secret"] = k.ClientSecret, ["refresh_token"] = k.RefreshToken, ["grant_type"] = "refresh_token" }, () => _googleAccess, t => _googleAccess = t);
+        using var doc = await Get($"https://admin.googleapis.com/admin/directory/v1/customer/my_customer/devices/chromeos?projection=FULL&maxResults=5&query={Uri.EscapeDataString("id:" + d.Serial)}",
+            q => q.Headers.Authorization = new("Bearer", token));
+        var hits = doc != null && doc.RootElement.TryGetProperty("chromeosdevices", out var a) ? a.EnumerateArray().Where(x => S(x, "serialNumber").Equals(d.Serial, StringComparison.OrdinalIgnoreCase)).ToList() : [];
+        if (hits.Count == 0) return new("Google", "not found", $"No Chromebook with serial {d.Serial} in Google Admin.", []);
+        var g = hits[0];
+        return new("Google", "found", $"Signed in as {k.Account}.", [
+            F("Asset ID", S(g, "annotatedAssetId"), d.Asset), F("User", S(g, "annotatedUser"), d.Holder), F("Location", S(g, "annotatedLocation"), d.School),
+            F("OU", S(g, "orgUnitPath")), F("Status", S(g, "status")), F("Model", S(g, "model")), F("Last sync", S(g, "lastSync")),
+        ]);
+    }
+
+    async Task<Answer> Jamf(Ours d, string type)
+    {
+        var k = _jamf!;
+        var token = await Token(new Uri(k.Url, "/api/oauth/token"), new() { ["grant_type"] = "client_credentials", ["client_id"] = k.ClientId, ["client_secret"] = k.Secret }, () => _jamfAccess, t => _jamfAccess = t);
+        var kinds = type.Contains("mac") ? new[] { "computers" } : type.Contains("ipad") || type.Contains("iphone") ? ["mobiledevices"] : ["mobiledevices", "computers"];
+        foreach (var kind in kinds)
+        {
+            using var doc = await Get($"{k.Url.GetLeftPart(UriPartial.Authority)}/JSSResource/{kind}/serialnumber/{Uri.EscapeDataString(d.Serial)}", q => q.Headers.Authorization = new("Bearer", token));
+            if (doc == null) continue;
+            var x = doc.RootElement.TryGetProperty(kind == "computers" ? "computer" : "mobile_device", out var v) ? v : default;
+            if (x.ValueKind != JsonValueKind.Object) continue;
+            return new("Jamf", "found", kind == "computers" ? "A computer (Mac) in Jamf. Read-only client." : "A mobile device (iPad) in Jamf. Read-only client.", [
+                F("Asset tag", S(x, "general", "asset_tag"), d.Asset), F("Username", S(x, "location", "username"), d.Holder), F("Building", S(x, "location", "building"), d.School),
+                F("Room", S(x, "location", "room")), F("Name", S(x, "general", "name")), F("PO number", S(x, "purchasing", "po_number")),
+            ]);
+        }
+        return new("Jamf", "not found", $"No iPad or Mac with serial {d.Serial} in Jamf.", []);
+    }
+
+    async Task<Answer> SolarWinds(Ours d)
+    {
+        var k = _sw!;
+        void Sign(HttpRequestMessage q) { q.Headers.Add("X-Samanage-Authorization", $"Bearer {k.Token}"); q.Headers.Accept.Clear(); q.Headers.Accept.ParseAdd("application/vnd.samanage.v2.1+json"); }
+        var root = k.Api.GetLeftPart(UriPartial.Authority);
+        JsonElement? hit = null;
+        foreach (var (by, value) in new[] { ("serial_number", d.Serial), ("asset_id", d.Asset) }.Where(x => x.Item2 != ""))
+        {
+            using var doc = await Get($"{root}/other_assets.json?{by}={Uri.EscapeDataString(value)}", Sign);
+            if (doc?.RootElement is { ValueKind: JsonValueKind.Array } list && list.EnumerateArray().FirstOrDefault(x => S(x, by).Equals(value, StringComparison.OrdinalIgnoreCase)) is { ValueKind: JsonValueKind.Object } x) { hit = x.Clone(); break; }
+        }
+        if (hit is not { } a) return new("SolarWinds", "not found", $"No asset with serial {d.Serial}{(d.Asset == "" ? "" : $" or asset ID {d.Asset}")} in SolarWinds.", []);
+        return new("SolarWinds", "found", "An asset in Service Desk.", [
+            F("Asset ID", S(a, "asset_id"), d.Asset), F("Status", S(a, "status", "name")), F("Site", S(a, "site", "name"), d.School), F("Name", S(a, "name")),
+        ]);
+    }
+}

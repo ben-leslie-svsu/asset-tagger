@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Ticket } from './Ticket';
-import { detail, localTime, person, problem, type Action, type Detail, type PersonDetail, type Repair, type Row } from './api';
+import { detail, localTime, outside, outsideLinked, person, problem, type Action, type Detail, type OutsideAnswer, type PersonDetail, type Repair, type Row } from './api';
 import type { Send } from './App';
 import { dot } from './DeviceList';
 
@@ -62,6 +62,7 @@ export function DevicePanel({ id, stamp, locked, send, onOpen, onClose }: Props)
         {d.cart && <><dt>Cart</dt><dd>{d.cart}</dd></>}
         {d.row.tagged && <><dt>Tagged</dt><dd>{localTime(d.row.tagged)}</dd></>}
       </dl>
+      <Outside key={d.id} id={d.id} />
       {d.maintenance.length > 0 && <>
         <h3>Maintenance</h3>
         <ol>{d.maintenance.map((m) => (
@@ -75,6 +76,31 @@ export function DevicePanel({ id, stamp, locked, send, onOpen, onClose }: Props)
         {d.timeline.length === 0 && <li>Nothing recorded yet.</li>}
       </ol>
     </Frame>
+  );
+}
+
+/** Google, Jamf and SolarWinds, looked up when asked: they are read, and nothing is ever sent to them from here. */
+function Outside({ id }: { id: number }) {
+  const [answers, setAnswers] = useState<OutsideAnswer[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [linked, setLinked] = useState(false);
+  useEffect(() => { let on = true; void outsideLinked().then((l) => on && setLinked(l)); return () => { on = false; }; }, []);
+  const look = () => { setBusy(true); outside(id).then((r) => setAnswers(r.answers)).catch(problem).finally(() => setBusy(false)); };
+  const differs = (f: { theirs: string; ours: string }) => f.ours !== '' && f.theirs.trim().toLowerCase() !== f.ours.trim().toLowerCase();
+  if (!linked) return null;
+  return (
+    <>
+      <h3>In Google, Jamf and SolarWinds <small>(read-only)</small></h3>
+      <p><button className="link" disabled={busy} onClick={look}>{busy ? 'Looking...' : answers ? 'Look again' : 'Look it up'}</button></p>
+      {answers?.map((a) => (
+        <div key={a.system} className="outside">
+          <p><b>{a.system}</b>: {a.state === 'found' ? a.note : <span className={a.state === 'not found' ? '' : 'flagged'}>{a.note}</span>}</p>
+          {a.fields.length > 0 && <dl>{a.fields.map((f) => (
+            <div key={f.name} className={differs(f) ? 'differs' : ''}><dt>{f.name}</dt><dd>{f.theirs || <em>blank</em>}{differs(f) && <small> (ATS has {f.ours})</small>}</dd></div>
+          ))}</dl>}
+        </div>
+      ))}
+    </>
   );
 }
 

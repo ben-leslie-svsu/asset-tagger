@@ -4,8 +4,9 @@ using Ats.Data.Import;
 using Ats.Hub;
 using Microsoft.Data.Sqlite;
 
-// ats [--db <ats.db>] [--port <n>] [--demo] [--office] [--leave-office] [--no-browser]. For the tests: --no-schools leaves them out of the made-up records.
+// ats [--db <ats.db>] [--port <n>] [--demo] [--office] [--leave-office] [--no-browser] [--station-data <folder> | --no-outside]. For the tests: --no-schools leaves them out of the made-up records.
 string? db = null; var port = 5280; var demo = false; var schools = true; var browser = true; var office = false; var leave = false;
+string? stationData = null; var outsideLinks = true;
 for (var i = 0; i < args.Length; i++)
     switch (args[i])
     {
@@ -16,7 +17,9 @@ for (var i = 0; i < args.Length; i++)
         case "--no-browser": browser = false; break;
         case "--office": office = true; break;         // the made-up records as a front office has them
         case "--leave-office": leave = true; break;    // the front office's PIN is lost
-        default: Console.WriteLine("ats [--db <the database>] [--port <number>] [--demo [--office]] [--leave-office] [--no-browser]"); return 2;
+        case "--station-data" when i + 1 < args.Length: stationData = args[++i]; break;   // where the station keeps its sign-ins
+        case "--no-outside": outsideLinks = false; break;
+        default: Console.WriteLine("ats [--db <the database>] [--port <number>] [--demo [--office]] [--leave-office] [--no-browser] [--station-data <folder> | --no-outside]"); return 2;
     }
 // Not "localhost": a browser tries [::1] for that first, where another program could be listening.
 var address = $"http://127.0.0.1:{port}/";
@@ -49,9 +52,18 @@ try
     if (demo && office) Demo.OpenOffice(station);
     if (leave && station.Office) { station.ResetOffice(); Console.WriteLine("This computer is a tech desk again, and the front office PIN is gone."); }
 
-    var app = Web.Build(station, port, demo);
+    // Read-only links to Google, Jamf and SolarWinds, with the station's own sign-ins. Never with made-up records.
+    Outside? outside = null;
+    if (!demo && outsideLinks)
+    {
+        stationData ??= Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Documents", "asset-tagger", "data");
+        outside = new Outside(new StationSignIns(Path.GetFullPath(stationData)));
+    }
+
+    var app = Web.Build(station, port, demo, outside);
     await app.StartAsync();
     Console.WriteLine($"ATS (practice{(demo ? ", made-up records" : "")}) is running at {address}\nKeep this window open. Close it to stop ATS.");
+    if (outside?.Status is { } s) Console.WriteLine($"Read-only links (station sign-ins in {stationData}): {Linked(s)}. Nothing is ever sent to change them.");
     if (browser) Open(address);
     await app.WaitForShutdownAsync();
     return 0;
@@ -73,6 +85,13 @@ static void Open(string address)
 {
     try { Process.Start(new ProcessStartInfo(address) { UseShellExecute = true }); }
     catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or PlatformNotSupportedException) { Console.WriteLine($"Open {address} in a browser."); }
+}
+
+static string Linked(object s)
+{
+    var j = System.Text.Json.JsonSerializer.SerializeToElement(s);
+    var on = new[] { ("google", "Google"), ("jamf", "Jamf"), ("solarWinds", "SolarWinds") }.Where(x => j.GetProperty(x.Item1).GetBoolean()).Select(x => x.Item2).ToList();
+    return on.Count == 0 ? "none" : string.Join(", ", on);
 }
 
 static void Wait() { if (Console.IsInputRedirected) return; Console.WriteLine("\nPress Enter to close."); Console.ReadLine(); }

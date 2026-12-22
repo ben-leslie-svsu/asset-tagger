@@ -143,6 +143,14 @@ It does less than the current ATS's front office, on purpose (see above). Also, 
 device is already in repair gets the loaner without a third scan, and a loaner knows which repair
 it was lent for.
 
+### Look a device up in Google, Jamf and SolarWinds (read-only)
+
+Open a device and choose **Look it up** under *In Google, Jamf and SolarWinds*. ATS shows what each one has for it (asset ID, user, location or building, and a few more) beside what ATS has, and marks where they differ.
+
+- **It uses the station's own sign-ins.** ATS reads them from the station's `data` folder, `Documents\asset-tagger\data` unless you start it with `ats --station-data <folder>`. They open only for the Windows user who signed in at the station, on that PC. Nothing is copied, changed or shown, and no new keys are needed. Of Jamf's two clients, only the read-only one is read. `ats --no-outside` leaves the links off.
+- **It is locked to reading.** Every request goes through one lock in the program (`ReadOnlyGate` in `Outside.cs`). It lets out only `GET` requests, over https, to Google's Admin API, the station's Jamf and its SolarWinds, plus the one request each that gets an access token. Anything else, such as a change, a move, a wipe, another site or a redirect, is stopped before it is sent. No setting turns the lock off.
+- Made-up records (`--demo`) are never linked.
+
 ### Share with a front office
 
 A Google Sheet for each school carries what's new between IT and that front office. Both keep

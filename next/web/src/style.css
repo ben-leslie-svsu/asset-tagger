@@ -118,6 +118,7 @@ tr.selected td { border-block: 2px solid var(--mode); } tr.selected td:first-chi
 .link { min-height: 0; padding: 0; border: 0; background: none; color: var(--cobalt); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; white-space: normal; text-align: left; } .link:hover:not(:disabled) { background: none; color: var(--ink); } small .link { font-weight: 400; margin-left: 6px; }
 .panel .buttons { display: flex; flex-wrap: wrap; gap: 7px; }
 dl { display: grid; grid-template-columns: 72px 1fr; gap: 3px 10px; } dt { color: var(--slate); }
+.outside dl > div { display: contents; } .outside .differs dt, .outside .differs dd { color: var(--amber); font-weight: 600; } .outside .differs small { font-weight: 400; }
 .panel h3 { font-size: 15px; margin-top: 4px; } .panel ol { list-style: none; padding: 0; }
 .panel li { display: grid; padding: 8px 0; border-top: 1px solid var(--rule); } .panel li q { quotes: none; color: var(--slate); font-size: 14px; } .undone span { text-decoration: line-through; text-decoration-color: var(--slate); } .undone em { font-style: normal; }
 

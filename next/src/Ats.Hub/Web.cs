@@ -22,7 +22,7 @@ public static class Web
     sealed record PileBody(long[] Devices);
     sealed record FillBody(int Id, Dictionary<string, string> Values, string[] Typed);
 
-    public static WebApplication Build(Station station, int port, bool demo = false)
+    public static WebApplication Build(Station station, int port, bool demo = false, Outside? outside = null)
     {
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { ContentRootPath = AppContext.BaseDirectory });
         builder.Logging.SetMinimumLevel(LogLevel.Warning);
@@ -119,6 +119,20 @@ public static class Web
         app.MapGet("/api/people", (string q) => { lock (gate) return Results.Json(station.Suggest(q, 8).Select(p => new { id = p.Key, name = p.Name, info = station.AtOther(p) ? $"{p.Info}{(p.Info == "" ? "" : ", ")}{station.SchoolOf(p)}" : p.Info })); });
         void Look(string path, Func<long, object> read) => app.MapGet(path, (long id) => { lock (gate) { try { return Results.Json(read(id)); } catch (RefusedException) { return Results.NotFound(); } } });
         Look("/api/devices/{id:long}", view.Detail);
+        // What Google, Jamf and SolarWinds say, read-only (Outside.cs). Asked outside the lock: they can be slow.
+        Outside.Ours? Ours(long id)
+        {
+            lock (gate)
+            {
+                try { var d = station.GetDevice(id); return new(d.Serial, d.Asset, d.Type, d.Holder?.PersonKey ?? "", d.Building); }
+                catch (RefusedException) { return null; }
+            }
+        }
+        app.MapGet("/api/outside", () => Results.Json(outside?.Status ?? new { linked = false }));
+        app.MapGet("/api/outside/{id:long}", async (long id) =>
+            outside == null ? Results.Json(new { answers = Array.Empty<object>(), stopped = 0 })
+            : Ours(id) is not { } ours ? Results.NotFound()
+            : Results.Json(new { answers = await outside.Look(ours), stopped = outside.Gate.Stopped }));
         Look("/api/person/{id:long}", view.Person);
         Look("/api/collections/{id:long}", view.Collection);
         Look("/api/audits/{id:long}", view.Audit);
