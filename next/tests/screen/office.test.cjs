@@ -37,7 +37,7 @@ test('nothing about labels', async () => {
   await tab('Settings'); await click('Change it back...'); await dialog().getByRole('button', { name: 'Change it back', exact: true }).click(); await banner('TECH DESK');
   await tab('New asset setup'); await scan('DMX24999A'); await banner('DEMO1026');
   await page.keyboard.press('F2'); await banner('HAND OUT'); await tab('Devices'); await row('DMX24999A').getByRole('button').click(); const panel = page.locator('.panel'); await panel.getByText('No label printed yet').waitFor();
-  await tab('Settings'); await click('Make this the front office desk...'); await click('Make it the front office'); await banner('FRONT OFFICE'); await many(panel, 0); await many(page.getByText(/label/i), 0);   // going to another page closes the device
+  await tab('Settings'); await click('Make this the front office desk...'); await click('Make it the front office'); await banner('FRONT OFFICE'); assert.match(await page.title(), /^Front office/); await page.locator('header h1.desk').waitFor(); await many(panel, 0); await many(page.getByText(/label/i), 0);   // going to another page closes the device
 });
 
 test('changing it back with the PIN, and to the front office again', async () => {

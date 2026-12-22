@@ -286,7 +286,9 @@ Small changes to the new version's screens, gathered here and built together lat
       - A scan never leaves its text in the list's filter.
       - To settle when building: Manage, Devices (no scanning there, so keep its Find
         box); whether a half-typed filter is kept when a scan comes in.
-- [ ] **Front office mode plain in the header.** (2026-12-22) When the desk is a front office,
+- [x] **Front office mode plain in the header.** Built 2026-12-22: "Front office" and the school in
+      a block of the desk's own colour, a stripe along the header, and the browser tab says it.
+      (2026-12-22) When the desk is a front office,
       the header should say so clearly, for example a "FRONT OFFICE" label with the school,
       in its own colour, so nobody mistakes it for a tech desk.
 

@@ -214,7 +214,10 @@ header > .field select { max-width: 150px; }
 /* What is picked says what it is. The name is still there for a screen reader. */
 @media (max-width: 1500px) { header { gap: 9px; } header > .field { display: grid; gap: 1px; font-size: 12px; color: var(--slate); } }   /* the label goes above, never away */
 .mode-Desk { --mode: #1f5f7a; }
-header .desk { display: flex; align-items: baseline; gap: 10px; margin: 0 auto 0 0; font-size: 18px; } header .desk small { font-size: 15px; font-weight: 400; color: var(--slate); }
+/* A front office is never mistaken for a tech desk: its name in a block of its own colour, and a stripe along the header. */
+.mode-Desk header { box-shadow: inset 0 4px 0 var(--mode); padding-top: 12px; }
+header .desk { display: flex; align-items: baseline; gap: 12px; margin: 0 auto 0 0; padding: 6px 16px; border-radius: 6px; background: var(--mode); color: #fff; font-size: 24px; font-weight: 700; letter-spacing: .01em; }
+header .desk small { font-size: 18px; font-weight: 500; color: #fff; opacity: .9; }
 .sync { display: flex; align-items: center; gap: 7px; font-size: 13px; } .sync i { width: 9px; height: 9px; border-radius: 50%; background: var(--green); } .sync.wait i { background: var(--yellow); } .sync.bad i { background: var(--red); } .sync.bad { color: var(--red); font-weight: 600; }
 .settings .row, .clashes .row { display: flex; flex-wrap: wrap; gap: 8px; } .schools small.bad { color: var(--red); }
 .clashes { flex: 1; min-height: 0; overflow: auto; display: grid; gap: 14px; align-content: start; padding: 16px 20px 28px; } .clashes > * { max-width: 860px; } .clashes h2 { font-size: 18px; } .clashes p { color: var(--slate); }

@@ -168,6 +168,8 @@ export function App() {
   const list = useMemo(() => [...rows.values()], [rows]);
   const here = state?.here ?? '';
   useEffect(() => setEverywhere(false), [here]);
+  // The browser's tab says it too.
+  useEffect(() => { const base = document.title.replace(/^Front office.*? - /, ''); document.title = office ? `Front office${here ? ` of ${here}` : ''} - ${base}` : base; }, [office, here]);
   const scope = useMemo<Scope>(() => ({ here, all: everywhere }), [here, everywhere]);
   const openPanel = useCallback((k: string) => { setPanel(k); focusScan(); }, [focusScan]);
   const closePanel = () => { setPanel(null); focusScan(); };
@@ -199,7 +201,7 @@ export function App() {
         </div>
       )}
       <header>
-        {office ? <h1 className="desk">Front office{here && <small>{here}</small>}</h1> : <nav aria-label="Scan mode">
+        {office ? <h1 className="desk" title="This computer is a front office desk: loaners, repairs and what is missing. IT does the rest.">Front office{here && <small>{here}</small>}</h1> : <nav aria-label="Scan mode">
           {modes.map((m) => (
             <button key={m.mode} className={`mode ${m.mode}`} aria-pressed={state.mode === m.mode} disabled={!!state.lock} onClick={() => { void send('mode', { mode: m.mode }); setPanel(null); focusScan(); }}>
               {m.text}<kbd>{m.key}</kbd>
