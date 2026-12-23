@@ -312,9 +312,9 @@ The rest of what the check found is fixed (commit "Bug check..."). These are lef
 - [ ] **A Jamf group change not seen on read-back is kept as "sent"** (Outside.cs): say "sent,
       not confirmed" so it can be looked at again. Only matters once Jamf is unlocked.
 - [ ] **Admin log: a failed read shows nothing** instead of the error (AdminLog.tsx, no catch).
-- [ ] **Decide: a staff member's hand-out sends their email** as the Chromebook's user in Google
-      and the username in Jamf. The rule says student ID only; staff aren't students. Send the
-      email, or nothing, for staff? Sending is locked, so nothing has gone yet.
+- [x] **Decided 2026-12-23 (user): "Staff email is fine."** A staff member's hand-out sends their
+      email as the Chromebook's user in Google and the username in Jamf, as built. Students still
+      send only their ID.
 
 ## New version: GUI tweak list (started 2026-12-22)
 

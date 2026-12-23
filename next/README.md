@@ -286,7 +286,7 @@ ATS prints the asset label on the station's Brother printer, with Brother's b-PA
 ### Updates to Google, SolarWinds and Jamf (locked)
 
 Each hand-out and check-in of a Chromebook is meant for Google, as the current ATS does it: a hand-out sets the
-asset ID and the user (the student ID, nothing else); a check-in clears the user and fills in an asset ID Google
+asset ID and the user (a student's ID, nothing else about them; for staff, their email); a check-in clears the user and fills in an asset ID Google
 doesn't have. Only what differs is sent, from what ATS has now, so an undo is sent as things stand. Google's own
 data is never copied into ATS. **Records, Updates to Google** lists each one.
 
@@ -312,7 +312,7 @@ as Duplicate, Hold or Replacement is never changed. **Records, Updates to SolarW
   (`solarwinds-sites.csv`). Until then a school's name is its site, apart from the two above.
 
 Jamf is told what the current ATS's Update Jamf tells it, each time an iPad or Mac is handed out, checked in, or put
-in or taken out of a cart: the **username** (the student ID on a hand-out, nothing else about them; cleared on a
+in or taken out of a cart: the **username** (the student ID on a hand-out, nothing else about them, or a staff member's email; cleared on a
 check-in or for a loaner), the **building** (the school, only a building Jamf has; on a check-in only when
 *Settings, Check out and check in, A check-in also sets an iPad's or Mac's building in Jamf to the school* is ticked), the **room** (the cart slot, like
 "Cart one #5"; a slot label left from a cart is cleared), and the **asset tag** and **PO number** (the Batch / PO
