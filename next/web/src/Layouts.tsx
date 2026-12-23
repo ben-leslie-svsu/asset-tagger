@@ -48,16 +48,24 @@ function steps(state: State): { text: string; at: 'done' | 'now' | 'later' }[] {
     return h?.kind === 'device' ? [{ text: `Device: ${h.name}`, at: 'done' }, { text: asking ? 'Answer the question' : 'Scan it again, or the next device', at: 'now' }, { text: 'Checked in', at: 'later' }]
       : [{ text: 'Scan a device to check it in', at: asking ? 'done' : 'now' }, { text: asking ? 'Answer the question' : 'Why it came back, if asked', at: asking ? 'now' : 'later' }, { text: 'Checked in', at: 'later' }];
   }
+  if (state.mode === 'Auto' && h?.kind === 'device') {
+    return returning(state) ? [{ text: `Device: ${h.name}`, at: 'done' }, { text: 'Who is returning it', at: 'now' }, { text: 'Checked in', at: 'later' }]
+      : [{ text: `Device: ${h.name}`, at: 'done' }, { text: 'A student card hands it out', at: 'now' }, { text: 'Handed out', at: 'later' }];
+  }
+  if (state.mode === 'Auto' && !h) return [{ text: 'A card or a device', at: 'now' }, { text: 'ATS works out the job', at: 'later' }, { text: 'Done', at: 'later' }];
   if (h?.kind === 'person') return [{ text: `Student: ${h.name}`, at: 'done' }, { text: `Device for ${h.name.split(' ')[0]}`, at: 'now' }, { text: 'Handed out', at: 'later' }];
   if (h?.kind === 'device' || h?.kind === 'loaner') return [{ text: `Device: ${h.name}`, at: 'done' }, { text: 'Student card or name', at: 'now' }, { text: 'Handed out', at: 'later' }];
   return [{ text: 'Student card, or a device', at: 'now' }, { text: 'Then the other one', at: 'later' }, { text: 'Handed out', at: 'later' }];
 }
+
+const returning = (state: State) => state.banner.main.startsWith('RETURNING');
 
 function nextScan(state: State): string {
   const h = state.hold;
   if (state.lock) return 'Stop: answer the warning first';
   if (state.ask) return 'Answer the question on screen';
   if (state.mode === 'CheckIn') return 'Scan a device to check it in';
+  if (state.mode === 'Auto' && h?.kind === 'device') return returning(state) ? `Scan the card of whoever is returning ${h.name}` : `Scan a student's card to hand out ${h.name}, or scan something else`;
   if (h?.kind === 'person') return `Now scan a device for ${h.name.split(' ')[0]}`;
   if (h?.kind === 'device' || h?.kind === 'loaner') return `Now scan the student's card for ${h.name}`;
   return 'Scan a student card or a device';
@@ -72,8 +80,9 @@ export function DeskView({ state, stamp, banner, setMode, manage }: { state: Sta
     <div className="deskview">
       <div className="now">
         <div className="what" role="group" aria-label="What scans do">
-          <button aria-pressed={state.mode === 'HandOut'} onClick={() => setMode('HandOut')}>Hand out <kbd>F2</kbd></button>
-          <button aria-pressed={state.mode === 'CheckIn'} onClick={() => setMode('CheckIn')}>Check in <kbd>F3</kbd></button>
+          <button aria-pressed={state.mode === 'Auto'} onClick={() => setMode('Auto')} title="ATS works out the job from each scan">Desk <kbd>Esc</kbd></button>
+          <button aria-pressed={state.mode === 'HandOut'} onClick={() => setMode('HandOut')} title="Every scan is a hand-out: for bulk runs">Hand out only <kbd>F2</kbd></button>
+          <button aria-pressed={state.mode === 'CheckIn'} onClick={() => setMode('CheckIn')} title="Every scan is a check-in: for bulk runs (Bulk return is in Options)">Check in only <kbd>F3</kbd></button>
         </div>
         <ol className="strip">{steps(state).map((s, i) => <li key={i} className={s.at}>{s.at === 'done' && '✓ '}{s.text}</li>)}</ol>
         {banner}
@@ -91,7 +100,7 @@ export function DeskView({ state, stamp, banner, setMode, manage }: { state: Sta
         {clashes > 0 && <button className="card late" onClick={() => manage('Front office')}><b>{clashes} to decide</b><span>The front office and IT both changed a device</span></button>}
         {state.late + state.repairs + clashes === 0 && <p className="none">Nothing waiting.</p>}
         <h3>Keys</h3>
-        <div className="keys"><span><kbd>F2</kbd> hand out</span><span><kbd>F3</kbd> check in</span><span><kbd>F4</kbd> lists and the rest</span><span><kbd>Esc</kbd> cancel</span><span><kbd>Ctrl+Z</kbd> undo the last</span></div>
+        <div className="keys"><span><kbd>F2</kbd> hand out only (bulk)</span><span><kbd>F3</kbd> check in only (bulk)</span><span><kbd>F4</kbd> lists and the rest</span><span><kbd>Esc</kbd> cancel, then back to Desk</span><span><kbd>Ctrl+Z</kbd> undo the last</span></div>
       </aside>
     </div>
   );

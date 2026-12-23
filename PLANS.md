@@ -394,7 +394,7 @@ some techs never leave their building; the front office should only ever see its
   nobody signed in keeps one school per computer.
 - [ ] Still open: reports that compare schools side by side.
 
-## New version: one scan desk (decided 2026-12-22, screen layout built, auto-detect not started)
+## New version: one scan desk (decided 2026-12-22, built 2026-12-22 except the open questions)
 
 The user picked layout B of the three mockups (`next/docs/mockups/layouts.html`): one desk
 for a tech with a scanner, no modes to switch. Built only when the user says "build".
@@ -433,8 +433,14 @@ for a tech with a scanner, no modes to switch. Built only when the user says "bu
   to repair, keep missing); where the Options switches go (Bulk swap, Tag fields).
 - **Built 2026-12-22 as a screen layout** (see Screen layouts below): the Desk layout has the
   step strip, the big next-scan line, Just done, Waiting on the desk and Keys. It still uses
-  F2 hand out / F3 check in. **Not built:** ATS working out the job from the scan, and
-  per-step Undo in Just done (Ctrl+Z undoes the last, as before).
+  F2 hand out / F3 check in.
+- **Built 2026-12-22: the rules above** (`ScanMode.Auto`, Desk.Auto.cs, AutoDeskTests), and the
+  duplicate lock's Reassign / Keep current banner (on every layout). Where nothing is decided
+  yet the desk does what Hand out does today: a student who already has a device, a second
+  card, a device in repair, an unknown barcode, another school's device. Bulk swap and Tag
+  fields stay in Options; Undo stays Ctrl+Z for the last step.
+- **Not built:** the choices of "hold for further action" for a missing device (for now:
+  Found, or Hold it aside), and per-step Undo in Just done.
 - Suggested order: the desk's rules and step strip first (core, with tests), then Just done
   with per-step Undo, then Waiting on the desk, then removing Check out / Check in.
 

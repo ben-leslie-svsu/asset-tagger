@@ -191,18 +191,19 @@ public sealed class HandOutTests : IDisposable
         var alarms = _r.Desk.Alarms;
         _r.Scan("1000008", "31004"); Assert.Equal(alarms + 2, _r.Desk.Alarms);
         _r.Desk.SetMode(ScanMode.CheckIn); _r.Desk.Cancel(); _r.Desk.UndoLast(); _r.Desk.Do(_r.Device("31004").Id, "handout");
-        _r.Press("Give 31004 instead"); _r.Press("Cancel - keep 31003");   // too soon
+        _r.Press("Reassign to 31004"); _r.Press("Keep current (31003)");   // too soon
         Assert.NotNull(_r.Desk.Lock); Assert.Equal(15, _r.Desk.LockSecondsLeft); Assert.Equal(was, _r.Everything());
-        _r.Clock.Pass(15); _r.Press("Cancel - keep 31003");
+        _r.Clock.Pass(15); _r.Press("Keep current (31003)");
         Assert.Null(_r.Desk.Lock); Assert.Equal("NOT HANDED OUT", _r.Main); Assert.Equal(was, _r.Everything());
         _r.Scan("1000008", "31004"); Assert.Equal("HANDED OUT 31004", _r.Main);
     }
 
     [Fact]
-    public void Give_the_new_one_instead_is_an_ordinary_swap()
+    public void Reassign_swaps_without_asking_again()
     {
         _r.Scan("1000006", "31003", "1000006", "31004"); _r.Clock.Pass(15);
-        _r.Press("Give 31004 instead"); _r.Answer("yes"); _r.Answer("Not working");
+        Assert.Contains("31003", _r.Sub); Assert.Contains("31004", _r.Sub); Assert.Contains("scanned twice", _r.Sub);
+        _r.Press("Reassign to 31004"); Assert.Null(_r.Desk.Ask);
         Assert.Equal("1000006", _r.Holder("31004")); Assert.Equal("", _r.Holder("31003"));
     }
 

@@ -307,3 +307,4 @@ main { position: relative; }
 .jobshome .tile b { font-size: 19px; } .jobshome .tile span { color: var(--slate); } .jobshome .tile span b { font-size: inherit; color: var(--t); } .jobshome .tile kbd { position: absolute; right: 12px; top: 12px; }
 .jobshome .tile:hover { border-color: var(--t); } .jobshome .links { margin: 18px 2px 0; color: var(--slate); }
 .deskview .banner.slim { align-items: baseline; } .deskview .banner.slim p { white-space: normal; }
+.mode-Auto { --mode: var(--teal); }

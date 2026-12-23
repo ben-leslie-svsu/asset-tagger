@@ -4,7 +4,8 @@ using System.Text.RegularExpressions;
 namespace Ats.Core;
 
 /// <summary>Look: Manage's look-up, where a scan only shows what it found.</summary>
-public enum ScanMode { HandOut, CheckIn, Tag, Cart, Collect, Audit, Recycle, Batch, Desk, Look }
+/// <summary>Auto is the tech's one scan desk (Desk.Auto.cs); Desk is the front office's.</summary>
+public enum ScanMode { HandOut, CheckIn, Tag, Cart, Collect, Audit, Recycle, Batch, Desk, Look, Auto }
 
 /// <summary>A button on the banner. Style: main, plain or danger.</summary>
 public sealed record BannerButton(string Text, string Style, Action Run);
@@ -235,7 +236,8 @@ public sealed partial class Desk
 
     void ShowMode()
     {
-        if (Mode == ScanMode.HandOut)
+        if (Mode == ScanMode.Auto) ShowAuto();
+        else if (Mode == ScanMode.HandOut)
             Say("HAND OUT", "Scan a student's card, then the asset tag (or serial) of their device. One device per student."
                 + (BulkSwap ? " Bulk swap is on: a student's old device is checked off them without asking, and marked not collected." : "")
                 + (_st.People.Count == 0 ? " There is no student list yet: import the station's records again." : ""), BulkSwap ? "warn" : _st.People.Count == 0 ? "info" : "idle");
@@ -291,7 +293,7 @@ public sealed partial class Desk
 
     void Hold(Person p) { (HeldPerson, HeldDevice, _heldAt) = (p, null, _st.Now); }
     void Hold(Device d) { (HeldDevice, HeldPerson, _heldAt) = (d, null, _st.Now); }
-    void Drop() { HeldPerson = null; HeldDevice = null; _link = null; _looked = null; Label = null; _loan = null; }
+    void Drop() { HeldPerson = null; HeldDevice = null; _link = null; _looked = null; Label = null; _loan = null; _returning = false; }
 
     /// <summary>True when the hold had run out: it is dropped, and this scan does nothing, because it may not belong with it.</summary>
     bool Expired()
@@ -312,11 +314,13 @@ public sealed partial class Desk
         if (Linking is { } old) { Drop(); Say("TAG NEW DEVICES", $"{old.Asset} was not linked. Scan the next box.", "idle"); return; }
         if (_loan is { } l) { Drop(); Say("FRONT OFFICE", $"{l.Loaner.Asset} was not lent to {l.Person.Name}. Scan the next card or device.", "info"); }
         else if (Mode == ScanMode.Desk && (HeldPerson != null || HeldDevice != null)) { var was = HeldPerson?.ToString() ?? HeldDevice!.Asset; Drop(); Say("FRONT OFFICE", $"No longer holding {was}. Scan the next card or device.", "info"); }
-        else if (HeldPerson is { } p) { Drop(); Say("HAND OUT", $"No longer holding {p}. Scan the next student's card.", "info"); }
+        else if (HeldPerson is { } p) { Drop(); Say(Mode == ScanMode.Auto ? "DESK" : "HAND OUT", $"No longer holding {p}. Scan the next {(Mode == ScanMode.Auto ? "card or device" : "student's card")}.", "info"); }
         else if (HeldDevice is { } d)
         {
+            var wasReturning = _returning;
             Drop();
-            if (Mode == ScanMode.CheckIn) Say("CHECK IN", $"{d.Asset} was not checked in. Scan the next device.", "info");
+            if (Mode == ScanMode.Auto) Say("DESK", $"{(wasReturning ? $"{d.Asset} was not checked in." : $"Done with {d.Asset}.")} Scan the next card or device.", "info");
+            else if (Mode == ScanMode.CheckIn) Say("CHECK IN", $"{d.Asset} was not checked in. Scan the next device.", "info");
             else Say("HAND OUT", $"{d.Asset} was not handed out. Scan the next student's card.", "info");
         }
     }
@@ -364,7 +368,7 @@ public sealed partial class Desk
         }
         // An audit looks at a device as it is: a missing one isn't marked found.
         if (Mode == ScanMode.Audit) { AuditScan(text); return; }
-        if (Mode is ScanMode.HandOut or ScanMode.CheckIn or ScanMode.Desk or ScanMode.Look)
+        if (Mode is ScanMode.HandOut or ScanMode.CheckIn or ScanMode.Desk or ScanMode.Look or ScanMode.Auto)
         {
             var who = _st.FindPerson(text) == null ? _st.MatchPeople(text) : [];
             if (who.Count == 1) text = who[0].Key;
@@ -376,7 +380,7 @@ public sealed partial class Desk
             }
             else if (!text.Any(char.IsAsciiDigit) && text.Length >= 2 && _st.People.Count > 0 && _st.FindPerson(text) == null && _st.Find(text) is { Device: null, UnusedAsset: "" })
             {
-                var waiting = Mode == ScanMode.CheckIn && HeldDevice != null && !Expired() ? $" {HeldDevice.Asset} is still waiting: use Exception to check it in anyway (it will be flagged red)." : "";
+                var waiting = (Mode == ScanMode.CheckIn || Mode == ScanMode.Auto && _returning) && HeldDevice != null && !Expired() ? $" {HeldDevice.Asset} is still waiting: use Exception to check it in anyway (it will be flagged red)." : "";
                 Say("NO SUCH STUDENT", $"Nobody on the student or staff list has a name starting '{text}'. Check the spelling, or scan their card. Nothing was done.{waiting}", "error", ExceptionButtons($"'{text}' (not on the list)"));
                 return;
             }
@@ -390,13 +394,15 @@ public sealed partial class Desk
             Select = "d" + d.Id;
             if (d.Gone) { ShowStolen(d); return; }
             if (Mode == ScanMode.Desk) { DeskDevice(d); return; }
+            // The tech's desk: a missing device is held for a decision, not marked found.
+            if (Mode == ScanMode.Auto && d.MissingSince != "" && !(_returning && HeldDevice?.Id == d.Id)) { MissingScan(d); return; }
             var turnedUp = d.MissingSince == "" ? null : _st.MarkFound(d, "scanned"); var before = turnedUp == null ? "" : turnedUp.Sub + " ";
             if (before != "") d = _st.GetDevice(d.Id);
             if (Mode == ScanMode.Look) { Say(d.Asset == "" ? d.Serial : $"ASSET {d.Asset}", $"{before}{d.Type}{(d.Holder is { } h ? $", with {h.Name}" : "")}. It is open over the list.{(before == "" ? " Nothing was changed." : "")}", before == "" ? "info" : "warn"); return; }
             // Tagging and Batch only show or list it, and so does a count.
-            if (_st.AtOther(d) && (Mode is ScanMode.HandOut or ScanMode.CheckIn || Mode == ScanMode.Cart && Cart != null && _counted == null || Mode == ScanMode.Collect && Collection != null)) ShowElsewhere(d, () => Scan(d.Asset, false));
+            if (_st.AtOther(d) && (Mode is ScanMode.HandOut or ScanMode.CheckIn or ScanMode.Auto || Mode == ScanMode.Cart && Cart != null && _counted == null || Mode == ScanMode.Collect && Collection != null)) ShowElsewhere(d, () => Scan(d.Asset, false));
             else if (Mode is not (ScanMode.Cart or ScanMode.Collect or ScanMode.Recycle or ScanMode.Batch) && (d.Loaner || d.Holder is { Loan: true })) LoanerScan(d);
-            else if ((Mode is ScanMode.HandOut or ScanMode.CheckIn or ScanMode.Batch || Mode == ScanMode.Cart && Cart != null && _counted == null) && d.Type != WorkingOn)
+            else if ((Mode is ScanMode.HandOut or ScanMode.CheckIn or ScanMode.Batch || Mode == ScanMode.Auto && HeldPerson != null || Mode == ScanMode.Cart && Cart != null && _counted == null) && d.Type != WorkingOn)
                 Say("WRONG DEVICE TYPE", $"{d.Asset} is recorded as {d.Type}, and the station is working on {WorkingOn}. Nothing was done.", "error", new BannerButton($"Work on {d.Type}", "main", () => SetWorkingOn(d.Type)));
             else ModeScan(value, new(d, ""), typed);
             if (before != "" && Ask == null) Banner = Banner with { Sub = before + Banner.Sub };
@@ -420,6 +426,7 @@ public sealed partial class Desk
             case ScanMode.HandOut: HandOutScan(value, found); break;
             case ScanMode.Look: LookScan(value, found); break;
             case ScanMode.Desk: DeskScan(value, found); break;
+            case ScanMode.Auto: AutoScan(value, found); break;
             case ScanMode.CheckIn when BulkReturn: BulkReturnScan(value, found); break;
             case ScanMode.CheckIn: CheckInScan(value, found); break;
             case ScanMode.Cart: CartScan(value, found); break;
@@ -563,9 +570,9 @@ public sealed partial class Desk
     {
         if (Lock is not { } l) return;
         var ago = l.Ago.TotalMinutes < 1 ? "less than a minute ago" : $"{(int)l.Ago.TotalMinutes} min ago";
-        Say("DUPLICATE ASSIGNMENT", $"{l.Person} was just given {l.Old.Asset}, {ago}. Scanned twice?{extra} Scans are locked: choose Give {l.New.Asset} instead or Cancel - keep {l.Old.Asset}.", "error",
-            new BannerButton($"Give {l.New.Asset} instead", "plain", () => { Lock = null; Hold(l.Person); GiveScanned(l.New, allowRecent: true); }),
-            new BannerButton($"Cancel - keep {l.Old.Asset}", "main", () => { Lock = null; Say("NOT HANDED OUT", $"{l.Person} keeps {l.Old.Asset}. {l.New.Asset} was not handed out. Scan the next student.", "warn"); }));
+        Say("DUPLICATE ASSIGNMENT", $"{l.Person} was just given {l.Old.Asset}, {ago}, and now {l.New.Asset} was scanned for them. Usually a mistake: their card scanned twice, or another student's card scanned by accident.{extra} Scans are locked until you choose. Reassign: {l.Person} gets {l.New.Asset}, and {l.Old.Asset} is checked in from them. Keep current: they keep {l.Old.Asset}, and {l.New.Asset} is not handed out.", "error",
+            new BannerButton($"Reassign to {l.New.Asset}", "plain", () => { Lock = null; Hold(l.Person); GiveScanned(l.New, allowRecent: true, swapOk: true, reason: "Reassigned after a duplicate scan"); }),
+            new BannerButton($"Keep current ({l.Old.Asset})", "main", () => { Lock = null; Say("NOT HANDED OUT", $"{l.Person} keeps {l.Old.Asset}. {l.New.Asset} was not handed out. Scan the next {(Mode == ScanMode.Auto ? "card or device" : "student")}.", "warn"); }));
     }
 
     // ------------------------------------------------------------ check in
@@ -634,7 +641,7 @@ public sealed partial class Desk
     }
 
     /// <summary>With a device waiting: check it in anyway, or let it go.</summary>
-    BannerButton[] ExceptionButtons(string by) => Mode != ScanMode.CheckIn || HeldDevice is not { } d ? [] :
+    BannerButton[] ExceptionButtons(string by) => !(Mode == ScanMode.CheckIn || Mode == ScanMode.Auto && _returning) || HeldDevice is not { } d ? [] :
     [
         new("Exception: check in", "danger", () => Try("NOT CHECKED IN", () => { var r = _st.CheckIn(d, Batch, by); Drop(); Say(r, buttons: ConditionButtons(d)); })),
         new("Cancel", "plain", Cancel),
@@ -670,14 +677,15 @@ public sealed partial class Desk
     {
         if (d.Holder is { Loan: true } l)
         {
-            if (Mode == ScanMode.CheckIn) { Drop(); LoanBack(d); return; }
+            // On the tech's desk a loaner that is out comes back too (a missing one was stopped before here).
+            if (Mode == ScanMode.CheckIn || Mode == ScanMode.Auto && HeldPerson == null) { Drop(); LoanBack(d); return; }
             var due = Words.Due(l.Due, _st.Now); var late = due.StartsWith("OVERDUE", StringComparison.Ordinal);
             Say($"{(late ? "OVERDUE LOANER" : "LOANER")} {d.Asset}", $"{d.Tagged} is on loan to {l}, {due}. Check in takes it back.", late ? "error" : "warn", new BannerButton("Check loaner in", "main", () => LoanBack(d)), new BannerButton("Due date...", "plain", () => AskDue(d.Id)));
             return;
         }
         // In the loaner pool, but handed out as somebody's own.
         if (d.Holder != null) { ModeScan(d.Asset, new(d, ""), false); return; }
-        if (Mode == ScanMode.HandOut && HeldPerson is { } p)
+        if (Mode is ScanMode.HandOut or ScanMode.Auto && HeldPerson is { } p)
         {
             if (Expired()) { HandOutScan(d.Asset, new(d, "")); return; }
             Try("LOANER NOT CHANGED", () => { var r = _st.Lend(p, d, Batch, LoansDue ? _st.DefaultDue() : null); Drop(); Say(r, buttons: new BannerButton("Due date...", "plain", () => AskDue(d.Id))); }, $" Still holding {p}.");
@@ -1010,12 +1018,14 @@ public sealed partial class Desk
             case "movehere": MoveHere(d); break;
             case "handout":
                 // Somebody is waiting for a device already: this one is for them.
-                if (Mode == ScanMode.HandOut && HeldPerson != null) { HandOutScan(d.Asset, new(d, "")); break; }
+                if (Mode is ScanMode.HandOut or ScanMode.Auto && HeldPerson != null) { HandOutScan(d.Asset, new(d, "")); break; }
+                if (Mode == ScanMode.Auto) { ShowAvailable(d); break; }
                 SetMode(ScanMode.HandOut); Hold(d);
                 Say($"HANDING OUT {d.Asset}", $"{d.Tagged}. Who is it for? Scan their card, or type their student ID or name. Esc cancels.", "info");
                 break;
             // The student is still verified, as for a scan.
             case "checkin":
+                if (Mode == ScanMode.Auto) { Hold(d); _returning = true; Say($"RETURNING {d.Asset}", $"Serial {d.Serial}. Who is returning it? Scan their card, or type their student ID or name. Esc cancels.", "info"); break; }
                 if (BulkReturn) BulkReturn = false;
                 SetMode(ScanMode.CheckIn); Hold(d);
                 Say($"RETURNING {d.Asset}", $"Serial {d.Serial}. Who is returning it? Scan their card, or type their student ID or name. Esc cancels.", "info");

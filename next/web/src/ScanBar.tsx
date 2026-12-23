@@ -9,6 +9,7 @@ function prompt(s: State): string {
   if (s.mode === 'Cart') return !s.cart ? "Scan a cart's label" : s.cart.counting ? 'Scan every device in the cart' : s.cart.slot ? `Scan the device for slot ${s.cart.slot}` : 'Scan a device to put it in the cart';
   if (s.signIn.needed) return 'Sign in at the top right to start';
   if (s.mode === 'Desk') return s.hold?.kind === 'loaner' ? `Now scan the device ${s.hold.name} brought` : s.hold?.kind === 'person' ? `Now scan a loaner for ${s.hold.name}` : s.hold ? `Now scan the student who gets ${s.hold.name}` : 'Scan a student card, a loaner or a broken device';
+  if (s.mode === 'Auto') return s.hold?.kind === 'person' ? `Now scan the device for ${s.hold.name}` : s.hold && s.banner.main.startsWith('RETURNING') ? `Now scan the student returning ${s.hold.name}` : s.hold ? `A student card now hands out ${s.hold.name}` : 'Scan a student card or a device';
   if (s.mode === 'Collect') return s.collection ? 'Scan each device as it comes in' : 'Start or pick a collection day below';
   if (s.mode === 'Batch') return 'Scan each device onto the list';
   if (s.mode === 'Recycle') return s.recycle ? 'Scan each device in the pile' : 'Start or pick a recycling list below';
@@ -46,7 +47,7 @@ export function ScanBar({ state, all, box, send, blocked, onCancel, find }: { st
   useEffect(() => { if (!find) setHint(''); }, [!find]);
 
   // Names to pick from, for somebody typing. A scan is over before this starts.
-  const suggest = (state.mode === 'HandOut' || state.mode === 'CheckIn' || state.mode === 'Desk') && !state.options.bulkReturn && text.trim().length >= 2;
+  const suggest = (state.mode === 'HandOut' || state.mode === 'CheckIn' || state.mode === 'Desk' || state.mode === 'Auto') && !state.options.bulkReturn && text.trim().length >= 2;
   useEffect(() => {
     const n = ++latest.current;
     setPick(-1);
@@ -137,7 +138,7 @@ function Options({ state, all, send }: { state: State; all: Everything; send: Se
   const batch = !['Cart', 'Collect', 'Audit', 'Recycle', 'Batch', 'Look'].includes(m);
   const items = [
     m === 'HandOut' && <Switch key="swap" text="Bulk swap" hint="Check a student's old device off without asking, and mark it not collected" on={o.bulkSwap} set={(v) => set('bulkSwap', v)} />,
-    m === 'HandOut' && <Switch key="due" text="Loans due today" hint="A loaner lent now is due back at the end of the day. Off: no due date" on={o.loansDue} set={(v) => set('loansDue', v)} />,
+    (m === 'HandOut' || m === 'Auto') && <Switch key="due" text="Loans due today" hint="A loaner lent now is due back at the end of the day. Off: no due date" on={o.loansDue} set={(v) => set('loansDue', v)} />,
     m === 'CheckIn' && <Switch key="bulk" text="Bulk return" hint="Check devices in without scanning the student" on={o.bulkReturn} set={(v) => set('bulkReturn', v)} />,
     m === 'Tag' && <Field key="must" text="Serial must contain" value={o.serialMustContain} set={(v) => set('serialMustContain', v)} />,
     m === 'Tag' && <Choice key="type" text="Type" value={o.tagType} from={all.types} set={(v) => set('tagType', v)} />,
@@ -148,7 +149,7 @@ function Options({ state, all, send }: { state: State; all: Everything; send: Se
   if (!items.length) return null;
   const chips: [string, (() => void) | null][] = [];
   if (m === 'HandOut' && o.bulkSwap) chips.push(['Bulk swap on', () => set('bulkSwap', 'false')]);
-  if (m === 'HandOut' && o.loansDue) chips.push(['Loans due today', () => set('loansDue', 'false')]);
+  if ((m === 'HandOut' || m === 'Auto') && o.loansDue) chips.push(['Loans due today', () => set('loansDue', 'false')]);
   if (m === 'CheckIn' && o.bulkReturn) chips.push(['Bulk return on', () => set('bulkReturn', 'false')]);
   if (m === 'Audit' && o.checkLabels) chips.push(['Checking labels', () => set('checkLabels', 'false')]);
   if (m === 'Tag') chips.push([`Type: ${o.tagType}`, null]);

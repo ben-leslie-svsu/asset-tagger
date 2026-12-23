@@ -146,8 +146,19 @@ Settings > **Screen layout** picks how the screen is laid out, for whoever is si
 this computer:
 
 - **Lists**: the device list fills the screen, with Check out, Check in and Manage on top.
-- **Desk**: the scan fills the screen: what the next scan is for, the steps so far, what was
-  just done and what is waiting on the desk. **F4 Manage** has the lists.
+- **Desk**: one scan desk. Scan a card or a device and ATS works out the job:
+  - a student's card, then a device: handed out;
+  - a device somebody has: its details only. **Check in...** is a button, and asks why;
+  - an available device: its details. A student's card scanned next gets it; anything else
+    carries on;
+  - a loaner that is out: checked back in;
+  - a device marked missing: held aside for a decision (**Found** or **Hold it aside**). It is
+    not marked found by the scan;
+  - a broken device: its details only.
+
+  **F2** (hand out only) and **F3** (check in only, with Bulk return in Options) are for bulk
+  runs; **Esc** goes back to the desk. The screen shows what the next scan is for, the steps
+  so far, what was just done and what is waiting. **F4 Manage** has the lists.
 - **Jobs**: a home screen of jobs (Hand out, Check in, Repairs, Loaners, Collection day,
   Audit…), each opening on a screen of its own. **F4** goes back to Jobs.
 

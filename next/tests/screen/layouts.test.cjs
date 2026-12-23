@@ -18,7 +18,11 @@ test('Jobs: a home of jobs, one job at a time, and F4 goes back', async () => {
 test('Desk: the scan fills the screen, and Manage has the lists', async () => {
   await pick('Jobs'); await page.keyboard.press('F4'); await page.locator('.jobshome .links').getByText('Settings').click(); await page.getByRole('radio', { name: /^Desk/ }).check();   // from the Jobs layout too
   await page.keyboard.press('F2'); await page.locator('.deskview').waitFor(); await many(page.locator('main tbody tr'), 0);
-  await page.getByText('Scan a student card or a device').waitFor();
+  await page.getByRole('button', { name: /^Desk/ }).first().click(); await page.locator('.mode-Auto').waitFor(); await banner('DESK');
+  await scan('DEMO1007'); await banner('AVAILABLE DEMO1007'); await page.getByText('Scan a student\'s card to hand out DEMO1007').waitFor();
+  await scan('9100009'); await banner('HANDED OUT DEMO1007');
+  await scan('DEMO1001'); await banner('ASSET DEMO1001');   // somebody has it: only its details
+  await page.keyboard.press('F2'); await page.locator('.mode-HandOut').waitFor(); await page.keyboard.press('Escape'); await page.locator('.mode-Auto').waitFor();
   await page.keyboard.press('F4'); await page.locator('main tbody tr').first().waitFor(); await many(page.locator('.deskview'), 0);
 });
 

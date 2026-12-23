@@ -65,7 +65,7 @@ test('a scan goes to the scan box after any click', async () => {
 test('the duplicate lock', async () => {
   await scan('9100009'); await scan('DEMO1007'); await banner('HANDED OUT');
   await scan('9100009'); await scan('DEMO1009'); await banner('DUPLICATE ASSIGNMENT');
-  const keep = page.locator('.banner button', { hasText: 'keep DEMO1007' });
+  const keep = page.locator('.banner button', { hasText: 'Keep current (DEMO1007)' });
   assert.ok(await keep.isDisabled()); assert.match(await keep.innerText(), /\(1\d\)/);
   await page.keyboard.press('F3'); await page.keyboard.press('Escape'); await scan('9100001'); await page.getByText('A scan was refused.').waitFor();
   await page.reload(); await banner('DUPLICATE ASSIGNMENT');

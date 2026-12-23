@@ -27,7 +27,7 @@ const modes: { mode: Mode; text: string; key: string }[] = [
   { mode: 'HandOut', text: 'Check out', key: 'F2' },
   { mode: 'CheckIn', text: 'Check in', key: 'F3' },
 ];
-const checking = (m: Mode) => m === 'HandOut' || m === 'CheckIn';
+const checking = (m: Mode) => m === 'HandOut' || m === 'CheckIn' || m === 'Auto';
 
 const tabs = ['Devices', 'Repairs', 'Loaners', 'People', 'Carts', 'Collections', 'Audits', 'Recycling', 'Batch', 'Reports', 'Records', 'Admin log', 'Settings', 'Front office', 'Missing'] as const;
 type Tab = (typeof tabs)[number];
@@ -209,7 +209,7 @@ export function App() {
   const banner = <Banner state={state} volume={all.alarmVolume} send={send} />;
   const deskNav = (
     <nav aria-label="Scan mode">
-      <button className={`mode ${state.mode === 'CheckIn' ? 'CheckIn' : 'HandOut'}`} aria-pressed={checking(state.mode)} disabled={!!state.lock} onClick={() => { if (!checking(state.mode)) setMode('HandOut'); }}>Desk<kbd>F2</kbd></button>
+      <button className={`mode ${state.mode === 'CheckIn' ? 'CheckIn' : 'HandOut'}`} aria-pressed={checking(state.mode)} disabled={!!state.lock} onClick={() => { if (state.mode !== 'Auto') setMode('Auto'); }}>Desk</button>
       <button className="mode Manage" aria-pressed={managing} disabled={!!state.lock} title={needs ? `Needs looking at: ${needs}` : 'Lists, reports, jobs and settings'} onClick={() => { if (!managing) toManage('Devices'); }}>Manage<kbd>F4</kbd>{!managing && needs && <b className="late">{needs}</b>}</button>
     </nav>
   );
@@ -250,7 +250,7 @@ export function App() {
         <div className="operator">{state.operator}<small>{state.station}{state.signIn.email && <button className="link" onClick={() => void send('sign-out')}>Sign out</button>}</small></div>
         {state.signIn.ready && !state.signIn.email && <button className={state.signIn.needed ? 'main' : ''} onClick={() => void toGoogle()}>Sign in with Google</button>}
       </header>
-      <ScanBar state={state} all={all} box={scanBox} send={send} blocked={blocked} onCancel={() => { if (!windowOpen()) setPanel(null); }} find={oneBox ? { set: setListFind, slot: setFilterSlot, matches, clear: findClear } : undefined} />
+      <ScanBar state={state} all={all} box={scanBox} send={send} blocked={blocked} onCancel={() => { if (!windowOpen()) setPanel(null); if (lay === 'desk' && !state.hold && (state.mode === 'HandOut' || state.mode === 'CheckIn')) setMode('Auto'); }} find={oneBox ? { set: setListFind, slot: setFilterSlot, matches, clear: findClear } : undefined} />
       {!deskNow && banner}
       {managing && lay !== 'jobs' && (
         <div className="tabs manage" role="tablist" aria-label="Manage">
