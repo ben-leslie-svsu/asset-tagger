@@ -343,3 +343,7 @@ main { position: relative; }
 .list-edit li.twice input { border-color: var(--red); } .list-edit li small { flex-basis: 100%; }
 .list-add { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .part .catches { margin: 0; } .linked { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+/* An overdue loaner: red, so the front office sees it at once. */
+tr.late { background: #f7cfcb; } tr.late td:first-child { box-shadow: inset 5px 0 var(--red); }
+.overdue { color: var(--red); font-weight: 700; }
+.overdue-note { flex-basis: 100%; margin: 0; padding: 8px 12px; border-radius: 6px; background: var(--red); color: #fff; }

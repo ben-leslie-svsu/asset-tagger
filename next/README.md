@@ -220,7 +220,7 @@ that runs the current ATS brings its mode and PIN along.
 
 | To | Scan |
 |---|---|
-| **Lend a loaner** | The student's card, the loaner, then the device they brought. ATS asks what is wrong with it, then that one goes in repair and the loaner is lent, in one go. No device with them: **Skip**, and the loaner is due in 3 days |
+| **Lend a loaner** | **Hand out device** (or just start scanning): type the student's name or scan their card, then scan the loaner. ATS asks whether they are handing in a device for repair. Yes: scan it, say what is wrong, and it goes in repair while the loaner is lent until it is back. No: **No, just the loaner**, and it is due in 3 days |
 | **Take a loaner back** | The loaner on its own |
 | **Take in a broken device** | The device on its own. ATS asks what is wrong with it (what the student or teacher said); left empty, the repair says "Brought to the front office" |
 
@@ -230,6 +230,8 @@ that runs the current ATS brings its mode and PIN along.
 - **Missing** lists what IT marked missing in ATS, and never anything from SolarWinds. The office
   only looks at it. Scanning one says to keep it and tell IT. Lending it, taking it back or
   sending it for repair clears the mark, because it's there.
+- **A loaner lent for a repair** is due when the repaired device is picked up. Scanning the repaired device says to take the loaner back first: scan the loaner, then **Give back to ...** hands theirs back.
+- **Overdue loaners are red:** a red note above the Loaners list, the rows in red with "Overdue" in the Due back column, and a red badge on the tab.
 - **Repairs stay in ATS.** Nothing goes to the ticket system, and there's no ticket number to fill in. The Repairs list has no Ticket column there, and shows the problem only for repairs the office started.
 - **Repairs start at either place, and only IT closes them.** IT marks a repair **Ready for
   pickup**; then the office's scan offers **Give back to ...**. The office can **Cancel the

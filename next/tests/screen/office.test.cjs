@@ -11,19 +11,21 @@ test('it opens with the late loaners, and shows only what the front office does'
   await banner('1 OVERDUE LOANER'); await many(dialog(), 0); await page.getByRole('heading', { name: 'Front office North High' }).waitFor();
   assert.deepEqual((await tabs()).map((x) => x.replace(/\d.*/s, '').trim()), ['Loaners', 'Repairs', 'Missing', 'Settings']);
   await many(page.locator('nav[aria-label="Scan mode"]'), 0); await many(page.locator('header select'), 0); await many(page.getByLabel('Batch / PO'), 0); await many(page.getByLabel('All schools'), 0); await many(page.locator('tbody tr'), 3);
+  await page.locator('.overdue-note').getByText('1 loaner is overdue.').waitFor(); await many(page.locator('tr.late'), 1); await many(page.locator('tr.late .overdue'), 1);
   await page.keyboard.press('F2'); await banner('1 OVERDUE LOANER'); await page.reload(); await banner('1 OVERDUE LOANER');
 });
 
 test('lending: card, loaner, device; taking back; and undo', async () => {
-  await scan('9100001'); await banner('STUDENT: Avery Brooks'); await page.getByText('Now scan a loaner for Avery Brooks').waitFor(); await scan('DEMO1023'); await banner('LOANER DEMO1023 FOR Avery Brooks'); await page.getByText('Now scan the device Avery Brooks brought').waitFor(); await shows(page.locator('.hold small'), 'loaner DEMO1023');
+  await scan('9100001'); await banner('STUDENT: Avery Brooks'); await page.getByText('Now scan a loaner for Avery Brooks').waitFor(); await scan('DEMO1023'); await banner('LOANER DEMO1023 FOR Avery Brooks'); await page.getByText('Is Avery Brooks handing in a device for repair?', { exact: false }).waitFor(); await shows(page.locator('.hold small'), 'loaner DEMO1023');
   await scan('DEMO1002'); await banner('NOT THEIR DEVICE'); await scan('DEMO1001'); await dialog().getByRole('heading', { name: 'What is wrong with it?' }).waitFor(); await dialog().getByLabel('What is wrong').fill('Cracked screen'); await dialog().getByRole('button', { name: 'Lend DEMO1023' }).click();
   await banner('LOANED DEMO1023'); await shows(row('DEMO1023'), /On loan[^]*Avery Brooks[^]*No due date/); await tab('Repairs'); await shows(row('DEMO1001'), /In repair[^]*Avery Brooks[^]*Cracked screen[^]*DEMO1023/); await many(page.getByRole('columnheader', { name: 'Ticket' }), 0);
   await scan('DEMO1023'); await banner('LOANER BACK DEMO1023'); await page.keyboard.press('Control+z'); await banner('UNDONE'); await page.keyboard.press('Control+z'); await banner('UNDONE'); await many(row('DEMO1001'), 0); await tab('Loaners'); await shows(row('DEMO1023'), /\bIn\b/);
 });
 
-test('no device with them: skip; and what IT marked missing is only shown', async () => {
+test('Hand out device, no device handed in; and what IT marked missing is only shown', async () => {
+  await click('Hand out device'); await banner('HAND OUT A LOANER');
   await page.keyboard.type('priy', { delay: 70 }); await page.getByRole('option', { name: /Priya/ }).click(); await banner('STUDENT: Priya Natarajan'); await scan('DEMO1023'); await banner('LOANED DEMO1023');
-  await scan('9100002'); await scan('DEMO1024'); await banner('LOANER DEMO1024 FOR Mateo Alvarez'); await click('Skip (no device)'); await banner('LOANED DEMO1024');
+  await scan('9100002'); await scan('DEMO1024'); await banner('LOANER DEMO1024 FOR Mateo Alvarez'); await click('No, just the loaner'); await banner('LOANED DEMO1024');
   await tab('Missing'); await row('DEMO1007').waitFor(); await many(page.locator('tbody tr'), 1); await scan('DEMO1007'); await banner('MARKED MISSING DEMO1007'); await many(page.locator('tbody tr'), 1); await click('Send for repair'); await dialog().getByRole('button', { name: 'Send for repair' }).click(); await banner('IN REPAIR DEMO1007'); await page.getByText('Nothing is marked missing.').waitFor();
 });
 

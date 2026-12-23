@@ -49,7 +49,7 @@ test('connected, a loan at the desk is there at IT, and what IT does comes back'
 });
 
 test('without internet the desk works on, and it all arrives later; both at once is asked', async () => {
-  await both(); g.off = true; await of.scan('9100003'); await of.scan('DEMO1023'); if (await of.page.getByRole('button', { name: 'Skip (no device)' }).count()) await of.click('Skip (no device)'); await of.banner('LOANED DEMO1023'); await of.shows(state(), /^Working offline, 1 change waiting, last synced \d/);
+  await both(); g.off = true; await of.scan('9100003'); await of.scan('DEMO1023'); if (await of.page.getByRole('button', { name: 'No, just the loaner' }).count()) await of.click('No, just the loaner'); await of.banner('LOANED DEMO1023'); await of.shows(state(), /^Working offline, 1 change waiting, last synced \d/);
   // Meanwhile IT lends the same one to somebody else.
   await it.page.keyboard.press('F2'); await it.scan('9100002'); await it.scan('DEMO1023'); await it.banner('LOANED DEMO1023'); const lent = async (t, who) => { await t.tab('Loaners'); await t.shows(t.row('DEMO1023'), who); };
   g.off = false; await sync(of, it); await it.shows(it.page.getByRole('tab', { name: /Front office/ }), /1 to decide/); await lent(it, /Mateo Alvarez/); await lent(of, /Priya Natarajan/);

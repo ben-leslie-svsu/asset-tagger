@@ -67,7 +67,16 @@ public sealed partial class Desk
 
     string Waiting => _loan is { } l ? $" {l.Loaner.Asset} is still held for {l.Person.Name}." : HeldPerson is { } p ? $" Still holding {p}." : HeldDevice is { } d ? $" {d.Asset} is still waiting for its student." : "";
 
-    BannerButton[] LoanButtons() => _loan == null ? [] : [new("Skip (no device)", "main", () => LendHeld(null))];
+    BannerButton[] LoanButtons() => _loan == null ? [] : [new(JustTheLoaner, "main", () => LendHeld(null))];
+    public const string JustTheLoaner = "No, just the loaner";
+
+    /// <summary>The front office's Hand out device button: the student, then the loaner, then whether they hand one in.</summary>
+    void StartHandOut()
+    {
+        if (!_st.Office) return;
+        Drop();
+        Say("HAND OUT A LOANER", "Type the student's name, or scan their card. Then scan the loaner. Esc cancels.", "info");
+    }
 
     bool LoanExpired()
     {
@@ -173,7 +182,14 @@ public sealed partial class Desk
 
     void TakeBack(Device d, string held, params BannerButton[] buttons)
     {
+        var mine = _st.RepairOfLoaner(d);
         var r = _st.LoanBack(d);
+        // Lent for a repair that is done: theirs goes back to them next.
+        if (mine is { State: "Ready", PersonId: not null } && _st.OpenRepair(_st.GetDevice(mine.DeviceId)) is { LoanerOut: false } ready)
+        {
+            Say(r, after: $" Give {ready.Asset} back to {ready.PersonName} now.", buttons: [new BannerButton($"Give back to {ready.PersonName}", "main", () => FinishRepair(ready.Id, "back")), .. buttons]);
+            return;
+        }
         if (!d.Loaner || !d.InService || buttons.Length > 0) { Say(r, after: held, buttons: buttons); return; }
         Say(r, after: held + (HeldPerson is { } p ? $" Scan it again to lend it to {p.Name}." : ""), buttons: new BannerButton("Send for repair...", "plain", () => AskRepair(d.Id, null, "")));
     }
@@ -202,7 +218,8 @@ public sealed partial class Desk
     {
         if (_st.DevicesOf(p, loans: true) is [var has, ..]) { Hold(p); Say("LOANER NOT LENT", $"{p} already has loaner {has.Asset}. Scan it to take it back first.", "error"); return; }
         Drop();
-        if (_st.DevicesOf(p).Count == 0) { Try("LOANER NOT LENT", () => Say(_st.OfficeLend(p, d), buttons: DueButton(d))); return; }
+        // Waiting for a repair already: the loaner is for that one.
+        if (_st.DevicesOf(p).Count == 0 && _st.WaitingFor(p) != null) { Try("LOANER NOT LENT", () => Say(_st.OfficeLend(p, d), buttons: DueButton(d))); return; }
         _loan = new(p, d, _st.Now);
         ShowLoan();
     }
@@ -210,7 +227,8 @@ public sealed partial class Desk
     void ShowLoan()
     {
         if (_loan is not { } l) return;
-        Say($"LOANER {l.Loaner.Asset} FOR {l.Person.Name}", $"Now scan the device they brought (theirs: {Station.Names(_st.DevicesOf(l.Person))}). It goes in repair, and {l.Loaner.Asset} is lent. If they have no device with them (lost, at home), choose Skip: the loaner is due in 3 days. Esc cancels.", "info", LoanButtons());
+        var own = _st.DevicesOf(l.Person);
+        Say($"LOANER {l.Loaner.Asset} FOR {l.Person.Name}", $"Is {l.Person.Name} handing in a device for repair? Yes: scan it now ({(own.Count > 0 ? $"theirs: {Station.Names(own)}" : "they have none on record")}). It goes in repair, and {l.Loaner.Asset} is lent until it is back. No: choose {JustTheLoaner}, and {l.Loaner.Asset} is due in 3 days. Esc cancels.", "info", LoanButtons());
     }
 
     BannerButton DueButton(Device d) => new("Due date...", "plain", () => AskDue(d.Id));
@@ -252,8 +270,10 @@ public sealed partial class Desk
     }, Waiting);
 
     /// <summary>Its repair is IT's to finish.</summary>
-    void Repaired(Repair r) => Say($"READY FOR PICKUP {r.Asset}", r.PersonId == null ? $"IT repaired {r.Asset}. Give it to IT: they decide where it goes. Nothing was done.{Waiting}" : $"IT repaired {r.Asset} for {r.Who}. Give it back when they are here.{(r.LoanerOut ? $" Take loaner {r.Loaner} back from them too." : "")} Nothing was done yet.{Waiting}", "info",
-        r.PersonId == null ? LoanButtons() : [new BannerButton($"Give back to {r.PersonName}", "main", () => FinishRepair(r.Id, "back")), .. LoanButtons()]);
+    void Repaired(Repair r) => Say($"READY FOR PICKUP {r.Asset}", r.PersonId == null ? $"IT repaired {r.Asset}. Give it to IT: they decide where it goes. Nothing was done.{Waiting}"
+        : r.LoanerOut ? $"IT repaired {r.Asset} for {r.Who}. Take loaner {r.Loaner} back from them first: scan it. Then {r.Asset} can go back to them. Nothing was done yet.{Waiting}"
+        : $"IT repaired {r.Asset} for {r.Who}. Give it back when they are here. Nothing was done yet.{Waiting}", "info",
+        r.PersonId == null || r.LoanerOut ? LoanButtons() : [new BannerButton($"Give back to {r.PersonName}", "main", () => FinishRepair(r.Id, "back")), .. LoanButtons()]);
 
     /// <summary>What the front office can do with a device, on its panel.</summary>
     List<DeskAction> OfficeActions(Device d)
@@ -265,7 +285,7 @@ public sealed partial class Desk
         else if (d is { Loaner: true, Holder: null, InService: true }) list.Add(new("lend", "Lend...", true));
         if (repair == null && d.Holder is not { Loan: true } && d.Condition is "InService" or "Broken" or "NotCollected" or "InRepair" && d.Type == WorkingOn) list.Add(new("repair", "Send for repair..."));
         // Only IT closes a repair; once it is Ready for pickup the office gives it back, and one started by mistake can be cancelled.
-        if (repair is { State: "Ready", PersonId: not null } && d.Holder == null) list.Add(new("swapback", $"Give back to {repair.PersonName}", true));
+        if (repair is { State: "Ready", PersonId: not null, LoanerOut: false } && d.Holder == null) list.Add(new("swapback", $"Give back to {repair.PersonName}", true));
         else if (repair is { State: "In repair" } && _st.StartedHere(repair)) list.Add(new("cancelrepair", "Cancel the repair..."));
         return list;
     }

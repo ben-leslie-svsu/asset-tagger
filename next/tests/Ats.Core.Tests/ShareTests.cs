@@ -41,7 +41,7 @@ public sealed class ShareTests : IDisposable
 
     public ShareTests()
     {
-        _it = new(more: Students); _office = new() { SaysWhatIsWrong = "" };
+        _it = new(more: Students); _office = new() { SaysWhatIsWrong = "", NothingHandedIn = true };
         _it.Station.WorkAt("North School"); _office.Station.WorkAt("North School"); _office.Station.UseOffice(""); _office.User = "kim"; _office.Restart();
         // The office's own records are nothing like IT's before they are connected.
         _office.Sql("UPDATE person SET name = 'Old name'");
@@ -82,7 +82,7 @@ public sealed class ShareTests : IDisposable
     {
         await Linked(); _office.Scan(Ada, "31008", "31001"); await Go();
         It.FinishRepair(It.Repairs().Single(r => r.Asset == "31001").Id, "hold"); await Go(); Same();
-        _office.Desk.Cancel(); _office.Scan("31001"); Assert.Equal("READY FOR PICKUP 31001", _office.Main); _office.Press("Give back to Ada Lark");
+        _office.Desk.Cancel(); _office.Scan("31001"); Assert.Equal("READY FOR PICKUP 31001", _office.Main); _office.Scan("31008"); Assert.Equal("LOANER BACK 31008", _office.Main); _office.Press("Give back to Ada Lark");
         Assert.Equal("BACK TO STUDENT 31001", _office.Main); await Go();
         Assert.Empty(It.Clashes()); Same(); Assert.Equal((Ada, ""), (_it.Holder("31001"), _it.Holder("31008"))); Assert.DoesNotContain(It.Repairs(), r => r.Asset == "31001");
     }
@@ -403,7 +403,7 @@ public sealed class ShareTests : IDisposable
     [Fact]
     public async Task A_new_front_office_computer_takes_over_from_the_old_one()
     {
-        await Linked(); using var second = new Room(); second.Station.WorkAt("North School"); second.Station.UseOffice(""); var s = Sync(second);
+        await Linked(); using var second = new Room() { NothingHandedIn = true }; second.Station.WorkAt("North School"); second.Station.UseOffice(""); var s = Sync(second);
         await s.Connect("", "sheet1", Words); await s.Once(second.Station.Shares()[0].Id); await _ia.Once(S(It).Id); await s.Once(second.Station.Shares()[0].Id); Renewed(second);
         var n = _g.Appends; _office.Scan(Fay, "31008", "31009"); Assert.Equal(2, S(Of).Waiting); await _oa.Once(S(Of).Id); Assert.True(S(Of).Replaced); _office.Scan("31008"); await _oa.Once(S(Of).Id); Assert.Equal(n, _g.Appends);
         second.Scan(Fay, "31008"); await s.Once(second.Station.Shares()[0].Id); await _ia.Once(S(It).Id); Assert.Equal(Fay, _it.Holder("31008"));

@@ -1020,6 +1020,7 @@ public sealed partial class Desk
             case 'g': DoShare(id, action); break;
             case 'x': DoClash(id, action); break;
             case 'f' when action == "change": AskOffice(); break;
+            case 'f' when action == "handout": StartHandOut(); break;
             case 'h': Try("NOT CHANGED", () => { if (action == "edit") AskSchool(id == 0 ? null : id); else if (action == "remove") AskRemoveSchool(id); }); break;
             case 'i': Try("NOT CHANGED", () => { if (action == "add") AskExisting(); else if (action == "several") AskSeveral(); else if (action == "undo") AskUndoImport(); }); break;
             case 's' when action == "add":

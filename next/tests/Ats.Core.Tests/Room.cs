@@ -69,7 +69,13 @@ sealed class Room : IDisposable
     public Room Scan(params string[] values) { foreach (var v in values) { Desk.Scan(v, false); Said(); } return this; }
     /// <summary>Set, the front office's "What is wrong with it?" is answered with it at once, as when the tests don't look at it.</summary>
     public string? SaysWhatIsWrong;
-    void Said() { if (SaysWhatIsWrong is { } said && Desk.Ask is { Kind: "form", Title: "What is wrong with it?" }) Fill(("problem", said)); }
+    /// <summary>Set, a student with no device on record who gets a loaner at the front office hands nothing in.</summary>
+    public bool NothingHandedIn;
+    void Said()
+    {
+        if (SaysWhatIsWrong is { } said && Desk.Ask is { Kind: "form", Title: "What is wrong with it?" }) Fill(("problem", said));
+        if (NothingHandedIn && Desk.Ask == null && Sub.Contains("they have none on record") && Desk.Banner.Buttons.Any(b => b.Text == "No, just the loaner")) Press("No, just the loaner");
+    }
     public Room Mode(ScanMode m) { Desk.SetMode(m); return this; }
     public string Main => Desk.Banner.Main;
     public string Sub => Desk.Banner.Sub;

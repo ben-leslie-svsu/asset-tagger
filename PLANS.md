@@ -164,14 +164,18 @@ Decided 2026-12-23:
 - No reports at the front office. It only needs to see what is on loan, what is missing and what
   is in repair: its Loaners, Missing and Repairs tabs.
 
-Asked 2026-12-23, not built: a loaner without a repair.
+Asked 2026-12-23, built 2026-12-23: a loaner without a repair.
 - Students must be able to get a loaner with no repair: student (card or typed name), then the
   loaner's barcode, then done. The device-they-brought scan has to be easy to bypass.
 - Today that bypass is the "Skip (no device)" button after the loaner scan; the loaner is due in
   3 days at the loaner due time. The name doesn't say "no repair", and the due time is fixed.
-- Proposed: rename it "Lend without a repair" and make it the main button; pressing it asks the
-  due date (today at the loaner due time, in 3 days, or pick a date). Open question: a separate
-  window/mode for plain loans instead, or this button on the same flow.
+- Built as the user asked: a **Hand out device** button in the office header; type the name or
+  scan the card, scan the loaner, then the banner asks "Is ... handing in a device for repair?":
+  scan it (then "What is wrong with it?"), or **No, just the loaner** (due in 3 days). Asked even
+  when no device is on record; a student already waiting on an open repair gets it at once.
+- A loaner lent for a repair is due when the repair is picked up. The office scans the loaner
+  back first (Give back is refused at the office while the loaner is out), then Give back.
+- Overdue loaners at the office: red note above the list, red rows, "Overdue: date" in red.
 
 ## Tech station menus
 - [x] **Setup > Students window doesn't fit the workflow.** *(Done 2026-12-21.)* It repeats hand-out

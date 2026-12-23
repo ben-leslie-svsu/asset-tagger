@@ -178,6 +178,8 @@ public sealed partial class Station
         if (next is not ("back" or "hold" or "spare" or "dead")) throw new RefusedException("Pick what happens to it now.");
         // Only a tech closes a repair (PLANS.md): once IT marks it Ready for pickup, the front office can give it back.
         if (Office && !(next == "back" && r.State == "Ready")) throw new RefusedException($"Only IT closes a repair. When IT marks {r.Asset} Ready for pickup, the front office can give it back.");
+        // The front office takes the loaner back by scanning it, so nothing is checked in that isn't in their hands.
+        if (Office && r.LoanerOut) throw new RefusedException($"Take loaner {r.Loaner} back first: scan it. Then give {r.Asset} back.");
         if (next is "back" or "hold" && r.PersonId == null) throw new RefusedException($"No student is on the repair of {r.Asset}. Make it a spare instead.");
         if (next == "hold" && r.State == "Ready") throw new RefusedException($"{r.Asset} is already kept for {r.Who}.");
         if (d.Holder != null) throw new RefusedException($"{r.Asset} is with {d.Holder} now. Check it in first.");

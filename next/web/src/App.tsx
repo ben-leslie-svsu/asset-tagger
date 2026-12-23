@@ -261,6 +261,7 @@ export function App() {
         <button className="undo" disabled={!state.undo || !!state.lock} onClick={() => { void send('undo'); focusScan(); }} title={state.undo ? `Undo: ${state.undo}` : 'Nothing to undo'}>
           Undo last{state.undo && <span>{state.undo}</span>}
         </button>
+        {office && <button className="main" disabled={!!state.lock} title="Type the student's name or scan their card, then scan the loaner" onClick={() => { void send('do', { key: 'f0', action: 'handout' }); focusScan(); }}>Hand out device</button>}
         {office && sharing && <div className={`sync ${sharing.kind}`} role="status" title={sharing.about}><i />{sharing.text}</div>}
         <div className="operator">{state.operator}<small>{state.station}{state.signIn.email && <button className="link" onClick={() => void send('sign-out')}>Sign out</button>}</small></div>
         {state.signIn.ready && !state.signIn.email && <button className={state.signIn.needed ? 'main' : ''} onClick={() => void toGoogle()}>Sign in with Google</button>}

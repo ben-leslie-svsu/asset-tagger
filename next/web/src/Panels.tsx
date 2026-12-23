@@ -91,7 +91,7 @@ export function DevicePanel({ id, stamp, locked, send, onOpen, onClose }: Props)
       <div className="cols">
       <section>
       <p className="now"><i className={dot(d.row.status)} />{d.row.status}</p>
-      {d.holder && <p>{d.holder.loan ? 'Lent to' : 'With'} <button className="link" onClick={() => onOpen(d.holder!.key)}>{d.holder.name}</button> <span className="tag">{d.holder.id}</span><br /><small>since {localTime(d.holder.since)}{d.holder.loan && `, ${d.holder.due}`}</small></p>}
+      {d.holder && <p>{d.holder.loan ? 'Lent to' : 'With'} <button className="link" onClick={() => onOpen(d.holder!.key)}>{d.holder.name}</button> <span className="tag">{d.holder.id}</span><br /><small>since {localTime(d.holder.since)}{d.holder.loan && (d.holder.due.startsWith('OVERDUE') ? <>, <strong className="overdue">{d.holder.due}</strong></> : `, ${d.holder.due}`)}</small></p>}
       {d.missing && <p className="flagged">Missing since {localTime(d.missing)}. Any scan finds it.</p>}
       {d.repair ? (
         <p><About r={d.repair} />{d.repair.who && <><br />For {d.repair.who}{d.repair.loaner && <>, loaner <span className="tag">{d.repair.loaner}</span></>}</>}<br /><small>sent {localTime(d.repair.opened, true)}, {!d.repair.days ? 'today' : d.repair.days === 1 ? '1 day ago' : `${d.repair.days} days ago`}{d.repair.state === 'Ready' && '. Repaired, and kept for them'}</small></p>

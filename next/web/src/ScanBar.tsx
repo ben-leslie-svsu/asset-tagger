@@ -8,7 +8,7 @@ function prompt(s: State): string {
   if (s.hold?.kind === 'label') return `Now scan the serial of ${s.hold.name}`;
   if (s.mode === 'Cart') return !s.cart ? "Scan a cart's label" : s.cart.counting ? 'Scan every device in the cart' : s.cart.slot ? `Scan the device for slot ${s.cart.slot}` : 'Scan a device to put it in the cart';
   if (s.signIn.needed) return 'Sign in at the top right to start';
-  if (s.mode === 'Desk') return s.hold?.kind === 'loaner' ? `Now scan the device ${s.hold.name} brought` : s.hold?.kind === 'person' ? `Now scan a loaner for ${s.hold.name}` : s.hold ? `Now scan the student who gets ${s.hold.name}` : 'Scan a student card, a loaner or a broken device';
+  if (s.mode === 'Desk') return s.hold?.kind === 'loaner' ? `Scan the device ${s.hold.name} is handing in, or choose No, just the loaner` : s.hold?.kind === 'person' ? `Now scan a loaner for ${s.hold.name}` : s.hold ? `Now scan the student who gets ${s.hold.name}` : 'Scan a student card, a loaner or a broken device';
   if (s.mode === 'Auto') return s.hold?.kind === 'person' ? `Now scan the device for ${s.hold.name}` : s.hold && s.banner.main.startsWith('RETURNING') ? `Now scan the student returning ${s.hold.name}` : s.hold ? `A student card now hands out ${s.hold.name}` : 'Scan a student card or a device';
   if (s.mode === 'Collect') return s.collection ? 'Scan each device as it comes in' : 'Start or pick a collection day below';
   if (s.mode === 'Batch') return 'Scan each device onto the list';

@@ -70,7 +70,7 @@ const loanerColumns: Column<Loaner>[] = [
   { id: 'state', text: 'State', width: '190px', value: (r) => r.state, plain: (r) => `${r.state}${oneTime(r) ? ', one-time' : ''}`, cell: (r) => <><Mark text={r.state} />{oneTime(r) && <em>One-time</em>}</> },
   { id: 'who', text: 'Lent to', value: (r) => r.who },
   { id: 'since', text: 'Since', width: '182px', value: (r) => r.since, plain: (r) => r.since && localTime(r.since), cell: (r) => r.since && localTime(r.since) },
-  { id: 'due', text: 'Due back', width: '190px', value: (r) => r.due, plain: (r) => r.due && localTime(r.due), cell: (r) => (r.due ? localTime(r.due) : r.dueText && 'No due date') },
+  { id: 'due', text: 'Due back', width: '240px', value: (r) => r.due, plain: (r) => r.due && localTime(r.due), cell: (r) => (r.due ? (r.state === 'Overdue' ? <strong className="overdue">Overdue: {localTime(r.due)}</strong> : localTime(r.due)) : r.dueText && 'No due date') },
 ];
 
 export function LoanerList({ scope, stamp, select, open, onOpen, focusScan, office }: ListProps) {
@@ -85,10 +85,11 @@ export function LoanerList({ scope, stamp, select, open, onOpen, focusScan, offi
     <>
       <div className="tools">
         <Find value={find} set={setFind} focusScan={focusScan} hint="Find a loaner or a name" />
+        {(counts.Overdue ?? 0) > 0 && <p className="overdue-note" role="status"><b>{counts.Overdue} {counts.Overdue === 1 ? 'loaner is' : 'loaners are'} overdue.</b> {counts.Overdue === 1 ? 'It is' : 'They are'} in red below. Ask the student to bring it back.</p>}
         <Chips from={['All', 'Overdue', 'On loan', 'In', 'Other'].filter((v) => v === 'All' || v === view || counts[v])} counts={counts} value={view} set={(v) => { setView(v); focusScan(); }} mark={(v) => (v === 'All' || v === 'Other' ? undefined : dot(v))} />
       </div>
       <Table
-        title="Loaners" rows={shown} columns={shown.some((r) => (office ? elsewhere(scope, r.building) : r.building)) ? [...loanerColumns, schoolColumn(scope, '12%')] : loanerColumns} tint={(r) => (r.state === 'Overdue' ? 'flag' : ['On loan', 'In'].includes(r.state) ? '' : 'amber')} select={select} stamp={stamp} open={open} onOpen={(r) => onOpen(r.key)} focusScan={focusScan}
+        title="Loaners" rows={shown} columns={shown.some((r) => (office ? elsewhere(scope, r.building) : r.building)) ? [...loanerColumns, schoolColumn(scope, '12%')] : loanerColumns} tint={(r) => (r.state === 'Overdue' ? 'flag late' : ['On loan', 'In'].includes(r.state) ? '' : 'amber')} select={select} stamp={stamp} open={open} onOpen={(r) => onOpen(r.key)} focusScan={focusScan}
         none={all && (find || view !== 'All' ? <Nothing find={find} where="loaners" clear={() => setFind('')} /> : office ? 'There are no loaners yet. IT adds them.' : 'There are no loaners yet. To add one, open a spare in Devices and choose Make it a loaner.')}
       />
     </>
