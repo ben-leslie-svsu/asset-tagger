@@ -258,7 +258,7 @@ it was lent for.
 
 Open a device and choose **Look it up** under *In Google, Jamf and SolarWinds*. ATS shows what each one has for it (asset ID, user, location or building, and a few more) beside what ATS has, and marks where they differ.
 
-- **It uses the station's own sign-ins.** ATS reads them from the station's `data` folder, `Documents\asset-tagger\data` unless you start it with `ats --station-data <folder>`. They open only for the Windows user who signed in at the station, on that PC. Nothing is copied, changed or shown, and no new keys are needed. Of Jamf's two clients, only the read-only one is read while sending to Jamf is locked. `ats --no-outside` leaves the links off.
+- **It has its own sign-ins (Settings, Connections).** Google (sign in as the Workspace admin account: Chrome devices, and Drive for Add a school), Jamf (the address, the read-only client and, optionally, the update client) and SolarWinds (the API token), each with **Sign in...**, **Test** (one read, nothing changed) and **Sign out**. They are kept in the `sign-ins` folder beside the database, encrypted for this Windows user on this PC, never in the database, its backups, a Sheet or a log; a secret is never shown again. While it has none of its own, **Bring over the old station's sign-ins** copies them once from `Documents\asset-tagger\data` (or `ats --station-data <folder>`), so nothing is retyped; after that it uses only its own. It never does this by itself. Sending stays locked in this version. A front office has none. `ats --no-outside` leaves the links off.
 - **It is locked to reading.** Every request goes through one lock in the program (`ReadOnlyGate` in `Outside.cs`). It lets out only `GET` requests, over https, to Google's Admin API, the station's Jamf and its SolarWinds, plus the one request each that gets an access token. Anything else, such as a change, a move, a wipe, another site or a redirect, is stopped before it is sent. No setting turns the lock off.
 - **Jamf warnings.** For an iPad or Mac, the look-up also says whether Jamf manages it (and supervises an iPad), when
   it last checked in, and warns when something doesn't add up: not managed, not supervised, a Mac not enrolled
@@ -353,6 +353,12 @@ their own records and work without internet. **Tested only against a stand-in fo
    empty Google Sheet in it. Share the folder with the account the front office uses. The Sheet
    the current ATS uses is refused.
 4. Put the `client_secret...json` beside `ats.db` on both computers (see Sign in).
+
+**Making the school's folder and Sheet:** with ATS-Next signed in to Google with Drive allowed (Connections), a
+school with no front office has **Make its folder and Sheet...** under Sharing with front offices. ATS makes a folder
+with limited access in the ATS-Next shared drive and an empty Sheet "ATS-Next <folder>" in it (one there already is
+used), shares the folder with the front office's account if you give one (it must be a member of the drive too), and
+then connects it: the setup card follows. It never deletes or moves anything in Drive.
 
 **On IT's computer:** in **Settings, Connections**, press **Allow Google Sheets**. Under **Sharing with front
 offices** every school is listed: connected or not, how the sync goes, and a warning when it has

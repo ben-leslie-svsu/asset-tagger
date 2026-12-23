@@ -353,3 +353,8 @@ tr.late { background: #f7cfcb; } tr.late td:first-child { box-shadow: inset 5px 
 /* Jamf list: what a change to the checked rows does, before it is done. */
 .jamf-act { border: 1px solid #b9c3cc; border-left: 4px solid #2b6cb0; padding: 8px 12px; margin: 8px 0; background: #f6f9fc; }
 .jamf-act p { margin: 4px 0; }
+
+/* Connections: a sign-in typed once. */
+form.connect { display: grid; gap: 6px; max-width: 520px; margin: 8px 0; padding: 10px 12px; border: 1px solid #b9c3cc; border-left: 4px solid #2b6cb0; background: #f6f9fc; }
+form.connect label { display: grid; gap: 2px; } form.connect small { color: var(--slate); }
+ul.linked li .pick { display: inline-flex; gap: 6px; }

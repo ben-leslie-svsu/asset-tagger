@@ -230,6 +230,13 @@ public sealed partial class Station
         if (NeedsSignIn) throw new RefusedException(SignInFirst);
     }
 
+    /// <summary>Whether a tech may sign ATS-Next in to Google, Jamf or SolarWinds here (Connections): a tech desk, signed in.</summary>
+    public void MayConnect()
+    {
+        if (Office) throw new RefusedException("A front office has no sign-ins to Google, Jamf or SolarWinds.");
+        if (NeedsSignIn) throw new RefusedException(SignInFirst);
+    }
+
     /// <summary>A change made in Jamf by hand (a group), or what it would have been while locked: kept in the Jamf list.</summary>
     public void JamfDone(Device d, string kind, string state, string plan, string note)
     {

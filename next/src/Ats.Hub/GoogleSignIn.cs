@@ -16,12 +16,14 @@ namespace Ats.Hub;
 sealed class GoogleSignIn(string folder)
 {
     internal sealed record Client(string Id, string Secret, string AuthUri, string TokenUri);
-    sealed record Waiting(string State, string Verifier, string Redirect, Client Client, bool Sheets, DateTimeOffset At);
-    /// <summary>Who it is, and with Google Sheets, the permission to keep.</summary>
-    public sealed record Answer(string Email, bool Sheets, string Permission);
+    sealed record Waiting(string State, string Verifier, string Redirect, Client Client, bool Sheets, DateTimeOffset At, bool Admin = false);
+    /// <summary>Who it is, and with Google Sheets (or Connections' admin sign-in), the permission to keep.</summary>
+    public sealed record Answer(string Email, bool Sheets, string Permission, bool Admin = false, bool Drive = false);
 
     public const string Path = "/signed-in";
     const string SheetsScope = "https://www.googleapis.com/auth/spreadsheets";
+    /// <summary>Connections: Chrome devices (read; changed only once sending is unlocked), and Drive for Add a school's folder and Sheet.</summary>
+    internal const string DevicesScope = "https://www.googleapis.com/auth/admin.directory.device.chromeos", DriveScope = "https://www.googleapis.com/auth/drive";
     static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(20) };
     Waiting? _waiting;
 
@@ -65,14 +67,15 @@ sealed class GoogleSignIn(string folder)
     static string Base64Url(byte[] b) => Convert.ToBase64String(b).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
     /// <summary>Where to send the browser. The answer comes back to this program's own address.</summary>
-    public string Start(int port, bool sheets = false)
+    public string Start(int port, bool sheets = false, bool admin = false)
     {
         var c = Read();
-        var w = _waiting = new(Random(24), Random(48), $"http://127.0.0.1:{port}{Path}", c, sheets, DateTimeOffset.UtcNow);
+        var w = _waiting = new(Random(24), Random(48), $"http://127.0.0.1:{port}{Path}", c, sheets, DateTimeOffset.UtcNow, admin);
+        var keep = sheets || admin;
         var ask = new (string, string)[]
         {
-            ("client_id", c.Id), ("redirect_uri", w.Redirect), ("response_type", "code"), ("scope", sheets ? $"openid email {SheetsScope}" : "openid email"), ("code_challenge", Base64Url(SHA256.HashData(Encoding.ASCII.GetBytes(w.Verifier)))),
-            ("code_challenge_method", "S256"), ("state", w.State), ("prompt", sheets ? "consent select_account" : "select_account"), ("access_type", sheets ? "offline" : "online"),
+            ("client_id", c.Id), ("redirect_uri", w.Redirect), ("response_type", "code"), ("scope", admin ? $"openid email {DevicesScope} {DriveScope}" : sheets ? $"openid email {SheetsScope}" : "openid email"), ("code_challenge", Base64Url(SHA256.HashData(Encoding.ASCII.GetBytes(w.Verifier)))),
+            ("code_challenge_method", "S256"), ("state", w.State), ("prompt", keep ? "consent select_account" : "select_account"), ("access_type", keep ? "offline" : "online"),
         };
         return $"{c.AuthUri}?{string.Join('&', ask.Select(a => $"{a.Item1}={Uri.EscapeDataString(a.Item2)}"))}";
     }
@@ -98,6 +101,13 @@ sealed class GoogleSignIn(string folder)
             using var doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync());
             if (r.StatusCode != HttpStatusCode.OK) throw new RefusedException($"Google didn't sign you in: {(doc.RootElement.TryGetProperty("error_description", out var d) ? d.GetString() : $"error {(int)r.StatusCode}")}.");
             var email = Email(doc.RootElement.GetProperty("id_token").GetString()!, w.Client.Id);
+            var granted = doc.RootElement.TryGetProperty("scope", out var sc) ? sc.GetString()!.Split(' ') : [];
+            string Kept() => doc.RootElement.TryGetProperty("refresh_token", out var keep) && keep.GetString() is { Length: > 0 } p ? p : throw new RefusedException("Google didn't give a permission to keep. Try again.");
+            if (w.Admin)
+            {
+                if (!granted.Contains(DevicesScope)) throw new RefusedException("Chrome devices was not allowed. Sign in again as the Workspace admin account, and tick the boxes on Google's page.");
+                return new(email, false, Kept(), true, granted.Contains(DriveScope));
+            }
             if (!w.Sheets) return new(email, false, "");
             // Google's page has a box for each thing that is asked, and it can be left empty.
             if (!doc.RootElement.TryGetProperty("scope", out var scope) || !scope.GetString()!.Split(' ').Contains(SheetsScope)) throw new RefusedException("Google Sheets was not allowed. Try again, and tick the box for Google Sheets on Google's page.");

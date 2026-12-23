@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { labelPrinters, outsideStatus, schools, settings, type Everything, type LabelPrinters, type Setting, type State } from './api';
+import { bringOver, outsideStatus, connectGoogle, connectJamf, connectSolarWinds, connectionDo, connections, labelPrinters, localTime, schools, type Link, settings, type Everything, type LabelPrinters, type Setting, type State } from './api';
 import { WorkOptions } from './ScanBar';
 import type { Send } from './App';
 import { useLatest } from './Lists';
@@ -170,21 +170,60 @@ function PartWindow({ part, settings: list, find, close, stamp, state, all: ever
 
 const cleanLines = (text: string) => { const seen = new Set<string>(); return text.split('\n').map((l) => l.trim()).filter((l) => l && !seen.has(l.toLowerCase()) && seen.add(l.toLowerCase())).join('\n'); };
 
-/** Google, Jamf and SolarWinds: linked through the station's sign-ins for now. */
+/** Connections: ATS-Next's own sign-ins to Google, Jamf and SolarWinds. A secret is typed once and never shown again. */
 function Linked() {
-  const [o, setO] = useState<{ google?: boolean; jamf?: boolean; solarWinds?: boolean; folder?: string; found?: boolean } | null>(null);
-  useEffect(() => { outsideStatus().then(setO).catch(() => setO({})); }, []);
-  if (!o) return null;
-  const row = (name: string, on?: boolean, what?: string) => <li key={name}><b>{name}</b> <span className={on ? 'pill' : 'pill off'}>{on ? 'linked' : 'not linked'}</span><small>{what}</small></li>;
+  const [round, setRound] = useState(0);
+  const o = useLatest(connections, [round]);
+  const [said, setSaid] = useState<{ text: string; bad: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState<'' | 'jamf' | 'solarwinds'>('');
+  const [jamf, setJamf] = useState({ url: '', clientId: '', secret: '', writeClientId: '', writeSecret: '' });
+  const [sw, setSw] = useState({ api: 'https://api.samanage.com', token: '' });
+  if (!o || o.office) return null;
+  const run = (p: Promise<{ text?: string; error?: string; url?: string }>, after?: () => void) => {
+    setBusy(true); setSaid(null);
+    p.then((r) => { if (r.url) { window.location.assign(r.url); return; } setSaid({ text: r.error ?? r.text ?? '', bad: !!r.error }); if (!r.error) after?.(); setRound((n) => n + 1); })
+      .catch((e: unknown) => setSaid({ text: String(e), bad: true })).finally(() => setBusy(false));
+  };
+  const box = (name: string, system: 'google' | 'jamf' | 'solarwinds', l: Link | undefined, what: string, signIn: () => void) => (
+    <li key={name}>
+      <b>{name}</b> <span className={l?.linked ? 'pill' : 'pill off'}>{l?.linked ? 'linked' : 'not linked'}</span>
+      <small>{l?.linked ? `${l.who}${l.at ? `, since ${localTime(l.at)}` : ''}. ` : ''}{what} {l?.locked ? 'Sending is locked in this version: ATS only reads.' : 'Sending is on.'}</small>
+      {!o.practice && <span className="pick">
+        <button disabled={busy} onClick={signIn}>{l?.linked ? 'Sign in again...' : 'Sign in...'}</button>
+        {l?.linked && <button disabled={busy} onClick={() => run(connectionDo(system, 'test'))}>Test</button>}
+        {l?.linked && <button disabled={busy} onClick={() => run(connectionDo(system, 'out'))}>Sign out</button>}
+      </span>}
+    </li>
+  );
+  const none = !o.google?.linked && !o.jamf?.linked && !o.solarWinds?.linked;
   return (
     <section aria-label="Google, Jamf and SolarWinds">
       <h3>Google, Jamf and SolarWinds</h3>
+      {o.practice && <p><small>This copy has made-up records or was started without links, so it keeps no sign-ins.</small></p>}
       <ul className="linked">
-        {row('Google', o.google, "Chromebooks' asset ID and user. Sending is locked in this version.")}
-        {row('Jamf', o.jamf, "iPads' and Macs' username, building, room, groups. Sending is locked in this version.")}
-        {row('SolarWinds', o.solarWinds, "Assets' status, site and Service Date. Sending is locked in this version.")}
+        {box('Google', 'google', o.google, "Chromebooks' asset ID and user, and Drive for Add a school. Sign in as the Workspace admin account.", () => run(connectGoogle()))}
+        {box('Jamf', 'jamf', o.jamf, `iPads' and Macs' username, building, room, groups.${o.jamf?.linked ? (o.jamfUpdate ? ' Update client kept.' : ' No update client.') : ''}`, () => setOpen(open === 'jamf' ? '' : 'jamf'))}
+        {box('SolarWinds', 'solarwinds', o.solarWinds, "Assets' status, site and Service Date.", () => setOpen(open === 'solarwinds' ? '' : 'solarwinds'))}
       </ul>
-      <p><small>For now ATS uses the station's own sign-ins{o.folder ? ` (in ${o.folder})` : ''}; signing in here comes later.</small></p>
+      {open === 'jamf' && <form className="connect" aria-label="Jamf sign-in" onSubmit={(e) => { e.preventDefault(); run(connectJamf(jamf), () => { setOpen(''); setJamf({ ...jamf, secret: '', writeSecret: '' }); }); }}>
+        <label>Jamf address <input value={jamf.url} placeholder="https://yourschool.jamfcloud.com" onChange={(e) => setJamf({ ...jamf, url: e.target.value })} /></label>
+        <label>Read-only client ID <input value={jamf.clientId} onChange={(e) => setJamf({ ...jamf, clientId: e.target.value })} /></label>
+        <label>Its secret <input type="password" autoComplete="off" value={jamf.secret} onChange={(e) => setJamf({ ...jamf, secret: e.target.value })} /></label>
+        <label>Update client ID (optional) <input value={jamf.writeClientId} onChange={(e) => setJamf({ ...jamf, writeClientId: e.target.value })} /></label>
+        <label>Its secret <input type="password" autoComplete="off" value={jamf.writeSecret} onChange={(e) => setJamf({ ...jamf, writeSecret: e.target.value })} /></label>
+        <small>Jamf Pro, API roles and clients. The read-only client needs Read on mobile devices, computers, buildings and groups; the update client, Update on them. The secrets are kept encrypted for this Windows user on this PC and never shown again.</small>
+        <span className="pick"><button className="primary" disabled={busy}>Save and test</button><button type="button" onClick={() => setOpen('')}>Cancel</button></span>
+      </form>}
+      {open === 'solarwinds' && <form className="connect" aria-label="SolarWinds sign-in" onSubmit={(e) => { e.preventDefault(); run(connectSolarWinds(sw), () => { setOpen(''); setSw({ ...sw, token: '' }); }); }}>
+        <label>API address <input value={sw.api} onChange={(e) => setSw({ ...sw, api: e.target.value })} /></label>
+        <label>API token <input type="password" autoComplete="off" value={sw.token} onChange={(e) => setSw({ ...sw, token: e.target.value })} /></label>
+        <small>SolarWinds Service Desk, Setup, Users, your user, Generate JSON Web Token. Kept encrypted for this Windows user on this PC and never shown again.</small>
+        <span className="pick"><button className="primary" disabled={busy}>Save and test</button><button type="button" onClick={() => setOpen('')}>Cancel</button></span>
+      </form>}
+      {!o.practice && none && o.old && <p><button disabled={busy} onClick={() => run(bringOver())}>Bring over the old station's sign-ins</button> <small>Copies them once, so nothing is typed again.</small></p>}
+      {said && <p role="status" className={said.bad ? 'refused' : ''}>{said.text}</p>}
+      {o.google && !o.googleClient && !o.practice && <p><small>Google sign-in needs the Google client file (client_secret...json) beside the database.</small></p>}
     </section>
   );
 }

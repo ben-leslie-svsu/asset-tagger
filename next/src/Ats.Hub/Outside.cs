@@ -58,13 +58,18 @@ public sealed class ReadOnlyGate : DelegatingHandler
 /// the station keeps working with them as before. Of Jamf's, the update client's secret is opened only when sending to
 /// Jamf is unlocked (Program.cs), which this build never is.
 /// </summary>
-public sealed class StationSignIns(string folder)
+public sealed class StationSignIns(string folder, string? clientFolder = null)
 {
+    public const string GoogleFile = "google-signin.dat", JamfFile = "jamf-signin.dat", SolarWindsFile = "solarwinds-signin.dat";
+    static readonly string[] Files = [GoogleFile, JamfFile, SolarWindsFile];
+
     public sealed record GoogleKey(string ClientId, string ClientSecret, Uri TokenUri, string RefreshToken, string Account);
     public sealed record JamfKey(Uri Url, string ClientId, string Secret);
     public sealed record SolarWindsKey(Uri Api, string Token);
 
     public string Folder => folder;
+    /// <summary>The old station's data folder, to bring its sign-ins over from ("" none).</summary>
+    public string OldFolder { get; set; } = "";
     public bool Found => Directory.Exists(folder);
 
     static readonly Uri GoogleToken = new("https://oauth2.googleapis.com/token");
@@ -72,7 +77,7 @@ public sealed class StationSignIns(string folder)
     public GoogleKey? Google()
     {
         var file = Read("google-signin.dat"); if (file == null) return null;
-        var client = Directory.GetFiles(folder, "client_secret*.json").Order(StringComparer.Ordinal).FirstOrDefault();
+        var client = Directory.Exists(clientFolder ?? folder) ? Directory.GetFiles(clientFolder ?? folder, "client_secret*.json").Order(StringComparer.Ordinal).FirstOrDefault() : null;
         if (client == null) return null;
         using var c = JsonDocument.Parse(ReadText(client));
         if (!c.RootElement.TryGetProperty("installed", out var i)) return null;
@@ -108,6 +113,77 @@ public sealed class StationSignIns(string folder)
         if (!api.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || !Uri.TryCreate(api, UriKind.Absolute, out var u)) return null;
         var token = Open(Get(file, "Token"));
         return token == "" ? null : new(u, token);
+    }
+
+    // ------------------------------------------------------------ ATS-Next's own (Connections)
+
+    /// <summary>Who or what each is signed in as, and when: never a secret.</summary>
+    public (string Who, string At) About(string file) { var f = Read(file); return (Get(f, file == GoogleFile ? "Email" : file == JamfFile ? "Url" : "Api"), Get(f, "At")); }
+    public bool HasWriteClient => Get(Read(JamfFile), "WriteClientId") != "";
+
+    /// <summary>Google: the account and the permission it gave (kept encrypted for this Windows user on this PC).</summary>
+    [SupportedOSPlatform("windows")]
+    public void SaveGoogle(string email, string refresh, DateTimeOffset at, bool drive = false) => Write(GoogleFile, new() { ["Email"] = email, ["Token"] = Close(refresh), ["At"] = Stamp(at), ["Drive"] = drive ? "yes" : "" });
+    /// <summary>Whether the Google sign-in allowed Drive (Add a school's folder and Sheet).</summary>
+    public bool GoogleDrive => Get(Read(GoogleFile), "Drive") == "yes";
+
+    /// <summary>Jamf: the address, the read-only client and, if given, the update client. Secrets left empty keep the ones there for the same client.</summary>
+    [SupportedOSPlatform("windows")]
+    public void SaveJamf(string url, string clientId, string secret, string writeClientId, string writeSecret, DateTimeOffset at)
+    {
+        url = url.Trim().TrimEnd('/');
+        if (!url.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || !Uri.TryCreate(url, UriKind.Absolute, out var u) || u.Host == "") throw new RefusedException("Give Jamf's address, starting with https://");
+        var old = Read(JamfFile); var same = Get(old, "Url").Trim().TrimEnd('/').Equals(url, StringComparison.OrdinalIgnoreCase);
+        string Keep(string given, string idNow, string idField, string secretField) => given != "" ? Close(given) : same && Get(old, idField) == idNow && idNow != "" ? Get(old, secretField) : "";
+        clientId = clientId.Trim(); writeClientId = writeClientId.Trim();
+        var read = Keep(secret.Trim(), clientId, "ClientId", "Secret");
+        if (clientId == "" || read == "") throw new RefusedException("Give the read-only client's ID and secret.");
+        var write = writeClientId == "" ? "" : Keep(writeSecret.Trim(), writeClientId, "WriteClientId", "WriteSecret");
+        if (writeClientId != "" && write == "") throw new RefusedException("Give the update client's secret too, or leave its ID empty.");
+        Write(JamfFile, new() { ["Url"] = url, ["ClientId"] = clientId, ["Secret"] = read, ["WriteClientId"] = writeClientId, ["WriteSecret"] = write, ["At"] = Stamp(at) });
+    }
+
+    [SupportedOSPlatform("windows")]
+    public void SaveSolarWinds(string api, string token, DateTimeOffset at)
+    {
+        api = api.Trim().TrimEnd('/');
+        if (!api.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || !Uri.TryCreate(api, UriKind.Absolute, out var u) || u.Host == "") throw new RefusedException("Give SolarWinds' API address, starting with https://");
+        if (token.Trim() == "") throw new RefusedException("Give the API token.");
+        Write(SolarWindsFile, new() { ["Api"] = api, ["Token"] = Close(token.Trim()), ["At"] = Stamp(at) });
+    }
+
+    /// <summary>Signs out: the file goes, and with it the secret.</summary>
+    public void Remove(string file) { if (Files.Contains(file) && File.Exists(Path.Combine(folder, file))) File.Delete(Path.Combine(folder, file)); }
+
+    /// <summary>
+    /// When a tech asks (Connections), while ATS-Next has none of its own: the old station's sign-ins are copied as they are (they open only for this
+    /// Windows user on this PC, here as there). The Google client file comes too when there isn't one beside the database.
+    /// Returns what was brought.
+    /// </summary>
+    public List<string> BringOver(string from)
+    {
+        if (!Directory.Exists(from) || Files.Any(f => File.Exists(Path.Combine(folder, f)))) return [];
+        var got = new List<string>();
+        foreach (var f in Files.Where(f => File.Exists(Path.Combine(from, f))))
+        {
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, f), ReadText(Path.Combine(from, f)));
+            got.Add(f == GoogleFile ? "Google" : f == JamfFile ? "Jamf" : "SolarWinds");
+        }
+        var here = clientFolder ?? folder;
+        if (got.Contains("Google") && Directory.Exists(here) && Directory.GetFiles(here, "client_secret*.json").Length == 0 && Directory.GetFiles(from, "client_secret*.json").Order(StringComparer.Ordinal).FirstOrDefault() is { } c)
+            File.Copy(c, Path.Combine(here, Path.GetFileName(c)));
+        return got;
+    }
+
+    static string Stamp(DateTimeOffset at) => at.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture);
+
+    void Write(string name, Dictionary<string, string> values)
+    {
+        Directory.CreateDirectory(folder);
+        var path = Path.Combine(folder, name); var temp = path + ".new";
+        File.WriteAllText(temp, JsonSerializer.Serialize(values));
+        File.Move(temp, path, true);
     }
 
     JsonElement? Read(string name)
@@ -158,20 +234,24 @@ public sealed class Outside
     public sealed record Ours(string Serial, string Asset, string Type, string Holder, string School, string Condition = "");
 
     readonly StationSignIns _keys;
-    readonly StationSignIns.GoogleKey? _google;
-    readonly StationSignIns.JamfKey? _jamf;
-    readonly StationSignIns.SolarWindsKey? _sw;
-    readonly StationSignIns.JamfKey? _jamfWriteKey;
-    readonly HttpClient _http, _write, _swWrite, _jamfWrite;
-    public ReadOnlyGate Gate { get; }
+    // Read again after a sign-in or sign-out on Connections (Reload).
+    StationSignIns.GoogleKey? _google;
+    StationSignIns.JamfKey? _jamf;
+    StationSignIns.SolarWindsKey? _sw;
+    StationSignIns.JamfKey? _jamfWriteKey;
+    HttpClient _http = null!, _write = null!, _swWrite = null!, _jamfWrite = null!, _drive = null!;
+    readonly HttpMessageHandler? _inner;
+    readonly bool _sendToGoogle, _sendToSolarWinds, _sendToJamf;
+    public StationSignIns Keys => _keys;
+    public ReadOnlyGate Gate { get; private set; } = null!;
     /// <summary>The separate lock for the one change to Google there is (GoogleSend.cs).</summary>
-    public GoogleWriteGate Writes { get; }
+    public GoogleWriteGate Writes { get; private set; } = null!;
     public bool GoogleLinked => _google != null;
     /// <summary>The same for SolarWinds: status, site and Service Date only.</summary>
-    public SolarWindsWriteGate SolarWindsWrites { get; }
+    public SolarWindsWriteGate SolarWindsWrites { get; private set; } = null!;
     public bool SolarWindsLinked => _sw != null;
     /// <summary>The same for Jamf: an iPad's or Mac's asset tag, username, building, room and PO number only.</summary>
-    public JamfWriteGate JamfWrites { get; }
+    public JamfWriteGate JamfWrites { get; private set; } = null!;
     public bool JamfLinked => _jamf != null;
     (string Token, DateTimeOffset Until)? _googleAccess, _jamfAccess, _jamfWriteAccess;
     (List<string> Names, DateTimeOffset At)? _jamfBuildings;
@@ -179,7 +259,22 @@ public sealed class Outside
 
     internal Outside(StationSignIns keys, HttpMessageHandler? inner = null, bool sendToGoogle = false, bool sendToSolarWinds = false, bool sendToJamf = false)
     {
-        _keys = keys;
+        (_keys, _inner, _sendToGoogle, _sendToSolarWinds, _sendToJamf) = (keys, inner, sendToGoogle, sendToSolarWinds, sendToJamf);
+        Load();
+    }
+
+    /// <summary>After a sign-in or sign-out: the sign-ins are read again, and nothing in flight is cut off.</summary>
+    public async Task Reload()
+    {
+        await _one.WaitAsync();
+        try { (_googleAccess, _jamfAccess, _jamfWriteAccess, _jamfBuildings) = (null, null, null, null); Load(); }
+        finally { _one.Release(); }
+    }
+
+    void Load()
+    {
+        var (keys, inner, sendToGoogle, sendToSolarWinds, sendToJamf) = (_keys, _inner, _sendToGoogle, _sendToSolarWinds, _sendToJamf);
+        (_google, _jamf, _sw, _jamfWriteKey) = (null, null, null, null);
         if (keys.Found) (_google, _jamf, _sw) = (keys.Google(), keys.Jamf(), keys.SolarWinds());
         var hosts = new List<string>(); var signIns = new List<Uri>();
         if (_google != null) { hosts.Add("admin.googleapis.com"); signIns.Add(_google.TokenUri); }
@@ -194,6 +289,7 @@ public sealed class Outside
         if (sendToJamf && _jamf != null) _jamfWriteKey = keys.JamfWrite();
         JamfWrites = new JamfWriteGate(_jamfWriteKey != null, _jamf?.Url.Host ?? "", inner);
         _jamfWrite = new HttpClient(JamfWrites) { Timeout = TimeSpan.FromSeconds(20) };
+        _drive = new HttpClient(new DriveGate(inner)) { Timeout = TimeSpan.FromSeconds(30) };
     }
 
     /// <summary>Which are linked, for the screen.</summary>
@@ -221,7 +317,7 @@ public sealed class Outside
 
     async Task<Answer> Safely(string system, bool linked, Func<Task<Answer>> look)
     {
-        if (!linked) return new(system, "not linked", _keys.Found ? $"The station isn't signed in to {system} on this PC, or its sign-in can't be opened by this Windows user." : $"The station's data folder wasn't found ({_keys.Folder}).", []);
+        if (!linked) return new(system, "not linked", _keys.Found ? $"ATS-Next isn't signed in to {system} on this PC (Settings, Connections), or its sign-in can't be opened by this Windows user." : $"The station's data folder wasn't found ({_keys.Folder}).", []);
         try { return await look(); }
         catch (ReadOnlyException e) { return new(system, "stopped", e.Message, []); }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { return new(system, "error", $"{system} can't be reached: {e.Message}", []); }
@@ -238,6 +334,101 @@ public sealed class Outside
         return e.ValueKind switch { JsonValueKind.String => e.GetString()!, JsonValueKind.Number => e.ToString(), JsonValueKind.True => "true", JsonValueKind.False => "false", _ => "" };
     }
 
+    public bool GoogleDrive => _google != null && _keys.GoogleDrive;
+
+    /// <summary>
+    /// Add a school: its folder (limited access) in the ATS-Next shared drive, and an empty Sheet "ATS-Next {name}" in it,
+    /// as IT made them by hand. Ones already there are used, not made twice. Shared with the office's account when one is
+    /// given (it must be a member of the drive too). Nothing is deleted or moved. Returns the Sheet's link.
+    /// </summary>
+    public async Task<(string Link, string Text)> MakeSchoolSheet(string folder, string shareWith)
+    {
+        if (_google == null) throw new OutsideException("ATS-Next isn't signed in to Google (Settings, Connections).");
+        if (!_keys.GoogleDrive) throw new OutsideException("ATS-Next's Google sign-in didn't allow Drive. Sign in to Google again in Connections, and tick Drive on Google's page.");
+        folder = folder.Trim(); shareWith = shareWith.Trim();
+        if (folder == "" || folder.Contains('\'') || folder.Contains('\\')) throw new OutsideException("Give the folder a name without quotes or backslashes.");
+        await _one.WaitAsync();
+        try
+        {
+            var token = await GoogleToken();
+            const string root = "https://www.googleapis.com/drive/v3";
+            async Task<JsonElement> Call(HttpMethod m, string url, object? body = null)
+            {
+                using var q = new HttpRequestMessage(m, url);
+                q.Headers.Authorization = new("Bearer", token);
+                if (body != null) q.Content = System.Net.Http.Json.JsonContent.Create(body);
+                using var r = await _drive.SendAsync(q);
+                var text = await r.Content.ReadAsStringAsync();
+                if (r.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) throw new OutsideException($"Google Drive refused ({(int)r.StatusCode}): the account needs to be a Manager of the ATS-Next drive, and Drive allowed at sign-in.");
+                if (!r.IsSuccessStatusCode) throw new OutsideException($"Google Drive answered {(int)r.StatusCode} {r.ReasonPhrase}.");
+                using var doc = JsonDocument.Parse(text == "" ? "{}" : text);
+                return doc.RootElement.Clone();
+            }
+            string Q(string v) => Uri.EscapeDataString(v);
+            var drives = Items(await Call(HttpMethod.Get, $"{root}/drives?pageSize=10&q={Q("name = 'ATS-Next'")}"), "drives").ToList();
+            if (drives.Count != 1) throw new OutsideException(drives.Count == 0 ? "There is no shared drive called ATS-Next that this account can see." : "There is more than one shared drive called ATS-Next.");
+            var drive = S(drives[0], "id");
+            string Find(JsonElement list) => Items(list, "files").Select(f => S(f, "id")).FirstOrDefault() ?? "";
+            const string all = "corpora=drive&includeItemsFromAllDrives=true&supportsAllDrives=true";
+            var made = new List<string>();
+            var folderId = Find(await Call(HttpMethod.Get, $"{root}/files?{all}&driveId={drive}&fields=files(id)&q={Q($"name = '{folder}' and mimeType = 'application/vnd.google-apps.folder' and '{drive}' in parents and trashed = false")}"));
+            if (folderId == "")
+            {
+                folderId = S(await Call(HttpMethod.Post, $"{root}/files?supportsAllDrives=true&fields=id", new { name = folder, mimeType = "application/vnd.google-apps.folder", parents = new[] { drive } }), "id");
+                made.Add($"the folder {folder}");
+            }
+            // Limited access: only people added to this folder open it, not every member of the drive.
+            await Call(HttpMethod.Patch, $"{root}/files/{folderId}?supportsAllDrives=true&fields=id", new { inheritedPermissionsDisabled = true });
+            var name = $"ATS-Next {folder}";
+            var sheet = Find(await Call(HttpMethod.Get, $"{root}/files?{all}&driveId={drive}&fields=files(id)&q={Q($"name = '{name}' and mimeType = 'application/vnd.google-apps.spreadsheet' and '{folderId}' in parents and trashed = false")}"));
+            if (sheet == "")
+            {
+                sheet = S(await Call(HttpMethod.Post, $"{root}/files?supportsAllDrives=true&fields=id", new { name, mimeType = "application/vnd.google-apps.spreadsheet", parents = new[] { folderId } }), "id");
+                made.Add($"the Sheet {name}");
+            }
+            if (shareWith != "")
+            {
+                if (!shareWith.Contains('@')) throw new OutsideException("The front office's account is an email address.");
+                await Call(HttpMethod.Post, $"{root}/files/{folderId}/permissions?supportsAllDrives=true&sendNotificationEmail=false", new { type = "user", role = "writer", emailAddress = shareWith });
+            }
+            var text = $"{(made.Count == 0 ? $"The folder {folder} and its Sheet were there already." : $"Made {string.Join(" and ", made)} in the ATS-Next drive.")} The folder has limited access{(shareWith == "" ? "" : $", and {shareWith} can edit it (it must be a member of the ATS-Next drive too)")}.";
+            return ($"https://docs.google.com/spreadsheets/d/{sheet}/edit", text);
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { throw new OutsideException("Google Drive can't be reached. Check the internet connection."); }
+        finally { _one.Release(); }
+    }
+
+    /// <summary>Connections' Test: one read, nothing changed. Says what came back, or throws OutsideException.</summary>
+    public async Task<string> Test(string system)
+    {
+        await _one.WaitAsync();
+        try
+        {
+            switch (system)
+            {
+                case "google":
+                    if (_google == null) throw new OutsideException("ATS-Next isn't signed in to Google.");
+                    { var token = await GoogleToken(); using var doc = await Get($"{ChromeOs}?projection=BASIC&maxResults=1", q => q.Headers.Authorization = new("Bearer", token)); }
+                    return $"Google answered: {_google.Account} can read Chrome devices.";
+                case "jamf":
+                    if (_jamf == null) throw new OutsideException("ATS-Next isn't signed in to Jamf.");
+                    {
+                        var token = await JamfToken();
+                        using var doc = await Get($"{JamfRoot}/JSSResource/buildings", q => q.Headers.Authorization = new("Bearer", token));
+                        var n = doc != null && doc.RootElement.TryGetProperty("buildings", out var l) && l.ValueKind == JsonValueKind.Array ? l.GetArrayLength() : 0;
+                        return $"Jamf answered: the read-only client works ({n} building{(n == 1 ? "" : "s")}).{(_keys.HasWriteClient ? " The update client is kept for when sending is unlocked." : "")}";
+                    }
+                case "solarwinds":
+                    if (_sw == null) throw new OutsideException("ATS-Next isn't signed in to SolarWinds.");
+                    { using var doc = await Get($"{_sw.Api.GetLeftPart(UriPartial.Authority)}/other_assets.json?per_page=1", SignSolarWinds); }
+                    return "SolarWinds answered: the token can read assets.";
+                default: throw new OutsideException("There is no such connection.");
+            }
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { throw new OutsideException("It can't be reached. Check the address and the internet connection."); }
+        finally { _one.Release(); }
+    }
+
     async Task<JsonDocument?> Get(string url, Action<HttpRequestMessage> sign)
     {
         using var q = new HttpRequestMessage(HttpMethod.Get, url);
@@ -245,7 +436,7 @@ public sealed class Outside
         sign(q);
         using var r = await _http.SendAsync(q);
         if (r.StatusCode == HttpStatusCode.NotFound) return null;
-        if (r.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) throw new OutsideException($"It refused the station's sign-in ({(int)r.StatusCode}). Sign in again at the station.");
+        if (r.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) throw new OutsideException($"It refused the station's sign-in ({(int)r.StatusCode}). Sign in again in Settings, Connections.");
         if (!r.IsSuccessStatusCode) throw new OutsideException($"It answered {(int)r.StatusCode} {r.ReasonPhrase}.");
         return JsonDocument.Parse(await r.Content.ReadAsStringAsync());
     }
@@ -258,7 +449,7 @@ public sealed class Outside
         using var r = await _http.SendAsync(q);
         using var doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync());
         if (!r.IsSuccessStatusCode || S(doc.RootElement, "access_token") is not { Length: > 0 } token)
-            throw new OutsideException($"The station's sign-in didn't work ({S(doc.RootElement, "error")}{(int)r.StatusCode}). Sign in again at the station.");
+            throw new OutsideException($"The station's sign-in didn't work ({S(doc.RootElement, "error")}{(int)r.StatusCode}). Sign in again in Settings, Connections.");
         var life = doc.RootElement.TryGetProperty("expires_in", out var e) && e.TryGetInt32(out var n) && n > 0 ? n : 300;
         keep((token, DateTimeOffset.UtcNow.AddSeconds(life - 60)));
         return token;
@@ -436,7 +627,7 @@ public sealed class Outside
     /// </summary>
     public async Task<JamfSetupResult?> JamfSetup(Ours d)
     {
-        if (_jamf == null) throw new OutsideException("The station isn't signed in to Jamf on this PC.");
+        if (_jamf == null) throw new OutsideException("ATS-Next isn't signed in to Jamf on this PC (Settings, Connections).");
         var kind = JamfPlan.Kind(d.Type);
         var j = kind != "" ? await FindJamf(d.Serial, kind) : await FindJamf(d.Serial, "mobiledevices") ?? await FindJamf(d.Serial, "computers");
         if (j == null) return null;
@@ -511,7 +702,7 @@ public sealed class Outside
     /// </summary>
     public async Task<(string State, string Plan, string Note)> JamfGroupChange(Ours d, string groupId, bool add)
     {
-        if (_jamf == null) throw new OutsideException("The station isn't signed in to Jamf on this PC.");
+        if (_jamf == null) throw new OutsideException("ATS-Next isn't signed in to Jamf on this PC (Settings, Connections).");
         var kind = JamfPlan.Kind(d.Type);
         var j = (kind != "" ? await FindJamf(d.Serial, kind) : await FindJamf(d.Serial, "mobiledevices") ?? await FindJamf(d.Serial, "computers"))
             ?? throw new OutsideException($"Jamf has no iPad or Mac with serial {d.Serial}.");
@@ -573,7 +764,7 @@ public sealed class Outside
     /// </summary>
     public async Task<List<JamfRow>> ReadAllJamf()
     {
-        if (_jamf == null) throw new OutsideException("The station isn't signed in to Jamf on this PC.");
+        if (_jamf == null) throw new OutsideException("ATS-Next isn't signed in to Jamf on this PC (Settings, Connections).");
         await _one.WaitAsync();
         try
         {
@@ -717,4 +908,21 @@ public sealed class Outside
             F("Asset ID", S(a, "asset_id"), d.Asset), F("Status", S(a, "status", "name")), F("Site", S(a, "site", "name"), d.School), F("Name", S(a, "name")),
         ]);
     }
+}
+
+/// <summary>
+/// The one way to Google Drive, for Add a school: reading, making a folder or Sheet, turning on limited access, sharing a
+/// folder. Never a delete, a move or a copy: DELETE is stopped, and so is anything that isn't Drive's own address.
+/// </summary>
+public sealed class DriveGate(HttpMessageHandler? inner = null)
+    : DelegatingHandler(inner ?? new SocketsHttpHandler { AllowAutoRedirect = false, PooledConnectionLifetime = TimeSpan.FromMinutes(10) })
+{
+    public static bool Allows(HttpMethod m, Uri u) => u.Scheme == Uri.UriSchemeHttps && u.UserInfo == "" && u.Host.Equals("www.googleapis.com", StringComparison.OrdinalIgnoreCase)
+        && u.AbsolutePath.StartsWith("/drive/v3/", StringComparison.Ordinal) && !u.AbsolutePath.Contains("/copy", StringComparison.Ordinal)
+        && (m == HttpMethod.Get || m == HttpMethod.Post || (m == HttpMethod.Patch && u.Query.Contains("fields=id", StringComparison.Ordinal) && !u.Query.Contains("Parents", StringComparison.OrdinalIgnoreCase)));
+
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage q, CancellationToken ct) =>
+        Allows(q.Method, q.RequestUri!) ? base.SendAsync(q, ct) : throw new ReadOnlyException($"ATS didn't send {q.Method} {q.RequestUri!.Host}{q.RequestUri.AbsolutePath}: not something Add a school does.");
+
+    protected override HttpResponseMessage Send(HttpRequestMessage q, CancellationToken ct) => throw new NotSupportedException();
 }

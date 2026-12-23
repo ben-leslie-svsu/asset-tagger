@@ -1,4 +1,5 @@
-import { clashes, localTime, schools, type Share, type State } from './api';
+import { useState } from 'react';
+import { clashes, connections, localTime, makeSchoolSheet, schools, type Share, type State } from './api';
 import type { Send } from './App';
 import { useLatest } from './Lists';
 
@@ -16,6 +17,17 @@ export function howItGoes(s: Share): { kind: 'ok' | 'wait' | 'bad'; text: string
 export function SharingSettings({ stamp, state, send, allow }: { stamp: number; state: State; send: Send; allow: () => void }) {
   const act = (id: number, action: string) => void send('do', { key: `g${id}`, action });
   const all = useLatest(schools, [stamp]) ?? [];
+  const links = useLatest(connections, [stamp]);
+  const canMake = !state.office && !!links?.google?.linked && !!links.googleDrive;
+  const [making, setMaking] = useState<{ id: number; folder: string; share: string } | null>(null);
+  const [made, setMade] = useState<{ text: string; bad: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const make = () => {
+    if (!making) return;
+    setBusy(true); setMade(null);
+    makeSchoolSheet(making.id, making.folder, making.share).then((r) => { setMade({ text: r.error ?? r.text ?? '', bad: !!r.error }); if (!r.error) setMaking(null); })
+      .catch((e: unknown) => setMade({ text: String(e), bad: true })).finally(() => setBusy(false));
+  };
   // At IT, every school: connected or not. A Sheet of a school that left the list is still shown.
   const rows = state.office ? [] : [...all.map((s) => ({ s, share: state.shares.find((x) => x.school === s.name) })), ...state.shares.filter((x) => !all.some((s) => s.name === x.school)).map((share) => ({ s: undefined, share }))];
   return (
@@ -30,10 +42,18 @@ export function SharingSettings({ stamp, state, send, allow }: { stamp: number; 
             <div><b>{name}</b>{share && <a href={share.link} target="_blank" rel="noreferrer">Open the Sheet</a>}
               <small className={how ? how.kind : s?.ou ? '' : 'bad'}>{how ? `${how.text}. ${how.about}${/[.]$/.test(how.about) ? '' : '.'}` : s?.ou ? 'No front office connected.' : 'No OU: its front office would get no students. Change the school under Schools, and give it its OU.'}</small></div>
             {share ? <button aria-label={`Disconnect ${name}...`} onClick={() => act(share.id, 'leave')}>Disconnect...</button>
-              : state.sheets && <button aria-label={`Connect the front office of ${name}...`} onClick={() => act(s!.id, 'connect')}>Connect a front office...</button>}
+              : <>{canMake && s && <button aria-label={`Make the folder and Sheet of ${name}...`} onClick={() => setMaking({ id: s.id, folder: name, share: '' })}>Make its folder and Sheet...</button>}
+                {state.sheets && <button aria-label={`Connect the front office of ${name}...`} onClick={() => act(s!.id, 'connect')}>Connect a front office...</button>}</>}
+            {making && s && making.id === s.id && <form className="connect" aria-label={`Folder and Sheet of ${name}`} onSubmit={(e) => { e.preventDefault(); make(); }}>
+              <small>ATS makes a folder with limited access in the ATS-Next shared drive, and an empty Sheet "ATS-Next {making.folder || '...'}" in it. One that is there already is used. Then it connects them, and the setup card follows.</small>
+              <label>Folder name <input value={making.folder} onChange={(e) => setMaking({ ...making, folder: e.target.value })} /></label>
+              <label>Front office's Google account (optional) <input value={making.share} placeholder="Shared the folder, to edit" onChange={(e) => setMaking({ ...making, share: e.target.value })} /></label>
+              <span className="pick"><button className="primary" disabled={busy || !making.folder.trim()}>{busy ? 'Making...' : 'Make them'}</button><button type="button" onClick={() => setMaking(null)}>Cancel</button></span>
+            </form>}
           </li>
         );
       })}</ul>}
+      {made && <p role="status" className={made.bad ? 'refused' : ''}>{made.text}</p>}
       {!state.office && all.length === 0 && <p>There is no school in the list yet. A front office is for one school: add it under Schools first, with its OU.</p>}
       {state.office && state.shares.length > 0 && <ul>{state.shares.map((s) => {
         const how = howItGoes(s);

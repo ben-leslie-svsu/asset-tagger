@@ -61,7 +61,10 @@ try
         // Sending to Google, SolarWinds and Jamf is locked: what would be sent is recorded instead (Sending.cs). Unlocking
         // one is a change to its line here, for go-live, and not a setting.
         const bool sendToGoogle = false, sendToSolarWinds = false, sendToJamf = false;
-        outside = new Outside(new StationSignIns(Path.GetFullPath(stationData)), sendToGoogle: sendToGoogle, sendToSolarWinds: sendToSolarWinds, sendToJamf: sendToJamf);
+        // ATS-Next's own sign-ins, beside the database (Settings > Connections). The old station's are brought over only when a
+        // tech presses Bring over there: never by itself, so a copy started for a test never gets them.
+        var keys = new StationSignIns(Path.Combine(station.Folder, "sign-ins"), station.Folder) { OldFolder = Path.GetFullPath(stationData) };
+        outside = new Outside(keys, sendToGoogle: sendToGoogle, sendToSolarWinds: sendToSolarWinds, sendToJamf: sendToJamf);
     }
 
     // A label template named without a full path: beside the database, or in the station's folder (templates\Brother\...).
@@ -71,7 +74,7 @@ try
     var app = Web.Build(station, port, demo, outside, labels);
     await app.StartAsync();
     Console.WriteLine($"ATS (practice{(demo ? ", made-up records" : "")}) is running at {address}\nKeep this window open. Close it to stop ATS.");
-    if (outside?.Status is { } s) Console.WriteLine($"Read-only links (station sign-ins in {stationData}): {Linked(s)}. Nothing is ever sent to change them.");
+    if (outside?.Status is { } s) Console.WriteLine($"Links (ATS-Next's own sign-ins, in {outside.Keys.Folder}): {Linked(s)}. Sending to change them is locked.");
     if (browser) Open(address);
     await app.WaitForShutdownAsync();
     return 0;

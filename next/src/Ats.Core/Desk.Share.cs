@@ -56,6 +56,15 @@ public sealed partial class Desk
             });
     }
 
+    /// <summary>Add a school's Sheet, made by ATS in the ATS-Next drive: connected at once, with a passphrase ATS makes, and the setup card follows.</summary>
+    public void ConnectMade(string school, string link)
+    {
+        if (_st.Office) throw new RefusedException("A front office doesn't connect other schools.");
+        if (_st.Shares().Any(s => s.School == school)) throw new RefusedException($"{school} has a front office already.");
+        StartJoin(school, link, SetupCard.NewPassphrase());
+        _making = school;
+    }
+
     // ------------------------------------------------------------ the setup card
 
     /// <summary>The school IT is connecting now: when it works, its setup card is shown.</summary>

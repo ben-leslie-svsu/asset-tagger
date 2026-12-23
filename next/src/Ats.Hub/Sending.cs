@@ -215,7 +215,7 @@ public sealed class GoogleSender(Station st, Lock gate, Outside outside) : Sende
         var d = a.Device;
         if (!GooglePlan.Keeps(d.Type)) return ("skipped", "", $"{d.Type}: Google keeps Chromebooks only.");
         if (d.Serial == "") return ("skipped", "", "It has no serial in ATS.");
-        if (!outside.GoogleLinked) return ("waiting", "", "The station isn't signed in to Google on this PC.");
+        if (!outside.GoogleLinked) return ("waiting", "", "ATS-Next isn't signed in to Google on this PC (Settings, Connections).");
         var hits = await outside.FindChromebooks(d.Serial);
         if (hits.Count == 0) return ("waiting", "", $"Google has no Chromebook with serial {d.Serial} (not enrolled yet?).");
         if (hits.Count > 1) return ("waiting", "", $"Google has {hits.Count} Chromebooks with serial {d.Serial}.");
@@ -239,7 +239,7 @@ public sealed class SolarWindsSender(Station st, Lock gate, Outside outside) : S
         var d = a.Device;
         var (_, why, skip, _) = SolarWindsPlan.Status(d);
         if (skip) return ("skipped", "", why);
-        if (!outside.SolarWindsLinked) return ("waiting", "", "The station isn't signed in to SolarWinds on this PC.");
+        if (!outside.SolarWindsLinked) return ("waiting", "", "ATS-Next isn't signed in to SolarWinds on this PC (Settings, Connections).");
         var hits = await outside.FindAssets(d.Serial, d.Asset);
         if (hits.Count == 0) return ("waiting", "", $"SolarWinds has no asset with serial {d.Serial}{(d.Asset == "" ? "" : $" or asset ID {d.Asset}")}.");
         if (hits.Count > 1) return ("waiting", "", $"SolarWinds has {hits.Count} assets for {d.Asset} ({d.Serial}).");
@@ -264,7 +264,7 @@ public sealed class JamfSender(Station st, Lock gate, Outside outside) : Sender(
         var d = a.Device; var kind = JamfPlan.Kind(d.Type);
         if (kind == "") return ("skipped", "", $"{d.Type}: Jamf keeps iPads and Macs only.");
         if (d.Serial == "") return ("skipped", "", "It has no serial in ATS.");
-        if (!outside.JamfLinked) return ("waiting", "", "The station isn't signed in to Jamf on this PC.");
+        if (!outside.JamfLinked) return ("waiting", "", "ATS-Next isn't signed in to Jamf on this PC (Settings, Connections).");
         var j = await outside.FindJamf(d.Serial, kind);
         if (j == null) return ("waiting", "", $"Jamf has no {(kind == "computers" ? "Mac" : "iPad")} with serial {d.Serial} (not enrolled yet?).");
         var (plan, notes) = JamfPlan.For(a.Kind, d.Asset, a.User, a.Jamf!, j.Fields, await outside.JamfBuildings());

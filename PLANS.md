@@ -185,7 +185,7 @@ Asked 2026-12-23, built 2026-12-23: a loaner without a repair.
 - **Merging claude/next-improve into main:** probably never.
 - **Build:** ATS-Next's own sign-ins (Connections), the rest of Jamf item 4, the front office
   temp loaner (another student's device; ATS notes that A's device was lent to B), and "Add a
-  school" on IT's station.
+  school" on IT's station. *All four built 2026-12-23.*
 - **Going live (sends):** the user asked whether they can run real work in ATS-Next and merge
   with the old version afterwards. They can't: an import starts from nothing and replaces
   ATS-Next's database, and nothing goes back to the old station. Going live is a cut-over per
@@ -270,26 +270,31 @@ Asked 2026-12-23, built 2026-12-23: a loaner without a repair.
 - Student data rule: the preferred name stays in ATS and the district
   Google Sheet only.
 
-## New version: its own sign-ins for Google, Jamf and SolarWinds (asked 2026-12-23, not built)
+## New version: its own sign-ins for Google, Jamf and SolarWinds (asked 2026-12-23, built 2026-12-23)
 
 User: ATS-Next should have its own sign-in for Jamf and Google; the old version will be
 discontinued. Today ATS-Next borrows the old station's sign-ins (`--station-data`,
 StationSignIns: google-signin.dat, jamf-signin.dat, solarwinds-signin.dat) and can't sign in
 itself.
-- [ ] A **Connections** page in Settings, one box each for Google, Jamf and SolarWinds: linked
+- [x] A **Connections** page in Settings, one box each for Google, Jamf and SolarWinds: linked
       or not, as whom, when, what it may do (read only, or sending, and whether that is locked),
       **Sign in** / **Sign out**, and **Test** (one read, nothing changed).
-- [ ] Google: sign in in the browser as the Workspace admin account (the same Google client
+- [x] Google: sign in in the browser as the Workspace admin account (the same Google client
       file as the sign-in at the top), asking only for Chrome devices (read, and change only
       once sending is unlocked). The refresh token is kept, never shown.
-- [ ] Jamf: the server address, the read-only client and the update client (ID and secret),
+- [x] Jamf: the server address, the read-only client and the update client (ID and secret),
       typed once. SolarWinds: the API token, typed once.
-- [ ] Kept in ATS-Next's own folder (beside the database), encrypted for the Windows user on
+- [x] Kept in ATS-Next's own folder (beside the database), encrypted for the Windows user on
       that PC as the old version does; never in the database, its backups, a Sheet or a log.
       A secret is never shown again: replacing it means typing it again.
-- [ ] **Bring over the old station's sign-ins** once, as now, so nobody retypes them while both
+- [x] **Bring over the old station's sign-ins** once, as now, so nobody retypes them while both
       run; after that ATS-Next only uses its own, and `--station-data` is no longer needed.
 - Only a tech desk has these; a front office has none.
+- *Built 2026-12-23:* Settings, Connections: Sign in... / Test / Sign out for each, kept in
+  `sign-ins` beside the database (the old file format, DPAPI for this Windows user). Google asks
+  for Chrome devices and Drive (for Add a school). Brought over only when a tech presses Bring over
+  (never by itself: the screen tests showed a test copy would otherwise get them), then only its own. **Still to try with real sign-ins:** the user signs in
+  to Google as the admin account, and types Jamf's and SolarWinds' once (Claude doesn't).
 
 ## New version: the Settings page redone (asked 2026-12-23, built 2026-12-23)
 
@@ -496,11 +501,16 @@ Small changes to the new version's screens, gathered here and built together lat
   Bennington Elementary, MAUHS, MAUMS, Molly Stark School, Monument Elementary, Pownal
   Elementary, Shaftsbury Elementary, Woodford Elementary. Still to do: add the two offices to the drive and to their
   own folder, then connect each Sheet in Settings with its passphrase.
-- [ ] **Later idea, not started: "Add a school" on IT's station.** It makes the school's
+- [x] **"Add a school" on IT's station** (decided yes 2026-12-23, built 2026-12-23). It makes the school's
       folder and empty Sheet in the ATS-Next drive and asks for the passphrase. It goes
       with the automatic new-building setup planned after the trial. ATS-Next's own sign-in
       would need a Drive permission to make files, and it would turn on limited access for
       the new folder (Drive's inheritedPermissionsDisabled).
+      *Built:* Sharing with front offices, **Make its folder and Sheet...** (needs Connections'
+      Google sign-in with Drive): finds the ATS-Next drive, makes or reuses the folder (limited
+      access) and the Sheet "ATS-Next <folder>", optionally shares the folder with the office's
+      account, then connects with a passphrase ATS makes and shows the setup card. Drive goes
+      through DriveGate: no delete, move or copy. Not tried against the real drive yet.
 
 ## New version: easier front office setup (requested 2026-12-22, built 2026-12-22 apart from the Drive part)
 

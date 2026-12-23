@@ -70,6 +70,85 @@ public sealed class OutsideTests : IDisposable
 
     void Save(string name, string json) => File.WriteAllText(Path.Combine(_dir, name), json, Encoding.UTF8);
 
+    [Fact, System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    public async Task ATS_Next_keeps_its_own_sign_ins_and_brings_the_old_ones_over_once()
+    {
+        if (!OperatingSystem.IsWindows()) return;   // the sign-ins are Windows-only
+        Save("jamf-signin.dat", $$"""{"Url":"https://jamf.example.test/","ClientId":"reader","Secret":"{{StationSignIns.Close("s3cret")}}"}""");
+        var own = Path.Combine(_dir, "own"); Directory.CreateDirectory(Path.Combine(_dir, "db"));
+        var keys = new StationSignIns(own, Path.Combine(_dir, "db"));
+        Assert.Equal(["Jamf"], keys.BringOver(_dir));
+        Assert.Equal("s3cret", keys.Jamf()!.Secret);
+        Assert.Empty(keys.BringOver(_dir));   // only while it has none of its own
+
+        var at = DateTimeOffset.Parse("2026-12-23T15:00:00Z");
+        keys.SaveSolarWinds("https://api.example.test/", "tok2", at);
+        Assert.Equal(("https://api.example.test", "tok2"), (keys.SolarWinds()!.Api.ToString().TrimEnd('/'), keys.SolarWinds()!.Token));
+        Assert.DoesNotContain("tok2", File.ReadAllText(Path.Combine(own, StationSignIns.SolarWindsFile)));   // encrypted, never as typed
+        Assert.Equal(("https://api.example.test", "2026-12-23T15:00:00Z"), keys.About(StationSignIns.SolarWindsFile));
+
+        keys.SaveJamf("https://jamf.example.test", "reader", "", "writer", "w1", at);   // the read secret left empty: the kept one stays
+        Assert.Equal("s3cret", keys.Jamf()!.Secret); Assert.Equal("w1", keys.JamfWrite()!.Secret); Assert.True(keys.HasWriteClient);
+        Assert.Throws<RefusedException>(() => keys.SaveJamf("https://other.example.test", "reader", "", "", "", at));   // a new Jamf: type it again
+        Assert.Throws<RefusedException>(() => keys.SaveJamf("http://jamf.example.test", "reader", "x", "", "", at));
+        keys.SaveGoogle("admin@example.org", "refresh", at);
+        Assert.Null(keys.Google());   // no Google client file beside the database
+        File.WriteAllText(Path.Combine(_dir, "db", "client_secret_test.json"), """{"installed":{"client_id":"c","client_secret":"x"}}""");
+        Assert.Equal(("admin@example.org", "refresh"), (keys.Google()!.Account, keys.Google()!.RefreshToken));
+
+        var outside = new Outside(keys, new Wire { Answer = _ => new(HttpStatusCode.OK) { Content = new StringContent("[]") } });
+        Assert.True(outside.SolarWindsLinked);
+        Assert.StartsWith("SolarWinds answered", await outside.Test("solarwinds"));
+        keys.Remove(StationSignIns.SolarWindsFile); await outside.Reload();
+        Assert.False(outside.SolarWindsLinked); Assert.True(outside.JamfLinked);
+    }
+
+    [Theory]
+    [InlineData("DELETE", "https://www.googleapis.com/drive/v3/files/f1", false)]
+    [InlineData("POST", "https://www.googleapis.com/drive/v3/files/f1/copy", false)]
+    [InlineData("PATCH", "https://www.googleapis.com/drive/v3/files/f1?supportsAllDrives=true&fields=id&addParents=x&removeParents=y", false)]
+    [InlineData("POST", "https://sheets.googleapis.com/v4/spreadsheets", false)]
+    [InlineData("POST", "https://www.googleapis.com/drive/v3/files?supportsAllDrives=true&fields=id", true)]
+    [InlineData("GET", "https://www.googleapis.com/drive/v3/drives?q=x", true)]
+    public void Add_a_school_only_reads_and_makes_in_Drive(string method, string url, bool allowed) => Assert.Equal(allowed, DriveGate.Allows(new HttpMethod(method), new Uri(url)));
+
+    [Fact, System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    public async Task Add_a_school_makes_its_folder_and_Sheet_once()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        File.WriteAllText(Path.Combine(_dir, "client_secret_test.json"), """{"installed":{"client_id":"c","client_secret":"x"}}""");
+        var keys = new StationSignIns(_dir);
+        keys.SaveGoogle("admin@example.org", "refresh", DateTimeOffset.UtcNow, drive: true);
+        var there = new HashSet<string>();
+        var w = new Wire
+        {
+            Answer = q =>
+            {
+                var u = q.RequestUri!; var path = u.AbsolutePath; var query = Uri.UnescapeDataString(u.Query);
+                string body = path == "/token" ? """{"access_token":"a","expires_in":600}"""
+                    : path.EndsWith("/drives") ? """{"drives":[{"id":"D1","name":"ATS-Next"}]}"""
+                    : q.Method == HttpMethod.Get ? (query.Contains("folder") ? (there.Contains("folder") ? """{"files":[{"id":"F1"}]}""" : """{"files":[]}""") : (there.Contains("sheet") ? """{"files":[{"id":"S1"}]}""" : """{"files":[]}"""))
+                    : q.Method == HttpMethod.Post && path.EndsWith("/files") ? (q.Content!.ReadAsStringAsync().Result.Contains("folder") ? Made("folder", "F1") : Made("sheet", "S1"))
+                    : """{"id":"x"}""";
+                return new(HttpStatusCode.OK) { Content = new StringContent(body) };
+                string Made(string what, string id) { there.Add(what); return $$"""{"id":"{{id}}"}"""; }
+            },
+        };
+        var outside = new Outside(keys, w);
+        var (link, text) = await outside.MakeSchoolSheet("FES", "office@example.org");
+        Assert.Equal("https://docs.google.com/spreadsheets/d/S1/edit", link);
+        Assert.StartsWith("Made the folder FES and the Sheet ATS-Next FES", text);
+        Assert.Contains(w.Sent, x => x.StartsWith("PATCH https://www.googleapis.com/drive/v3/files/F1?", StringComparison.Ordinal));   // limited access
+        Assert.Contains(w.Sent, x => x.StartsWith("POST https://www.googleapis.com/drive/v3/files/F1/permissions", StringComparison.Ordinal));
+        w.Sent.Clear();
+        Assert.StartsWith("The folder FES and its Sheet were there already", (await outside.MakeSchoolSheet("FES", "")).Text);
+        Assert.DoesNotContain(w.Sent, x => x.StartsWith("POST https://www.googleapis.com/drive", StringComparison.Ordinal));
+
+        keys.SaveGoogle("admin@example.org", "refresh", DateTimeOffset.UtcNow);   // Drive not allowed
+        await outside.Reload();
+        await Assert.ThrowsAnyAsync<Exception>(() => outside.MakeSchoolSheet("FES", ""));
+    }
+
     [Fact]
     public async Task The_station_sign_ins_are_read_and_only_read()
     {

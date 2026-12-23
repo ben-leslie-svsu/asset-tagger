@@ -90,7 +90,7 @@ function JamfDevices({ stamp, send }: { stamp: number; send: Send }) {
     <section aria-label="iPads and Macs in Jamf">
       <h2>iPads and Macs in Jamf</h2>
       <p>A copy of what Jamf has, matched to ATS by serial. It is read from Jamf only when you ask (read-only), and keeps no user names or emails.
-        {all.at ? ` Read ${localTime(all.at)}.` : ' Not read yet.'}{!all.linked && " This computer isn't signed in to Jamf (the station's sign-in)."}</p>
+        {all.at ? ` Read ${localTime(all.at)}.` : ' Not read yet.'}{!all.linked && " ATS-Next isn't signed in to Jamf on this computer (Settings, Connections)."}</p>
       <div className="pick">
         <button disabled={busy || !all.linked} onClick={refresh}>{busy ? 'Reading Jamf...' : 'Refresh from Jamf'}</button>
         {all.rows.length > 0 && <button onClick={csv}>Save as CSV</button>}
@@ -162,7 +162,7 @@ function Outward({ to, stamp }: { to: 'Google' | 'SolarWinds' | 'Jamf'; stamp: n
       <p>
         {about[to]} Only what differs is sent.{' '}
         {all.unlocked ? 'Sending is on.' : `Sending is locked in this version: nothing is sent, and this list shows what would have been. The current ATS still updates ${to}.`}
-        {!all.linked && ` This computer isn't signed in to ${to} (the station's sign-in), so nothing is looked up yet.`}
+        {!all.linked && ` ATS-Next isn't signed in to ${to} on this computer (Settings, Connections), so nothing is looked up yet.`}
       </p>
       {all.rows.length === 0 ? <p>Nothing yet.</p> : (
         <table className="sends">

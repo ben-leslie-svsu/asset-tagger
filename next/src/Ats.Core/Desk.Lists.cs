@@ -27,6 +27,8 @@ public sealed partial class Desk
     /// <summary>A question that was open stays open.</summary>
     public void SignIn(string email) => Try("NOT SIGNED IN", () => { var r = _st.SignIn(email); if (Busy) return; Drop(); Say(r); });
     public void SignInFailed(string why) { if (!Busy) Say("NOT SIGNED IN", why, "error"); }
+    /// <summary>Connections: ATS-Next's own Google sign-in is done, or wasn't.</summary>
+    public void Linked(string main, string text, bool ok) { if (!Busy) Say(main, text, ok ? "ok" : "error"); }
 
     public void SignOut()
     {

@@ -21,6 +21,9 @@ public static class Web
     sealed record NameBody(string Name);
     sealed record NameLabelBody(string Name, string Id, int Copies);
     sealed record JamfGroupBody(string Group, bool Add);
+    sealed record JamfKeyBody(string Url, string ClientId, string Secret, string? WriteClientId, string? WriteSecret);
+    sealed record SolarWindsKeyBody(string Api, string Token);
+    sealed record SchoolSheetBody(string Folder, string? ShareWith);
     sealed record JamfActBody(string What, List<string> Serials, string? Building = null, string? Room = null, string? Po = null);
     sealed record RecycleBody(long List, long[] Rows, string Action);
     sealed record PileBody(long[] Devices);
@@ -108,6 +111,18 @@ public static class Web
             try
             {
                 var who = await google.Finish(state, code, error); done = d => d.SignIn(who.Email);
+                if (who.Admin)
+                {
+                    string text;
+                    if (outside == null || !OperatingSystem.IsWindows()) text = "This copy keeps no sign-ins.";
+                    else
+                    {
+                        outside.Keys.SaveGoogle(who.Email, who.Permission, DateTimeOffset.UtcNow, who.Drive); await outside.Reload();
+                        try { text = await outside.Test("google"); } catch (Exception e) when (e is not OperationCanceledException) { text = $"Signed in, but the test read failed: {e.Message}"; }
+                        if (!who.Drive) text += " Drive was not allowed, so Add a school can't make folders.";
+                    }
+                    done = d => d.Linked("GOOGLE LINKED", $"ATS-Next uses {who.Email} for Google. {text}", true);
+                }
                 if (who.Sheets) done = d =>
                 {
                     try { station.NeedAccount(who.Email); keys.Allow(who.Email, who.Permission); view.SheetsAccount = who.Email; d.Allowed(who.Email); d.SyncNow = true; }
@@ -201,12 +216,78 @@ public static class Web
         });
         app.MapPost("/api/jamf/refresh", async () =>
         {
-            if (outside?.JamfLinked != true) return Results.Json(new { error = "The station isn't signed in to Jamf on this PC." });
+            if (outside?.JamfLinked != true) return Results.Json(new { error = "ATS-Next isn't signed in to Jamf on this PC (Settings, Connections)." });
             lock (gate) if (station.Office) return Results.Json(new { error = "A front office doesn't read Jamf." });
             List<JamfRow> rows;
             try { rows = await outside.ReadAllJamf(); }
             catch (Exception e) when (e is not OperationCanceledException) { return Results.Json(new { error = $"Jamf couldn't be read: {e.Message}" }); }
             lock (gate) return Results.Json(new { text = station.SaveJamfCopy(rows) });
+        });
+        // Connections: ATS-Next's own sign-ins (StationSignIns, beside the database). A secret goes in once and is never sent back.
+        IResult? NoConnect() { lock (gate) try { station.MayConnect(); return outside == null ? Results.Json(new { error = "This copy (made-up records, or started without links) keeps no sign-ins." }) : null; } catch (RefusedException e) { return Results.Json(new { error = e.Message }); } }
+        object Box(string file, bool linked, bool locked) { var (who, at) = outside!.Keys.About(file); return new { linked, who = linked ? who : "", at = linked ? at : "", locked }; }
+        app.MapGet("/api/connections", () =>
+        {
+            if (outside == null) return Results.Json(new { practice = true });
+            lock (gate) if (station.Office) return Results.Json(new { office = true });
+            return Results.Json(new
+            {
+                google = Box(StationSignIns.GoogleFile, outside.GoogleLinked, !outside.Writes.Unlocked), googleClient = google.Ready, googleDrive = outside.GoogleDrive,
+                jamf = Box(StationSignIns.JamfFile, outside.JamfLinked, !outside.JamfWrites.Unlocked), jamfUpdate = outside.Keys.HasWriteClient,
+                solarWinds = Box(StationSignIns.SolarWindsFile, outside.SolarWindsLinked, !outside.SolarWindsWrites.Unlocked),
+                old = outside.Keys.OldFolder != "" && Directory.Exists(outside.Keys.OldFolder),
+            });
+        });
+        app.MapPost("/api/connections/google", (HttpContext ctx) =>
+        {
+            if (NoConnect() is { } no) return no;
+            try { return Results.Json(new { url = google.Start(ctx.Connection.LocalPort, admin: true) }); }
+            catch (RefusedException e) { return Results.Json(new { error = e.Message }); }
+        });
+        async Task<IResult> Saved(Action save, string system)
+        {
+            if (!OperatingSystem.IsWindows()) return Results.Json(new { error = "Sign-ins are kept only on Windows." });
+            try { save(); } catch (RefusedException e) { return Results.Json(new { error = e.Message }); }
+            await outside!.Reload();
+            try { return Results.Json(new { text = await outside.Test(system) }); }
+            catch (Exception e) when (e is not OperationCanceledException) { return Results.Json(new { error = $"Kept, but the test read failed: {e.Message}" }); }
+        }
+        app.MapPost("/api/connections/jamf", async (JamfKeyBody b) => NoConnect() ?? (OperatingSystem.IsWindows()
+            ? await Saved(() => outside!.Keys.SaveJamf(b.Url, b.ClientId, b.Secret, b.WriteClientId ?? "", b.WriteSecret ?? "", DateTimeOffset.UtcNow), "jamf") : Results.Json(new { error = "Sign-ins are kept only on Windows." })));
+        app.MapPost("/api/connections/solarwinds", async (SolarWindsKeyBody b) => NoConnect() ?? (OperatingSystem.IsWindows()
+            ? await Saved(() => outside!.Keys.SaveSolarWinds(b.Api, b.Token, DateTimeOffset.UtcNow), "solarwinds") : Results.Json(new { error = "Sign-ins are kept only on Windows." })));
+        static string? FileOf(string system) => system switch { "google" => StationSignIns.GoogleFile, "jamf" => StationSignIns.JamfFile, "solarwinds" => StationSignIns.SolarWindsFile, _ => null };
+        app.MapPost("/api/connections/{system}/out", async (string system) =>
+        {
+            if (NoConnect() is { } no) return no;
+            if (FileOf(system) is not { } file) return Results.NotFound();
+            outside!.Keys.Remove(file); await outside.Reload();
+            return Results.Json(new { text = "Signed out: the sign-in is gone from this PC. Signing in again means typing it again." });
+        });
+        app.MapPost("/api/connections/{system}/test", async (string system) =>
+        {
+            if (NoConnect() is { } no) return no;
+            try { return Results.Json(new { text = await outside!.Test(system) }); }
+            catch (Exception e) when (e is not OperationCanceledException) { return Results.Json(new { error = e.Message }); }
+        });
+        app.MapPost("/api/connections/bring-over", async () =>
+        {
+            if (NoConnect() is { } no) return no;
+            var got = outside!.Keys.BringOver(outside.Keys.OldFolder); await outside.Reload();
+            return Results.Json(got.Count == 0 ? new { error = "Nothing was brought over: ATS-Next has sign-ins of its own already, or the old station has none." } : (object)new { text = $"Brought over from the old station: {string.Join(", ", got)}." });
+        });
+        // Add a school, at IT: its folder and empty Sheet in the ATS-Next drive (Outside.MakeSchoolSheet), then connected as usual.
+        app.MapPost("/api/schools/{id:long}/sheet", async (long id, SchoolSheetBody b) =>
+        {
+            if (NoConnect() is { } no) return no;
+            string school;
+            lock (gate) try { school = station.GetSchool(id).Name; } catch (RefusedException e) { return Results.Json(new { error = e.Message }); }
+            (string Link, string Text) made;
+            try { made = await outside!.MakeSchoolSheet(b.Folder, b.ShareWith ?? ""); }
+            catch (Exception e) when (e is not OperationCanceledException) { return Results.Json(new { error = e.Message }); }
+            var connect = false;
+            lock (gate) if (view.SheetsAccount != "") { try { view.Do(d => d.ConnectMade(school, made.Link)); connect = true; } catch (RefusedException) { } }
+            return Results.Json(new { text = connect ? $"{made.Text} Connecting it now: the setup card follows." : $"{made.Text} Now allow Google Sheets, then Connect a front office with its link.", link = made.Link });
         });
         // The checked rows of the Jamf list: add to ATS, set the type (ATS only), or change them in Jamf through the write lock.
         app.MapPost("/api/jamf/act", async (JamfActBody b) =>
@@ -223,7 +304,7 @@ public static class Web
                     rows = station.JamfChecked(b.Serials);
                 }
                 catch (RefusedException e) { return Results.Json(new { error = e.Message }); }
-            if (outside?.JamfLinked != true) return Results.Json(new { error = "The station isn't signed in to Jamf on this PC." });
+            if (outside?.JamfLinked != true) return Results.Json(new { error = "ATS-Next isn't signed in to Jamf on this PC (Settings, Connections)." });
             int sent = 0, locked = 0, same = 0; var skipped = new List<string>();
             foreach (var r in rows)
             {

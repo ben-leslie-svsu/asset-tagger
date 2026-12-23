@@ -135,6 +135,16 @@ export const jamfRefresh = () => call<{ text?: string; error?: string }>('POST',
 export type JamfAct = { what: 'add' | 'type' | 'edit' | 'tags' | 'retire'; serials: string[]; building?: string | null; room?: string | null; po?: string | null };
 export const jamfAct = (b: JamfAct) => call<{ text?: string; error?: string }>('POST', 'jamf/act', b);
 /** Which outside systems the station's sign-ins link, and where they were read from. */
+export type Link = { linked: boolean; who: string; at: string; locked: boolean };
+export type Connections = { practice?: boolean; office?: boolean; google?: Link; googleClient?: boolean; googleDrive?: boolean; jamf?: Link; jamfUpdate?: boolean; solarWinds?: Link; old?: boolean };
+type Told = { text?: string; error?: string; url?: string };
+export const connections = () => call<Connections>('GET', 'connections');
+export const connectGoogle = () => call<Told>('POST', 'connections/google');
+export const connectJamf = (b: { url: string; clientId: string; secret: string; writeClientId: string; writeSecret: string }) => call<Told>('POST', 'connections/jamf', b);
+export const connectSolarWinds = (b: { api: string; token: string }) => call<Told>('POST', 'connections/solarwinds', b);
+export const connectionDo = (system: 'google' | 'jamf' | 'solarwinds', what: 'out' | 'test') => call<Told>('POST', `connections/${system}/${what}`);
+export const makeSchoolSheet = (id: number, folder: string, shareWith: string) => call<Told>('POST', `schools/${id}/sheet`, { folder, shareWith });
+export const bringOver = () => call<Told>('POST', 'connections/bring-over');
 export const outsideStatus = () => call<{ google?: boolean; jamf?: boolean; solarWinds?: boolean; folder?: string; found?: boolean }>('GET', 'outside');
 let linked: Promise<boolean> | null = null;
 /** Whether ATS was started with the station's sign-ins: never with made-up records. Asked once. */
