@@ -15,6 +15,7 @@ public sealed partial class Station
     [
         new("StudentHoldSeconds", "Hand out and check in", "A scanned student waits for their device (seconds)", "number", 10, 3600),
         new("AskCheckInReason", "Hand out and check in", "Ask why each device came back", "check"),
+        new("CheckInMovesToSchool", "Hand out and check in", "A check-in also sets an iPad's or Mac's building in Jamf to the school", "check"),
         new("CheckInReasons", "Hand out and check in", "Reasons to pick from, one to a line. Any other can be typed", "lines"),
         new("DupWindowMinutes", "Hand out and check in", "Same student again within this many minutes: lock and alarm", "number", 0, 480, "0 turns the lock off."),
         new("DupLockSeconds", "Hand out and check in", "The lock's buttons wait (seconds)", "number", 0, 120),

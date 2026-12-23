@@ -123,6 +123,9 @@ export const detail = (id: string) => call<Detail>('GET', `devices/${id}`);
 /** What Google, Jamf and SolarWinds say about a device: read-only, with the station's sign-ins (Outside.cs). */
 export type OutsideAnswer = { system: string; state: 'found' | 'not found' | 'not linked' | 'error' | 'stopped'; note: string; fields: { name: string; theirs: string; ours: string }[]; recent?: string[] | null };
 export const outside = (id: number) => call<{ answers: OutsideAnswer[]; stopped: number; settled?: string }>('GET', `outside/${id}`);
+/** What Jamf has on an iPad or Mac: profiles, apps, groups, a Mac's policies. Read-only. */
+export type JamfSetup = { found: boolean; rows: { what: string; name: string; detail: string }[]; missed: string[] };
+export const jamfSetup = (id: number) => call<JamfSetup>('GET', `outside/${id}/jamf`);
 let linked: Promise<boolean> | null = null;
 /** Whether ATS was started with the station's sign-ins: never with made-up records. Asked once. */
 export const outsideLinked = () => linked ??= call<{ google?: boolean; jamf?: boolean; solarWinds?: boolean }>('GET', 'outside')
@@ -149,7 +152,7 @@ export const recycles = () => call<{ key: string; list: ListRow; scanned: number
 export const recycle = (id: number) => call<{ list: ListRow; rows: RecycleItem[] }>('GET', `recycles/${id}`);
 export const settings = () => call<Setting[]>('GET', 'settings');
 export interface GoogleSend { id: number; at: string; asset: string; serial: string; state: string; kind: string; plan: string; note: string; tries: number }
-export const sends = (to: 'Google' | 'SolarWinds') => call<{ linked: boolean; unlocked: boolean; rows: GoogleSend[] }>('GET', `sends/${to}`);
+export const sends = (to: 'Google' | 'SolarWinds' | 'Jamf') => call<{ linked: boolean; unlocked: boolean; rows: GoogleSend[] }>('GET', `sends/${to}`);
 export interface LabelPrinters { ok: boolean; printers?: { name: string; online: boolean }[]; error?: string }
 export const labelPrinters = () => call<LabelPrinters>('GET', 'label/printers');
 /** Where to go to sign in, or nowhere: then the banner says why. */

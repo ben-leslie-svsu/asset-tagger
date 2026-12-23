@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Runtime.Versioning;
@@ -54,8 +55,8 @@ public sealed class ReadOnlyGate : DelegatingHandler
 /// <summary>
 /// The station's own sign-ins, read from its data folder as it saved them (17-Google.ps1, 26-Jamf.ps1, 44-SolarWinds.ps1):
 /// encrypted for this Windows user on this PC, so they open only here. They are read, never written, copied or shown, and
-/// the station keeps working with them as before. Of Jamf's, only the read-only client is read: the update client's
-/// secret is never opened.
+/// the station keeps working with them as before. Of Jamf's, the update client's secret is opened only when sending to
+/// Jamf is unlocked (Program.cs), which this build never is.
 /// </summary>
 public sealed class StationSignIns(string folder)
 {
@@ -89,6 +90,15 @@ public sealed class StationSignIns(string folder)
         if (!url.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || !Uri.TryCreate(url, UriKind.Absolute, out var u)) return null;
         var secret = Open(Get(file, "Secret")); var id = Get(file, "ClientId");
         return secret == "" || id == "" ? null : new(u, id, secret);
+    }
+
+    /// <summary>The update client (Setup > Jamf sign-in's second client), on the same Jamf.</summary>
+    public JamfKey? JamfWrite()
+    {
+        var file = Read("jamf-signin.dat"); if (file == null || Jamf() is not { } read) return null;
+        var id = Get(file, "WriteClientId"); if (id == "") return null;
+        var secret = Open(Get(file, "WriteSecret"));
+        return secret == "" ? null : new(read.Url, id, secret);
     }
 
     public SolarWindsKey? SolarWinds()
@@ -150,7 +160,8 @@ public sealed class Outside
     readonly StationSignIns.GoogleKey? _google;
     readonly StationSignIns.JamfKey? _jamf;
     readonly StationSignIns.SolarWindsKey? _sw;
-    readonly HttpClient _http, _write, _swWrite;
+    readonly StationSignIns.JamfKey? _jamfWriteKey;
+    readonly HttpClient _http, _write, _swWrite, _jamfWrite;
     public ReadOnlyGate Gate { get; }
     /// <summary>The separate lock for the one change to Google there is (GoogleSend.cs).</summary>
     public GoogleWriteGate Writes { get; }
@@ -158,10 +169,14 @@ public sealed class Outside
     /// <summary>The same for SolarWinds: status, site and Service Date only.</summary>
     public SolarWindsWriteGate SolarWindsWrites { get; }
     public bool SolarWindsLinked => _sw != null;
-    (string Token, DateTimeOffset Until)? _googleAccess, _jamfAccess;
+    /// <summary>The same for Jamf: an iPad's or Mac's asset tag, username, building, room and PO number only.</summary>
+    public JamfWriteGate JamfWrites { get; }
+    public bool JamfLinked => _jamf != null;
+    (string Token, DateTimeOffset Until)? _googleAccess, _jamfAccess, _jamfWriteAccess;
+    (List<string> Names, DateTimeOffset At)? _jamfBuildings;
     readonly SemaphoreSlim _one = new(1, 1);
 
-    internal Outside(StationSignIns keys, HttpMessageHandler? inner = null, bool sendToGoogle = false, bool sendToSolarWinds = false)
+    internal Outside(StationSignIns keys, HttpMessageHandler? inner = null, bool sendToGoogle = false, bool sendToSolarWinds = false, bool sendToJamf = false)
     {
         _keys = keys;
         if (keys.Found) (_google, _jamf, _sw) = (keys.Google(), keys.Jamf(), keys.SolarWinds());
@@ -175,6 +190,9 @@ public sealed class Outside
         _write = new HttpClient(Writes) { Timeout = TimeSpan.FromSeconds(20) };
         SolarWindsWrites = new SolarWindsWriteGate(sendToSolarWinds && _sw != null, _sw?.Api.Host ?? "", inner);
         _swWrite = new HttpClient(SolarWindsWrites) { Timeout = TimeSpan.FromSeconds(20) };
+        if (sendToJamf && _jamf != null) _jamfWriteKey = keys.JamfWrite();
+        JamfWrites = new JamfWriteGate(_jamfWriteKey != null, _jamf?.Url.Host ?? "", inner);
+        _jamfWrite = new HttpClient(JamfWrites) { Timeout = TimeSpan.FromSeconds(20) };
     }
 
     /// <summary>Which are linked, for the screen.</summary>
@@ -310,10 +328,13 @@ public sealed class Outside
         ? [.. r.EnumerateArray().Select(u => S(u, "email") is { Length: > 0 } e ? e : "Someone outside the school (not a managed account)")]
         : [];
 
+    Task<string> JamfToken() => Token(new Uri(_jamf!.Url, "/api/oauth/token"), new() { ["grant_type"] = "client_credentials", ["client_id"] = _jamf.ClientId, ["client_secret"] = _jamf.Secret }, () => _jamfAccess, t => _jamfAccess = t);
+    string JamfRoot => _jamf!.Url.GetLeftPart(UriPartial.Authority);
+
     async Task<Answer> Jamf(Ours d, string type)
     {
         var k = _jamf!;
-        var token = await Token(new Uri(k.Url, "/api/oauth/token"), new() { ["grant_type"] = "client_credentials", ["client_id"] = k.ClientId, ["client_secret"] = k.Secret }, () => _jamfAccess, t => _jamfAccess = t);
+        var token = await JamfToken();
         var kinds = type.Contains("mac") ? new[] { "computers" } : type.Contains("ipad") || type.Contains("iphone") ? ["mobiledevices"] : ["mobiledevices", "computers"];
         foreach (var kind in kinds)
         {
@@ -327,6 +348,152 @@ public sealed class Outside
             ]);
         }
         return new("Jamf", "not found", $"No iPad or Mac with serial {d.Serial} in Jamf.", []);
+    }
+
+    /// <summary>An iPad or Mac in Jamf: where (mobiledevices or computers), its Jamf id, and the fields ATS sends.</summary>
+    public sealed record JamfDevice(string Kind, string Id, JamfPlan.Theirs Fields);
+
+    static JamfDevice? JamfOne(JsonDocument? doc, string kind)
+    {
+        if (doc == null || !doc.RootElement.TryGetProperty(kind == "computers" ? "computer" : "mobile_device", out var x) || x.ValueKind != JsonValueKind.Object) return null;
+        return new(kind, S(x, "general", "id"), new(S(x, "general", "asset_tag"), S(x, "location", "username"), S(x, "location", "building"), S(x, "location", "room"), S(x, "purchasing", "po_number")));
+    }
+
+    /// <summary>The iPad or Mac Jamf has with this serial, through the read-only client. Null: Jamf hasn't one.</summary>
+    public async Task<JamfDevice?> FindJamf(string serial, string kind)
+    {
+        await _one.WaitAsync();
+        try { var token = await JamfToken(); using var doc = await Get($"{JamfRoot}/JSSResource/{kind}/serialnumber/{Uri.EscapeDataString(serial)}", q => q.Headers.Authorization = new("Bearer", token)); return JamfOne(doc, kind); }
+        finally { _one.Release(); }
+    }
+
+    async Task<JamfDevice?> ReadJamf(string kind, string id)
+    {
+        await _one.WaitAsync();
+        try { var token = await JamfToken(); using var doc = await Get($"{JamfRoot}/JSSResource/{kind}/id/{Uri.EscapeDataString(id)}", q => q.Headers.Authorization = new("Bearer", token)); return JamfOne(doc, kind); }
+        finally { _one.Release(); }
+    }
+
+    /// <summary>One thing Jamf has on an iPad or Mac. What: Profile, Policy (Macs), App, Group.</summary>
+    public sealed record SetupRow(string What, string Name, string Detail);
+
+    static IEnumerable<JsonElement> Items(JsonElement e, params string[] path)
+    {
+        foreach (var p in path) { if (e.ValueKind != JsonValueKind.Object || !e.TryGetProperty(p, out e)) return []; }
+        return e.ValueKind == JsonValueKind.Array ? [.. e.EnumerateArray()] : [];
+    }
+
+    /// <summary>
+    /// The profiles, apps, groups (and a Mac's policies) Jamf has on one iPad or Mac (Get-JamfDeviceSetup): read each time
+    /// with the read-only client, never kept. Only names, versions and dates. Null: Jamf has no such device. Missed: parts
+    /// that couldn't be read.
+    /// </summary>
+    public async Task<(List<SetupRow> Rows, List<string> Missed)?> JamfSetup(Ours d)
+    {
+        if (_jamf == null) throw new OutsideException("The station isn't signed in to Jamf on this PC.");
+        var kind = JamfPlan.Kind(d.Type);
+        var j = kind != "" ? await FindJamf(d.Serial, kind) : await FindJamf(d.Serial, "mobiledevices") ?? await FindJamf(d.Serial, "computers");
+        if (j == null) return null;
+        await _one.WaitAsync();
+        try
+        {
+            var token = await JamfToken(); var root = JamfRoot; var id = Uri.EscapeDataString(j.Id);
+            void Sign(HttpRequestMessage q) => q.Headers.Authorization = new("Bearer", token);
+            var rows = new List<SetupRow>(); var missed = new List<string>();
+            void Add(string what, string name, string detail) { if (name.Trim() != "") rows.Add(new(what, name.Trim(), detail.Trim())); }
+            static string Name(JsonElement x) => x.ValueKind == JsonValueKind.String ? x.GetString()! : S(x, "name");
+            if (j.Kind == "computers")
+            {
+                using (var c = await Get($"{root}/api/v1/computers-inventory/{id}?section=CONFIGURATION_PROFILES&section=APPLICATIONS", Sign))
+                {
+                    if (c == null) return null;
+                    foreach (var x in Items(c.RootElement, "configurationProfiles"))
+                        Add("Profile", S(x, "displayName") is { Length: > 0 } n ? n : S(x, "name"), DateTimeOffset.TryParse(S(x, "lastInstalled"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) ? $"installed {at.ToLocalTime():yyyy-MM-dd HH:mm}" : "");
+                    foreach (var x in Items(c.RootElement, "applications"))
+                        Add("App", S(x, "name"), $"{S(x, "version")}{(S(x, "macAppStore") == "true" ? " (App Store)" : "")}{(S(x, "updateAvailable") == "true" ? ", update available" : "")}");
+                }
+                try
+                {
+                    using var m = await Get($"{root}/JSSResource/computermanagement/id/{id}", Sign);
+                    if (m != null && m.RootElement.TryGetProperty("computer_management", out var cm))
+                    {
+                        foreach (var x in Items(cm, "policies")) Add("Policy", Name(x), S(x, "triggers"));
+                        foreach (var x in Items(cm, "static_groups")) Add("Group", Name(x), "static");
+                        foreach (var x in Items(cm, "smart_groups")) Add("Group", Name(x), "smart");
+                    }
+                    else missed.Add("policies and groups");
+                }
+                catch (Exception e) when (e is OutsideException or HttpRequestException or JsonException) { missed.Add($"policies and groups ({e.Message})"); }
+            }
+            else
+            {
+                using (var m = await Get($"{root}/api/v2/mobile-devices/{id}/detail", Sign))
+                {
+                    if (m == null) return null;
+                    var ios = m.RootElement.TryGetProperty("ios", out var i) ? i : default;
+                    foreach (var x in Items(ios, "configurationProfiles")) Add("Profile", S(x, "displayName") is { Length: > 0 } n ? n : S(x, "name"), S(x, "version") is { Length: > 0 } v ? $"version {v}" : "");
+                    foreach (var x in Items(ios, "applications")) Add("App", S(x, "name"), S(x, "shortVersion") is { Length: > 0 } v ? v : S(x, "version"));
+                }
+                try
+                {
+                    using var g = await Get($"{root}/JSSResource/mobiledevices/id/{id}/subset/MobileDeviceGroups", Sign);
+                    if (g != null && g.RootElement.TryGetProperty("mobile_device", out var md)) foreach (var x in Items(md, "mobile_device_groups")) Add("Group", Name(x), "");
+                    else missed.Add("groups");
+                }
+                catch (Exception e) when (e is OutsideException or HttpRequestException or JsonException) { missed.Add($"groups ({e.Message})"); }
+            }
+            string[] order = ["Profile", "Policy", "App", "Group"];
+            return ([.. rows.OrderBy(r => Array.IndexOf(order, r.What)).ThenBy(r => r.Name, StringComparer.OrdinalIgnoreCase)], missed);
+        }
+        finally { _one.Release(); }
+    }
+
+    /// <summary>The building names Jamf has, read every 10 minutes at most. Null when they can't be read (the client needs Read Buildings).</summary>
+    public async Task<List<string>?> JamfBuildings()
+    {
+        if (_jamfBuildings is { } b && b.At > DateTimeOffset.UtcNow.AddMinutes(-10)) return b.Names;
+        await _one.WaitAsync();
+        try
+        {
+            var token = await JamfToken();
+            using var doc = await Get($"{JamfRoot}/JSSResource/buildings", q => q.Headers.Authorization = new("Bearer", token));
+            if (doc == null || !doc.RootElement.TryGetProperty("buildings", out var list) || list.ValueKind != JsonValueKind.Array) return null;
+            var names = list.EnumerateArray().Select(x => S(x, "name").Trim()).Where(n => n != "").ToList();
+            _jamfBuildings = (names, DateTimeOffset.UtcNow);
+            return names;
+        }
+        catch (OutsideException) { return null; }
+        finally { _one.Release(); }
+    }
+
+    /// <summary>The PUT body: only the fields being sent (ConvertTo-JamfXml).</summary>
+    public static string JamfXml(string kind, IEnumerable<PlanField> plan)
+    {
+        static string X(string v) => System.Security.SecurityElement.Escape(v);
+        var fields = plan.ToList();
+        string Part(string name, params (string Field, string Tag)[] tags) =>
+            tags.Where(t => fields.Any(f => f.Name == t.Field)).Select(t => $"<{t.Tag}>{X(fields.First(f => f.Name == t.Field).Now)}</{t.Tag}>").ToList() is { Count: > 0 } l ? $"<{name}>{string.Concat(l)}</{name}>" : "";
+        var root = kind == "computers" ? "computer" : "mobile_device";
+        return $"<?xml version=\"1.0\" encoding=\"UTF-8\"?><{root}>{Part("general", (JamfPlan.AssetTag, "asset_tag"))}" +
+            $"{Part("location", (JamfPlan.Username, "username"), (JamfPlan.Building, "building"), (JamfPlan.Room, "room"))}{Part("purchasing", (JamfPlan.Po, "po_number"))}</{root}>";
+    }
+
+    /// <summary>Sets the fields through the write lock with the update client, then reads them back. Locked, it throws and nothing leaves.</summary>
+    public async Task<JamfDevice?> PutJamf(JamfDevice j, IReadOnlyList<PlanField> plan)
+    {
+        if (!JamfWrites.Unlocked || _jamfWriteKey is not { } k) throw new SendLockedException("Sending to Jamf is locked in this version: nothing was sent.");
+        await _one.WaitAsync();
+        try
+        {
+            var token = await Token(new Uri(k.Url, "/api/oauth/token"), new() { ["grant_type"] = "client_credentials", ["client_id"] = k.ClientId, ["client_secret"] = k.Secret }, () => _jamfWriteAccess, t => _jamfWriteAccess = t);
+            using var q = new HttpRequestMessage(HttpMethod.Put, $"{JamfRoot}/JSSResource/{j.Kind}/id/{Uri.EscapeDataString(j.Id)}") { Content = new StringContent(JamfXml(j.Kind, plan), System.Text.Encoding.UTF8, "application/xml") };
+            q.Headers.Authorization = new("Bearer", token);
+            using var r = await _jamfWrite.SendAsync(q);
+            if (r.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) throw new OutsideException($"Jamf refused the change ({(int)r.StatusCode}): the update client needs Update Mobile Devices and Update Computers.");
+            if (!r.IsSuccessStatusCode) throw new OutsideException($"Jamf answered {(int)r.StatusCode} {r.ReasonPhrase}.");
+        }
+        finally { _one.Release(); }
+        return await ReadJamf(j.Kind, j.Id);
     }
 
     void SignSolarWinds(HttpRequestMessage q) { q.Headers.Add("X-Samanage-Authorization", $"Bearer {_sw!.Token}"); q.Headers.Accept.Clear(); q.Headers.Accept.ParseAdd("application/vnd.samanage.v2.1+json"); }

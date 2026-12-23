@@ -1,13 +1,17 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Ats.Data;
 
 namespace Ats.Core;
 
-/// <summary>An outside system ATS tells about devices: each has its own list (google_send, solarwinds_send).</summary>
-public enum Outward { Google, SolarWinds }
+/// <summary>An outside system ATS tells about devices: each has its own list (google_send, solarwinds_send, jamf_send).</summary>
+public enum Outward { Google, SolarWinds, Jamf }
 
-/// <summary>One device an outside system is to be told about, as ATS has it now. Kind: for Google HandOut or CheckIn, for SolarWinds the status.</summary>
-public sealed record SendAsk(long Id, int Asks, Device Device, string Kind, string User, int Tries);
+/// <summary>One device an outside system is to be told about, as ATS has it now. Kind: for Google HandOut or CheckIn, for SolarWinds the status, for Jamf HandOut, CheckIn or Cart.</summary>
+public sealed record SendAsk(long Id, int Asks, Device Device, string Kind, string User, int Tries, JamfFacts? Jamf = null);
+
+/// <summary>What else ATS has that Jamf is told: the school's Jamf building, the cart slot (null: in a cart, slot not known; "": in no cart), the Batch / PO text from tagging.</summary>
+public sealed record JamfFacts(string Building, string? Room, string Po, bool MovesToSchool);
 
 /// <summary>A line of the record of what was sent, or would have been.</summary>
 public sealed record Sent(long Id, string AskedAt, string Asset, string Serial, string State, string Kind, string Plan, string Note, int Tries);
@@ -97,9 +101,70 @@ public static class SolarWindsPlan
     }
 }
 
+/// <summary>
+/// What a hand-out, check-in or cart move tells Jamf about an iPad or Mac, as the current ATS does (26-Jamf.ps1,
+/// Get-JamfUpdatePlan). Asset tag: ATS's, only when Jamf has none. Username: the student ID (nothing else about them),
+/// or cleared. Building: the school, only one Jamf has, and on a check-in only with CheckInMovesToSchool. Room: the cart
+/// slot ("Cart A #12"); a slot label left from a cart is cleared. PO number: the Batch / PO text from tagging, when Jamf
+/// has none. Only what differs is sent; nothing in Jamf is ever copied back into ATS.
+/// </summary>
+public static partial class JamfPlan
+{
+    public sealed record Theirs(string Asset, string User, string Building, string Room, string Po);
+    public const string AssetTag = "asset tag", Username = "username", Building = "building", Room = "room", Po = "PO number";
+
+    /// <summary>Where Jamf keeps it: "mobiledevices" (iPad, iPhone), "computers" (Mac), "" (not Jamf's).</summary>
+    public static string Kind(string type)
+    {
+        var t = type.ToLowerInvariant();
+        return t.Contains("ipad") || t.Contains("iphone") ? "mobiledevices" : t.Contains("mac") && !t.Contains("chromebook") ? "computers" : "";
+    }
+
+    /// <summary>The tag's note is a Batch / PO when it isn't one of ATS's own notes.</summary>
+    public static string PoFrom(string note)
+    {
+        var n = note.Trim();
+        return n == "" || n.StartsWith("imported", StringComparison.OrdinalIgnoreCase) || n.Contains("[import", StringComparison.OrdinalIgnoreCase)
+            || n.StartsWith("reassigned from", StringComparison.OrdinalIgnoreCase) || n.StartsWith("old list:", StringComparison.OrdinalIgnoreCase) ? "" : n;
+    }
+
+    [GeneratedRegex(@" #\d+$")] private static partial Regex SlotLabel();
+
+    /// <summary>What to send, and why something was left. buildings: Jamf's building names, null when they couldn't be read.</summary>
+    public static (List<PlanField> Plan, List<string> Notes) For(string kind, string asset, string user, JamfFacts ours, Theirs j, IReadOnlyCollection<string>? buildings)
+    {
+        var plan = new List<PlanField>(); var notes = new List<string>();
+        var (jAsset, jUser, jBuilding, jRoom) = (j.Asset.Trim(), j.User.Trim(), j.Building.Trim(), j.Room.Trim());
+        if (asset != "" && jAsset == "") plan.Add(new(AssetTag, "", asset));
+        else if (asset != "" && !jAsset.Equals(asset, StringComparison.OrdinalIgnoreCase)) notes.Add($"Jamf has a different asset tag ({jAsset}): left as it is.");
+        if (jUser != user) plan.Add(new(Username, jUser, user));
+        if ((kind != "CheckIn" || ours.MovesToSchool) && ours.Building.Trim() is { Length: > 0 } school)
+        {
+            var match = buildings?.FirstOrDefault(b => b.Trim().Equals(school, StringComparison.OrdinalIgnoreCase))?.Trim();
+            if (buildings == null) notes.Add("Jamf's buildings couldn't be read: the building wasn't sent.");
+            else if (match == null) notes.Add($"Jamf has no building named {school}: the building wasn't sent.");
+            else if (!jBuilding.Equals(match, StringComparison.OrdinalIgnoreCase)) plan.Add(new(Building, jBuilding, match));
+        }
+        if (ours.Room is { Length: > 0 } slot) { if (jRoom != slot) plan.Add(new(Room, jRoom, slot)); }
+        else if (ours.Room == "" && SlotLabel().IsMatch(jRoom)) plan.Add(new(Room, jRoom, ""));
+        if (ours.Po != "" && j.Po.Trim() == "") plan.Add(new(Po, "", ours.Po));
+        return (plan, notes);
+    }
+}
+
 public sealed partial class Station
 {
-    static string Table(Outward to) => to == Outward.Google ? "google_send" : "solarwinds_send";
+    static string Table(Outward to) => to switch { Outward.Google => "google_send", Outward.SolarWinds => "solarwinds_send", _ => "jamf_send" };
+
+    /// <summary>The Jamf building (the school's own Jamf name when set), the cart slot and the Batch / PO text.</summary>
+    JamfFacts JamfFactsFor(Device d)
+    {
+        var building = Convert.ToString(_cn.Scalar("SELECT COALESCE(NULLIF(TRIM(b.jamf_building), ''), b.name, '') FROM device d LEFT JOIN building b ON b.id = d.building_id WHERE d.id = ?1", d.Id), CultureInfo.InvariantCulture) ?? "";
+        var cart = _cn.Rows("SELECT c.name, COALESCE(s.slot, '') FROM cart_slot s JOIN cart c ON c.id = s.cart_id WHERE s.device_id = ?1", d.Id).FirstOrDefault();
+        string? room = cart == null ? "" : cart[1] == "" ? null : $"{cart[0]} #{cart[1]}";
+        var note = Convert.ToString(_cn.Scalar("SELECT note FROM tag WHERE device_id = ?1 AND ended_at IS NULL", d.Id), CultureInfo.InvariantCulture) ?? "";
+        return new(building, room, JamfPlan.PoFrom(note), Settings.CheckInMovesToSchool);
+    }
 
     /// <summary>The devices waiting to be told about, oldest first; one tried lately waits its turn.</summary>
     public List<SendAsk> Waiting(Outward to, TimeSpan retryAfter, int max = 20)
@@ -113,9 +178,10 @@ public sealed partial class Station
             try { d = GetDevice(long.Parse(r[1], CultureInfo.InvariantCulture)); }
             catch (RefusedException) { _cn.Run($"UPDATE {Table(to)} SET state = 'skipped', note = 'The device isn''t in the records any more.', tried_at = ?2 WHERE id = ?1", id, SendStamp()); continue; }
             // A loaner's Google user isn't set (the current ATS gives loaners none): it is told as checked in.
-            var user = to == Outward.Google && d.Holder is { Loan: false } h ? h.PersonKey : "";
-            var kind = to == Outward.Google ? (user == "" ? "CheckIn" : "HandOut") : SolarWindsPlan.Status(d).Status;
-            list.Add(new(id, int.Parse(r[3], CultureInfo.InvariantCulture), d, kind, user, int.Parse(r[2], CultureInfo.InvariantCulture)));
+            // Jamf: the same, and a device in a cart is told as a cart move (its building and slot).
+            var user = to != Outward.SolarWinds && d.Holder is { Loan: false } h ? h.PersonKey : "";
+            var kind = to == Outward.SolarWinds ? SolarWindsPlan.Status(d).Status : user != "" ? "HandOut" : to == Outward.Jamf && d.Cart != "" ? "Cart" : "CheckIn";
+            list.Add(new(id, int.Parse(r[3], CultureInfo.InvariantCulture), d, kind, user, int.Parse(r[2], CultureInfo.InvariantCulture), to == Outward.Jamf ? JamfFactsFor(d) : null));
         }
         return list;
     }

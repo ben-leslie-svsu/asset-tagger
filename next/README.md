@@ -3,7 +3,7 @@
 The C# and database version, built beside the current station (see
 `../ROADMAP.md`). **The station in the parent folder is still the real one.**
 Nothing here changes its files, and nothing here sends records to Jamf or
-SolarWinds. Google gets records only if you connect a test Sheet for a front office,
+SolarWinds (what it would send is only listed, while sending is locked). Google gets records only if you connect a test Sheet for a front office,
 and they're encrypted before they leave the PC. Signing in asks Google who you are,
 and nothing else.
 
@@ -251,8 +251,10 @@ it was lent for.
 
 Open a device and choose **Look it up** under *In Google, Jamf and SolarWinds*. ATS shows what each one has for it (asset ID, user, location or building, and a few more) beside what ATS has, and marks where they differ.
 
-- **It uses the station's own sign-ins.** ATS reads them from the station's `data` folder, `Documents\asset-tagger\data` unless you start it with `ats --station-data <folder>`. They open only for the Windows user who signed in at the station, on that PC. Nothing is copied, changed or shown, and no new keys are needed. Of Jamf's two clients, only the read-only one is read. `ats --no-outside` leaves the links off.
+- **It uses the station's own sign-ins.** ATS reads them from the station's `data` folder, `Documents\asset-tagger\data` unless you start it with `ats --station-data <folder>`. They open only for the Windows user who signed in at the station, on that PC. Nothing is copied, changed or shown, and no new keys are needed. Of Jamf's two clients, only the read-only one is read while sending to Jamf is locked. `ats --no-outside` leaves the links off.
 - **It is locked to reading.** Every request goes through one lock in the program (`ReadOnlyGate` in `Outside.cs`). It lets out only `GET` requests, over https, to Google's Admin API, the station's Jamf and its SolarWinds, plus the one request each that gets an access token. Anything else, such as a change, a move, a wipe, another site or a redirect, is stopped before it is sent. No setting turns the lock off.
+- **Profiles, apps and groups.** For an iPad or Mac Jamf has, this button lists the configuration profiles, apps
+  and groups on it, and a Mac's policies, read from Jamf each time and never kept.
 - Made-up records (`--demo`) are never linked.
 
 ### Brother labels
@@ -266,7 +268,7 @@ ATS prints the asset label on the station's Brother printer, with Brother's b-PA
 - b-PAC works only in a 32-bit program, so printing goes through `ats-print.exe`, which has to be beside `ats.exe`. It sends exactly what ATS gives it, and checks that each object on the template took its text before it prints.
 - Made-up records (`--demo`) never reach a printer.
 
-### Updates to Google and SolarWinds (locked)
+### Updates to Google, SolarWinds and Jamf (locked)
 
 Each hand-out and check-in of a Chromebook is meant for Google, as the current ATS does it: a hand-out sets the
 asset ID and the user (the student ID, nothing else); a check-in clears the user and fills in an asset ID Google
@@ -293,6 +295,18 @@ as Duplicate, Hold or Replacement is never changed. **Records, Updates to SolarW
   site and Service Date gets out. Never a tag, a delete, a new asset or anything about a student.
 - **Not yet:** the Lost/Stolen tags, "In Repair" for warranty repairs shipped out, and the station's own site list
   (`solarwinds-sites.csv`). Until then a school's name is its site, apart from the two above.
+
+Jamf is told what the current ATS's Update Jamf tells it, each time an iPad or Mac is handed out, checked in, or put
+in or taken out of a cart: the **username** (the student ID on a hand-out, nothing else about them; cleared on a
+check-in or for a loaner), the **building** (the school, only a building Jamf has; on a check-in only when
+*Settings, A check-in also sets an iPad's or Mac's building in Jamf* is ticked), the **room** (the cart slot, like
+"Cart one #5"; a slot label left from a cart is cleared), and the **asset tag** and **PO number** (the Batch / PO
+text from tagging) only when Jamf has none. A different asset tag in Jamf is left as it is, and said so.
+**Records, Updates to Jamf** lists each one.
+
+- **Locked the same way,** with its own lock (`JamfWriteGate`): even unlocked, only a PUT of one iPad's or Mac's
+  asset tag, username, building, room and PO number gets out, as the station's update client. Never an MDM command
+  (lock, wipe), a delete, or a new profile, policy or group.
 
 ### Share with a front office
 

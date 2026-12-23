@@ -98,6 +98,54 @@ public sealed partial class SolarWindsWriteGate(bool unlocked, string host, Http
 }
 
 /// <summary>
+/// The write lock for Jamf, apart from the read-only one. It lets out one kind of request only: a PUT of one iPad's or
+/// Mac's asset tag, username, building, room and PO number, as XML, over https, to the station's Jamf, with nothing else
+/// in it (never an MDM command, a delete, a new profile, policy or group). And only when unlocked, which this build never
+/// is (Program.cs).
+/// </summary>
+public sealed partial class JamfWriteGate(bool unlocked, string host, HttpMessageHandler? inner = null)
+    : DelegatingHandler(inner ?? new SocketsHttpHandler { AllowAutoRedirect = false })
+{
+    [GeneratedRegex(@"^/JSSResource/(mobiledevices|computers)/id/\d+$")] private static partial Regex DevicePath();
+    static readonly Dictionary<string, string[]> Parts = new() { ["general"] = ["asset_tag"], ["location"] = ["username", "building", "room"], ["purchasing"] = ["po_number"] };
+    public bool Unlocked => unlocked;
+
+    public static bool Allowed(HttpMethod method, Uri u, string host, string body)
+    {
+        if (method != HttpMethod.Put || u.Scheme != Uri.UriSchemeHttps || u.UserInfo != "" || host == "" || !u.Host.Equals(host, StringComparison.OrdinalIgnoreCase) || !u.IsDefaultPort) return false;
+        if (DevicePath().Match(u.AbsolutePath) is not { Success: true } m || u.Query != "") return false;
+        try
+        {
+            using var reader = System.Xml.XmlReader.Create(new StringReader(body), new() { DtdProcessing = System.Xml.DtdProcessing.Prohibit, XmlResolver = null });
+            var root = System.Xml.Linq.XElement.Load(reader);
+            if (root.Name.LocalName != (m.Groups[1].Value == "computers" ? "computer" : "mobile_device") || root.Name.NamespaceName != "" || root.HasAttributes) return false;
+            var parts = root.Elements().ToList(); var leaves = 0;
+            if (root.Nodes().Any(n => n is not System.Xml.Linq.XElement) || parts.Select(p => p.Name.LocalName).Distinct().Count() != parts.Count) return false;
+            foreach (var part in parts)
+            {
+                if (!Parts.TryGetValue(part.Name.LocalName, out var allowed) || part.Name.NamespaceName != "" || part.HasAttributes || part.Nodes().Any(n => n is not System.Xml.Linq.XElement)) return false;
+                var fields = part.Elements().ToList();
+                if (fields.Count == 0 || fields.Select(f => f.Name.LocalName).Distinct().Count() != fields.Count) return false;
+                if (fields.Any(f => !allowed.Contains(f.Name.LocalName) || f.Name.NamespaceName != "" || f.HasAttributes || f.HasElements)) return false;
+                leaves += fields.Count;
+            }
+            return leaves > 0;
+        }
+        catch (System.Xml.XmlException) { return false; }
+    }
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage q, CancellationToken ct)
+    {
+        var body = q.Content == null ? "" : await q.Content.ReadAsStringAsync(ct);
+        if (!Allowed(q.Method, q.RequestUri!, host, body)) throw new ReadOnlyException($"ATS didn't send {q.Method} {q.RequestUri!.Host}{q.RequestUri.AbsolutePath}: only an iPad's or Mac's asset tag, username, building, room and PO number may be changed.");
+        if (!unlocked) throw new SendLockedException("Sending to Jamf is locked in this version: nothing was sent.");
+        return await base.SendAsync(q, ct);
+    }
+
+    protected override HttpResponseMessage Send(HttpRequestMessage q, CancellationToken ct) => throw new NotSupportedException();
+}
+
+/// <summary>
 /// Tells an outside system about devices, one at a time, from the records as they are now: what ATS has is set, and
 /// their data is never copied back into ATS. Locked, it records what it would have sent. Not reachable, or the device
 /// not found there, it tries again later.
@@ -180,5 +228,29 @@ public sealed class SolarWindsSender(Station st, Lock gate, Outside outside) : S
         catch (SendLockedException e) { return ("locked", text, $"{e.Message} {why}"); }
         var off = plan.Where(f => f.Name switch { "status" => back.Status, "site" => back.Site, _ => SolarWindsPlan.Date(back.ServiceDate)?.ToString(SolarWindsPlan.DateFormat, System.Globalization.CultureInfo.InvariantCulture) } != f.Now).Select(f => f.Name).ToList();
         return off.Count == 0 ? ("sent", text, "Checked: SolarWinds shows it now.") : ("waiting", text, $"Sent, but SolarWinds shows a different {string.Join(" and ", off)}.");
+    }
+}
+
+/// <summary>An iPad's or Mac's asset tag, username (the student ID), building, cart slot and PO number in Jamf, for each hand-out, check-in and cart move.</summary>
+public sealed class JamfSender(Station st, Lock gate, Outside outside) : Sender(st, gate, Outward.Jamf)
+{
+    protected override async Task<(string State, string Plan, string Note)> One(SendAsk a, DateOnly today)
+    {
+        var d = a.Device; var kind = JamfPlan.Kind(d.Type);
+        if (kind == "") return ("skipped", "", $"{d.Type}: Jamf keeps iPads and Macs only.");
+        if (d.Serial == "") return ("skipped", "", "It has no serial in ATS.");
+        if (!outside.JamfLinked) return ("waiting", "", "The station isn't signed in to Jamf on this PC.");
+        var j = await outside.FindJamf(d.Serial, kind);
+        if (j == null) return ("waiting", "", $"Jamf has no {(kind == "computers" ? "Mac" : "iPad")} with serial {d.Serial} (not enrolled yet?).");
+        var (plan, notes) = JamfPlan.For(a.Kind, d.Asset, a.User, a.Jamf!, j.Fields, await outside.JamfBuildings());
+        var left = string.Join(" ", notes);
+        if (plan.Count == 0) return ("matched", "", $"Jamf already matched. {left}".Trim());
+        var text = Plans.Text(plan);
+        Outside.JamfDevice? back;
+        try { back = await outside.PutJamf(j, plan); }
+        catch (SendLockedException e) { return ("locked", text, $"{e.Message} {left}".Trim()); }
+        string Now(string field) => back == null ? "?" : field switch { JamfPlan.AssetTag => back.Fields.Asset, JamfPlan.Username => back.Fields.User, JamfPlan.Building => back.Fields.Building, JamfPlan.Room => back.Fields.Room, _ => back.Fields.Po };
+        var off = plan.Where(f => !Now(f.Name).Trim().Equals(f.Now, StringComparison.OrdinalIgnoreCase)).Select(f => f.Name).ToList();
+        return off.Count == 0 ? ("sent", text, $"Checked: Jamf shows it now. {left}".Trim()) : ("waiting", text, $"Sent, but Jamf shows a different {string.Join(" and ", off)}.");
     }
 }

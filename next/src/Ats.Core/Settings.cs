@@ -22,6 +22,8 @@ public sealed class Settings(SqliteConnection cn)
     public int DupAlarmVolume => Math.Clamp(Number("DupAlarmVolume", 80), 0, 100);
     public string StudentEmailDomain => Text("StudentEmailDomain", "").Trim().TrimStart('@');
     public bool AskCheckInReason => Text("AskCheckInReason", "true") != "false";
+    /// <summary>A check-in also sets the iPad's or Mac's building in Jamf to the school (the current ATS's CheckInMovesToSchool).</summary>
+    public bool CheckInMovesToSchool => Text("CheckInMovesToSchool", "false") == "true";
     public IReadOnlyList<string> CheckInReasons => List("CheckInReasons",
     [
         "Damaged (screen, keyboard, case)", "Not working (won't turn on, software)", "Battery or charging problem", "Replaced with a newer model",

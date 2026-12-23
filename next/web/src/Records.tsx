@@ -37,6 +37,7 @@ export function Records({ stamp, problem, types, send }: { stamp: number; proble
       </section>
       <Outward to="Google" stamp={stamp} />
       <Outward to="SolarWinds" stamp={stamp} />
+      <Outward to="Jamf" stamp={stamp} />
     </div>
   );
 }
@@ -44,11 +45,12 @@ export function Records({ stamp, problem, types, send }: { stamp: number; proble
 const states: Record<string, string> = { waiting: 'Waiting', locked: 'Would send (locked)', sent: 'Sent', matched: 'Already matched', skipped: 'Not sent' };
 const about = {
   Google: "Each hand-out sets the Chromebook's asset ID and user (the student ID) in Google; each check-in clears the user.",
+  Jamf: "Each hand-out, check-in and cart move of an iPad or Mac sets, in Jamf, its username (the student ID, or cleared), the school's building (on a check-in only with that setting on), the cart slot as the room, and the asset tag and PO number when Jamf has none.",
   SolarWinds: "Each time a device is tagged, handed out or checked in, its asset in SolarWinds gets the status (Operational, Spare...), its school as the site, and today as the Service Date. Never anything about a student.",
 };
 
 /** What an outside system is told about each device: while sending is locked, what it would have been. */
-function Outward({ to, stamp }: { to: 'Google' | 'SolarWinds'; stamp: number }) {
+function Outward({ to, stamp }: { to: 'Google' | 'SolarWinds' | 'Jamf'; stamp: number }) {
   const [tick, setTick] = useState(0);
   useEffect(() => { const t = setInterval(() => setTick((n) => n + 1), 10000); return () => clearInterval(t); }, []);
   const all = useLatest(() => sends(to), [stamp, tick, to]);
@@ -66,7 +68,7 @@ function Outward({ to, stamp }: { to: 'Google' | 'SolarWinds'; stamp: number }) 
           <thead><tr><th>When</th><th>Asset ID</th><th>Serial</th><th>For</th><th>What</th><th>State</th></tr></thead>
           <tbody>{all.rows.map((g) => (
             <tr key={g.id}>
-              <td>{localTime(g.at)}</td><td>{g.asset}</td><td>{g.serial}</td><td>{g.kind === 'HandOut' ? 'Hand-out' : g.kind === 'CheckIn' ? 'Check-in' : g.kind}</td>
+              <td>{localTime(g.at)}</td><td>{g.asset}</td><td>{g.serial}</td><td>{g.kind === 'HandOut' ? 'Hand-out' : g.kind === 'CheckIn' ? 'Check-in' : g.kind === 'Cart' ? 'Cart move' : g.kind}</td>
               <td>{g.plan.split('\n').filter(Boolean).map((l) => <div key={l}>{l}</div>)}</td>
               <td>{states[g.state] ?? g.state}{g.note && <small> {g.note}</small>}</td>
             </tr>))}

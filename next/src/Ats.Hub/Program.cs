@@ -57,10 +57,10 @@ try
     if (!demo && outsideLinks)
     {
         stationData ??= Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Documents", "asset-tagger", "data");
-        // Sending to Google and SolarWinds is locked: what would be sent is recorded instead (Sending.cs). Unlocking one
-        // is a change to its line here, for go-live, and not a setting.
-        const bool sendToGoogle = false, sendToSolarWinds = false;
-        outside = new Outside(new StationSignIns(Path.GetFullPath(stationData)), sendToGoogle: sendToGoogle, sendToSolarWinds: sendToSolarWinds);
+        // Sending to Google, SolarWinds and Jamf is locked: what would be sent is recorded instead (Sending.cs). Unlocking
+        // one is a change to its line here, for go-live, and not a setting.
+        const bool sendToGoogle = false, sendToSolarWinds = false, sendToJamf = false;
+        outside = new Outside(new StationSignIns(Path.GetFullPath(stationData)), sendToGoogle: sendToGoogle, sendToSolarWinds: sendToSolarWinds, sendToJamf: sendToJamf);
     }
 
     // A label template named without a full path: beside the database, or in the station's folder (templates\Brother\...).

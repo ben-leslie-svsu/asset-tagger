@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Ticket } from './Ticket';
-import { detail, localTime, outside, outsideLinked, person, problem, type Action, type Detail, type OutsideAnswer, type PersonDetail, type Repair, type Row } from './api';
+import { detail, jamfSetup, localTime, outside, outsideLinked, person, problem, type Action, type Detail, type JamfSetup, type OutsideAnswer, type PersonDetail, type Repair, type Row } from './api';
 import type { Send } from './App';
 import { dot } from './DeviceList';
 
@@ -135,6 +135,8 @@ function Outside({ id, name, send }: { id: number; name: string; send: Send }) {
   const [settled, setSettled] = useState('');
   const [users, setUsers] = useState<string[] | null>(null);
   const [busy, setBusy] = useState(false);
+  const [setup, setSetup] = useState<JamfSetup | null>(null);
+  const showSetup = () => { setBusy(true); jamfSetup(id).then(setSetup).catch(problem).finally(() => setBusy(false)); };
   // A held device that SolarWinds has at a school being worked at is moved and no longer held: the screen is told.
   const look = () => { setBusy(true); outside(id).then((r) => { setAnswers(r.answers); if (r.settled) { setSettled(r.settled); void send('news'); } }).catch(problem).finally(() => setBusy(false)); };
   // Looked up as it opens: it only reads.
@@ -154,8 +156,20 @@ function Outside({ id, name, send }: { id: number; name: string; send: Send }) {
           {a.system === 'Google' && a.state === 'found' && (a.recent?.length
             ? <p className="opens"><button onClick={() => setUsers(a.recent!)}>Recent users ({a.recent.length})</button><small>Last: {a.recent[0]}</small></p>
             : <p><small>Google has no recent sign-ins for it.</small></p>)}
+          {a.system === 'Jamf' && a.state === 'found' && <p className="opens"><button disabled={busy} onClick={showSetup}>Profiles, apps and groups</button></p>}
         </div>
       ))}
+      {setup && (
+        <Window title={`In Jamf on ${name}`} onClose={() => setSetup(null)}>
+          <p><small>What Jamf has on it now: profiles, apps, groups{setup.rows.some((r) => r.what === 'Policy') ? ' and policies' : ''}. Read-only, and not kept in ATS.</small></p>
+          {!setup.found ? <p>Jamf has no iPad or Mac with its serial.</p> : setup.rows.length === 0 ? <p>Nothing listed.</p> : (
+            <table className="sends">
+              <thead><tr><th>What</th><th>Name</th><th>Detail</th></tr></thead>
+              <tbody>{setup.rows.map((r, i) => <tr key={i}><td>{r.what}</td><td>{r.name}</td><td>{r.detail}</td></tr>)}</tbody>
+            </table>)}
+          {setup.missed.length > 0 && <p className="flagged">Couldn't read: {setup.missed.join('; ')}.</p>}
+        </Window>
+      )}
       {users && (
         <Window title={`Recent users of ${name}`} onClose={() => setUsers(null)}>
           <p><small>Who signed in to it lately, newest first, as Google has it. Read-only, and not kept in ATS.</small></p>

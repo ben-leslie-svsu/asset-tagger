@@ -120,6 +120,8 @@ sealed class Change : IDisposable
             foreach (var d in handled) Ask("google_send", d);
             // SolarWinds also hears of a device tagged here: a spare, at its school, handled today.
             foreach (var d in handled.Concat(_entries.Where(e => e.Device != null && e.Action == "tag.assigned").Select(e => e.Device!.Value)).Distinct()) Ask("solarwinds_send", d);
+            // Jamf hears of an iPad's or Mac's hand-out, check-in or cart move (its building and slot), as the current ATS does.
+            foreach (var d in handled.Concat(_entries.Where(e => e.Device != null && e.Action is "cart.in" or "cart.out").Select(e => e.Device!.Value)).Distinct()) AskJamf(d);
         }
         if (_station == null && KeepSteps && _st.Office) _st.ShareAction(Id, At, _entries[_main].Undoes, _main, [.. _entries.Select(e => (e.Action, e.Device, e.Person, e.Note, e.Data))], _steps);
         _tx.Commit();
@@ -127,6 +129,10 @@ sealed class Change : IDisposable
 
     void Ask(string table, long device) =>
         _cn.Run($"INSERT INTO {table}(device_id, asked_at) VALUES(?1, ?2) ON CONFLICT(device_id) WHERE state = 'waiting' DO UPDATE SET asked_at = excluded.asked_at, asks = asks + 1, tried_at = NULL", device, At);
+
+    void AskJamf(long device) =>
+        _cn.Run("INSERT INTO jamf_send(device_id, asked_at) SELECT ?1, ?2 WHERE EXISTS (SELECT 1 FROM device WHERE id = ?1 AND (type LIKE '%ipad%' OR type LIKE '%iphone%' OR (type LIKE '%mac%' AND type NOT LIKE '%chromebook%'))) " +
+            "ON CONFLICT(device_id) WHERE state = 'waiting' DO UPDATE SET asked_at = excluded.asked_at, asks = asks + 1, tried_at = NULL", device, At);
 
     /// <summary>The devices whose hand-out this changed, undone ones too.</summary>
     IEnumerable<long> CheckoutDevices() => _steps.Where(s => s.Table == "checkout").Select(s =>

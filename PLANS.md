@@ -380,6 +380,35 @@ records), so the dialog's School choice was empty. Ideas to make it one guided f
   or more schools are listed. FES wasn't on the list yet, so the user didn't see it. The
   set-up flow above should make adding the second school obvious.
 
+## New version: Jamf (requested 2026-12-23, building)
+
+User: put the original ATS's Jamf features into ATS-Next; ATS reads and writes an iPad's (and
+Mac's) user and location/building with a check in / check out like Chromebooks; shows the
+configuration profiles and policies applied; applying *existing* profiles and policies is
+wanted, never creating new ones.
+
+- **Jamf rule changed (2026-12-23):** Jamf is no longer read-only for ATS. Still only the
+  student ID goes to Jamf (username): never a name or email. No MDM command, no delete, no
+  new profile, policy or group.
+- [x] **1. Check in / out tells Jamf** (old Update Jamf): asset tag (only when Jamf has none),
+      username = student ID on a hand-out, cleared on check-in, building = the school's Jamf
+      building (one Jamf has; set per school, else the school's name), room = cart slot,
+      PO number = Batch / PO text from tagging (only when Jamf has none). Queue jamf_send,
+      its own write lock (only those fields, one device, PUT), the station's update client.
+      Locked like Google and SolarWinds until the user says to unlock. *Built 2026-12-23:*
+      `JamfPlan`, `JamfWriteGate`, `JamfSender`, Records > Updates to Jamf, the setting
+      "A check-in also sets an iPad's or Mac's building in Jamf". Still to do: a place on the
+      school form for its Jamf building name (the `jamf_building` column is read already).
+- [x] **2. What Jamf has on a device:** profiles, apps, groups, and a Mac's policies (read).
+      *Built 2026-12-23:* "Profiles, apps and groups" under a device's Jamf look-up.
+- [ ] **3. Applying existing ones:** add or take a device off an existing *static* group;
+      the profiles and policies scoped to that group then apply. Same write lock rules.
+- [ ] **4. iPads and Macs in Jamf** (old window): a saved copy refreshed from Jamf, matched
+      by serial; add Jamf's tagged devices to ATS, set type from Jamf, CSV; edit building /
+      room / PO for checked ones, fix asset tags either way, mark retired.
+- [ ] **5. Audits:** Jamf's flags (not managed, not supervised, FileVault off, Lost Mode,
+      asset tag differs, no check-in for N days, decommissioned but still managed).
+
 ## New version: setup card for a front office (decided 2026-12-23, built 2026-12-23)
 
 Replaces pasting the Sheet link and typing a passphrase at the front office. Chosen: option B,

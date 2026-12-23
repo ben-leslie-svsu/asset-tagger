@@ -44,7 +44,7 @@ public static class Web
         // For the screen tests: a folder stands in for the USB stick that carries the setup card.
         if (Environment.GetEnvironmentVariable("ATS_USB_FOLDER") is { Length: > 0 } usb) desk.UsbRoots = () => [usb];
         // Hand-outs and check-ins for Google and SolarWinds (locked: recorded, not sent). Never with made-up records: they aren't linked.
-        Sender[] senders = outside == null ? [] : [new GoogleSender(station, gate, outside), new SolarWindsSender(station, gate, outside)];
+        Sender[] senders = outside == null ? [] : [new GoogleSender(station, gate, outside), new SolarWindsSender(station, gate, outside), new JamfSender(station, gate, outside)];
         foreach (var s in senders) app.Lifetime.ApplicationStarted.Register(() => _ = s.Run(app.Lifetime.ApplicationStopping));
         object Send(Action<Desk> act) { view.Do(act); sharing.Look(); foreach (var s in senders) s.Poke(); view.SheetsAccount = keys.Account; return view.After(_ => { }); }
 
@@ -140,8 +140,8 @@ public static class Web
         {
             lock (gate) return Results.Json(new
             {
-                linked = to == Outward.Google ? outside?.GoogleLinked == true : outside?.SolarWindsLinked == true,
-                unlocked = to == Outward.Google ? outside?.Writes.Unlocked == true : outside?.SolarWindsWrites.Unlocked == true,
+                linked = to switch { Outward.Google => outside?.GoogleLinked == true, Outward.SolarWinds => outside?.SolarWindsLinked == true, _ => outside?.JamfLinked == true },
+                unlocked = to switch { Outward.Google => outside?.Writes.Unlocked == true, Outward.SolarWinds => outside?.SolarWindsWrites.Unlocked == true, _ => outside?.JamfWrites.Unlocked == true },
                 rows = station.Sends(to).Select(g => new { id = g.Id, at = g.AskedAt, asset = g.Asset, serial = g.Serial, state = g.State, kind = g.Kind, plan = g.Plan, note = g.Note, tries = g.Tries }),
             });
         });
@@ -150,6 +150,13 @@ public static class Web
             outside == null ? Results.Json(new { answers = Array.Empty<object>(), stopped = 0 })
             : Ours(id) is not { } ours ? Results.NotFound()
             : Looked(id, await outside.Look(ours)));
+        // What Jamf has on an iPad or Mac: profiles, apps, groups, a Mac's policies. Read-only, never kept.
+        app.MapGet("/api/outside/{id:long}/jamf", async (long id) =>
+        {
+            if (outside == null || Ours(id) is not { } ours) return Results.NotFound();
+            try { return await outside.JamfSetup(ours) is { } r ? Results.Json(new { found = true, rows = r.Rows, missed = r.Missed }) : Results.Json(new { found = false, rows = Array.Empty<object>(), missed = Array.Empty<string>() }); }
+            catch (Exception e) when (e is not OperationCanceledException) { return Results.Json(new { error = e.Message }, statusCode: 502); }
+        });
         // A held device (Station.Hold.cs): when SolarWinds has it at a school being worked at, ATS follows and the hold clears.
         IResult Looked(long id, List<Outside.Answer> answers)
         {
