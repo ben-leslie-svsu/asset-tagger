@@ -229,6 +229,62 @@ techs seeing and picking devices that aren't in their building.
 - Student data rule: the preferred name stays in ATS and the district
   Google Sheet only.
 
+## New version: its own sign-ins for Google, Jamf and SolarWinds (asked 2026-12-23, not built)
+
+User: ATS-Next should have its own sign-in for Jamf and Google; the old version will be
+discontinued. Today ATS-Next borrows the old station's sign-ins (`--station-data`,
+StationSignIns: google-signin.dat, jamf-signin.dat, solarwinds-signin.dat) and can't sign in
+itself.
+- [ ] A **Connections** page in Settings, one box each for Google, Jamf and SolarWinds: linked
+      or not, as whom, when, what it may do (read only, or sending, and whether that is locked),
+      **Sign in** / **Sign out**, and **Test** (one read, nothing changed).
+- [ ] Google: sign in in the browser as the Workspace admin account (the same Google client
+      file as the sign-in at the top), asking only for Chrome devices (read, and change only
+      once sending is unlocked). The refresh token is kept, never shown.
+- [ ] Jamf: the server address, the read-only client and the update client (ID and secret),
+      typed once. SolarWinds: the API token, typed once.
+- [ ] Kept in ATS-Next's own folder (beside the database), encrypted for the Windows user on
+      that PC as the old version does; never in the database, its backups, a Sheet or a log.
+      A secret is never shown again: replacing it means typing it again.
+- [ ] **Bring over the old station's sign-ins** once, as now, so nobody retypes them while both
+      run; after that ATS-Next only uses its own, and `--station-data` is no longer needed.
+- Only a tech desk has these; a front office has none.
+
+## New version: the Settings page redone (asked 2026-12-23, not built)
+
+User: a lot of the settings page needs redoing, cleaner and easier to tell what's what.
+What is wrong today: one long page (layout, work options, nine groups, schools, Sheets, front
+office) with no way to jump; some parts save at once (schools, Sheets, layout) and the rest
+only with Save at the bottom, which isn't said; groups mix unrelated things (the school year
+and the helpdesk link sit under Loaners and repairs; the duplicate-scan lock and Jamf under
+Hand out and check in; who may sign in is split from sign-in); label template object names sit
+beside everyday settings; the lists are plain text boxes; the footer still says Google, Jamf
+and SolarWinds settings "come with those parts".
+- [ ] **Pages down the left**, one shown at a time:
+      1. *This station*: which school it is at, tech desk or front office (and the PIN),
+         the screen layout, the scanning options.
+      2. *Schools*: the list, each school's OUs, grade OUs and Jamf building.
+      3. *Connections*: Google, Jamf, SolarWinds (above) and the front office Sheets.
+      4. *Check out and check in*: ask for a reason, the reasons, how long a scanned student
+         waits, the same-student lock (minutes, wait, volume) in a box of its own, the Jamf
+         building on check-in.
+      5. *Repairs and loaners*: day loans due back at, the repair words (with what they catch),
+         maintenance kinds, repeat repairs, the helpdesk ticket link.
+      6. *Tagging and labels*: confirm typed serials, low asset IDs warning, the template,
+         printer, copies, print when tagged, name label template, Check printers / test label;
+         the template's object names under *Advanced*, closed.
+      7. *Audits and the school year*: audit due after, suspected missing after, the school year
+         starts in.
+      8. *Sign-in*: who is signed in, require sign-in, who may sign in.
+      9. *Backups*: how often, how many kept, Back up now, the copies.
+- [ ] **One way to save:** each page has its own Save and Put back at the bottom, and a page
+      with unsaved changes is marked in the list on the left; leaving it asks first. Things
+      that happen at once (a school, a Sheet, sign in) say so on their button.
+- [ ] **Each setting:** a short label, a line under it saying what it does, its usual value
+      ("Usual: 30"), and the unit beside the box (minutes, days) instead of in the label.
+- [ ] **Lists edited as lists** (the GUI tweak below).
+- [ ] A search box over the pages: typing "backup" or "alarm" shows where it is.
+
 ## New version: GUI tweak list (started 2026-12-22, nothing built yet)
 
 Small changes to the new version's screens, gathered here and built together later.
