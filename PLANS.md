@@ -461,8 +461,26 @@ for a tech with a scanner, no modes to switch. Built only when the user says "bu
   device on hold (the same ATS-only held status as another school's device). *(Decided
   2026-12-22.)* To settle: how a barcode ATS doesn't know is kept on hold (a placeholder
   record with only the barcode), and what clears it (the SolarWinds sync bringing it in).
-- To settle when building: what "hold for further action" offers (found, back in service,
-  to repair, keep missing); where the Options switches go (Bulk swap, Tag fields).
+- **Answered 2026-12-22 (not built):**
+  - **A missing device, scanned:** the choices are **Found, back in service**, **Found, to
+    repair**, **Keep missing, hold it aside**, and **Cancel**.
+  - **A device in repair, scanned:** shows the repair's details and state, with **Ready for
+    pickup** and **Give back** where allowed. Never handed out.
+  - **The Options switches** (Bulk swap, Tag fields) move to **Settings**.
+  - **Undo on each step:** an Undo on each of the last 5 steps in Just done, refused when a
+    later step changed the same device or person.
+  - **The held status clears by itself** when the SolarWinds sync brings the right school (or
+    the unknown device), with a note in the log.
+  - **Held devices are listed** under a **Held** choice in the Filter button, and the device
+    window shows a banner.
+  - **"Not collected" is renamed "Not returned"**, as in the original ATS.
+  - **Replacement reasons:** a set list (Broken, Lost, Stolen, Left at home, Upgrade) plus
+    Other with a typed note.
+  - **Bulk swap** skips the check-out confirmation and still marks the old device Not
+    returned; its banner says so.
+- Still to settle: a second student's card scanned while one student is waiting; how an
+  unknown barcode is kept on hold (a placeholder record with only the barcode, merged into
+  the real device when the sync brings it in, or a log line only).
 - **Built 2026-12-22 as a screen layout** (see Screen layouts below): the Desk layout has the
   step strip, the big next-scan line, Just done, Waiting on the desk and Keys. It still uses
   F2 hand out / F3 check in.
