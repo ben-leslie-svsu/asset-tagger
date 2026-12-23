@@ -375,7 +375,6 @@ before can still use **Connect to IT...**.)
 
 **Not in yet:**
 
-- Label printing on the Brother.
 - Command barcodes, and backups to a second place.
 - The "check the records" report, and a student's own printed history.
 - Moving a device in Google or Jamf when it changes school, OU checks, and everything else that
