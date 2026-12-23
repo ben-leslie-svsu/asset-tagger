@@ -33,16 +33,18 @@ function Frame({ title, sub, mono, wide, quick, onClose, children }: { title: st
 /** How many windows of a device's own are open: Esc closes the window, and not the device under it (App). */
 let windows = 0;
 export const windowOpen = () => windows > 0;
+/** Sent on the page when a window opens or closes (the scan bar rests while one is open). */
+export const windowsChanged = 'ats-windows';
 
 /** A list of a device's in a window of its own, over everything: its history, or who signed in to it. */
 export function Window({ title, onClose, children, foot, wide }: { title: string; onClose: () => void; children: ReactNode; foot?: ReactNode; wide?: boolean }) {
   const close = useRef<HTMLButtonElement>(null);
   const shut = useRef(onClose); shut.current = onClose;
   useEffect(() => {
-    windows++; close.current?.focus();
+    windows++; window.dispatchEvent(new Event(windowsChanged)); close.current?.focus();
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('[aria-modal="true"]')) { e.preventDefault(); shut.current(); } };   // a question over the window answers Esc itself
     window.addEventListener('keydown', esc, true);
-    return () => { windows--; window.removeEventListener('keydown', esc, true); };
+    return () => { windows--; window.dispatchEvent(new Event(windowsChanged)); window.removeEventListener('keydown', esc, true); };
   }, []);
   return createPortal(
     <div className="veil window" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>

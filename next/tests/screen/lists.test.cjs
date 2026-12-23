@@ -51,6 +51,9 @@ test('two audits side by side', async () => {
 
 test('settings: a window saves all of its part or none of it, and its lists are edited a line at a time', async () => {
   await t.part('Backups'); const win = page.getByRole('dialog', { name: 'Backups' }), save = win.getByRole('button', { name: 'Save', exact: true }); assert.ok(await save.isDisabled());
+  // The bar behind rests in grey, and a scan still goes to it.
+  await page.locator('.scan.resting').getByText('A window is open. A scan still works').waitFor(); await many(page.locator('.scan.away'), 0);
+  await win.getByRole('button', { name: 'Cancel', exact: true }).focus(); await scan('9100009'); await banner('Grace Okonkwo'); await many(win, 1);
   const every = win.getByLabel(/^Back up every/), keep = win.getByLabel(/^Copies to keep/);
   await every.fill('20'); await keep.fill('0'); await save.click(); await banner('SETTINGS NOT SAVED'); await win.getByText(/^Nothing was saved/).waitFor(); assert.equal(await every.inputValue(), '20');
   await keep.fill('50'); await save.click(); await banner('SETTINGS SAVED'); await many(win, 0);

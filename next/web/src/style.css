@@ -45,7 +45,7 @@ header > button { flex: none; } header > .undo { flex: 0 1 auto; min-width: 104p
 .operator { text-align: right; line-height: 1.2; } .operator small { display: block; }
 
 .scan { display: flex; align-items: flex-end; gap: 16px; padding: 10px 16px 14px; background: var(--mode); color: #fff; }
-.scan.away { background: var(--amber); }
+.scan.away { background: var(--amber); } .scan.resting { background: #5f666d; }
 .entry { position: relative; flex: 1 1 420px; max-width: 620px; }
 .entry label { display: block; font-weight: 600; margin-bottom: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* one line: the bar never changes height under a click */
 .entry input::placeholder { font: 18px "Segoe UI", system-ui, sans-serif; color: #6b7682; }

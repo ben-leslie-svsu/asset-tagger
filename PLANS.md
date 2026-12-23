@@ -346,12 +346,15 @@ The first ones were fixed in commit "Bug check..."; these, left at first, are fi
 ## New version: GUI tweak list (started 2026-12-22)
 
 Small changes to the new version's screens, gathered here and built together later.
-- [ ] **The scan bar turns amber behind a Settings window** (found in the GUI check 2026-12-23).
+- [x] **The scan bar turns amber behind a Settings window** (found in the GUI check 2026-12-23;
+      built 2026-12-23: while any window is open the bar is grey and says "A window is open. A scan
+      still works"; amber stays for a box that really lost focus).
       With a window open, focus is in the window, so the bar behind says "Not ready: click the
       box to scan" in amber. It is true but loud for something the tech chose to do. Grey it
       instead while a Settings window is open, or say "Settings open".
-- [ ] **Options, "All settings" opens the menu, not the switches' window** (GUI check
-      2026-12-23). The work switches moved into Settings, This station; "All settings" could
+- [x] **Options, "All settings" opens the menu, not the switches' window** (GUI check
+      2026-12-23; closed 2026-12-23 with no change: the Options pop-up already shows the work
+      switches itself, so "All settings" rightly opens the whole menu). The work switches moved into Settings, This station; "All settings" could
       open that window directly.
 - [x] **List settings edited as lists, not text boxes** (asked 2026-12-23, built 2026-12-23). Settings has four:
       check-in reasons, the repair words, maintenance kinds, and who may sign in. Today each is a

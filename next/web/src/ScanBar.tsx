@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import { people, type Everything, type Person, type State } from './api';
 import type { Send } from './App';
 import { useTyping } from './typing';
+import { windowOpen, windowsChanged } from './Panels';
 
 function prompt(s: State): string {
   if (s.lock) return 'Scans are locked: choose a button below';
@@ -30,6 +31,8 @@ export function ScanBar({ state, all, box, send, blocked, onCancel, find, onOpti
   const [text, setText] = useState('');
   const [hint, setHint] = useState('');
   const [focused, setFocused] = useState(true);
+  const [windowUp, setWindowUp] = useState(windowOpen);
+  useEffect(() => { const seen = () => setWindowUp(windowOpen()); window.addEventListener(windowsChanged, seen); return () => window.removeEventListener(windowsChanged, seen); }, []);
   const [found, setFound] = useState<Person[]>([]);
   const [pick, setPick] = useState(-1);
   const typing = useTyping(all.typedGapMs);
@@ -71,10 +74,12 @@ export function ScanBar({ state, all, box, send, blocked, onCancel, find, onOpti
   };
   const choose = (p: Person) => submit(`${p.name} (${p.id})`, true);
 
+  // A window (Settings, a device's history) was opened on purpose: the bar rests in grey instead of warning. A scan still comes here (typing.ts).
+  const resting = !focused && !blocked && windowUp;
   return (
-    <section className={`scan ${focused || blocked ? '' : 'away'}`} aria-label="Scan">
+    <section className={`scan ${focused || blocked ? '' : resting ? 'resting' : 'away'}`} aria-label="Scan">
       <div className="entry">
-        <label htmlFor="scan">{!(focused || blocked) ? 'Not ready: click the box to scan' : hint || prompt(state)}</label>
+        <label htmlFor="scan">{resting ? 'A window is open. A scan still works' : !(focused || blocked) ? 'Not ready: click the box to scan' : hint || prompt(state)}</label>
         <input
           id="scan" ref={box} value={text} autoComplete="off" spellCheck={false} disabled={blocked} placeholder={find ? 'Scan, or type to find in the list' : undefined}
           role="combobox" aria-expanded={found.length > 0} aria-controls="people" aria-activedescendant={pick >= 0 ? `person-${pick}` : undefined}
