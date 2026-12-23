@@ -100,24 +100,28 @@ public sealed partial class SolarWindsWriteGate(bool unlocked, string host, Http
 /// <summary>
 /// The write lock for Jamf, apart from the read-only one. It lets out one kind of request only: a PUT of one iPad's or
 /// Mac's asset tag, username, building, room and PO number, as XML, over https, to the station's Jamf, with nothing else
-/// in it (never an MDM command, a delete, a new profile, policy or group). And only when unlocked, which this build never
-/// is (Program.cs).
+/// in it; or a PUT adding one device to an existing static group, or taking it off one (never an MDM command, a delete,
+/// a new profile, policy or group, or a group's name or rules). And only when unlocked, which this build never is
+/// (Program.cs).
 /// </summary>
 public sealed partial class JamfWriteGate(bool unlocked, string host, HttpMessageHandler? inner = null)
     : DelegatingHandler(inner ?? new SocketsHttpHandler { AllowAutoRedirect = false })
 {
     [GeneratedRegex(@"^/JSSResource/(mobiledevices|computers)/id/\d+$")] private static partial Regex DevicePath();
+    [GeneratedRegex(@"^/JSSResource/(mobiledevicegroups|computergroups)/id/\d+$")] private static partial Regex GroupPath();
+    [GeneratedRegex(@"^\d+$")] private static partial Regex Digits();
     static readonly Dictionary<string, string[]> Parts = new() { ["general"] = ["asset_tag"], ["location"] = ["username", "building", "room"], ["purchasing"] = ["po_number"] };
     public bool Unlocked => unlocked;
 
     public static bool Allowed(HttpMethod method, Uri u, string host, string body)
     {
         if (method != HttpMethod.Put || u.Scheme != Uri.UriSchemeHttps || u.UserInfo != "" || host == "" || !u.Host.Equals(host, StringComparison.OrdinalIgnoreCase) || !u.IsDefaultPort) return false;
-        if (DevicePath().Match(u.AbsolutePath) is not { Success: true } m || u.Query != "") return false;
+        if (u.Query != "") return false;
+        if (GroupPath().Match(u.AbsolutePath) is { Success: true } g) return GroupChange(g.Groups[1].Value == "computergroups" ? "computer" : "mobile_device", body);
+        if (DevicePath().Match(u.AbsolutePath) is not { Success: true } m) return false;
         try
         {
-            using var reader = System.Xml.XmlReader.Create(new StringReader(body), new() { DtdProcessing = System.Xml.DtdProcessing.Prohibit, XmlResolver = null });
-            var root = System.Xml.Linq.XElement.Load(reader);
+            var root = Xml(body);
             if (root.Name.LocalName != (m.Groups[1].Value == "computers" ? "computer" : "mobile_device") || root.Name.NamespaceName != "" || root.HasAttributes) return false;
             var parts = root.Elements().ToList(); var leaves = 0;
             if (root.Nodes().Any(n => n is not System.Xml.Linq.XElement) || parts.Select(p => p.Name.LocalName).Distinct().Count() != parts.Count) return false;
@@ -134,10 +138,31 @@ public sealed partial class JamfWriteGate(bool unlocked, string host, HttpMessag
         catch (System.Xml.XmlException) { return false; }
     }
 
+    static System.Xml.Linq.XElement Xml(string body)
+    {
+        using var reader = System.Xml.XmlReader.Create(new StringReader(body), new() { DtdProcessing = System.Xml.DtdProcessing.Prohibit, XmlResolver = null });
+        return System.Xml.Linq.XElement.Load(reader);
+    }
+
+    /// <summary>Exactly: &lt;one_group&gt;&lt;one_additions or one_deletions&gt;&lt;one&gt;&lt;id&gt;N&lt;/id&gt;&lt;/one&gt;...: one device, nothing else.</summary>
+    static bool GroupChange(string one, string body)
+    {
+        try
+        {
+            static bool Only(System.Xml.Linq.XElement e, string name) => e.Name.LocalName == name && e.Name.NamespaceName == "" && !e.HasAttributes;
+            static System.Xml.Linq.XElement? Single(System.Xml.Linq.XElement e) => e.Nodes().Count() == 1 && e.Nodes().First() is System.Xml.Linq.XElement c ? c : null;
+            var root = Xml(body);
+            if (!Only(root, $"{one}_group") || Single(root) is not { } change || !(Only(change, $"{one}_additions") || Only(change, $"{one}_deletions"))) return false;
+            if (Single(change) is not { } device || !Only(device, one) || Single(device) is not { } id || !Only(id, "id") || id.HasElements) return false;
+            return Digits().IsMatch(id.Value);
+        }
+        catch (System.Xml.XmlException) { return false; }
+    }
+
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage q, CancellationToken ct)
     {
         var body = q.Content == null ? "" : await q.Content.ReadAsStringAsync(ct);
-        if (!Allowed(q.Method, q.RequestUri!, host, body)) throw new ReadOnlyException($"ATS didn't send {q.Method} {q.RequestUri!.Host}{q.RequestUri.AbsolutePath}: only an iPad's or Mac's asset tag, username, building, room and PO number may be changed.");
+        if (!Allowed(q.Method, q.RequestUri!, host, body)) throw new ReadOnlyException($"ATS didn't send {q.Method} {q.RequestUri!.Host}{q.RequestUri.AbsolutePath}: only a device added to or taken off a static group, or an iPad's or Mac's asset tag, username, building, room and PO number may be changed.");
         if (!unlocked) throw new SendLockedException("Sending to Jamf is locked in this version: nothing was sent.");
         return await base.SendAsync(q, ct);
     }

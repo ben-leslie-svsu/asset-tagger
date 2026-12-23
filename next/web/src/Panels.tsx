@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Ticket } from './Ticket';
-import { detail, jamfSetup, localTime, outside, outsideLinked, person, problem, type Action, type Detail, type JamfSetup, type OutsideAnswer, type PersonDetail, type Repair, type Row } from './api';
+import { detail, jamfGroup, jamfSetup, localTime, outside, outsideLinked, person, problem, type Action, type Detail, type JamfSetup, type OutsideAnswer, type PersonDetail, type Repair, type Row } from './api';
 import type { Send } from './App';
 import { dot } from './DeviceList';
 
@@ -137,6 +137,12 @@ function Outside({ id, name, send }: { id: number; name: string; send: Send }) {
   const [busy, setBusy] = useState(false);
   const [setup, setSetup] = useState<JamfSetup | null>(null);
   const showSetup = () => { setBusy(true); jamfSetup(id).then(setSetup).catch(problem).finally(() => setBusy(false)); };
+  const [pick, setPick] = useState('');
+  const [said, setSaid] = useState('');
+  const group = (g: string, add: boolean) => {
+    setBusy(true); setSaid('');
+    jamfGroup(id, g, add).then((r) => { setSaid(r.error ?? `${r.plan}. ${r.note}`); setPick(''); return jamfSetup(id).then(setSetup); }).catch(problem).finally(() => setBusy(false));
+  };
   // A held device that SolarWinds has at a school being worked at is moved and no longer held: the screen is told.
   const look = () => { setBusy(true); outside(id).then((r) => { setAnswers(r.answers); if (r.settled) { setSettled(r.settled); void send('news'); } }).catch(problem).finally(() => setBusy(false)); };
   // Looked up as it opens: it only reads.
@@ -168,6 +174,23 @@ function Outside({ id, name, send }: { id: number; name: string; send: Send }) {
               <tbody>{setup.rows.map((r, i) => <tr key={i}><td>{r.what}</td><td>{r.name}</td><td>{r.detail}</td></tr>)}</tbody>
             </table>)}
           {setup.missed.length > 0 && <p className="flagged">Couldn't read: {setup.missed.join('; ')}.</p>}
+          {setup.found && setup.groups.length > 0 && (
+            <>
+              <h3>Static groups</h3>
+              <p><small>Adding it to one of Jamf's static groups gives it the profiles and policies Jamf has set for that group; taking it off takes them away. ATS never makes or changes a group itself, or touches smart groups.
+                {setup.locked && ' Changing groups is locked in this version: nothing is sent, and Records, Updates to Jamf shows what would have been.'}</small></p>
+              <ul className="groups">{setup.groups.filter((g) => g.member).map((g) => (
+                <li key={g.id}>{g.name} <button className="link" disabled={busy} onClick={() => group(g.id, false)}>Take off</button></li>))}
+              </ul>
+              <p>
+                <select aria-label="Static group" value={pick} onChange={(e) => setPick(e.target.value)}>
+                  <option value="">Choose a group...</option>
+                  {setup.groups.filter((g) => !g.member).map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+                </select>{' '}
+                <button disabled={busy || pick === ''} onClick={() => group(pick, true)}>Add to group</button>
+              </p>
+              {said && <p role="status">{said}</p>}
+            </>)}
         </Window>
       )}
       {users && (

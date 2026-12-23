@@ -401,8 +401,12 @@ wanted, never creating new ones.
       school form for its Jamf building name (the `jamf_building` column is read already).
 - [x] **2. What Jamf has on a device:** profiles, apps, groups, and a Mac's policies (read).
       *Built 2026-12-23:* "Profiles, apps and groups" under a device's Jamf look-up.
-- [ ] **3. Applying existing ones:** add or take a device off an existing *static* group;
+- [x] **3. Applying existing ones:** add or take a device off an existing *static* group;
       the profiles and policies scoped to that group then apply. Same write lock rules.
+      *Built 2026-12-23:* "Static groups" in the device's Jamf window (smart groups are never
+      offered); the lock allows only one device added to or taken off one group. Locked: what
+      would be done goes in Records > Updates to Jamf. The update client will need Update
+      Static Mobile Device Groups and Update Static Computer Groups.
 - [ ] **4. iPads and Macs in Jamf** (old window): a saved copy refreshed from Jamf, matched
       by serial; add Jamf's tagged devices to ATS, set type from Jamf, CSV; edit building /
       room / PO for checked ones, fix asset tags either way, mark retired.

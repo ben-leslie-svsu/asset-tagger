@@ -199,6 +199,20 @@ public sealed partial class Station
         "LEFT JOIN tag t ON t.device_id = d.id AND t.ended_at IS NULL ORDER BY g.id DESC LIMIT ?1", max)
         .Select(r => new Sent(long.Parse(r[0], CultureInfo.InvariantCulture), r[1], r[2], r[3], r[4], r[5], r[6], r[7], int.Parse(r[8], CultureInfo.InvariantCulture)))];
 
+    /// <summary>Whether a tech may change Jamf by hand from here (not a front office, and signed in when sign-in is needed).</summary>
+    public void MayChangeJamf()
+    {
+        if (Office) throw new RefusedException("A front office doesn't change Jamf.");
+        if (NeedsSignIn) throw new RefusedException(SignInFirst);
+    }
+
+    /// <summary>A change made in Jamf by hand (a group), or what it would have been while locked: kept in the Jamf list.</summary>
+    public void JamfDone(Device d, string kind, string state, string plan, string note)
+    {
+        var at = SendStamp();
+        _cn.Run("INSERT INTO jamf_send(device_id, asked_at, state, kind, plan, note, tries, tried_at) VALUES(?1, ?2, ?3, ?4, ?5, ?6, 1, ?2)", d.Id, at, state, kind, plan, Operator == "" ? note : $"{note} ({Operator})");
+    }
+
     /// <summary>Today, here: the Service Date.</summary>
     public DateOnly Today => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(Now, TimeZoneInfo.Local).DateTime);
 

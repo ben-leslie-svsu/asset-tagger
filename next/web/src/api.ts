@@ -124,8 +124,10 @@ export const detail = (id: string) => call<Detail>('GET', `devices/${id}`);
 export type OutsideAnswer = { system: string; state: 'found' | 'not found' | 'not linked' | 'error' | 'stopped'; note: string; fields: { name: string; theirs: string; ours: string }[]; recent?: string[] | null };
 export const outside = (id: number) => call<{ answers: OutsideAnswer[]; stopped: number; settled?: string }>('GET', `outside/${id}`);
 /** What Jamf has on an iPad or Mac: profiles, apps, groups, a Mac's policies. Read-only. */
-export type JamfSetup = { found: boolean; rows: { what: string; name: string; detail: string }[]; missed: string[] };
+export type JamfSetup = { found: boolean; rows: { what: string; name: string; detail: string }[]; missed: string[]; groups: { id: string; name: string; member: boolean }[]; locked: boolean };
 export const jamfSetup = (id: number) => call<JamfSetup>('GET', `outside/${id}/jamf`);
+/** Adds the device to an existing static group in Jamf, or takes it off one. Locked in this version: what would be done is kept. */
+export const jamfGroup = (id: number, group: string, add: boolean) => call<{ error?: string; state?: string; plan?: string; note?: string }>('POST', `outside/${id}/jamf/group`, { group, add });
 let linked: Promise<boolean> | null = null;
 /** Whether ATS was started with the station's sign-ins: never with made-up records. Asked once. */
 export const outsideLinked = () => linked ??= call<{ google?: boolean; jamf?: boolean; solarWinds?: boolean }>('GET', 'outside')

@@ -80,6 +80,18 @@ public sealed class JamfTests : IDisposable
     [InlineData("PUT", Put, "<mobile_device><extension_attributes/></mobile_device>", false)]
     [InlineData("PUT", Put, "<mobile_device></mobile_device>", false)]
     [InlineData("PUT", Put, "<!DOCTYPE x [<!ENTITY e 'a'>]><mobile_device><location><room>&e;</room></location></mobile_device>", false)]
+    [InlineData("PUT", "https://jamf.example.test/JSSResource/mobiledevicegroups/id/4", "<mobile_device_group><mobile_device_additions><mobile_device><id>7</id></mobile_device></mobile_device_additions></mobile_device_group>", true)]
+    [InlineData("PUT", "https://jamf.example.test/JSSResource/mobiledevicegroups/id/4", "<mobile_device_group><mobile_device_deletions><mobile_device><id>7</id></mobile_device></mobile_device_deletions></mobile_device_group>", true)]
+    [InlineData("PUT", "https://jamf.example.test/JSSResource/computergroups/id/4", "<computer_group><computer_additions><computer><id>7</id></computer></computer_additions></computer_group>", true)]
+    [InlineData("PUT", "https://jamf.example.test/JSSResource/mobiledevicegroups/id/4", "<mobile_device_group><name>Renamed</name></mobile_device_group>", false)]
+    [InlineData("PUT", "https://jamf.example.test/JSSResource/mobiledevicegroups/id/4", "<mobile_device_group><is_smart>true</is_smart></mobile_device_group>", false)]
+    [InlineData("PUT", "https://jamf.example.test/JSSResource/mobiledevicegroups/id/4", "<mobile_device_group><mobile_devices><mobile_device><id>7</id></mobile_device></mobile_devices></mobile_device_group>", false)]
+    [InlineData("PUT", "https://jamf.example.test/JSSResource/mobiledevicegroups/id/4", "<mobile_device_group><mobile_device_additions><mobile_device><id>7</id></mobile_device><mobile_device><id>8</id></mobile_device></mobile_device_additions></mobile_device_group>", false)]
+    [InlineData("PUT", "https://jamf.example.test/JSSResource/mobiledevicegroups/id/4", "<mobile_device_group><mobile_device_additions><mobile_device><serial_number>X</serial_number></mobile_device></mobile_device_additions></mobile_device_group>", false)]
+    [InlineData("PUT", "https://jamf.example.test/JSSResource/mobiledevicegroups/id/4", "<mobile_device_group><mobile_device_additions><mobile_device><id>7</id></mobile_device></mobile_device_additions><name>x</name></mobile_device_group>", false)]
+    [InlineData("PUT", "https://jamf.example.test/JSSResource/computergroups/id/4", "<mobile_device_group><mobile_device_additions><mobile_device><id>7</id></mobile_device></mobile_device_additions></mobile_device_group>", false)]
+    [InlineData("POST", "https://jamf.example.test/JSSResource/mobiledevicegroups/id/0", "<mobile_device_group><name>New</name></mobile_device_group>", false)]
+    [InlineData("DELETE", "https://jamf.example.test/JSSResource/mobiledevicegroups/id/4", "", false)]
     [InlineData("POST", "https://jamf.example.test/JSSResource/mobiledevicecommands/command/EraseDevice/id/7", "", false)]
     [InlineData("DELETE", Put, "", false)]
     [InlineData("PUT", "https://jamf.example.test/JSSResource/mobiledevices/serialnumber/X", "<mobile_device><location><room/></location></mobile_device>", false)]
@@ -137,9 +149,31 @@ public sealed class JamfTests : IDisposable
         SignIn(); Apple("31001");
         var w = new JamfWire { Serial = _r.Device("31001").Serial };
         var r = await new Outside(new StationSignIns(_dir), w).JamfSetup(new(w.Serial, "31001", "iPad", "", "")) ?? throw new Xunit.Sdk.XunitException("not found");
-        Assert.Equal(["Profile Wi-Fi version 2", "App Pages 14.1", "Group Grade 3 iPads "], r.Rows.Select(x => $"{x.What} {x.Name} {x.Detail}"));
+        Assert.Equal(["Profile Wi-Fi version 2", "App Pages 14.1", "Group Grade 3 iPads static"], r.Rows.Select(x => $"{x.What} {x.Name} {x.Detail}"));
+        Assert.Equal([new("4", "Grade 3 iPads", true), new("6", "Library iPads", false)], r.Static);   // the smart group isn't offered
         Assert.Empty(r.Missed);
         Assert.All(w.Sent, s => Assert.True(s.StartsWith("GET ") || s.StartsWith("POST https://jamf.example.test/api/oauth/token read"), s));
+    }
+
+    [Fact]
+    public async Task A_static_group_change_is_locked_and_only_static_groups_are_offered()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        SignIn(); Apple("31001");
+        var w = new JamfWire { Serial = _r.Device("31001").Serial };
+        Outside.Ours ours = new(w.Serial, "31001", "iPad", "", "");
+        var locked = new Outside(new StationSignIns(_dir), w);
+        Assert.Equal(("locked", "group: added to Library iPads"), (await locked.JamfGroupChange(ours, "6", true)) is var r ? (r.State, r.Plan) : default);
+        Assert.Equal("matched", (await locked.JamfGroupChange(ours, "4", true)).State);   // in it already
+        await Assert.ThrowsAnyAsync<Exception>(() => locked.JamfGroupChange(ours, "5", true));   // smart
+        Assert.DoesNotContain(w.Sent, s => s.StartsWith("PUT"));
+        _r.Station.JamfDone(_r.Device("31001"), "Group", "locked", "group: added to Library iPads", "locked");
+        Assert.Equal(("Group", "locked"), (_r.Station.Sends(Outward.Jamf)[0].Kind, _r.Station.Sends(Outward.Jamf)[0].State));
+
+        var open = new Outside(new StationSignIns(_dir), w, sendToJamf: true);
+        Assert.Equal(("sent", "Checked: Jamf shows it now."), (await open.JamfGroupChange(ours, "4", false)) is var t ? (t.State, t.Note) : default);
+        Assert.Contains(w.Sent, s => s.StartsWith("PUT https://jamf.example.test/JSSResource/mobiledevicegroups/id/4 ") && s.Contains("<mobile_device_deletions><mobile_device><id>7</id>"));
+        Assert.False(w.InGroup);
     }
 
     /// <summary>A made-up Jamf: one iPad (id 7), two buildings; a PUT changes it.</summary>
@@ -147,10 +181,12 @@ public sealed class JamfTests : IDisposable
     {
         public readonly List<string> Sent = [];
         public string Serial = "", Asset = "", User = "1000001", Building = "", Room = "";
+        public bool InGroup = true;   // in static group 4
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage q, CancellationToken ct)
         {
             var path = q.RequestUri!.AbsolutePath; var body = q.Content == null ? "" : await q.Content.ReadAsStringAsync(ct);
             Sent.Add(q.Method == HttpMethod.Post ? $"POST {q.RequestUri} {(body.Contains("client_id=write") ? "write" : "read")}" : q.Method == HttpMethod.Put ? $"PUT {q.RequestUri} {body}" : $"{q.Method} {q.RequestUri}");
+            if (q.Method == HttpMethod.Put && path == "/JSSResource/mobiledevicegroups/id/4") { InGroup = body.Contains("_additions"); return new(HttpStatusCode.Created); }
             if (q.Method == HttpMethod.Put)
             {
                 var x = System.Xml.Linq.XElement.Parse(body);
@@ -161,6 +197,9 @@ public sealed class JamfTests : IDisposable
             var json = path == "/api/oauth/token" ? """{"access_token":"a","expires_in":600}"""
                 : path == "/api/v2/mobile-devices/7/detail" ? """{"ios":{"configurationProfiles":[{"displayName":"Wi-Fi","version":"2"}],"applications":[{"name":"Pages","shortVersion":"14.1"}]}}"""
                 : path == "/JSSResource/mobiledevices/id/7/subset/MobileDeviceGroups" ? """{"mobile_device":{"mobile_device_groups":[{"id":4,"name":"Grade 3 iPads"}]}}"""
+                : path == "/JSSResource/mobiledevicegroups" ? """{"mobile_device_groups":[{"id":4,"name":"Grade 3 iPads","is_smart":false},{"id":5,"name":"All iPads","is_smart":true},{"id":6,"name":"Library iPads","is_smart":false}]}"""
+                : path == "/JSSResource/mobiledevicegroups/id/4" ? "{\"mobile_device_group\":{\"id\":4,\"mobile_devices\":[" + (InGroup ? "{\"id\":7}" : "") + "]}}"
+                : path == "/JSSResource/mobiledevicegroups/id/6" ? """{"mobile_device_group":{"id":6,"mobile_devices":[]}}"""
                 : path == "/JSSResource/buildings" ? """{"buildings":[{"id":1,"name":"North School"},{"id":2,"name":"South School"}]}"""
                 : path == $"/JSSResource/mobiledevices/serialnumber/{Serial}" || path == "/JSSResource/mobiledevices/id/7"
                     ? $$$$"""{"mobile_device":{"general":{"id":7,"asset_tag":"{{{{Asset}}}}"},"location":{"username":"{{{{User}}}}","building":"{{{{Building}}}}","room":"{{{{Room}}}}"},"purchasing":{"po_number":""}}}"""

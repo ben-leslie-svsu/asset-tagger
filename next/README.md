@@ -255,6 +255,10 @@ Open a device and choose **Look it up** under *In Google, Jamf and SolarWinds*. 
 - **It is locked to reading.** Every request goes through one lock in the program (`ReadOnlyGate` in `Outside.cs`). It lets out only `GET` requests, over https, to Google's Admin API, the station's Jamf and its SolarWinds, plus the one request each that gets an access token. Anything else, such as a change, a move, a wipe, another site or a redirect, is stopped before it is sent. No setting turns the lock off.
 - **Profiles, apps and groups.** For an iPad or Mac Jamf has, this button lists the configuration profiles, apps
   and groups on it, and a Mac's policies, read from Jamf each time and never kept.
+- **Static groups.** The same window lists the Jamf static groups the device is in, with **Take off**, and
+  **Add to group** for another. Jamf then gives it the profiles and policies set for that group. ATS never makes,
+  renames or changes a group, and never touches smart groups. This is locked like the updates below: nothing is
+  sent, and **Records, Updates to Jamf** shows what would have been, with who asked.
 - Made-up records (`--demo`) are never linked.
 
 ### Brother labels
@@ -305,7 +309,8 @@ text from tagging) only when Jamf has none. A different asset tag in Jamf is lef
 **Records, Updates to Jamf** lists each one.
 
 - **Locked the same way,** with its own lock (`JamfWriteGate`): even unlocked, only a PUT of one iPad's or Mac's
-  asset tag, username, building, room and PO number gets out, as the station's update client. Never an MDM command
+  asset tag, username, building, room and PO number gets out, or one device added to or taken off one static group,
+  as the station's update client. Never an MDM command
   (lock, wipe), a delete, or a new profile, policy or group.
 
 ### Share with a front office

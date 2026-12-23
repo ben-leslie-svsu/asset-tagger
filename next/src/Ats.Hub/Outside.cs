@@ -234,7 +234,7 @@ public sealed class Outside
     static string S(JsonElement e, params string[] path)
     {
         foreach (var p in path) { if (e.ValueKind != JsonValueKind.Object || !e.TryGetProperty(p, out e)) return ""; }
-        return e.ValueKind switch { JsonValueKind.String => e.GetString()!, JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False => e.ToString(), _ => "" };
+        return e.ValueKind switch { JsonValueKind.String => e.GetString()!, JsonValueKind.Number => e.ToString(), JsonValueKind.True => "true", JsonValueKind.False => "false", _ => "" };
     }
 
     async Task<JsonDocument?> Get(string url, Action<HttpRequestMessage> sign)
@@ -376,6 +376,20 @@ public sealed class Outside
 
     /// <summary>One thing Jamf has on an iPad or Mac. What: Profile, Policy (Macs), App, Group.</summary>
     public sealed record SetupRow(string What, string Name, string Detail);
+    /// <summary>A static group in Jamf (one ATS may add a device to or take it off), and whether this device is in it.</summary>
+    public sealed record JamfGroup(string Id, string Name, bool Member);
+    public sealed record JamfSetupResult(List<SetupRow> Rows, List<string> Missed, List<JamfGroup> Static, string Kind);
+
+    static string GroupsPath(string kind) => kind == "computers" ? "computergroups" : "mobiledevicegroups";
+
+    /// <summary>Jamf's static groups for iPads or Macs (smart ones are Jamf's own rules, and never changed). Call inside _one.</summary>
+    async Task<List<(string Id, string Name)>> StaticGroups(string kind, string token)
+    {
+        using var doc = await Get($"{JamfRoot}/JSSResource/{GroupsPath(kind)}", q => q.Headers.Authorization = new("Bearer", token));
+        return doc == null ? [] : [.. Items(doc.RootElement, kind == "computers" ? "computer_groups" : "mobile_device_groups")
+            .Where(g => S(g, "is_smart") != "true" && S(g, "id") != "" && S(g, "name").Trim() != "").Select(g => (S(g, "id"), S(g, "name").Trim()))
+            .OrderBy(g => g.Item2, StringComparer.OrdinalIgnoreCase)];
+    }
 
     static IEnumerable<JsonElement> Items(JsonElement e, params string[] path)
     {
@@ -388,7 +402,7 @@ public sealed class Outside
     /// with the read-only client, never kept. Only names, versions and dates. Null: Jamf has no such device. Missed: parts
     /// that couldn't be read.
     /// </summary>
-    public async Task<(List<SetupRow> Rows, List<string> Missed)?> JamfSetup(Ours d)
+    public async Task<JamfSetupResult?> JamfSetup(Ours d)
     {
         if (_jamf == null) throw new OutsideException("The station isn't signed in to Jamf on this PC.");
         var kind = JamfPlan.Kind(d.Type);
@@ -442,8 +456,59 @@ public sealed class Outside
                 }
                 catch (Exception e) when (e is OutsideException or HttpRequestException or JsonException) { missed.Add($"groups ({e.Message})"); }
             }
+            var groups = new List<JamfGroup>();
+            try
+            {
+                var member = rows.Where(r => r.What == "Group").Select(r => r.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                groups = [.. (await StaticGroups(j.Kind, token)).Select(g => new JamfGroup(g.Id, g.Name, member.Contains(g.Name)))];
+                // An iPad's groups don't say which are static: Jamf's group list does.
+                var stat = groups.Select(g => g.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                rows = [.. rows.Select(r => r.What == "Group" && r.Detail == "" ? r with { Detail = stat.Contains(r.Name) ? "static" : "smart" } : r)];
+            }
+            catch (Exception e) when (e is OutsideException or HttpRequestException or JsonException) { missed.Add($"static groups ({e.Message})"); }
             string[] order = ["Profile", "Policy", "App", "Group"];
-            return ([.. rows.OrderBy(r => Array.IndexOf(order, r.What)).ThenBy(r => r.Name, StringComparer.OrdinalIgnoreCase)], missed);
+            return new([.. rows.OrderBy(r => Array.IndexOf(order, r.What)).ThenBy(r => r.Name, StringComparer.OrdinalIgnoreCase)], missed, groups, j.Kind);
+        }
+        finally { _one.Release(); }
+    }
+
+    /// <summary>
+    /// Adds an iPad or Mac to an existing static group in Jamf, or takes it off one: the profiles and policies Jamf scopes
+    /// to that group then follow. Never a smart group, never a new one. Through the write lock with the update client;
+    /// locked, nothing leaves and what would have been done is said. (State, Plan, Note) as for the Jamf list.
+    /// </summary>
+    public async Task<(string State, string Plan, string Note)> JamfGroupChange(Ours d, string groupId, bool add)
+    {
+        if (_jamf == null) throw new OutsideException("The station isn't signed in to Jamf on this PC.");
+        var kind = JamfPlan.Kind(d.Type);
+        var j = (kind != "" ? await FindJamf(d.Serial, kind) : await FindJamf(d.Serial, "mobiledevices") ?? await FindJamf(d.Serial, "computers"))
+            ?? throw new OutsideException($"Jamf has no iPad or Mac with serial {d.Serial}.");
+        await _one.WaitAsync();
+        try
+        {
+            var token = await JamfToken();
+            var g = (await StaticGroups(j.Kind, token)).FirstOrDefault(x => x.Id == groupId);
+            if (g.Id == null) throw new OutsideException("That isn't one of Jamf's static groups: ATS only changes those.");
+            var plan = $"group: {(add ? "added to" : "taken off")} {g.Name}";
+            async Task<bool> In()
+            {
+                using var doc = await Get($"{JamfRoot}/JSSResource/{GroupsPath(j.Kind)}/id/{Uri.EscapeDataString(g.Id)}", q => q.Headers.Authorization = new("Bearer", token));
+                var one = j.Kind == "computers" ? "computer" : "mobile_device";
+                return doc != null && doc.RootElement.TryGetProperty($"{one}_group", out var x) && Items(x, j.Kind == "computers" ? "computers" : "mobile_devices").Any(m => S(m, "id") == j.Id);
+            }
+            if (await In() == add) return ("matched", plan, add ? "It's in that group already." : "It isn't in that group.");
+            if (!JamfWrites.Unlocked || _jamfWriteKey is not { } k) return ("locked", plan, "Sending to Jamf is locked in this version: nothing was sent.");
+            var write = await Token(new Uri(k.Url, "/api/oauth/token"), new() { ["grant_type"] = "client_credentials", ["client_id"] = k.ClientId, ["client_secret"] = k.Secret }, () => _jamfWriteAccess, t => _jamfWriteAccess = t);
+            var one = j.Kind == "computers" ? "computer" : "mobile_device";
+            var xml = $"<?xml version=\"1.0\" encoding=\"UTF-8\"?><{one}_group><{one}_{(add ? "additions" : "deletions")}><{one}><id>{long.Parse(j.Id, CultureInfo.InvariantCulture)}</id></{one}></{one}_{(add ? "additions" : "deletions")}></{one}_group>";
+            using (var q = new HttpRequestMessage(HttpMethod.Put, $"{JamfRoot}/JSSResource/{GroupsPath(j.Kind)}/id/{Uri.EscapeDataString(g.Id)}") { Content = new StringContent(xml, System.Text.Encoding.UTF8, "application/xml") })
+            {
+                q.Headers.Authorization = new("Bearer", write);
+                using var r = await _jamfWrite.SendAsync(q);
+                if (r.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) throw new OutsideException($"Jamf refused the change ({(int)r.StatusCode}): the update client needs Update Static Mobile Device Groups and Update Static Computer Groups.");
+                if (!r.IsSuccessStatusCode) throw new OutsideException($"Jamf answered {(int)r.StatusCode} {r.ReasonPhrase}.");
+            }
+            return await In() == add ? ("sent", plan, "Checked: Jamf shows it now.") : ("sent", plan, "Sent, but Jamf doesn't show it yet.");
         }
         finally { _one.Release(); }
     }

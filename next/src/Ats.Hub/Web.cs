@@ -20,6 +20,7 @@ public static class Web
     sealed record PlanBody(string Kind, Dictionary<string, string> Values, bool Replace, string Shown = "");
     sealed record NameBody(string Name);
     sealed record NameLabelBody(string Name, string Id, int Copies);
+    sealed record JamfGroupBody(string Group, bool Add);
     sealed record RecycleBody(long List, long[] Rows, string Action);
     sealed record PileBody(long[] Devices);
     sealed record FillBody(int Id, Dictionary<string, string> Values, string[] Typed);
@@ -154,8 +155,25 @@ public static class Web
         app.MapGet("/api/outside/{id:long}/jamf", async (long id) =>
         {
             if (outside == null || Ours(id) is not { } ours) return Results.NotFound();
-            try { return await outside.JamfSetup(ours) is { } r ? Results.Json(new { found = true, rows = r.Rows, missed = r.Missed }) : Results.Json(new { found = false, rows = Array.Empty<object>(), missed = Array.Empty<string>() }); }
+            try
+            {
+                return await outside.JamfSetup(ours) is { } r
+                    ? Results.Json(new { found = true, rows = r.Rows, missed = r.Missed, groups = r.Static, locked = !outside.JamfWrites.Unlocked })
+                    : Results.Json(new { found = false, rows = Array.Empty<object>(), missed = Array.Empty<string>(), groups = Array.Empty<object>(), locked = !outside.JamfWrites.Unlocked });
+            }
             catch (Exception e) when (e is not OperationCanceledException) { return Results.Json(new { error = e.Message }, statusCode: 502); }
+        });
+        // Adds an iPad or Mac to an existing static group in Jamf, or takes it off one (locked in this version: what would be done is kept).
+        app.MapPost("/api/outside/{id:long}/jamf/group", async (long id, JamfGroupBody b) =>
+        {
+            if (outside == null || Ours(id) is not { } ours) return Results.NotFound();
+            Device d;
+            lock (gate) try { station.MayChangeJamf(); d = station.GetDevice(id); } catch (RefusedException e) { return Results.Json(new { error = e.Message }); }
+            (string State, string Plan, string Note) r;
+            try { r = await outside.JamfGroupChange(ours, b.Group, b.Add); }
+            catch (Exception e) when (e is not OperationCanceledException) { return Results.Json(new { error = e.Message }); }
+            lock (gate) station.JamfDone(d, "Group", r.State, r.Plan, r.Note);
+            return Results.Json(new { state = r.State, plan = r.Plan, note = r.Note });
         });
         // A held device (Station.Hold.cs): when SolarWinds has it at a school being worked at, ATS follows and the hold clears.
         IResult Looked(long id, List<Outside.Answer> answers)
