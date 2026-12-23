@@ -250,8 +250,19 @@ Small changes to the new version's screens, gathered here and built together lat
       that are hard to take back (Untag, Wrong serial) may belong there too: decide
       when building. Works with the item above: everything else stays in the bar.
 - [ ] **Repairs start at the front office; techs log maintenance and say when it's ready.**
-      On hold with the front office trial (2026-12-22): only schools with a front office could
-      start repairs this way, and the questions below need answers first.
+      **Decided 2026-12-22 (replaces the first two points below): a repair can be started at
+      either place, the tech desk or the front office, but only a tech closes it.** So the
+      tech keeps **Send for repair...**. Still on hold with the front office trial.
+      Questions to answer before building:
+      - What "closed" means: the tech marking it **Ready for pickup** (work done), or the
+        device going back to the student? If the front office hands it back, is that
+        allowed after the tech marks it Ready, or must a tech do that too?
+      - Can the front office cancel a repair it started by mistake (before a tech has
+        touched it), or only a tech?
+      - A loaner when the front office starts a repair: lent then, from the office's pool?
+      - Does the tech mark the device **received** when it arrives from the office, so
+        both sides know where it physically is?
+      - What the front office sees of a repair: its state only, or the tech's notes too?
       (2026-12-22)
       - The tech's device window drops **Send for repair...**. Techs record their work
         with **Log maintenance...** only.
@@ -429,6 +440,19 @@ for a tech with a scanner, no modes to switch. Built only when the user says "bu
 - **Waiting on the desk:** loaners due today, repairs ready to give back, from what ATS
   already knows. A click opens the list.
 - **Manage (F4) stays** for lists, reports, jobs and settings.
+- **A device from another school, scanned:** flagged, and not handed out until the flag is
+  resolved. *(Decided 2026-12-22.)* Today the scan says "BELONGS TO ..." with Move to / Keep
+  in and does nothing, but leaves no mark. To answer: what resolves the flag (moving it to
+  this school, sending it back, a tech clearing it by hand); whether the front office can
+  resolve it or only a tech; where flagged devices are listed (a Filter choice, the device
+  window).
+- **A student who already has a device is given a second one:** the device they have moves
+  to a status of its own (for example "Replaced, needs review"), to be dealt with case by
+  case, and the reason for the replacement must be given. *(Decided 2026-12-22.)* Today
+  ATS asks to check the old device in, then asks why. To answer: the status's name; a set
+  list of reasons (broken, lost, left at home...) or typed; the choices when the device
+  is reviewed (back in service, to repair, missing, decommission); whether Bulk swap still
+  skips the question (today it marks the old device not collected without asking).
 - To settle when building: what "hold for further action" offers (found, back in service,
   to repair, keep missing); where the Options switches go (Bulk swap, Tag fields).
 - **Built 2026-12-22 as a screen layout** (see Screen layouts below): the Desk layout has the
@@ -436,8 +460,9 @@ for a tech with a scanner, no modes to switch. Built only when the user says "bu
   F2 hand out / F3 check in.
 - **Built 2026-12-22: the rules above** (`ScanMode.Auto`, Desk.Auto.cs, AutoDeskTests), and the
   duplicate lock's Reassign / Keep current banner (on every layout). Where nothing is decided
-  yet the desk does what Hand out does today: a student who already has a device, a second
-  card, a device in repair, an unknown barcode, another school's device. Bulk swap and Tag
+  yet the desk does what Hand out does today: a second card, a device in repair, an unknown
+  barcode. (Another school's device and a student who already has one are decided above,
+  not built.) Bulk swap and Tag
   fields stay in Options; Undo stays Ctrl+Z for the last step.
 - **Not built:** the choices of "hold for further action" for a missing device (for now:
   Found, or Hold it aside), and per-step Undo in Just done.
@@ -468,6 +493,7 @@ area of its own, under Manage. Built 2026-12-22: **Admin log** under Manage, eve
 newest first, searchable, undone steps struck through.
 
 ## Enrollment stick (Pico)
+Paused 2026-12-22: it's working well for now.
 - [ ] After the Wi-Fi step (the SSID entry and whatever that window needs),
       once the Chromebook is connected: wait 10 seconds, then press Tab and
       Enter. Change the stick's script (`enroll-stick\`) and its tests.
