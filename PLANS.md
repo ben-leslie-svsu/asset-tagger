@@ -213,8 +213,10 @@ techs seeing and picking devices that aren't in their building.
       to delete the wrong rows or add correcting rows (issues.csv and
       device-status.csv also sync to the shared Sheet).
 
-## Preferred-name labels (requested 2026-12-21, not started)
-- [ ] Print name labels with the student's preferred name.
+## Preferred-name labels (requested 2026-12-21, built in the new version 2026-12-23)
+- [x] Print name labels with the student's preferred name. New version: People, Print name
+      labels: on paper, or Print on the Brother with the student label design (copies box,
+      nothing kept or logged). The old version's Fix menu item stays undone (on hold).
 - Today: the student label (Invoke-PrintStudentLabel, Brother only) prints
   StudentName from students.csv, which is the legal/Google name. The roster
   import already sees a PreferredFirstName column but only as a first name.
@@ -553,6 +555,11 @@ Paused 2026-12-22: it's working well for now.
       already running waited a second for Windows to refuse a connection (now skipped when
       the port is free), and the exe is now compiled ahead (ReadyToRun). About 2.6 s now.
       Look again if a station still feels slow, with what it was doing.
+- [x] Review follow-ups (2026-12-23): audit and recycle screens read only the devices they show;
+      the typing box reads the schools once, not per name; grades, collection lookups and
+      Next free lighter; list sorting reuses one comparer.
+- [ ] Left, not needed yet: the first load sends every device row (fine at a few thousand), and
+      the recycle list counts each list's rows one by one.
 
 ## After the AMHS and Fisher trial
 - [ ] Automatic setup for a new building (its Sheet, passphrase and OUs).

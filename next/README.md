@@ -108,7 +108,7 @@ What works:
 | **Check out, Check in, New asset setup** | Swaps, bulk swap, bulk return, exceptions, the duplicate lock, "Working on" one type, devices waiting on an old list, undo |
 | **Devices** | Broken, lost, stolen, missing, reassign or untag, type and school, maintenance, tickets, history |
 | **Repairs, Loaners** | Send for repair with or without a loaner, ready, back or beyond repair. Loans with a due date, and what's overdue |
-| **People** | Who has what, who needs a device, who left with one. Add staff. Student IDs as barcodes, a homeroom to a page. Name labels with any name and ID, a preferred name say: nothing is checked or recorded |
+| **People** | Who has what, who needs a device, who left with one. Add staff. Student IDs as barcodes, a homeroom to a page. Name labels with any name and ID, a preferred name say, on paper or straight to the Brother: nothing is checked or recorded |
 | **Carts** | Add, fill by scanning, count, print the cart's label and slot numbers |
 | **Collections** | Collect from grades, homerooms, everyone, or old devices still out. A scan checks the device in, and you see who is left. Ones started in the old ATS carry on |
 | **Audits** | Scan a pile or a room: what doesn't add up is flagged, and what should be there and isn't is listed. Check that labels are on the right devices |
@@ -343,8 +343,11 @@ before can still use **Connect to IT...**.)
 
 **On purpose, not the same as the station:**
 
-- **Name labels print on paper** from the browser, several to a page. Asset labels go to the
-  Brother (see *Brother labels*).
+- **Name labels print on paper** from the browser, several to a page, or one at a time on the
+  Brother with **Print on the Brother**. That uses the hand-out label's design (Settings, Labels,
+  "Brother template for name labels"; `templates\Brother\student-label.lbx` unless changed):
+  its objects StudentName, StudentID and StudentIDBarcode get what was typed, and the ones the
+  design doesn't have are left out. Asset labels go to the Brother too (see *Brother labels*).
 - **Undo puts back exactly what was there,** or says why it can't. It won't undo
   something that has changed since, or that was done in the old ATS.
 - **The next free device** is never a loaner, a cart device or a missing one.

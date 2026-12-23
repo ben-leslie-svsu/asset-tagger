@@ -124,7 +124,7 @@ public static class Web
         app.MapGet("/api/ping", () => { lock (gate) return Results.Json(new { news = sharing.News }); });
         app.MapPost("/api/news", () => { lock (gate) return Results.Json(view.After(_ => { })); });
         app.MapGet("/api/clashes", () => { lock (gate) return Results.Json(view.Clashes()); });
-        app.MapGet("/api/people", (string q) => { lock (gate) return Results.Json(station.Suggest(q, 8).Select(p => new { id = p.Key, name = p.Name, info = station.AtOther(p) ? $"{p.Info}{(p.Info == "" ? "" : ", ")}{station.SchoolOf(p)}" : p.Info })); });
+        app.MapGet("/api/people", (string q) => { lock (gate) return Results.Json(station.Suggestions(q, 8).Select(x => new { id = x.Person.Key, name = x.Person.Name, info = x.Elsewhere == "" ? x.Person.Info : $"{x.Person.Info}{(x.Person.Info == "" ? "" : ", ")}{x.Elsewhere}" })); });
         void Look(string path, Func<long, object> read) => app.MapGet(path, (long id) => { lock (gate) { try { return Results.Json(read(id)); } catch (RefusedException) { return Results.NotFound(); } } });
         Look("/api/devices/{id:long}", view.Detail);
         // What Google, Jamf and SolarWinds say, read-only (Outside.cs). Asked outside the lock: they can be slow.
@@ -170,6 +170,15 @@ public static class Web
         Look("/api/carts/{id:long}/labels", view.Labels);
         app.MapGet("/api/cards", (string? grade, bool? without) => { lock (gate) return Results.Json(view.Cards(grade ?? "", without == true)); });
         app.MapPost("/api/name-label", (NameLabelBody b) => Results.Json(View.NameLabel(b.Name, b.Id, b.Copies)));
+        // On the Brother, outside the lock (it takes seconds). Not recorded, like the paper ones.
+        app.MapPost("/api/name-label/brother", async (NameLabelBody b) =>
+        {
+            Labels.Job? job; string error;
+            try { lock (gate) (job, error) = labels.ForName(station.Settings, NameLabel.Make(b.Name, b.Id, Math.Min(b.Copies, 10))); }
+            catch (RefusedException e) { (job, error) = (null, e.Message); }
+            var done = job == null ? new Labels.Outcome(false, error, 0) : await labels.Print(job);
+            return Results.Json(new { error = done.Error, copies = done.Ok ? done.Copies : 0 });
+        });
         app.MapGet("/api/report", (string key, DateOnly from, DateOnly to, string? grade, long? before, long? after, bool? everywhere) => { lock (gate) { try { return Results.Json(view.Report(key, from, to, grade ?? "", before ?? 0, after ?? 0, everywhere == true)); } catch (RefusedException) { return Results.NotFound(); } } });
         // A Brother label: made ready inside the lock, printed outside it (it takes seconds), then recorded. Id 0 is a test label.
         app.MapPost("/api/label", async (LabelBody b) =>

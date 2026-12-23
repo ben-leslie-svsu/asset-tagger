@@ -55,13 +55,19 @@ static class Program
                     {
                         if (!string.IsNullOrWhiteSpace(job.Printer) && Com.Call(doc, "SetPrinter", job.Printer, true) is false)
                             throw new Refused($"b-PAC can't use the printer '{job.Printer}'.");
+                        var set = 0;
                         foreach (var (name, value) in job.Fields ?? [])
                         {
                             // A name that is set but isn't in the template would print its placeholder: a wrong label, which is worse than none.
-                            var o = Com.Call(doc, "GetObject", name) ?? throw new Refused($"The template has no object named '{name}'.");
+                            // A name label's design may leave some out (no barcode, say): those are skipped, but it needs one.
+                            var o = Com.Call(doc, "GetObject", name);
+                            if (o == null && job.Optional) continue;
+                            if (o == null) throw new Refused($"The template has no object named '{name}'.");
+                            set++;
                             Com.Set(o, "Text", value);
                             if ((Com.Get(o, "Text") as string ?? "") != value) throw new Refused($"The template's '{name}' didn't take '{value}' (a barcode may not allow it).");
                         }
+                        if (set == 0) throw new Refused($"The template has none of the objects {string.Join(", ", (job.Fields ?? []).Keys)}.");
                         if (dry) return Say(new { ok = true, dry = true }, 0);
                         if (Com.Call(doc, "StartPrint", "", 0) is false) throw new Refused("The printer didn't start. Is it on, with its cover shut and tape in it?");
                         if (Com.Call(doc, "PrintOut", Math.Max(1, job.Copies), 0) is false) throw new Refused("The label wasn't sent to the printer. If one came out anyway, throw it away.");
@@ -83,7 +89,7 @@ static class Program
     }
 }
 
-sealed record Job(string Template, string? Printer, int Copies, Dictionary<string, string>? Fields);
+sealed record Job(string Template, string? Printer, int Copies, Dictionary<string, string>? Fields, bool Optional = false);
 
 sealed class Refused(string why) : Exception(why);
 

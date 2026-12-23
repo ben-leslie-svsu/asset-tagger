@@ -212,13 +212,16 @@ sealed class View(Station st, Desk desk, bool demo)
 
     public object Audit(long id)
     {
-        var a = st.GetList("audit", id); var now = st.TaggedDevices().ToDictionary(d => d.Id); var by = now.Values.ToDictionary(d => d.Asset, StringComparer.OrdinalIgnoreCase);
+        // Only the devices on the screen are read: the scanned ones and the ones still expected.
+        var a = st.GetList("audit", id); var scanned = st.AuditRows(id); var missing = st.AuditMissing(a); var tags = st.TaggedIds();
+        var now = st.TaggedById(scanned.Select(r => r.DeviceId ?? 0).Concat(missing.Select(e => tags.GetValueOrDefault(e.AssetId))));
+        Device? By(string asset) => tags.TryGetValue(asset, out var d) ? now.GetValueOrDefault(d) : null;
         string Now(Device? d) => d == null ? "Not tagged" : d.Holder is { } h ? h.ToString() : d.Status;
         return new
         {
             list = Row(a, Station.AuditTitle(a)), expected = a.Info.Expected.Count,
-            rows = st.AuditRows(id).Select(r => new { key = "r" + r.Id, device = r.DeviceId is { } d ? "d" + d : "", at = r.At, asset = r.Asset, serial = r.Serial, then = r.StudentId == "" ? r.AtStation : r.Who == "" ? r.StudentId : $"{r.Who} ({r.StudentId})", now = Now(now.GetValueOrDefault(r.DeviceId ?? 0)), flags = string.Join("; ", r.Flags), label = r.LabelCheck, by = r.By, missing = false })
-                .Concat(st.AuditMissing(a).Select(e => { var d = by.GetValueOrDefault(e.AssetId); return new { key = "x" + e.AssetId, device = d == null ? "" : "d" + d.Id, at = "", asset = e.AssetId, serial = e.Serial, then = e.StudentId == "" ? e.Out : $"{e.Name} ({e.StudentId})", now = Now(d), flags = "Not scanned", label = "", by = "", missing = true }; })),
+            rows = scanned.Select(r => new { key = "r" + r.Id, device = r.DeviceId is { } d ? "d" + d : "", at = r.At, asset = r.Asset, serial = r.Serial, then = r.StudentId == "" ? r.AtStation : r.Who == "" ? r.StudentId : $"{r.Who} ({r.StudentId})", now = Now(now.GetValueOrDefault(r.DeviceId ?? 0)), flags = string.Join("; ", r.Flags), label = r.LabelCheck, by = r.By, missing = false })
+                .Concat(missing.Select(e => { var d = By(e.AssetId); return new { key = "x" + e.AssetId, device = d == null ? "" : "d" + d.Id, at = "", asset = e.AssetId, serial = e.Serial, then = e.StudentId == "" ? e.Out : $"{e.Name} ({e.StudentId})", now = Now(d), flags = "Not scanned", label = "", by = "", missing = true }; })),
         };
     }
 
@@ -227,11 +230,11 @@ sealed class View(Station st, Desk desk, bool demo)
     /// <summary>Hold: why one should be looked at first, or can't be marked here.</summary>
     public object Recycle(long id)
     {
-        var l = st.GetList("recycle", id); var now = st.TaggedDevices().ToDictionary(d => d.Id);
+        var l = st.GetList("recycle", id); var items = st.RecycleRows(id); var now = st.TaggedById(items.Select(r => r.DeviceId ?? 0));
         return new
         {
             list = Row(l, Station.RecycleTitle(l)),
-            rows = st.RecycleRows(id).Select(r =>
+            rows = items.Select(r =>
             {
                 var d = now.GetValueOrDefault(r.DeviceId ?? 0);
                 return new

@@ -110,6 +110,19 @@ public sealed partial class Station : IDisposable
         return [.. (t.Any(char.IsAsciiDigit) ? _people.Values.Where(p => p.Key.StartsWith(t, StringComparison.OrdinalIgnoreCase)).OrderBy(p => p.Key, StringComparer.OrdinalIgnoreCase) : (IEnumerable<Person>)MatchPeople(t)).OrderBy(AtOtherTest()).Take(max)];
     }
 
+    /// <summary>Suggest, with the school of each one from another school, as the typing box shows them. The schools are read once.</summary>
+    public List<(Person Person, string Elsewhere)> Suggestions(string text, int max)
+    {
+        var found = Suggest(text, max);
+        if (found.Count == 0 || CoverSchools() is not { Count: > 0 } covers) return [.. found.Select(p => (p, ""))];
+        var ous = SchoolOus();
+        return [.. found.Select(p =>
+        {
+            var s = p.Staff || p.Ou == "" ? "" : SchoolByOu(ous, p.Ou);
+            return (p, s != "" && !covers.Exists(c => c.Name.Equals(s, StringComparison.OrdinalIgnoreCase)) ? s : "");
+        })];
+    }
+
     /// <summary>Jane Mary Doe; Mary Doe, Jane; Mary Doe Jane; Doe, Jane Mary; Doe Jane Mary.</summary>
     static List<string> NameForms(string name)
     {
@@ -166,6 +179,13 @@ public sealed partial class Station : IDisposable
 
     /// <summary>Every tagged device, in the order of the asset ID list.</summary>
     public List<Device> TaggedDevices() => ReadDevices("WHERE t.id IS NOT NULL " + ListOrder);
+
+    /// <summary>Only these devices, and only the tagged ones: for a screen that shows a few, rather than reading them all.</summary>
+    public Dictionary<long, Device> TaggedById(IEnumerable<long> ids)
+    {
+        var want = ids.Where(i => i > 0).Distinct().ToList();
+        return want.Count == 0 ? [] : ReadDevices($"WHERE t.id IS NOT NULL AND d.id IN ({string.Join(',', want)})").ToDictionary(d => d.Id);
+    }
 
     /// <summary>Asset ID to device id for every tagged device, without reading the devices.</summary>
     public Dictionary<string, long> TaggedIds() =>

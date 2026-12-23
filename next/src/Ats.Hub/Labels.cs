@@ -10,7 +10,7 @@ namespace Ats.Hub;
 /// </summary>
 public sealed class Labels(bool demo, IReadOnlyList<string> folders)
 {
-    public sealed record Job(string Template, string Printer, int Copies, Dictionary<string, string> Fields);
+    public sealed record Job(string Template, string Printer, int Copies, Dictionary<string, string> Fields, bool Optional = false);
     public sealed record Outcome(bool Ok, string Error, int Copies);
 
     static readonly string Helper = Path.Combine(AppContext.BaseDirectory, "ats-print.exe");
@@ -26,6 +26,16 @@ public sealed class Labels(bool demo, IReadOnlyList<string> folders)
         Put(s.LabelAssetObject, asset); Put(s.LabelAssetBarcodeObject, asset); Put(s.LabelSerialObject, serial); Put(s.LabelSerialBarcodeObject, serial);
         if (fields.Count == 0) return (null, "The label has nothing on it. Name at least one template object in Settings, Labels.");
         return (new(path, s.LabelPrinter, s.LabelCopies, fields), "");
+    }
+
+    /// <summary>A name label on the Brother, with the hand-out label's design: whichever of StudentName, StudentID and
+    /// StudentIDBarcode the template has. Nothing about it is recorded.</summary>
+    public (Job? Job, string Error) ForName(Settings s, NameLabel l)
+    {
+        if (s.NameLabelTemplate == "") return (null, "No name label template is set. Pick one in Settings, Labels, or print these on paper.");
+        var path = Path.IsPathRooted(s.NameLabelTemplate) ? s.NameLabelTemplate : folders.Select(f => Path.Combine(f, s.NameLabelTemplate)).FirstOrDefault(File.Exists) ?? "";
+        if (!demo && !File.Exists(path)) return (null, $"The name label template {s.NameLabelTemplate} isn't there. Check Settings, Labels, or print these on paper.");
+        return (new(path, s.LabelPrinter, l.Copies, new() { ["StudentName"] = l.Name, ["StudentID"] = l.Id, ["StudentIDBarcode"] = l.Id }, Optional: true), "");
     }
 
     public async Task<Outcome> Print(Job job)

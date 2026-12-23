@@ -93,3 +93,12 @@ test('name labels: any name and ID, only on paper', async () => {
   await page.keyboard.press('Escape'); await sheet.waitFor({ state: 'detached' }); assert.deepEqual([...new Set(sent)], ['name-label']);          // nothing recorded
   await click('Print name labels...'); await sheet.waitFor(); await many(sheet.locator('.cards > div'), 0);
 });
+
+test('a name label straight to the Brother: nothing kept', async () => {
+  await tab('People'); await click('Print name labels...'); const sheet = page.locator('.sheet'); await sheet.waitFor();
+  await click('Print on the Brother'); await sheet.getByText('Type the name and the ID first.').waitFor();
+  await sheet.locator('[name=name]').fill('Sammy Example'); await sheet.locator('[name=id]').fill('9100002'); await sheet.locator('[name=copies]').fill('2');
+  await click('Print on the Brother'); await sheet.getByText('2 labels for Sammy Example went to the Brother.').waitFor();
+  assert.equal(await sheet.locator('[name=name]').inputValue(), ''); await many(sheet.locator('.cards > div'), 0);
+  await page.keyboard.press('Escape');
+});
