@@ -147,14 +147,16 @@ public static class Web
             });
         });
         app.MapGet("/api/outside", () => Results.Json(outside?.Status ?? new { linked = false }));
+        // A front office looks up nothing in Google or Jamf (it has no business with their users and setup).
+        bool AtOffice() { lock (gate) return station.Office; }
         app.MapGet("/api/outside/{id:long}", async (long id) =>
-            outside == null ? Results.Json(new { answers = Array.Empty<object>(), stopped = 0 })
+            outside == null || AtOffice() ? Results.Json(new { answers = Array.Empty<object>(), stopped = 0 })
             : Ours(id) is not { } ours ? Results.NotFound()
             : Looked(id, await outside.Look(ours)));
         // What Jamf has on an iPad or Mac: profiles, apps, groups, a Mac's policies. Read-only, never kept.
         app.MapGet("/api/outside/{id:long}/jamf", async (long id) =>
         {
-            if (outside == null || Ours(id) is not { } ours) return Results.NotFound();
+            if (outside == null || AtOffice() || Ours(id) is not { } ours) return Results.NotFound();
             try
             {
                 return await outside.JamfSetup(ours) is { } r

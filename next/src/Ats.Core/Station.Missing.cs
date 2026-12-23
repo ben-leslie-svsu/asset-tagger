@@ -53,7 +53,7 @@ public sealed partial class Station
         using var c = new Change(this, _cn);
         if (d.Holder is { } h)
         {
-            CheckInStep(c, d, $"reported {word}");
+            CheckInStep(c, d, $"reported {word}"); LoanerBack(c, d);
             ReasonStep(c, d, h, $"{(lost ? "Lost" : "Stolen")}: {what}");
         }
         MarkFoundStep(c, d, $"marked {word}");

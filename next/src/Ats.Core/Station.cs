@@ -170,7 +170,7 @@ public sealed partial class Station : IDisposable
     List<Device> ReadDevices(string where, params object?[] args) => [.. _cn.Named(DeviceSql + where, args).Select(r => new Device(
         long.Parse(r["v_id"]), r["v_serial"], r["v_asset"], r["v_type"], r["v_school"], r["v_condition"], r["v_condition_note"], r["v_condition_at"], r["v_condition_by"],
         r["v_returned"] == "1", r["v_flag_note"], r["v_is_loaner"] == "1",
-        r["v_c_id"] == "" ? null : new(long.Parse(r["v_c_id"]), r["v_c_key"], long.Parse(r["v_c_person"]), r["v_p_id"].StartsWith("no-id:", StringComparison.Ordinal) ? "no ID" : r["v_p_id"],
+        r["v_c_id"] == "" ? null : new(long.Parse(r["v_c_id"]), r["v_c_key"], long.Parse(r["v_c_person"]), r["v_p_id"].StartsWith("no-id:", StringComparison.Ordinal) ? Holder.NoId : r["v_p_id"],
             r["v_p_name"], r["v_c_kind"] == "loan", r["v_c_since"], r["v_c_due"] == "" ? null : r["v_c_due"]),
         r["v_missing_since"], r["v_cart"] == "" ? "" : r["v_slot"] == "" ? r["v_cart"] : $"{r["v_cart"]} slot {r["v_slot"]}", r["v_followup"], r["v_label_needed"] == "1",
         r["v_tagged_at"], r["v_pool_order"] == "" ? null : long.Parse(r["v_pool_order"]), r["v_repair"] == "" ? null : long.Parse(r["v_repair"]), r["v_hold_note"]))];

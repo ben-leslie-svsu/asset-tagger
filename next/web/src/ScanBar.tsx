@@ -83,7 +83,8 @@ export function ScanBar({ state, all, box, send, blocked, onCancel, find, onOpti
           onKeyDown={(e) => {
             typing.key(e);
             if (e.key === 'Enter') { e.preventDefault(); if (pick >= 0) choose(found[pick]); else enter(e.currentTarget.value); }
-            else if (e.key === 'Escape') { e.preventDefault(); if (text) { setText(''); setHint(''); typing.reset(); find?.set(''); } else { void send('cancel'); onCancel?.(); } }
+            // An Esc that closed a window over the page cancels nothing else.
+            else if (e.key === 'Escape') { if (e.nativeEvent.defaultPrevented) return; e.preventDefault(); if (text) { setText(''); setHint(''); typing.reset(); find?.set(''); } else { void send('cancel'); onCancel?.(); } }
             else if (e.key === 'ArrowDown' && found.length) { e.preventDefault(); setPick((pick + 1) % found.length); }
             else if (e.key === 'ArrowUp' && found.length) { e.preventDefault(); setPick((pick <= 0 ? found.length : pick) - 1); }
           }}

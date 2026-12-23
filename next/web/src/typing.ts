@@ -76,7 +76,8 @@ export function useScansElsewhere(gapMs: number, on: boolean, scan: (text: strin
     const down = (e: KeyboardEvent) => {
       const t = e.target, { gapMs, on, scan } = latest.current;
       const writing = (t instanceof HTMLInputElement && t.type !== 'checkbox') || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement;
-      if (!writing || t.id === 'scan' || t.closest('.dialog')) { keys = []; box = null; return; }
+      // A question's boxes are its own; a Settings or device window's boxes get scans rescued too.
+      if (!writing || t.id === 'scan' || t.closest('.dialog:not(.list-window)')) { keys = []; box = null; return; }
       const fast = keys.length > 0 && e.timeStamp - keys[keys.length - 1].at <= gapMs;
       if (t !== box || (!fast && e.key !== 'Enter')) { keys = []; box = t; before = t.value; }
       if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) { keys.push({ key: e.key, at: e.timeStamp }); return; }

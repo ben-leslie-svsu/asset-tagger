@@ -171,6 +171,8 @@ public sealed partial class Station
                 if (unknown != null) return No($"{s.Table}.{unknown}");
                 if (s.Table == "checkout" && !giveBack && !(s.Now.TryGetProperty("kind", out var k) && k.ValueKind == JsonValueKind.String && k.GetString() == "loan")) return No("handing out a device that isn't a loan");
             }
+            // Its work puts a device in repair or back in service; never Decommissioned, Lost or Stolen.
+            else if (s.Table == "device" && s.Col == "condition" && !(s.Now.ValueKind == JsonValueKind.String && s.Now.GetString() is "InService" or "InRepair" or "NotCollected")) return No("making a device something other than in repair or in service");
             else if (!(OfficeChanges.TryGetValue(s.Table, out var cols) && cols.Contains(s.Col))
                 && !(giveBack && (s.Table == "repair" && s.Col is "closed_at" or "outcome" || s.Table == "device" && s.Col is "building_id" or "flag_note"))) return No($"changing {s.Table}.{s.Col}");
         }

@@ -125,7 +125,8 @@ public static partial class JamfPlan
     {
         var n = note.Trim();
         return n == "" || n.StartsWith("imported", StringComparison.OrdinalIgnoreCase) || n.Contains("[import", StringComparison.OrdinalIgnoreCase)
-            || n.StartsWith("reassigned from", StringComparison.OrdinalIgnoreCase) || n.StartsWith("old list:", StringComparison.OrdinalIgnoreCase) ? "" : n;
+            || n.StartsWith("reassigned from", StringComparison.OrdinalIgnoreCase) || n.StartsWith("old list:", StringComparison.OrdinalIgnoreCase)
+            || n.StartsWith("added by hand", StringComparison.OrdinalIgnoreCase) ? "" : n;
     }
 
     [GeneratedRegex(@" #\d+$")] private static partial Regex SlotLabel();
@@ -201,7 +202,8 @@ public sealed partial class Station
             catch (RefusedException) { _cn.Run($"UPDATE {Table(to)} SET state = 'skipped', note = 'The device isn''t in the records any more.', tried_at = ?2 WHERE id = ?1", id, SendStamp()); continue; }
             // A loaner's Google user isn't set (the current ATS gives loaners none): it is told as checked in.
             // Jamf: the same, and a device in a cart is told as a cart move (its building and slot).
-            var user = to != Outward.SolarWinds && d.Holder is { Loan: false } h ? h.PersonKey : "";
+            // A holder the old records had no ID for ("no ID") has no user to send: it is told as checked in.
+            var user = to != Outward.SolarWinds && d.Holder is { Loan: false } h && h.PersonKey != Holder.NoId ? h.PersonKey : "";
             var kind = to == Outward.SolarWinds ? SolarWindsPlan.Status(d).Status : user != "" ? "HandOut" : to == Outward.Jamf && d.Cart != "" ? "Cart" : "CheckIn";
             list.Add(new(id, int.Parse(r[3], CultureInfo.InvariantCulture), d, kind, user, int.Parse(r[2], CultureInfo.InvariantCulture), to == Outward.Jamf ? JamfFactsFor(d) : null));
         }

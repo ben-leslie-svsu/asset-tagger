@@ -232,7 +232,7 @@ public sealed partial class Desk
     {
         if (Busy) return;
         Mode = _st.Office ? ScanMode.Desk : mode == ScanMode.Desk ? ScanMode.HandOut : mode;
-        Drop();
+        Drop(); Slot = 0;   // a cart slot picked before is for that cart only
         ShowMode();
     }
 
@@ -294,7 +294,7 @@ public sealed partial class Desk
     // ------------------------------------------------------------ who or what is waiting
 
     void Hold(Person p) { (HeldPerson, HeldDevice, _heldAt) = (p, null, _st.Now); }
-    void Hold(Device d) { (HeldDevice, HeldPerson, _heldAt) = (d, null, _st.Now); }
+    void Hold(Device d) { (HeldDevice, HeldPerson, _heldAt) = (d, null, _st.Now); _returning = false; }   // a check-in waiting for its student is set again after this, where it is one
     void Drop() { HeldPerson = null; HeldDevice = null; _link = null; _looked = null; Label = null; _loan = null; _returning = false; }
 
     /// <summary>True when the hold had run out: it is dropped, and this scan does nothing, because it may not belong with it.</summary>
@@ -847,7 +847,7 @@ public sealed partial class Desk
         });
     }
 
-    void CartsBanner() => Say("CARTS", _st.Carts().Count == 0 ? "There are no carts yet. Add one to start." : "Scan a cart's label, or pick one in the list.", "idle");
+    void CartsBanner() => Say("CARTS", _st.Carts().Count == 0 ? "Add a cart below, then scan its label here." : "Scan a cart's label, or pick one in the list.", "idle");
 
     public void PickSlot(int slot)
     {

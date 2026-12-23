@@ -137,7 +137,7 @@ tr.selected td { border-block: 2px solid var(--mode); } tr.selected td:first-chi
 .panel { flex: 0 0 372px; overflow: auto; padding: 14px 18px 24px; border-left: 1px solid var(--rule); background: #fafbfc; display: flex; flex-direction: column; gap: 12px; }
 .panel .head { display: flex; justify-content: space-between; align-items: flex-start; } .panel h2 { font-size: 24px; line-height: 1.2; } .panel .head p { color: var(--slate); }
 .now { display: flex; align-items: center; gap: 9px; font-weight: 600; font-size: 18px; }
-.flagged { padding: 8px 10px; border-radius: 6px; background: #fadedc; } .needs { padding: 8px 10px; border-radius: 6px; background: #dee9fa; }
+:is(p, span, ul, div).flagged { padding: 8px 10px; border-radius: 6px; background: #fadedc; }   /* not a table's Flagged column */ .needs { padding: 8px 10px; border-radius: 6px; background: #dee9fa; }
 .link { min-height: 0; padding: 0; border: 0; background: none; color: var(--cobalt); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; white-space: normal; text-align: left; } .link:hover:not(:disabled) { background: none; color: var(--ink); } small .link { font-weight: 400; margin-left: 6px; }
 .panel .buttons { display: flex; flex-wrap: wrap; gap: 7px; }
 /* Apart from the everyday buttons: what is hard to take back. */
@@ -323,6 +323,9 @@ main { position: relative; }
 .settings-menu li button { width: 100%; display: grid; gap: 2px; text-align: left; white-space: normal; padding: 12px 16px; border-color: var(--rule); border-left: 4px solid var(--cobalt); }
 .settings-menu li button:hover { background: #f1f5fa; }
 .settings-menu li button b { font-size: 16px; } .settings-menu li button span { color: var(--slate); font-size: 14px; } .settings-menu li button small { color: var(--ink); }
+.list-window .schools li { display: flex; padding: 8px 0; border-top: 0; }   /* the window's list style made its buttons full width */
+.list-window ul.linked li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 8px 0; } .list-window ul.linked li small { flex-basis: 100%; color: var(--slate); }
+.pill { display: inline-block; padding: 1px 9px; border-radius: 10px; font-size: 13px; background: #dcf1e3; } .pill.off { background: #fadedc; }
 .settings-menu li button.attention { border-left-color: var(--red); } .settings-menu li button.attention small { color: var(--red); font-weight: 600; }
 .part { display: grid; gap: 18px; padding-top: 12px; }
 .part > div, .part fieldset, .part details[open] { display: grid; gap: 14px; }

@@ -43,7 +43,7 @@ public sealed class JamfTests : IDisposable
         // The PO from tagging, only when Jamf has none; ATS's own notes aren't one.
         Assert.Equal(["PO number: (none) to PO 2291"], Lines("CheckIn", "31001", "", Spare with { Po = "PO 2291" }, new("31001", "", "", "", ""), north));
         Assert.Empty(Lines("CheckIn", "31001", "", Spare with { Po = "PO 2291" }, new("31001", "", "", "", "PO 1"), north));
-        Assert.Equal("", JamfPlan.PoFrom("Imported from the old list")); Assert.Equal("", JamfPlan.PoFrom("Reassigned from 31009")); Assert.Equal("PO 2291", JamfPlan.PoFrom(" PO 2291 "));
+        Assert.Equal("", JamfPlan.PoFrom("Imported from the old list")); Assert.Equal("", JamfPlan.PoFrom("Reassigned from 31009")); Assert.Equal("", JamfPlan.PoFrom("added by hand: it had its label already")); Assert.Equal("PO 2291", JamfPlan.PoFrom(" PO 2291 "));
         Assert.Equal(("mobiledevices", "computers", "", ""), (JamfPlan.Kind("iPad"), JamfPlan.Kind("MacBook Air"), JamfPlan.Kind("Chromebook"), JamfPlan.Kind("Windows laptop")));
     }
 

@@ -192,7 +192,7 @@ function Import({ kind, types, send, done }: { kind: string; types: string[]; se
           {plan.notes.length > 0 && <ul>{plan.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
           {plan.details.map((d) => <Rows key={d.title} {...d} />)}
           <p>Nothing is changed yet. A backup is made first.</p>
-          <button className="main" disabled={!plan.count} onClick={() => void send('list/apply', { kind, values, replace, shown: plan.text }).then(done)}>{kind === 'sequence' ? 'Add these asset IDs' : 'Import this list'}</button>
+          <button className="main" disabled={!plan.count} onClick={() => void send('list/apply', { kind, values, replace, shown: plan.text }).then((read) => { if (read) done(); })}>{kind === 'sequence' ? 'Add these asset IDs' : 'Import this list'}</button>
         </div>
       )}
     </div>

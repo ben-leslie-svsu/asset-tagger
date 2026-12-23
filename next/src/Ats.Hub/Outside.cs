@@ -553,7 +553,7 @@ public sealed class Outside
         for (var page = 0; page < 1000; page++)
         {
             using var doc = await Get($"{JamfRoot}{path}?{query}&page={page}&page-size={size}", q => q.Headers.Authorization = new("Bearer", token));
-            if (doc == null) return page == 0 ? null : all;
+            if (doc == null) return null;   // all of it or nothing: a list missing pages would look like devices gone
             var got = Items(doc.RootElement, "results").Select(e => e.Clone()).ToList();
             all.AddRange(got);
             if (total < 0 && int.TryParse(S(doc.RootElement, "totalCount"), out var n)) total = n;
@@ -579,7 +579,7 @@ public sealed class Outside
         {
             var token = await JamfToken();
             var rows = new List<JamfRow>();
-            foreach (var x in await Paged("/api/v2/mobile-devices/detail", "section=GENERAL&section=HARDWARE&section=USER_AND_LOCATION&section=PURCHASING&sort=serialNumber:asc", token) ?? [])
+            foreach (var x in await Paged("/api/v2/mobile-devices/detail", "section=GENERAL&section=HARDWARE&section=USER_AND_LOCATION&section=PURCHASING&sort=serialNumber:asc", token) ?? throw new OutsideException("Jamf didn't give its list of iPads. The saved copy is kept as it was."))
                 rows.Add(new("mobiledevices", S(x, "mobileDeviceId") is { Length: > 0 } id ? id : S(x, "id"), S(x, "hardware", "serialNumber").Trim(),
                     S(x, "general", "displayName") is { Length: > 0 } n ? n : S(x, "general", "name"), S(x, "general", "assetTag").Trim(), S(x, "hardware", "model"),
                     Os(S(x, "general", "osVersion"), S(x, "general", "osBuild")), S(x, "general", "managed") == "true", S(x, "general", "supervised") == "true",
@@ -587,6 +587,7 @@ public sealed class Outside
             List<JsonElement>? macs = null;
             foreach (var v in new[] { "v1", "v2", "v3", "v4" })
                 if ((macs = await Paged($"/api/{v}/computers-inventory", "section=GENERAL&section=HARDWARE&section=OPERATING_SYSTEM&section=USER_AND_LOCATION&section=PURCHASING&sort=id:asc", token)) != null) break;
+            if (macs == null) throw new OutsideException("Jamf didn't give its list of Macs. The saved copy is kept as it was.");
             if (macs is { Count: > 0 })
             {
                 // A Mac says only its building's id.

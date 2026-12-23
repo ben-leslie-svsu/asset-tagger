@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { labelPrinters, outsideStatus, schools, settings, type Everything, type LabelPrinters, type Setting, type State } from './api';
 import { WorkOptions } from './ScanBar';
 import type { Send } from './App';
@@ -92,6 +92,20 @@ function AllSettings(props: Props) {
   );
 }
 
+/** Whether an open Settings window has changes not saved; if so it asks about them (App holds F2-F4 then). */
+let guard: () => boolean = () => false;
+export const unsavedSettings = () => guard();
+
+/** What the records keep for what was typed: the server trims, cleans lists, and writes numbers and times its own way. */
+function same(s: Setting, kept: string, typed: string) {
+  const t = typed.trim();
+  if (s.kind === 'lines') return kept === cleanLines(typed);
+  if (s.kind === 'number') return /^\d+$/.test(t) && String(Number(t)) === kept;
+  if (s.kind === 'time') { const m = /^(\d{1,2}):(\d{2})$/.exec(t); return !!m && `${m[1].padStart(2, '0')}:${m[2]}` === kept; }
+  if (s.kind === 'check') return kept === (t === 'true' ? 'true' : 'false');
+  return kept === t;
+}
+
 /** One part of Settings in a window of its own: nothing is saved until Save. */
 function PartWindow({ part, settings: list, find, close, stamp, state, all: everything, send, allow, layout, setLayout }: Props & { part: Part; settings: Setting[]; find: string; close: () => void }) {
   const [edits, setEdits] = useState<Record<string, string>>({});
@@ -101,14 +115,19 @@ function PartWindow({ part, settings: list, find, close, stamp, state, all: ever
   const set = (key: string, value: string) => { setEdits((e) => ({ ...e, [key]: value })); setProblem(''); };
   const save = async () => {
     const body = Object.fromEntries(changed.map((s) => [s.key, edits[s.key]]));
-    await send('settings', body);
-    const after = await settings();
-    // Saved when the records now have it; otherwise the reason is in the banner.
-    if (changed.every((s) => { const a = after.find((x) => x.key === s.key)!.value; return a === (s.kind === 'lines' ? cleanLines(body[s.key]) : body[s.key].trim()); })) close();
-    else setProblem('Nothing was saved. Check what is highlighted at the top of the screen, fix it here, and save again.');
+    try {
+      await send('settings', body);
+      const after = await settings();
+      // Saved when the records now have it; otherwise the reason is in the banner.
+      if (changed.every((s) => same(s, after.find((x) => x.key === s.key)?.value ?? '', body[s.key]))) close();
+      else setProblem('Nothing was saved. Check what is highlighted at the top of the screen, fix it here, and save again.');
+    } catch { setProblem('ATS did not answer, so it is not known whether this was saved. Close the window and open it again to see.'); }
   };
   const n = (k: number) => `${k} ${k === 1 ? 'setting' : 'settings'}`;
-  const shut = () => { if (changed.length && !leaving) setLeaving(true); else close(); };
+  // Closing with changes asks; asked already, Esc or Close again keeps the question up (Close without saving is its own button).
+  const shut = () => { if (changed.length) setLeaving(true); else close(); };
+  const count = useRef(0); count.current = changed.length;
+  useEffect(() => { guard = () => { if (count.current) { setLeaving(true); return true; } return false; }; return () => { guard = () => false; }; }, []);
   const boxes = [...new Set(list.map((s) => s.box))];
   const one = (s: Setting) => <One key={s.key} setting={s} value={edits[s.key] ?? s.value} set={(x) => set(s.key, x)} lit={!!find && `${s.text} ${s.about}`.toLowerCase().includes(find)} reasons={s.key === 'MaintenanceReasonWords' ? (edits.CheckInReasons ?? '') : undefined} />;
   const foot = list.length === 0 ? <button onClick={close}>Done</button> : leaving
@@ -156,7 +175,7 @@ function Linked() {
   const [o, setO] = useState<{ google?: boolean; jamf?: boolean; solarWinds?: boolean; folder?: string; found?: boolean } | null>(null);
   useEffect(() => { outsideStatus().then(setO).catch(() => setO({})); }, []);
   if (!o) return null;
-  const row = (name: string, on?: boolean, what?: string) => <li key={name}><b>{name}</b> <span className={on ? '' : 'flagged'}>{on ? 'linked' : 'not linked'}</span><small> {what}</small></li>;
+  const row = (name: string, on?: boolean, what?: string) => <li key={name}><b>{name}</b> <span className={on ? 'pill' : 'pill off'}>{on ? 'linked' : 'not linked'}</span><small>{what}</small></li>;
   return (
     <section aria-label="Google, Jamf and SolarWinds">
       <h3>Google, Jamf and SolarWinds</h3>
@@ -176,7 +195,6 @@ function Schools({ stamp, send }: { stamp: number; send: Send }) {
   const act = (id: number, action: string) => void send('do', { key: `h${id}`, action });
   return (
     <section className="schools" aria-label="Schools">
-      <h2>Schools</h2>
       <p>The schools devices, carts and staff can be at. A change here is saved at once.</p>
       {all.length > 0 && <ul>{all.map((s) => (
         <li key={s.id}>
@@ -208,9 +226,10 @@ function One({ setting: s, value, set, lit, reasons }: { setting: Setting; value
 
 /** A list setting, edited as a list: change an item in place, move it, take it off, add one. A repeat is refused as it is typed. */
 function ListEdit({ setting: s, value, set }: { setting: Setting; value: string; set: (v: string) => void }) {
-  const items = value === '' ? [] : value.split('\n');   // a line emptied to be typed again stays until Save, which drops empty lines
+  const [blank, setBlank] = useState(false);   // the only line, emptied to be typed again
+  const items = value === '' ? (blank ? [''] : []) : value.split('\n');   // a line emptied to be typed again stays until Save, which drops empty lines
   const [add, setAdd] = useState('');
-  const put = (next: string[]) => set(next.join('\n'));
+  const put = (next: string[]) => { setBlank(next.length === 1 && next[0] === ''); set(next.join('\n')); };
   const twice = (text: string, except = -1) => text.trim() !== '' && items.some((x, i) => i !== except && x.trim().toLowerCase() === text.trim().toLowerCase());
   const adding = add.trim() !== '' && twice(add);
   const doAdd = () => { if (add.trim() && !adding) { put([...items, add.trim()]); setAdd(''); } };

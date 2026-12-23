@@ -9,6 +9,8 @@ public sealed record Person(long Id, string Key, string Name, bool Staff, string
 /// <summary>Who has a device now, and since when. Loan: it is lent, not theirs.</summary>
 public sealed record Holder(long CheckoutId, string CheckoutKey, long PersonId, string PersonKey, string Name, bool Loan, string Since, string? Due)
 {
+    /// <summary>The PersonKey of someone the old records had no ID for.</summary>
+    public const string NoId = "no ID";
     public override string ToString() => $"{Name} ({PersonKey})";
 }
 

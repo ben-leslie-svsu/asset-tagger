@@ -40,7 +40,7 @@ public sealed partial class Station
             if (reason != "") ReasonStep(c, o, o.Holder!, reason);
             if (!oldBack) ConditionStep(c, o, "NotCollected", $"from {p}, replaced by {d.Asset}{(reason == "" ? "" : $": {reason}")}");
         }
-        if (d.Holder != null) CheckInStep(c, d, $"handed to {p}");
+        if (d.Holder != null) { CheckInStep(c, d, $"handed to {p}"); LoanerBack(c, d); }
         if (handBack) ConditionStep(c, d, "InService", $"handed back to {p}");
         HandOutStep(c, p, d, note, main: true);
         c.Commit();
@@ -109,10 +109,17 @@ public sealed partial class Station
     string CheckInAll(Change c, Device d, string note)
     {
         CheckInStep(c, d, note, main: true);
-        if (RepairOfLoaner(d) is not { } r) return "";
+        if (LoanerBack(c, d) is not { } r) return "";
+        return $" It was the loaner for {r.Asset}'s repair.{(r.State == "Ready" ? $" {r.Asset} is repaired and kept for {r.Who}: Swap back hands it to them." : "")}";
+    }
+
+    /// <summary>The repair this device was lent for no longer has it out: checked in, handed to someone else, untagged or gone.</summary>
+    Repair? LoanerBack(Change c, Device d)
+    {
+        if (RepairOfLoaner(d) is not { } r) return null;
         c.Set("repair", r.Id, ("loaner_back", 1));
         c.Log("repair.loanerback", GetDevice(r.DeviceId), r.PersonId, "", d.Asset);
-        return $" It was the loaner for {r.Asset}'s repair.{(r.State == "Ready" ? $" {r.Asset} is repaired and kept for {r.Who}: Swap back hands it to them." : "")}";
+        return r;
     }
 
     void CheckInStep(Change c, Device d, string note, bool main = false)
@@ -224,7 +231,7 @@ public sealed partial class Station
         if (d.Holder is { Loan: true }) throw new RefusedException($"{d.Asset} is on loan to {d.Holder}. Check the loaner in first.");
         var note = why.Trim() == "" ? "untagged" : $"untagged: {why.Trim()}";
         using var c = new Change(this, _cn);
-        if (d.Holder != null) CheckInStep(c, d, note);
+        if (d.Holder != null) { CheckInStep(c, d, note); LoanerBack(c, d); }
         OutOfCartStep(c, d, note);
         c.Set("tag", (long)_cn.Scalar("SELECT id FROM tag WHERE device_id = ?1 AND ended_at IS NULL", d.Id)!, ("ended_at", c.At), ("end_reason", note), ("label_needed", 0));
         c.Log("tag.void", d, null, note, d.Asset, main: true);

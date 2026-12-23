@@ -15,7 +15,7 @@ import { Reports } from './Reports';
 import type { Scope } from './school';
 import { Choice, ScanBar, type Matches } from './ScanBar';
 import { useMedia } from './Table';
-import { SettingsPage } from './SettingsPage';
+import { SettingsPage, unsavedSettings } from './SettingsPage';
 import { AdminLog } from './AdminLog';
 import { DeskView, JobsHome, jobs, useLayout, type Job } from './Layouts';
 import { FrontOffice, howItGoes } from './Sharing';
@@ -59,7 +59,8 @@ const bySchool: string[] = ['Devices', 'Repairs', 'Loaners', 'People', 'Carts', 
 /** These are worked on in their own list. */
 const listOf: Partial<Record<Mode, Tab>> = { Cart: 'Carts', Collect: 'Collections', Audit: 'Audits', Recycle: 'Recycling', Batch: 'Batch' };
 
-export type Send = (path: string, body?: unknown) => Promise<void>;
+/** Resolves true when the records were read again (an import went in), so a form can start over. */
+export type Send = (path: string, body?: unknown) => Promise<boolean | void>;
 
 export function App() {
   const [all, setAll] = useState<Everything | null>(null);
@@ -109,14 +110,16 @@ export function App() {
     const same = path === 'scan' ? '' : `${path} ${JSON.stringify(body ?? null)}`;
     if (same && pending.current.has(same)) return queue.current;
     if (same) pending.current.add(same);
-    queue.current = queue.current.then(async () => {
+    const mine = queue.current.then(async () => {
       try {
         const r = await act(path, body); if (r.reload) show(await readAll()); else take(r);
         // Just tagged, with labels printed then: print it now, in its turn.
         if (r.printLabel) { const l = await act('label', { id: r.printLabel }); take(l); }
-      } catch (e) { trouble(e); } finally { if (same) pending.current.delete(same); }
+        return r.reload;
+      } catch (e) { trouble(e); return false; } finally { if (same) pending.current.delete(same); }
     });
-    return queue.current;
+    queue.current = mine.then(() => undefined);
+    return mine;
   }, [take, show, trouble]);
 
   // Another window may have taken over, or the program may have been closed. Or something came in from the Google Sheet.
@@ -147,18 +150,30 @@ export function App() {
     if (blocked) return;
     const down = (e: KeyboardEvent) => {
       const at = document.activeElement;
-      const writing = at instanceof HTMLInputElement && at.type !== 'checkbox' || at instanceof HTMLSelectElement || at instanceof HTMLTextAreaElement;
+      const writing = at instanceof HTMLInputElement && at.type !== 'checkbox' && at.type !== 'radio' || at instanceof HTMLSelectElement || at instanceof HTMLTextAreaElement;
+      // Enter or Space on a button, tick box or link presses it; only a scan's characters go to the scan box.
+      const pressing = at instanceof HTMLButtonElement || at instanceof HTMLAnchorElement || at instanceof HTMLInputElement && (at.type === 'checkbox' || at.type === 'radio') || at instanceof HTMLElement && at.tagName === 'SUMMARY';
+      const inWindow = at instanceof Element && !!at.closest('.dialog');
+      // A Settings window with changes asks first, rather than losing them to another screen.
+      if ((e.key === 'F2' || e.key === 'F3' || e.key === 'F4') && unsavedSettings()) { e.preventDefault(); return; }
       if (e.key === 'F2' || e.key === 'F3') { e.preventDefault(); if (!office) { void send('mode', { mode: e.key === 'F2' ? 'HandOut' : 'CheckIn' }); setPanel(null); } focusScan(); return; }
       // Esc closes the device or person that is open (in the scan box too, when it is empty: ScanBar).
       if (e.key === 'Escape' && !writing) { if (!windowOpen()) setPanel(null); focusScan(); return; }
       if (e.key === 'F4') { e.preventDefault(); if (!office) { void send('mode', { mode: 'Look' }); setTab('Devices'); setPanel(null); toHome.current(); } focusScan(); return; }
-      if (e.key.toLowerCase() === 'z' && (e.ctrlKey || e.metaKey) && !e.shiftKey && (!writing || (at === scanBox.current && !scanBox.current?.value))) { e.preventDefault(); void send('undo'); return; }
+      if (e.key.toLowerCase() === 'z' && (e.ctrlKey || e.metaKey) && !e.shiftKey && !inWindow && (!writing || (at === scanBox.current && !scanBox.current?.value))) { e.preventDefault(); void send('undo'); return; }
       // A scan goes to the scan box wherever the cursor was left, unless somebody is writing in another box.
-      if (!writing && (e.key.length === 1 || e.key === 'Enter') && !e.ctrlKey && !e.metaKey && !e.altKey) focusScan();
+      if (!writing && !(pressing && (e.key === ' ' || e.key === 'Enter')) && (e.key.length === 1 || e.key === 'Enter') && !e.ctrlKey && !e.metaKey && !e.altKey) focusScan();
     };
     window.addEventListener('keydown', down, true);
     return () => window.removeEventListener('keydown', down, true);
   }, [blocked, focusScan, send, office]);
+  // While a question is open its own keys apply, but F2-F4 must not reach the browser (F3 opens its Find bar, which would take the next scan).
+  useEffect(() => {
+    if (!blocked) return;
+    const f = (e: KeyboardEvent) => { if (e.key === 'F2' || e.key === 'F3' || e.key === 'F4') e.preventDefault(); };
+    window.addEventListener('keydown', f, true);
+    return () => window.removeEventListener('keydown', f, true);
+  }, [blocked]);
 
   // In Jobs, a key or a button that changes what scans do opens that job.
   useEffect(() => { if (state && state.mode !== 'Look') setJob((j) => (j?.mode === state.mode ? j : jobs.find((x) => x.mode === state.mode) ?? j)); }, [state?.mode]);   // eslint-disable-line react-hooks/exhaustive-deps

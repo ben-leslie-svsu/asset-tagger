@@ -89,7 +89,7 @@ export function LoanerList({ scope, stamp, select, open, onOpen, focusScan, offi
       </div>
       <Table
         title="Loaners" rows={shown} columns={shown.some((r) => (office ? elsewhere(scope, r.building) : r.building)) ? [...loanerColumns, schoolColumn(scope, '12%')] : loanerColumns} tint={(r) => (r.state === 'Overdue' ? 'flag' : ['On loan', 'In'].includes(r.state) ? '' : 'amber')} select={select} stamp={stamp} open={open} onOpen={(r) => onOpen(r.key)} focusScan={focusScan}
-        none={all && (find || view !== 'All' ? <Nothing find={find} where="loaners" clear={() => setFind('')} /> : office ? 'There are no loaners yet. IT adds them.' : 'There are no loaners yet. To add one, open a spare in Devices, then More, Make it a loaner.')}
+        none={all && (find || view !== 'All' ? <Nothing find={find} where="loaners" clear={() => setFind('')} /> : office ? 'There are no loaners yet. IT adds them.' : 'There are no loaners yet. To add one, open a spare in Devices and choose Make it a loaner.')}
       />
     </>
   );

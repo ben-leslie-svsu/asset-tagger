@@ -296,9 +296,36 @@ and SolarWinds settings "come with those parts".
 - [x] A search box over the menu: typing "backup" or "alarm" narrows the menu to the parts
       that have it, and opening one shows that setting first.
 
+## New version: bugs found in the full check, 2026-12-23, not fixed yet
+
+The rest of what the check found is fixed (commit "Bug check..."). These are left, all rare:
+- [ ] **A front office's changes aren't held to its own school's devices.** IT now refuses any
+      condition but in repair / in service from a front office, but a changed office copy (or
+      someone with the passphrase) could still lend or open a repair on a device at another
+      school. Check the device's school against the Sheet's school in Station.Share.It.cs.
+- [ ] **Collection day progress counts a bulk-swapped device as back** (Station.Collection.cs,
+      Progress): a "Handed out" device swapped later is Not collected, its holder ended.
+- [ ] **Cancel repair is refused after Reassign** moved the repair to the right device: the
+      repair.opened event still names the old device (Station.Repairs.cs, Opened).
+- [ ] **Reassign onto an untagged device that is still marked missing fails** with "NOT SAVED":
+      Untag doesn't end an open missing record (Station.Actions.cs).
+- [ ] **A Jamf group change not seen on read-back is kept as "sent"** (Outside.cs): say "sent,
+      not confirmed" so it can be looked at again. Only matters once Jamf is unlocked.
+- [ ] **Admin log: a failed read shows nothing** instead of the error (AdminLog.tsx, no catch).
+- [ ] **Decide: a staff member's hand-out sends their email** as the Chromebook's user in Google
+      and the username in Jamf. The rule says student ID only; staff aren't students. Send the
+      email, or nothing, for staff? Sending is locked, so nothing has gone yet.
+
 ## New version: GUI tweak list (started 2026-12-22)
 
 Small changes to the new version's screens, gathered here and built together later.
+- [ ] **The scan bar turns amber behind a Settings window** (found in the GUI check 2026-12-23).
+      With a window open, focus is in the window, so the bar behind says "Not ready: click the
+      box to scan" in amber. It is true but loud for something the tech chose to do. Grey it
+      instead while a Settings window is open, or say "Settings open".
+- [ ] **Options, "All settings" opens the menu, not the switches' window** (GUI check
+      2026-12-23). The work switches moved into Settings, This station; "All settings" could
+      open that window directly.
 - [x] **List settings edited as lists, not text boxes** (asked 2026-12-23, built 2026-12-23). Settings has four:
       check-in reasons, the repair words, maintenance kinds, and who may sign in. Today each is a
       plain text box, one to a line, so a typo, a blank line or a repeat isn't seen until saved.

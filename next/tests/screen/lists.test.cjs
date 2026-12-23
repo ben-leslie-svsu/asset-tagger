@@ -61,7 +61,10 @@ test('settings: a window saves all of its part or none of it, and its lists are 
   await add.fill('moved'); await w.getByText('That is in the list already.').waitFor(); assert.ok(await w.getByRole('button', { name: 'Add', exact: true }).isDisabled());   // the same, in other letters
   await add.fill(''); await w.getByRole('button', { name: 'Move Moved up' }).click(); assert.ok(await w.getByRole('button', { name: 'Move Moved down' }).isEnabled());
   const first = w.getByLabel('Check-in reasons 1', { exact: true }); await first.fill(''); await first.fill('Cracked screen'); assert.equal(await first.inputValue(), 'Cracked screen');   // emptied to be typed again, it stays
-  await w.getByRole('button', { name: 'Cancel', exact: true }).click(); await w.getByText('1 setting changed and not saved. Close anyway?').waitFor(); await click('Close without saving'); await many(w, 0);
+  const why = w.getByLabel(/^Ask why each device came back/); await why.focus(); await page.keyboard.press('Space'); assert.equal(await why.isChecked(), false);   // the keyboard works in a window
+  await page.keyboard.press('F2'); await w.getByText('2 settings changed and not saved. Close anyway?').waitFor();   // another screen waits for the question
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await w.getByText(/2 settings changed and not saved/).waitFor();   // Esc twice loses nothing
+  await click('Close without saving'); await many(w, 0);
   await t.part('Check out and check in'); await many(w.getByRole('button', { name: 'Take Moved off' }), 0);
   await add.fill('Moved'); await page.keyboard.press('Enter'); await w.getByRole('button', { name: 'Save', exact: true }).click(); await banner('SETTINGS SAVED'); await many(w, 0);
   await page.reload(); await page.waitForSelector('.banner'); await t.part('Backups'); assert.equal(await every.inputValue(), '20');

@@ -44,6 +44,8 @@ sealed class GoogleSignIn(string folder)
             var it = new Client(Get("client_id", ""), Get("client_secret", ""), Get("auth_uri", "https://accounts.google.com/o/oauth2/auth"), Get("token_uri", "https://oauth2.googleapis.com/token"));
             if (it.Id == "") throw new RefusedException("The Google client file has no Desktop app client in it.");
             if (!Safe(it.AuthUri) || !Safe(it.TokenUri)) throw new RefusedException("The Google client file has an address in it that isn't https.");
+            // The id_token's signature isn't checked (it comes straight from the token address), so only Google's own will do (the stand-in only in a test build).
+            if (!StandIn && !(Uri.TryCreate(it.TokenUri, UriKind.Absolute, out var t) && t.Host.Equals("oauth2.googleapis.com", StringComparison.OrdinalIgnoreCase))) throw new RefusedException("The Google client file names a token address that isn't Google's.");
             return it;
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException or IOException or UnauthorizedAccessException) { throw new RefusedException($"The Google client file can't be read: {System.IO.Path.GetFileName(file)}."); }

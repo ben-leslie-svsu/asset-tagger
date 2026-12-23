@@ -17,7 +17,7 @@ public static partial class Words
     {
         var s = Clean(raw);
         var best = cfg.StripPrefixes.Where(p => s.StartsWith(p, StringComparison.OrdinalIgnoreCase)).MaxBy(p => p.Length) ?? "";
-        if (best != "")
+        if (best != "" && !s.Contains('@'))   // an email (sn.jones@...) is a person, never a serial
         {
             var rest = s[best.Length..];
             var separate = !char.IsLetterOrDigit(best[^1]) || (rest != "" && !char.IsLetterOrDigit(rest[0]));
