@@ -175,6 +175,33 @@ public static class Web
             lock (gate) station.JamfDone(d, "Group", r.State, r.Plan, r.Note);
             return Results.Json(new { state = r.State, plan = r.Plan, note = r.Note });
         });
+        // iPads and Macs in Jamf: the saved copy matched to ATS, and reading it again from Jamf (read-only).
+        app.MapGet("/api/jamf/devices", () =>
+        {
+            lock (gate)
+            {
+                var (at, rows) = station.JamfInventory();
+                return Results.Json(new
+                {
+                    at, linked = outside?.JamfLinked == true,
+                    rows = rows.Select(r => new
+                    {
+                        type = r.Type, serial = r.Serial, name = r.Jamf?.Name ?? "", jamfTag = r.Jamf?.Asset ?? "", asset = r.AtsAsset, atsType = r.AtsType, device = r.DeviceId,
+                        model = r.Jamf?.Model ?? "", os = r.Jamf?.Os ?? "", managed = r.Jamf?.Managed, lastSeen = r.Jamf?.LastSeen ?? "", building = r.Jamf?.Building ?? "", room = r.Jamf?.Room ?? "",
+                        po = r.Jamf?.Po ?? "", key = r.Key, status = r.Status, flags = r.Flags,
+                    }),
+                });
+            }
+        });
+        app.MapPost("/api/jamf/refresh", async () =>
+        {
+            if (outside?.JamfLinked != true) return Results.Json(new { error = "The station isn't signed in to Jamf on this PC." });
+            lock (gate) if (station.Office) return Results.Json(new { error = "A front office doesn't read Jamf." });
+            List<JamfRow> rows;
+            try { rows = await outside.ReadAllJamf(); }
+            catch (Exception e) when (e is not OperationCanceledException) { return Results.Json(new { error = $"Jamf couldn't be read: {e.Message}" }); }
+            lock (gate) return Results.Json(new { text = station.SaveJamfCopy(rows) });
+        });
         // A held device (Station.Hold.cs): when SolarWinds has it at a school being worked at, ATS follows and the hold clears.
         IResult Looked(long id, List<Outside.Answer> answers)
         {

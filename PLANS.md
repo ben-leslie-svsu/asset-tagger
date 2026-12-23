@@ -408,9 +408,14 @@ wanted, never creating new ones.
       offered); the lock allows only one device added to or taken off one group. Locked: what
       would be done goes in Records > Updates to Jamf. The update client will need Update
       Static Mobile Device Groups and Update Static Computer Groups.
-- [ ] **4. iPads and Macs in Jamf** (old window): a saved copy refreshed from Jamf, matched
+- [~] **4. iPads and Macs in Jamf** (old window): a saved copy refreshed from Jamf, matched
       by serial; add Jamf's tagged devices to ATS, set type from Jamf, CSV; edit building /
       room / PO for checked ones, fix asset tags either way, mark retired.
+      *Built 2026-12-23:* Records > iPads and Macs in Jamf: Refresh from Jamf (read-only, no
+      user fields kept), matched by serial with the old statuses and the Jamf warnings,
+      "Needs a look" filter, find, open the ATS device, Save as CSV. **Still to do:** add
+      Jamf's tagged devices to ATS, set type, the bulk edits, fix asset tags, mark retired
+      (the edits go through the Jamf lock), and the audit using this copy.
 - [x] **5. Audits:** Jamf's flags (not managed, not supervised, FileVault off, Lost Mode,
       asset tag differs, no check-in for N days, decommissioned but still managed).
       *Built 2026-12-23* as warnings in a device's Jamf look-up (30 days, as the old

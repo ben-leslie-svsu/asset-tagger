@@ -257,6 +257,11 @@ Open a device and choose **Look it up** under *In Google, Jamf and SolarWinds*. 
   it last checked in, and warns when something doesn't add up: not managed, not supervised, a Mac not enrolled
   through Automated Device Enrollment or with FileVault off, Lost Mode on, a different or missing asset tag, no
   check-in for 30 days, or decommissioned here but still managed.
+- **iPads and Macs in Jamf.** *Records, iPads and Macs in Jamf* keeps a copy of every iPad and Mac Jamf has, read
+  again only when you choose **Refresh from Jamf** (read-only; Jamf's user fields are not read or kept). Each is
+  matched to ATS by serial and marked: in ATS, not in ATS (can be added, no asset tag in Jamf, or its tag is used
+  here), in ATS as another type, asset tag differs, or tagged here but not in Jamf, with the Jamf warnings. *Needs a
+  look* shows all but the ones that match; **Save as CSV** saves what is shown.
 - **A school's Jamf building.** If Jamf calls a school's building something else, put that name in *Its building in
   Jamf* on the school's form; iPads and Macs handed out there get that building.
 - **Profiles, apps and groups.** For an iPad or Mac Jamf has, this button lists the configuration profiles, apps

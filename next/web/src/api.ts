@@ -128,6 +128,10 @@ export type JamfSetup = { found: boolean; rows: { what: string; name: string; de
 export const jamfSetup = (id: number) => call<JamfSetup>('GET', `outside/${id}/jamf`);
 /** Adds the device to an existing static group in Jamf, or takes it off one. Locked in this version: what would be done is kept. */
 export const jamfGroup = (id: number, group: string, add: boolean) => call<{ error?: string; state?: string; plan?: string; note?: string }>('POST', `outside/${id}/jamf/group`, { group, add });
+/** iPads and Macs in Jamf: the saved copy, matched to ATS by serial. */
+export type JamfListed = { type: string; serial: string; name: string; jamfTag: string; asset: string; atsType: string; device: number | null; model: string; os: string; managed: boolean | null; lastSeen: string; building: string; room: string; po: string; key: string; status: string; flags: string[] };
+export const jamfDevices = () => call<{ at: string; linked: boolean; rows: JamfListed[] }>('GET', 'jamf/devices');
+export const jamfRefresh = () => call<{ text?: string; error?: string }>('POST', 'jamf/refresh');
 let linked: Promise<boolean> | null = null;
 /** Whether ATS was started with the station's sign-ins: never with made-up records. Asked once. */
 export const outsideLinked = () => linked ??= call<{ google?: boolean; jamf?: boolean; solarWinds?: boolean }>('GET', 'outside')

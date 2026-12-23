@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { backups, localTime, sends, planList, problem, readList, type ListFile, type ListPlan } from './api';
+import { backups, jamfDevices, jamfRefresh, localTime, sends, planList, problem, readList, type ListFile, type ListPlan } from './api';
 import type { Send } from './App';
 import { useLatest } from './Lists';
+import { saveCsv } from './paper';
 
 const kinds = [
   { kind: 'students', text: 'Students', about: 'An export from the student system. It has to be the whole list: a student who is not in it comes off the list.' },
@@ -38,7 +39,66 @@ export function Records({ stamp, problem, types, send }: { stamp: number; proble
       <Outward to="Google" stamp={stamp} />
       <Outward to="SolarWinds" stamp={stamp} />
       <Outward to="Jamf" stamp={stamp} />
+      <JamfDevices stamp={stamp} send={send} />
     </div>
+  );
+}
+
+const jamfKeys = ['NotInAts', 'NoTag', 'TagUsed', 'WrongType', 'TagDiffers', 'NotInJamf', 'InAts'];
+
+/** iPads and Macs in Jamf (the current ATS's window): a saved copy, read again from Jamf when asked, matched to ATS by serial. */
+function JamfDevices({ stamp, send }: { stamp: number; send: Send }) {
+  const [round, setRound] = useState(0);
+  const all = useLatest(jamfDevices, [stamp, round]);
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState('');
+  const [show, setShow] = useState('look');
+  const [text, setText] = useState('');
+  if (!all) return null;
+  const refresh = () => { setBusy(true); setSaid(''); jamfRefresh().then((r) => { setSaid(r.error ?? r.text ?? ''); setRound((n) => n + 1); }).catch(problem).finally(() => setBusy(false)); };
+  const t = text.trim().toLowerCase();
+  const rows = all.rows.filter((r) => (show === '' || (show === 'look' ? r.key !== 'InAts' || r.flags.length > 0 : show === 'flags' ? r.flags.length > 0 : r.key === show))
+    && (t === '' || [r.serial, r.name, r.jamfTag, r.asset, r.model, r.po, r.building, r.room].some((v) => v.toLowerCase().includes(t))));
+  const count = (k: string) => all.rows.filter((r) => r.key === k).length;
+  const csv = () => saveCsv({ title: 'iPads and Macs in Jamf', columns: ['Type', 'Serial', 'Name', 'Jamf asset tag', 'ATS asset ID', 'Status', 'Warnings', 'Model', 'OS', 'Managed', 'Last seen', 'Building', 'Room', 'PO number'],
+    rows: rows.map((r) => [r.type, r.serial, r.name, r.jamfTag, r.asset, r.status, r.flags.join(' '), r.model, r.os, r.managed == null ? '' : r.managed ? 'Yes' : 'No', r.lastSeen ? localTime(r.lastSeen) : '', r.building, r.room, r.po]) });
+  const shown = rows.slice(0, 500);
+  return (
+    <section aria-label="iPads and Macs in Jamf">
+      <h2>iPads and Macs in Jamf</h2>
+      <p>A copy of what Jamf has, matched to ATS by serial. It is read from Jamf only when you ask (read-only), and keeps no user names or emails.
+        {all.at ? ` Read ${localTime(all.at)}.` : ' Not read yet.'}{!all.linked && " This computer isn't signed in to Jamf (the station's sign-in)."}</p>
+      <div className="pick">
+        <button disabled={busy || !all.linked} onClick={refresh}>{busy ? 'Reading Jamf...' : 'Refresh from Jamf'}</button>
+        {all.rows.length > 0 && <button onClick={csv}>Save as CSV</button>}
+      </div>
+      {said && <p role="status">{said}</p>}
+      {all.at && (
+        <>
+          <p>
+            <select aria-label="Show" value={show} onChange={(e) => setShow(e.target.value)}>
+              <option value="look">Needs a look ({all.rows.filter((r) => r.key !== 'InAts' || r.flags.length > 0).length})</option>
+              <option value="flags">With warnings ({all.rows.filter((r) => r.flags.length > 0).length})</option>
+              {jamfKeys.map((k) => <option key={k} value={k}>{all.rows.find((r) => r.key === k)?.status ?? k} ({count(k)})</option>)}
+              <option value="">All ({all.rows.length})</option>
+            </select>{' '}
+            <input aria-label="Find" placeholder="Serial, name, asset tag, model, PO, building..." value={text} onChange={(e) => setText(e.target.value)} />
+          </p>
+          {rows.length === 0 ? <p>None.</p> : (
+            <table className="sends">
+              <thead><tr><th>Type</th><th>Serial</th><th>Name</th><th>Jamf tag</th><th>ATS</th><th>Status</th><th>Building / room</th><th>Last seen</th></tr></thead>
+              <tbody>{shown.map((r) => (
+                <tr key={`${r.serial}${r.key}`}>
+                  <td>{r.type}</td><td>{r.serial}</td><td>{r.name}</td><td>{r.jamfTag}</td>
+                  <td>{r.device ? <button className="link" onClick={() => void send('do', { key: `d${r.device}`, action: 'open' })}>{r.asset}</button> : r.asset}{r.key === 'WrongType' && <small> ({r.atsType})</small>}</td>
+                  <td>{r.status}{r.flags.map((f) => <div key={f} className="flagged"><small>{f}</small></div>)}</td>
+                  <td>{[r.building, r.room].filter(Boolean).join(' / ')}</td><td>{r.lastSeen ? localTime(r.lastSeen) : ''}</td>
+                </tr>))}
+              </tbody>
+            </table>)}
+          {rows.length > shown.length && <p><small>The first {shown.length} of {rows.length} are shown: narrow it down, or save them all as CSV.</small></p>}
+        </>)}
+    </section>
   );
 }
 

@@ -104,6 +104,40 @@ public sealed class JamfTests : IDisposable
         Assert.Equal(DateTimeOffset.FromUnixTimeMilliseconds(1766000000000), h.LastSeen);
     }
 
+    [Fact]
+    public void Jamfs_copy_is_matched_to_ATS_by_serial()
+    {
+        Apple("31001"); Apple("31002"); Apple("31003", "MacBook Air");
+        var seen = _r.Station.Now.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ");
+        JamfRow J(string serial, string asset, string kind = "mobiledevices", bool managed = true) => new(kind, "1", serial, "", asset, "", "", managed, true, seen, "", "", "");
+        Assert.Equal("Read 4 iPads and 0 Macs from Jamf.", _r.Station.SaveJamfCopy([
+            J(_r.Device("31001").Serial, "31001"), J(_r.Device("31002").Serial.ToLowerInvariant(), "31099", managed: false), J("NEWSERIAL1", ""), J("NEWSERIAL2", "31004")]));
+        var (at, rows) = _r.Station.JamfInventory();
+        Assert.NotEqual("", at);
+        string Key(string serial) => rows.Single(r => r.Serial.Equals(serial, StringComparison.OrdinalIgnoreCase)).Key;
+        Assert.Equal("InAts", Key(_r.Device("31001").Serial));
+        Assert.Equal("TagDiffers", Key(_r.Device("31002").Serial));
+        Assert.Contains("Not managed in Jamf.", rows.Single(r => r.Key == "TagDiffers").Flags);
+        Assert.Equal("NoTag", Key("NEWSERIAL1"));
+        Assert.Equal("TagUsed", Key("NEWSERIAL2"));   // 31004 is on another device here
+        Assert.Equal("NotInJamf", Key(_r.Device("31003").Serial));   // the Mac
+        Assert.Equal("Read 0 iPads and 0 Macs from Jamf.", _r.Station.SaveJamfCopy([]));   // replaced, not added to
+    }
+
+    [Fact]
+    public async Task Every_iPad_and_Mac_is_read_page_by_page_without_user_fields()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        SignIn();
+        var w = new JamfWire { Serial = "SER-1" };
+        var rows = await new Outside(new StationSignIns(_dir), w).ReadAllJamf();
+        Assert.Equal(["mobiledevices SER-1 31001 Pages lab true 2026-12-01T10:00:00Z", "mobiledevices SER-2   true ", "computers MAC-1 31007 North School 14.2 (23C64)"],
+            rows.Select(r => r.Kind == "computers" ? $"{r.Kind} {r.Serial} {r.Asset} {r.Building} {r.Os}" : $"{r.Kind} {r.Serial} {r.Asset} {r.Room} {r.Managed.ToString().ToLowerInvariant()} {r.LastSeen}"));
+        Assert.Contains(w.Sent, s => s.Contains("/api/v2/mobile-devices/detail?") && s.Contains("page=1"));
+        Assert.Contains(w.Sent, s => s.Contains("/api/v1/computers-inventory?"));
+        Assert.DoesNotContain(w.Sent, s => s.StartsWith("PUT") || s.Contains("/api/v2/computers-inventory"));
+    }
+
     const string Host = "jamf.example.test";
     const string Put = "https://jamf.example.test/JSSResource/mobiledevices/id/7";
 
@@ -240,6 +274,11 @@ public sealed class JamfTests : IDisposable
                 : path == "/JSSResource/mobiledevicegroups" ? """{"mobile_device_groups":[{"id":4,"name":"Grade 3 iPads","is_smart":false},{"id":5,"name":"All iPads","is_smart":true},{"id":6,"name":"Library iPads","is_smart":false}]}"""
                 : path == "/JSSResource/mobiledevicegroups/id/4" ? "{\"mobile_device_group\":{\"id\":4,\"mobile_devices\":[" + (InGroup ? "{\"id\":7}" : "") + "]}}"
                 : path == "/JSSResource/mobiledevicegroups/id/6" ? """{"mobile_device_group":{"id":6,"mobile_devices":[]}}"""
+                : path == "/api/v2/mobile-devices/detail" ? (q.RequestUri.Query.Contains("page=0")
+                    ? """{"totalCount":2,"results":[{"mobileDeviceId":"7","general":{"assetTag":"31001","managed":true,"supervised":true,"lastInventoryUpdateDate":"2026-12-01T10:00:00Z"},"hardware":{"serialNumber":"SER-1"},"userAndLocation":{"room":"Pages lab","username":"1000001"}}]}"""
+                    : """{"totalCount":2,"results":[{"mobileDeviceId":"8","general":{"managed":true},"hardware":{"serialNumber":"SER-2"}}]}""")
+                : path == "/api/v1/computers-inventory" ? """{"totalCount":1,"results":[{"id":"3","general":{"assetTag":"31007","remoteManagement":{"managed":true}},"hardware":{"serialNumber":"MAC-1"},"operatingSystem":{"version":"14.2","build":"23C64"},"userAndLocation":{"buildingId":"1"}}]}"""
+                : path == "/api/v1/buildings" ? """{"totalCount":1,"results":[{"id":"1","name":"North School"}]}"""
                 : path == "/JSSResource/buildings" ? """{"buildings":[{"id":1,"name":"North School"},{"id":2,"name":"South School"}]}"""
                 : path == $"/JSSResource/mobiledevices/serialnumber/{Serial}" || path == "/JSSResource/mobiledevices/id/7"
                     ? $$$$"""{"mobile_device":{"general":{"id":7,"asset_tag":"{{{{Asset}}}}"},"location":{"username":"{{{{User}}}}","building":"{{{{Building}}}}","room":"{{{{Room}}}}"},"purchasing":{"po_number":""}}}"""

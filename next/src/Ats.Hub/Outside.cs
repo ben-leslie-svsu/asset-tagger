@@ -545,6 +545,66 @@ public sealed class Outside
         finally { _one.Release(); }
     }
 
+    /// <summary>Every result of a paged Jamf Pro API list (Get-JamfPaged). Null: Jamf hasn't that list (an older or newer Jamf).</summary>
+    async Task<List<JsonElement>?> Paged(string path, string query, string token, Action<int>? onPage = null)
+    {
+        const int size = 200;
+        var all = new List<JsonElement>(); var total = -1;
+        for (var page = 0; page < 1000; page++)
+        {
+            using var doc = await Get($"{JamfRoot}{path}?{query}&page={page}&page-size={size}", q => q.Headers.Authorization = new("Bearer", token));
+            if (doc == null) return page == 0 ? null : all;
+            var got = Items(doc.RootElement, "results").Select(e => e.Clone()).ToList();
+            all.AddRange(got);
+            if (total < 0 && int.TryParse(S(doc.RootElement, "totalCount"), out var n)) total = n;
+            onPage?.Invoke(all.Count);
+            // Jamf may give fewer than asked for: its total says when it is all here.
+            if (got.Count == 0 || (total >= 0 ? all.Count >= total : got.Count < size)) break;
+        }
+        return all;
+    }
+
+    static string Iso(string when) => DateTimeOffset.TryParse(when, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var t) ? t.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture) : "";
+    static string Os(string version, string build) => build == "" ? version : $"{version} ({build})";
+
+    /// <summary>
+    /// Every iPad and Mac Jamf has (Update-JamfDeviceCopy), through the read-only client: serial, name, asset tag, model,
+    /// OS, managed, supervised, last seen, building, room, PO. The user fields Jamf keeps alongside are not read.
+    /// </summary>
+    public async Task<List<JamfRow>> ReadAllJamf()
+    {
+        if (_jamf == null) throw new OutsideException("The station isn't signed in to Jamf on this PC.");
+        await _one.WaitAsync();
+        try
+        {
+            var token = await JamfToken();
+            var rows = new List<JamfRow>();
+            foreach (var x in await Paged("/api/v2/mobile-devices/detail", "section=GENERAL&section=HARDWARE&section=USER_AND_LOCATION&section=PURCHASING&sort=serialNumber:asc", token) ?? [])
+                rows.Add(new("mobiledevices", S(x, "mobileDeviceId") is { Length: > 0 } id ? id : S(x, "id"), S(x, "hardware", "serialNumber").Trim(),
+                    S(x, "general", "displayName") is { Length: > 0 } n ? n : S(x, "general", "name"), S(x, "general", "assetTag").Trim(), S(x, "hardware", "model"),
+                    Os(S(x, "general", "osVersion"), S(x, "general", "osBuild")), S(x, "general", "managed") == "true", S(x, "general", "supervised") == "true",
+                    Iso(S(x, "general", "lastInventoryUpdateDate")), S(x, "userAndLocation", "building"), S(x, "userAndLocation", "room"), S(x, "purchasing", "poNumber")));
+            List<JsonElement>? macs = null;
+            foreach (var v in new[] { "v1", "v2", "v3", "v4" })
+                if ((macs = await Paged($"/api/{v}/computers-inventory", "section=GENERAL&section=HARDWARE&section=OPERATING_SYSTEM&section=USER_AND_LOCATION&section=PURCHASING&sort=id:asc", token)) != null) break;
+            if (macs is { Count: > 0 })
+            {
+                // A Mac says only its building's id.
+                var names = (await Paged("/api/v1/buildings", "sort=id:asc", token) ?? []).ToDictionary(b => S(b, "id"), b => S(b, "name").Trim());
+                foreach (var x in macs)
+                {
+                    var bid = S(x, "userAndLocation", "buildingId");
+                    rows.Add(new("computers", S(x, "id"), S(x, "hardware", "serialNumber").Trim(), S(x, "general", "name"), S(x, "general", "assetTag").Trim(), S(x, "hardware", "model"),
+                        Os(S(x, "operatingSystem", "version"), S(x, "operatingSystem", "build")), S(x, "general", "remoteManagement", "managed") == "true", S(x, "general", "supervised") == "true",
+                        Iso(S(x, "general", "lastContactTime") is { Length: > 0 } c ? c : S(x, "general", "reportDate")),
+                        names.GetValueOrDefault(bid) ?? (bid is "" or "-1" ? "" : $"Building #{bid}"), S(x, "userAndLocation", "room"), S(x, "purchasing", "poNumber")));
+                }
+            }
+            return rows;
+        }
+        finally { _one.Release(); }
+    }
+
     /// <summary>The building names Jamf has, read every 10 minutes at most. Null when they can't be read (the client needs Read Buildings).</summary>
     public async Task<List<string>?> JamfBuildings()
     {
