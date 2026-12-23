@@ -522,7 +522,8 @@ records), so the dialog's School choice was empty. Ideas to make it one guided f
       school to the list of schools first" and offers **Add a school...** right there.
       A school without an OU gets a warning: "No OU: the front office will get no
       students".
-- [ ] **"Set up a front office..." on IT's station, one dialog, in steps:** Built: the steps are
+- [x] **"Set up a front office..." on IT's station, one dialog, in steps:** *(Drive part built
+      2026-12-23 as Make its folder and Sheet..., see Add a school.)* Built: the steps are
       in the Connect dialog, a passphrase of four words is suggested, and the OU box suggests
       OUs from the student list (no new Google permission). Not built: ATS making the folder
       and Sheet itself. With the drive.file permission Google lets ATS write only in folders it
