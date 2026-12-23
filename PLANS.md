@@ -253,16 +253,15 @@ Small changes to the new version's screens, gathered here and built together lat
       **Decided 2026-12-22 (replaces the first two points below): a repair can be started at
       either place, the tech desk or the front office, but only a tech closes it.** So the
       tech keeps **Send for repair...**. Still on hold with the front office trial.
-      Questions to answer before building:
-      - What "closed" means: the tech marking it **Ready for pickup** (work done), or the
-        device going back to the student? If the front office hands it back, is that
-        allowed after the tech marks it Ready, or must a tech do that too?
-      - Can the front office cancel a repair it started by mistake (before a tech has
-        touched it), or only a tech?
-      - A loaner when the front office starts a repair: lent then, from the office's pool?
-      - Does the tech mark the device **received** when it arrives from the office, so
-        both sides know where it physically is?
-      - What the front office sees of a repair: its state only, or the tech's notes too?
+      **Answered 2026-12-22:**
+      - **Closed = Ready.** A tech marking it **Ready for pickup** means it's repaired and the
+        student can pick it up. The front office (or a tech) then hands it back.
+      - **The front office can cancel a repair it started** by mistake: it isn't an official
+        ticket.
+      - **A loaner when the front office starts a repair:** lent then, if one is needed and
+        one is available.
+      - **No "received" step:** the tech doesn't mark the device's arrival from the office.
+      - **The front office sees only the repair's state**, not the tech's notes.
       (2026-12-22)
       - The tech's device window drops **Send for repair...**. Techs record their work
         with **Log maintenance...** only.
