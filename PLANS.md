@@ -457,6 +457,10 @@ for a tech with a scanner, no modes to switch. Built only when the user says "bu
   - Still to answer: a set list of reasons (broken, lost, left at home...) or typed;
     whether Bulk swap still skips the confirmation (today it marks the old device not
     collected without asking).
+- **An unknown barcode, scanned:** asks the tech to verify it in SolarWinds, and puts the
+  device on hold (the same ATS-only held status as another school's device). *(Decided
+  2026-12-22.)* To settle: how a barcode ATS doesn't know is kept on hold (a placeholder
+  record with only the barcode), and what clears it (the SolarWinds sync bringing it in).
 - To settle when building: what "hold for further action" offers (found, back in service,
   to repair, keep missing); where the Options switches go (Bulk swap, Tag fields).
 - **Built 2026-12-22 as a screen layout** (see Screen layouts below): the Desk layout has the
@@ -464,8 +468,7 @@ for a tech with a scanner, no modes to switch. Built only when the user says "bu
   F2 hand out / F3 check in.
 - **Built 2026-12-22: the rules above** (`ScanMode.Auto`, Desk.Auto.cs, AutoDeskTests), and the
   duplicate lock's Reassign / Keep current banner (on every layout). Where nothing is decided
-  yet the desk does what Hand out does today: a second card, a device in repair, an unknown
-  barcode. (Another school's device and a student who already has one are decided above,
+  yet the desk does what Hand out does today: a second card, a device in repair. (Another school's device and a student who already has one are decided above,
   not built.) Bulk swap and Tag
   fields stay in Options; Undo stays Ctrl+Z for the last step.
 - **Not built:** the choices of "hold for further action" for a missing device (for now:
