@@ -83,7 +83,7 @@ test('one window at a time', async () => {
 
 test('it says so when the program is closed', async () => {
   await stopHub(); await page.getByText('ATS is not running').waitFor();
-  await startHub(); await click('Try again'); await page.getByText('ATS is not running').waitFor({ state: 'detached' }); await scan('9100009'); await banner('STUDENT:');
+  await startHub(); await click('Try again'); await page.getByText('ATS is not running').waitFor({ state: 'detached' }); await page.keyboard.press('F2'); await page.locator('.app.mode-HandOut').waitFor(); await scan('9100009'); await banner('STUDENT:');
 });
 
 const tab = t.tab;

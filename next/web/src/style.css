@@ -347,3 +347,5 @@ main { position: relative; }
 tr.late { background: #f7cfcb; } tr.late td:first-child { box-shadow: inset 5px 0 var(--red); }
 .overdue { color: var(--red); font-weight: 700; }
 .overdue-note { flex-basis: 100%; margin: 0; padding: 8px 12px; border-radius: 6px; background: var(--red); color: #fff; }
+/* Check in/out: a smaller button after Manage, in the desk's colour while it is on. */
+.mode.checkio { min-height: 32px; font-weight: 500; font-size: 14px; } .mode.checkio.Auto { --mode: var(--teal); }

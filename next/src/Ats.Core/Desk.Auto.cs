@@ -28,7 +28,7 @@ public sealed partial class Desk
         if (person != null || found.Device is not { } d || HeldPerson != null) { HandOutScan(value, found); return; }
 
         if (d.RepairId != null || d.Condition == "InRepair") ShowRepair(d);
-        else if (d.Holder != null) Say($"ASSET {d.Asset}", $"{d.Tagged}, {d.Type}, with {d.Holder}. Nothing was changed. To check it in, press Check in.", "info", DeviceButtons(d));
+        else if (d.Holder != null) Say($"ASSET {d.Asset}", $"{d.Tagged}, {d.Type}, with {d.Holder}. Nothing was changed. To check it in, choose Check in...", "info", DeviceButtons(d));
         else if (d.InService && !d.Loaner && d.RepairId == null) ShowAvailable(d);
         else Say($"ASSET {d.Asset}", $"{d.Tagged}, {d.Type}: {(d.Loaner && d.InService ? "a loaner, in the pool" : d.ConditionText)}{(d.Cart == "" ? "" : $", in {d.Cart}")}. Nothing was changed.", d.InService ? "info" : "warn", DeviceButtons(d));
     }

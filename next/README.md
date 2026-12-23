@@ -56,7 +56,11 @@ database, so practice work is thrown away.
 
 Only this PC can open it, in one window at a time.
 
-The top bar has three buttons: **Check out** (F2), **Check in** (F3) and **Manage** (F4).
+ATS opens on **Manage** (F4) → Devices. Checking devices out and in is one smaller button
+after it, **Check in/out**: it opens the one-box desk, where a student's card then a device
+checks it out, and a device on its own shows what it is with **Check in...**. F2 (check out
+only) and F3 (check in only) still work, and the button then says Checking out or Checking in.
+The Desk layout still opens on its desk.
 Manage opens its own toolbar: Devices, People, Carts, Audit, New asset setup, Repairs
 and Loaners, then the less used Collection day, Recycle, Batch, Reports, Records,
 Settings and Front office. Under Manage → Devices (and People, Repairs, Loaners, Reports,
@@ -147,7 +151,7 @@ real one yet.
 Settings, This station, **Screen layout** picks how the screen is laid out, for whoever is signed in on
 this computer:
 
-- **Lists**: the device list fills the screen, with Check out, Check in and Manage on top.
+- **Lists**: the device list fills the screen, with Manage and Check in/out on top. It opens on Manage → Devices.
 - **Desk**: one scan desk. Scan a card or a device and ATS works out the job:
   - a student's card, then a device: handed out;
   - a device somebody has: its details only. **Check in...** is a button, and asks why;

@@ -23,10 +23,8 @@ import { TicketUrl } from './Ticket';
 import { useCutScans, useScansElsewhere } from './typing';
 
 /** The top bar: devices going out and coming in, and everything else under Manage. */
-const modes: { mode: Mode; text: string; key: string }[] = [
-  { mode: 'HandOut', text: 'Check out', key: 'F2' },
-  { mode: 'CheckIn', text: 'Check in', key: 'F3' },
-];
+/** What the Check in/out button says while the desk is checking devices out or in. */
+const checkText: Partial<Record<Mode, string>> = { HandOut: 'Checking out', CheckIn: 'Checking in' };
 const checking = (m: Mode) => m === 'HandOut' || m === 'CheckIn' || m === 'Auto';
 
 const tabs = ['Devices', 'Repairs', 'Loaners', 'People', 'Carts', 'Collections', 'Audits', 'Recycling', 'Batch', 'Reports', 'Records', 'Admin log', 'Settings', 'Front office', 'Missing'] as const;
@@ -198,6 +196,13 @@ export function App() {
   const scope = useMemo<Scope>(() => ({ here, covers: coversKey ? coversKey.split('\n') : [], all: everywhere }), [here, coversKey, everywhere]);
   const openPanel = useCallback((k: string) => { setPanel(k); focusScan(); }, [focusScan]);
   const closePanel = () => { setPanel(null); focusScan(); };
+  // ATS starts on Manage > Devices. The Desk layout is for a busy scan desk, so it opens on the desk.
+  const opened = useRef(false);
+  useEffect(() => {
+    if (!state || opened.current) return;
+    opened.current = true;
+    if (!state.office && layout === 'desk' && state.mode === 'Look' && !state.ask) void send('mode', { mode: 'Auto' });
+  }, [state, layout, send]);
   // Manage's look-up opens whatever was scanned.
   useEffect(() => { if (state?.mode === 'Look' && state.select) setPanel(state.select); }, [state?.banner.id]);
   // Linked or taken off the list: there is nothing left to show.
@@ -246,13 +251,11 @@ export function App() {
       )}
       <header>
         {office ? <h1 className="desk" title="This computer is a front office desk: loaners, repairs and what is missing. IT does the rest.">Front office{here && <small>{here}</small>}</h1> : lay === 'jobs' ? jobsNav : lay === 'desk' ? deskNav : <nav aria-label="Scan mode">
-          {modes.map((m) => (
-            <button key={m.mode} className={`mode ${m.mode}`} aria-pressed={state.mode === m.mode} disabled={!!state.lock} onClick={() => { void send('mode', { mode: m.mode }); setPanel(null); focusScan(); }}>
-              {m.text}<kbd>{m.key}</kbd>
-            </button>
-          ))}
           <button className="mode Manage" aria-pressed={managing} disabled={!!state.lock} title={needs ? `Needs looking at: ${needs}` : 'Devices, people, carts, audits, new asset setup, repairs, loaners and the rest'} onClick={() => { if (!managing) { void send('mode', { mode: 'Look' }); setTab('Devices'); setPanel(null); } focusScan(); }}>
             Manage<kbd>F4</kbd>{!managing && needs && <b className="late">{needs}</b>}
+          </button>
+          <button className={`mode checkio ${state.mode === 'CheckIn' ? 'CheckIn' : state.mode === 'HandOut' ? 'HandOut' : 'Auto'}`} aria-pressed={checking(state.mode)} disabled={!!state.lock} title="Check devices out to students and back in, in one box: a student card then a device checks it out; a device on its own shows what it is, with Check in. F2 is check out only, F3 check in only" onClick={() => { if (state.mode !== 'Auto') void send('mode', { mode: 'Auto' }); setTab('Devices'); setPanel(null); focusScan(); }}>
+            {checkText[state.mode] ?? 'Check in/out'}<kbd>F2 F3</kbd>
           </button>
         </nav>}
         {!office && all.buildings.length > 1 && (state.signIn.email ? <Covers state={state} schools={all.buildings} send={send} />

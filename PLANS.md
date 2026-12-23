@@ -440,7 +440,10 @@ Small changes to the new version's screens, gathered here and built together lat
       (2026-12-22) When the desk is a front office,
       the header should say so clearly, for example a "FRONT OFFICE" label with the school,
       in its own colour, so nobody mistakes it for a tech desk.
-- [ ] **Check out / Check in less prominent** (asked 2026-12-23). Day to day, techs may not check
+- [x] **Check out / Check in less prominent** (asked 2026-12-23, built 2026-12-23: ATS opens on
+      Manage > Devices; one smaller "Check in/out" button after Manage opens the one-box desk;
+      F2/F3 still work. The Desk layout still opens on its desk. Check in/out isn't part of the
+      repair process: repairs go through Repairs and the device's panel.) Day to day, techs may not check
       devices in and out much, but the Lists layout opens in Check out, with Check out, Check in
       and Manage as the three big buttons. Not "everything under Manage" (it hides the desk's
       scan jobs and adds a click). Proposed: open on Manage > Devices; the header leads with the

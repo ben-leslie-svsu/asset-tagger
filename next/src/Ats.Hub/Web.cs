@@ -33,7 +33,10 @@ public static class Web
         builder.WebHost.ConfigureKestrel(k => { k.Listen(IPAddress.Loopback, port); k.AddServerHeader = false; k.Limits.MaxRequestBodySize = 100_000_000; });
         builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
         var app = builder.Build();
-        var desk = new Desk(station); desk.Start();
+        var desk = new Desk(station);
+        // A tech desk starts on Manage > Devices: checking devices out and in is a button, not where ATS opens.
+        if (!station.Office) desk.SetMode(ScanMode.Look);
+        desk.Start();
         var view = new View(station, desk, demo);
         var gate = new Lock();
         var session = "";

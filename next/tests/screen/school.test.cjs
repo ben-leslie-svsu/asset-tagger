@@ -5,7 +5,7 @@ const t = require('./desk.cjs')(5, true);
 const { banner, scan, click, row, tab, shows, many } = t;
 let page; beforeEach(() => { page = t.page; });
 const dialog = () => page.getByRole('dialog');
-const start = async (name) => { await dialog().getByText(name, { exact: true }).click(); await click('Start'); await banner(`WORKING AT: ${name}`); };
+const start = async (name) => { await dialog().getByText(name, { exact: true }).click(); await click('Start'); await banner(`WORKING AT: ${name}`); await page.keyboard.press('F2'); await page.locator('.app.mode-HandOut').waitFor(); };   // ATS opens on Manage; these start checking out
 const all = () => page.getByLabel('All schools');
 const find = (text) => page.getByLabel('Find in the list').fill(text);
 // Check out finds with the scan box, typed by hand. Esc empties it.

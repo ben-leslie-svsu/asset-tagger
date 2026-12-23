@@ -30,6 +30,9 @@ public sealed class HubTests : IAsyncLifetime
     {
         var all = await Open(); var me = (Web.SessionHeader, all.GetProperty("session").GetString()!);
         Assert.Equal(19, all.GetProperty("rows").GetArrayLength());
+        // ATS opens on Manage; checking out is F2.
+        Assert.Equal("Look", all.GetProperty("state").GetProperty("mode").GetString());
+        await Send(HttpMethod.Post, "api/mode", new { mode = "HandOut" }, me);
         await Send(HttpMethod.Post, "api/scan", new { text = "1000006", typed = false }, me);
         var r = await (await Send(HttpMethod.Post, "api/scan", new { text = "31003", typed = false }, me)).Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("HANDED OUT 31003", r.GetProperty("state").GetProperty("banner").GetProperty("main").GetString());
@@ -66,7 +69,7 @@ public sealed class HubTests : IAsyncLifetime
     public async Task A_backup_that_fails_is_shown_and_stops_nothing()
     {
         var folder = Path.Combine(Path.GetDirectoryName(_r.Db)!, "backups"); Directory.Delete(folder, true); File.WriteAllText(folder, "in the way");
-        var me = (Web.SessionHeader, (await Open()).GetProperty("session").GetString()!); await Send(HttpMethod.Post, "api/scan", new { text = "1000006", typed = false }, me);
+        var me = (Web.SessionHeader, (await Open()).GetProperty("session").GetString()!); await Send(HttpMethod.Post, "api/mode", new { mode = "HandOut" }, me); await Send(HttpMethod.Post, "api/scan", new { text = "1000006", typed = false }, me);
         var r = await (await Send(HttpMethod.Post, "api/backup", null, me)).Content.ReadFromJsonAsync<JsonElement>(); Assert.Equal("NOT BACKED UP", r.GetProperty("state").GetProperty("banner").GetProperty("main").GetString());
         r = await (await Send(HttpMethod.Post, "api/scan", new { text = "31003", typed = false }, me)).Content.ReadFromJsonAsync<JsonElement>(); Assert.Equal("1000006", _r.Holder("31003"));
         await _app.StopAsync();
