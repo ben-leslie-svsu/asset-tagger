@@ -375,6 +375,26 @@ records), so the dialog's School choice was empty. Ideas to make it one guided f
   or more schools are listed. FES wasn't on the list yet, so the user didn't see it. The
   set-up flow above should make adding the second school obvious.
 
+## New version: setup card for a front office (decided 2026-12-23, not started)
+
+Replaces pasting the Sheet link and typing a passphrase at the front office. Chosen: option B,
+so it fixes the passphrase too.
+
+- **At IT:** Connect a front office... makes the key itself (no passphrase to make up) and
+  shows a **setup card**: a QR code on screen, plus a "Save setup file..." button for a USB
+  stick. The card holds the school, the Sheet and the key.
+- **A short code locks the card:** 6 digits that IT reads out to the tech. The card is useless
+  without it, so a lost USB stick or a photo of the screen doesn't give the key away. The code
+  is used once and kept nowhere.
+- **At the front office:** Make this the front office desk... gets "Scan the setup card" (the
+  barcode scanner, if it reads QR codes) or "Open setup file...", then the 6-digit code. School,
+  Sheet link and key all fill in; nothing to paste. ATS deletes the setup file after it's used.
+- **Still works the old way:** pasting the link and typing a passphrase stays as a fallback
+  (scanners that can't read QR codes, no USB).
+- **To check first:** whether the front office scanners read 2D/QR codes; a phone showing the
+  QR code works too.
+- The key never goes to GitHub, the Sheet or the log; the card expires (say, 24 hours).
+
 ## New version: schools I cover (requested 2026-12-22, built 2026-12-22)
 
 Today a tech works at one school at a time: lists can show **All schools**, but hand-outs,
