@@ -453,7 +453,7 @@ public sealed class ShareTests : IDisposable
             _it.Desk.Joining = null; _it.Desk.Joined(new("CONNECTED", "", "ok"), j);
 
             // The card: a QR code and a code to read out.
-            var card = _it.Desk.Ask!; Assert.Equal("Setup card for North School", card.Title); Assert.Equal("Done", card.No);
+            var card = _it.Desk.Ask!; Assert.Equal("Setup card for North School", card.Title); Assert.Equal("CONNECTED", _it.Main); Assert.Contains("Show the setup card again", _it.Desk.Banner.Buttons.Select(b => b.Text)); Assert.Equal("Done", card.No);
             var qr = Assert.Single(card.Fields!); Assert.Equal("qr", qr.Kind); Assert.Matches("^[01]+(\n[01]+)+$", qr.Value);
             var code = System.Text.RegularExpressions.Regex.Match(card.Text, @"Code: (\d{3}) (\d{3})") is { Success: true } m ? m.Groups[1].Value + m.Groups[2].Value : throw new Xunit.Sdk.XunitException("no code");
             _it.Fill(); Assert.Equal("SAVED TO THE USB STICK", _it.Main); var file = Assert.Single(Directory.GetFiles(usb)); Assert.DoesNotContain(code, File.ReadAllText(file)); Assert.DoesNotContain(j.Passphrase, File.ReadAllText(file));

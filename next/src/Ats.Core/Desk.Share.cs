@@ -71,7 +71,6 @@ public sealed partial class Desk
     {
         var code = SetupCard.NewCode(); var until = _st.Now + SetupCard.Lasts;
         _card = (school, SetupCard.Make(new(school, j.Sheet, j.Passphrase, until), code), code, until);
-        ShowCard();
     }
 
     void ShowCard()
@@ -144,7 +143,8 @@ public sealed partial class Desk
     public void Joined(Result r, Join? j = null)
     {
         if (_usedFile is { } f) { try { File.Delete(f); } catch (IOException) { } catch (UnauthorizedAccessException) { } _usedFile = null; }
-        if (_making is { } school && j != null) { _making = null; MakeCard(school, j); if (!Busy) Say(r, buttons: CardButton()); return; }
+        // The banner first: once the card is up the desk is busy, and the banner would stay at CONNECTING...
+        if (_making is { } school && j != null) { _making = null; MakeCard(school, j); Say(r, buttons: CardButton()); ShowCard(); return; }
         if (!Busy) Say(r);
     }
     public void NotJoined(string why) { _making = null; _usedFile = null; if (!Busy) Say("NOT CONNECTED", why, "error"); }
