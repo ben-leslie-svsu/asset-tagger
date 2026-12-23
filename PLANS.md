@@ -415,6 +415,10 @@ for a tech with a scanner, no modes to switch. Built only when the user says "bu
     other scan just carries on as normal.
   - **A missing device (a loaner or anything else), scanned:** asks to hold the device for
     further action. *(Recorded 2026-12-22.)*
+  - **The duplicate lock stays** (a student given a second device within the window). On the
+    desk its banner asks: **Reassign** to the new device, or **Keep current**. It explains
+    the likely mistake (scanned twice, or the wrong student's card) and shows both device
+    ids: the one they were just given, and the one scanned now.
 - **F2 and F3 stay, as overrides:** F2 makes every scan a hand-out and F3 a check-in, for
   bulk runs (bulk swap, bulk return). Esc goes back to the desk.
 - **A step strip says what the next scan is for:** for example "Device: DEMO1007, broken" ✓,
@@ -426,8 +430,7 @@ for a tech with a scanner, no modes to switch. Built only when the user says "bu
   already knows. A click opens the list.
 - **Manage (F4) stays** for lists, reports, jobs and settings.
 - To settle when building: what "hold for further action" offers (found, back in service,
-  to repair, keep missing); where the Options switches go (Bulk swap, Tag fields);
-  the duplicate lock and its alarm in the new layout.
+  to repair, keep missing); where the Options switches go (Bulk swap, Tag fields).
 - **Built 2026-12-22 as a screen layout** (see Screen layouts below): the Desk layout has the
   step strip, the big next-scan line, Just done, Waiting on the desk and Keys. It still uses
   F2 hand out / F3 check in. **Not built:** ATS working out the job from the scan, and
