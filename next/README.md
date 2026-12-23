@@ -311,13 +311,20 @@ their own records and work without internet. **Tested only against a stand-in fo
 
 **On IT's computer:** in **Settings**, press **Allow Google Sheets**. Under **Sharing with front
 offices** every school is listed: connected or not, how the sync goes, and a warning when it has
-no OU. Press **Connect a front office...** beside the school, paste the Sheet's link, and type a
-passphrase (the dialog suggests one of four words). Tell it to the front office in person. It
-isn't kept anywhere and can't be looked up. If it's lost, make a new Sheet.
+no OU. Press **Connect a front office...** beside the school and paste the Sheet's link. ATS
+makes the passphrase itself (nobody types or remembers it) and shows a **setup card**: a QR code
+and a 6-digit code. Read the code out to the front office in person; don't write it on the card
+or the stick. **Save to USB stick** puts the card on a stick too. The card works for 24 hours.
+The code and the passphrase are kept nowhere, so if the card is lost before it is used,
+disconnect the Sheet, make a new empty Sheet in the school's folder and connect that ("Show the
+setup card again" on the banner works until ATS closes).
 
 **On the front office's computer:** press **Allow Google Sheets** in Settings, then **Make this
-the front office desk...**. Paste IT's link and type the passphrase there, with a PIN if you want
-one: that one step makes it the front office and connects it to IT. (A front office desk made
+the front office desk...**. Type the 6-digit code, then scan the QR code on IT's screen with the
+barcode scanner (it has to read QR codes), or leave the scan box empty with IT's USB stick in:
+ATS finds the card on the stick and deletes it once it is connected. Add a PIN if you want
+one. That one step makes it the front office and connects it to IT. The link and a typed
+passphrase still work in the same box, for a Sheet connected before the setup card. (A front office desk made
 before can still use **Connect to IT...**.)
 
 - **The front office's records are replaced** by IT's for that school, after a backup. It gets

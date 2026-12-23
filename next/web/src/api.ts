@@ -13,7 +13,7 @@ export interface Share { id: number; school: string; link: string; known: boolea
 export interface Clash { key: string; school: string; at: string; by: string; what: string; why: string; behind: number }
 
 export interface FormField {
-  name: string; kind: 'text' | 'digits' | 'scan' | 'choice' | 'many' | 'lines' | 'check' | 'when' | 'pin'; label: string; value: string; required: boolean;
+  name: string; kind: 'text' | 'digits' | 'scan' | 'choice' | 'many' | 'lines' | 'check' | 'when' | 'pin' | 'qr'; label: string; value: string; required: boolean;
   options: { value: string; text: string; when: string }[];
 }
 

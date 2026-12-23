@@ -441,15 +441,53 @@ public sealed class ShareTests : IDisposable
     // ------------------------------------------------------------ the questions
 
     [Fact]
-    public async Task Connecting_asks_for_the_link_and_the_passphrase_twice()
+    public async Task Connecting_makes_the_passphrase_and_a_setup_card_the_front_office_uses()
     {
-        _it.Desk.Do("g0", "connect"); Assert.Equal("NOT CHANGED", _it.Main); Assert.Contains("Allow Google Sheets", _it.Sub);
-        _it.Desk.SheetsAllowed = _office.Desk.SheetsAllowed = () => true; _it.Desk.Do("g0", "connect");
-        _it.Fill(("sheet", "sheet1"), ("pass", Words), ("again", "other")); Assert.Contains("not the same", _it.Desk.Ask!.Error); _it.Fill(("sheet", "sheet1"), ("pass", "short"), ("again", "short")); Assert.Contains("at least 8", _it.Desk.Ask!.Error); Assert.Null(_it.Desk.Joining);
-        _it.Fill(("sheet", "sheet1"), ("pass", Words), ("again", Words)); Assert.Equal(new Desk.Join("North School", "sheet1", Words), _it.Desk.Joining); Assert.Equal("CONNECTING...", _it.Main);
-        _office.Desk.Do("g0", "connect"); Assert.DoesNotContain(_office.Desk.Ask!.Fields!, f => f.Name == "school"); _office.Fill(("sheet", "sheet1"), ("pass", Words), ("again", Words)); Assert.Equal("", _office.Desk.Joining!.School);
-        await Linked(); _g.Off = true; _office.Scan(Fay, "31008"); _office.Desk.Do("g" + S(Of).Id, "leave"); Assert.Contains("1 thing done here hasn't reached IT", _office.Desk.Ask!.Text); _office.Answer(null); Assert.Single(Of.Shares());
-        _office.Desk.Do("g" + S(Of).Id, "leave"); _office.Answer("yes"); Assert.Equal("DISCONNECTED", _office.Main); Assert.Empty(Of.Shares()); Assert.Equal(["sheet1"], _office.Desk.Left);
+        var usb = Directory.CreateTempSubdirectory("ats-usb").FullName;
+        try
+        {
+            _it.Desk.Do("g0", "connect"); Assert.Equal("NOT CHANGED", _it.Main); Assert.Contains("Allow Google Sheets", _it.Sub);
+            _it.Desk.SheetsAllowed = _office.Desk.SheetsAllowed = () => true; _it.Desk.UsbRoots = _office.Desk.UsbRoots = () => [usb];
+            _it.Desk.Do("g0", "connect"); Assert.DoesNotContain(_it.Desk.Ask!.Fields!, f => f.Kind == "pin");
+            _it.Fill(("sheet", "sheet1")); var j = _it.Desk.Joining!; Assert.Equal(("North School", "sheet1"), (j.School, j.Sheet)); Assert.True(j.Passphrase.Length >= 20); Assert.Equal("CONNECTING...", _it.Main);
+            _it.Desk.Joining = null; _it.Desk.Joined(new("CONNECTED", "", "ok"), j);
+
+            // The card: a QR code and a code to read out.
+            var card = _it.Desk.Ask!; Assert.Equal("Setup card for North School", card.Title); Assert.Equal("Done", card.No);
+            var qr = Assert.Single(card.Fields!); Assert.Equal("qr", qr.Kind); Assert.Matches("^[01]+(\n[01]+)+$", qr.Value);
+            var code = System.Text.RegularExpressions.Regex.Match(card.Text, @"Code: (\d{3}) (\d{3})") is { Success: true } m ? m.Groups[1].Value + m.Groups[2].Value : throw new Xunit.Sdk.XunitException("no code");
+            _it.Fill(); Assert.Equal("SAVED TO THE USB STICK", _it.Main); var file = Assert.Single(Directory.GetFiles(usb)); Assert.DoesNotContain(code, File.ReadAllText(file)); Assert.DoesNotContain(j.Passphrase, File.ReadAllText(file));
+            Assert.Equal(0L, _it.Sql($"SELECT count(*) FROM event WHERE data LIKE '%{j.Passphrase}%' OR data LIKE '%{code}%'"));
+
+            // The front office: a wrong code opens nothing; the right one connects, and the card on the stick goes.
+            _office.Desk.Do("g0", "connect"); _office.Fill(("code", "000000")); Assert.Contains("doesn't open", _office.Desk.Ask!.Error); Assert.Null(_office.Desk.Joining);
+            _office.Fill(("code", code)); Assert.Equal(new Desk.Join("", "sheet1", j.Passphrase), _office.Desk.Joining); Assert.True(File.Exists(file));
+            _office.Desk.Joined(new("CONNECTED", "", "ok"), _office.Desk.Joining); Assert.False(File.Exists(file));
+            _office.Desk.Joining = null;
+            Assert.Contains("No setup card", Assert.Throws<RefusedException>(() => SetupCard.Find([usb]) is null ? throw new RefusedException("No setup card") : 0).Message);
+
+            // Scanned off the screen works the same; so does the old link and passphrase.
+            var text = SetupCard.Make(new("North School", "sheet1", j.Passphrase, DateTimeOffset.UtcNow.AddHours(1)), "246802");
+            _office.Desk.Do("g0", "connect"); _office.Fill(("code", "246 802"), ("card", text)); Assert.Equal("sheet1", _office.Desk.Joining!.Sheet); _office.Desk.Joining = null;
+            _office.Desk.Do("g0", "connect"); _office.Fill(("sheet", "sheet1"), ("pass", "short")); Assert.Contains("at least 8", _office.Desk.Ask!.Error);
+            _office.Fill(("sheet", "sheet1"), ("pass", Words)); Assert.Equal(new Desk.Join("", "sheet1", Words), _office.Desk.Joining);
+            await Linked(); _g.Off = true; _office.Scan(Fay, "31008"); _office.Desk.Do("g" + S(Of).Id, "leave"); Assert.Contains("1 thing done here hasn't reached IT", _office.Desk.Ask!.Text); _office.Answer(null); Assert.Single(Of.Shares());
+            _office.Desk.Do("g" + S(Of).Id, "leave"); _office.Answer("yes"); Assert.Equal("DISCONNECTED", _office.Main); Assert.Empty(Of.Shares()); Assert.Equal(["sheet1"], _office.Desk.Left);
+        }
+        finally { Directory.Delete(usb, true); }
+    }
+
+    [Fact]
+    public void A_setup_card_needs_its_code_and_runs_out()
+    {
+        var now = DateTimeOffset.UtcNow; var card = SetupCard.Make(new("North School", "sheet1", "a long passphrase", now.AddHours(24)), "123456");
+        Assert.True(QrCode.TableFits()); Assert.True(QrCode.Encode(card).GetLength(0) <= 97);
+        Assert.Equal(new SetupCard.Card("North School", "sheet1", "a long passphrase", DateTimeOffset.FromUnixTimeSeconds(now.AddHours(24).ToUnixTimeSeconds())), SetupCard.Open(card, "123 456", now));
+        Assert.Contains("doesn't open", Assert.Throws<RefusedException>(() => SetupCard.Open(card, "123457", now)).Message);
+        Assert.Contains("ran out", Assert.Throws<RefusedException>(() => SetupCard.Open(card, "123456", now.AddHours(25))).Message);
+        Assert.Contains("6-digit", Assert.Throws<RefusedException>(() => SetupCard.Open(card, "1234", now)).Message);
+        Assert.Contains("isn't an ATS setup card", Assert.Throws<RefusedException>(() => SetupCard.Open("31001", "123456", now)).Message);
+        Assert.Contains("didn't scan whole", Assert.Throws<RefusedException>(() => SetupCard.Open(card[..40], "123456", now)).Message);
     }
 
     [Fact]

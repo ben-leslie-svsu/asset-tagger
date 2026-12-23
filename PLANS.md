@@ -331,7 +331,10 @@ Small changes to the new version's screens, gathered here and built together lat
   folder too. Members may still see the other folders' names.
 - **Trial:** made 2026-12-22 in the ATS-Next drive: folders `FES` and `AMHS`, each with an
   empty Sheet ("ATS-Next FES", "ATS-Next AMHS"), not yet connected or shared. ATS-Next
-  refuses the current ATS's Sheet. Still to do: add the two offices to the drive and to their
+  refuses the current ATS's Sheet. **2026-12-23:** the same made for the other 8 schools in
+  the old version's schools.csv (folder with limited access, plus an empty Sheet "ATS-Next <school>"):
+  Bennington Elementary, MAUHS, MAUMS, Molly Stark School, Monument Elementary, Pownal
+  Elementary, Shaftsbury Elementary, Woodford Elementary. Still to do: add the two offices to the drive and to their
   own folder, then connect each Sheet in Settings with its passphrase.
 - [ ] **Later idea, not started: "Add a school" on IT's station.** It makes the school's
       folder and empty Sheet in the ATS-Next drive and asks for the passphrase. It goes
@@ -375,7 +378,7 @@ records), so the dialog's School choice was empty. Ideas to make it one guided f
   or more schools are listed. FES wasn't on the list yet, so the user didn't see it. The
   set-up flow above should make adding the second school obvious.
 
-## New version: setup card for a front office (decided 2026-12-23, not started)
+## New version: setup card for a front office (decided 2026-12-23, built 2026-12-23)
 
 Replaces pasting the Sheet link and typing a passphrase at the front office. Chosen: option B,
 so it fixes the passphrase too.
@@ -394,6 +397,9 @@ so it fixes the passphrase too.
 - **To check first:** whether the front office scanners read 2D/QR codes; a phone showing the
   QR code works too.
 - The key never goes to GitHub, the Sheet or the log; the card expires (say, 24 hours).
+- **Built:** QR code drawn by ATS itself (no outside package; checked with OpenCV), card locked
+  with AES-GCM and the code through PBKDF2. A 6-digit code can be guessed offline by someone who
+  has the card itself, so it only adds to the folder's limited access; it isn't the only lock.
 
 ## New version: schools I cover (requested 2026-12-22, built 2026-12-22)
 

@@ -93,6 +93,7 @@ export function FormBody({ ask, gapMs, cuts, lost, send }: { ask: Question; gapM
 function Entry({ field: f, values, set, off, fresh, left }: { off: boolean; field: FormField; values: Record<string, string>; set: (name: string, value: string) => void; fresh: () => void; left: () => void }) {
   const value = values[f.name];
   const options = f.options.filter((o) => { const [name, is] = o.when.split('='); return !o.when || values[name] === is; });
+  if (f.kind === 'qr') return <Qr rows={f.value.split('\n')} label={f.label} />;
   if (f.kind === 'check') return <label className="tick"><input type="checkbox" name={f.name} checked={value === 'true'} onChange={(e) => set(f.name, String(e.target.checked))} />{f.label}</label>;
   if (f.kind === 'choice') return (
     <fieldset className={options.some((o) => o.text.length > 26) ? 'choices long' : 'choices'}>
@@ -121,5 +122,18 @@ function Entry({ field: f, values, set, off, fresh, left }: { off: boolean; fiel
       </label>
       {options.length > 0 && <div className="ideas">{options.map((o) => <button key={o.value} type="button" aria-pressed={value === o.value} onClick={() => set(f.name, o.value)}>{o.text}</button>)}</div>}
     </div>
+  );
+}
+
+/** The setup card's QR code: big, black on white, with the quiet zone round it, so a barcode scanner reads it off the screen. */
+function Qr({ rows, label }: { rows: string[]; label: string }) {
+  const n = rows.length;
+  let d = '';
+  rows.forEach((row, y) => { for (let x = 0; x < row.length; x++) if (row[x] === '1') d += `M${x + 4} ${y + 4}h1v1h-1z`; });
+  return (
+    <svg className="qr" role="img" aria-label={label} viewBox={`0 0 ${n + 8} ${n + 8}`} shapeRendering="crispEdges">
+      <rect width="100%" height="100%" fill="#fff" />
+      <path d={d} fill="#000" />
+    </svg>
   );
 }

@@ -167,8 +167,8 @@ public sealed partial class Desk
     void AskReason(string title, string text, string button, string[] suggestions, Action<string> then) =>
         AskFor("reason", title, text, button, "Cancel", a => { if (a != null) Try("NOT CHANGED", () => then(a)); }, true, suggestions);
 
-    void AskForm(string title, string text, string button, IReadOnlyList<Field> fields, Action<Form> then) =>
-        (Ignored, Ask) = (0, new(_next++, "form", title, text, button, "Cancel", true, [], _ => { }, fields, then));
+    void AskForm(string title, string text, string button, IReadOnlyList<Field> fields, Action<Form> then, string no = "Cancel") =>
+        (Ignored, Ask) = (0, new(_next++, "form", title, text, button, no, true, [], _ => { }, fields, then));
 
     /// <summary>A form's answer. When something in it is refused nothing was changed, so it stays up and says why.</summary>
     public void Fill(int id, IReadOnlyDictionary<string, string> values, IReadOnlyList<string> typed)

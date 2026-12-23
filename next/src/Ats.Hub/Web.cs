@@ -41,6 +41,8 @@ public static class Web
         var keys = new SheetKeys(station.Folder); var sharing = new Sharing(station, desk, gate, new(keys, google), keys);
         (view.Sharing, view.SheetsAccount) = (sharing, keys.Account);
         desk.SheetsAllowed = () => keys.Permission != ""; desk.SheetId = GoogleSheets.IdFrom;
+        // For the screen tests: a folder stands in for the USB stick that carries the setup card.
+        if (Environment.GetEnvironmentVariable("ATS_USB_FOLDER") is { Length: > 0 } usb) desk.UsbRoots = () => [usb];
         // Hand-outs and check-ins for Google and SolarWinds (locked: recorded, not sent). Never with made-up records: they aren't linked.
         Sender[] senders = outside == null ? [] : [new GoogleSender(station, gate, outside), new SolarWindsSender(station, gate, outside)];
         foreach (var s in senders) app.Lifetime.ApplicationStarted.Register(() => _ = s.Run(app.Lifetime.ApplicationStopping));

@@ -41,7 +41,7 @@ sealed class Sharing(Station st, Desk desk, Lock gate, GoogleSheets google, Shee
         {
             var (r, key) = await new SheetSync(google, st, gate, keys.Key).Connect(j.School, j.Sheet, j.Passphrase);
             keys.Keep(j.Sheet, key);
-            lock (gate) { desk.Joined(r); News++; _seen = -1; }
+            lock (gate) { desk.Joined(r, j); News++; _seen = -1; }
             _timer?.Change(TimeSpan.Zero, Every);
         }
         catch (Exception e) when (e is SheetException or RefusedException) { lock (gate) { desk.NotJoined(e.Message); News++; } }
