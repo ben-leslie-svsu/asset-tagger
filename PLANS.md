@@ -232,6 +232,16 @@ techs seeing and picking devices that aren't in their building.
 ## New version: GUI tweak list (started 2026-12-22, nothing built yet)
 
 Small changes to the new version's screens, gathered here and built together later.
+- [ ] **List settings edited as lists, not text boxes** (asked 2026-12-23). Settings has four:
+      check-in reasons, the repair words, maintenance kinds, and who may sign in. Today each is a
+      plain text box, one to a line, so a typo, a blank line or a repeat isn't seen until saved.
+      Make each a list: one row per item with its text editable in place, up and down to reorder
+      (the check-in reasons are offered in this order), a remove button, an "Add" box at the
+      bottom (Enter adds), a repeat refused as it is typed, and "Put back the usual list".
+      Shorter labels with the explanation under them, and the count in the label. For the repair
+      words, show which check-in reasons they catch ("Catches: Cracked screen, Not charging"), so
+      a missing word is seen. Maintenance kinds: drop "Sent for repair" and "Back from repair"
+      from the usual list, since repairs record those themselves, and keep "Other" last.
 - [x] **Device list filters in one button.** Built 2026-12-22 for the device list (Check out, Check in and Manage, Devices); People, Loaners, collection days, audits and Recycling still have chips. The row of filter chips (All devices,
       Assigned, Available, Loaner, Not collected, In repair, Check import, On old
       list, Decommissioned, Asset IDs left) takes a whole line. Make it one Filter
