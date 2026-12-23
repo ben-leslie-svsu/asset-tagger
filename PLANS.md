@@ -164,8 +164,14 @@ Decided 2026-12-23:
 - No reports at the front office. It only needs to see what is on loan, what is missing and what
   is in repair: its Loaners, Missing and Repairs tabs.
 
-Still to decide:
-- Skip (no device) lends for 3 days; the tech desk's day loans are due at 15:30 the same day.
+Asked 2026-12-23, not built: a loaner without a repair.
+- Students must be able to get a loaner with no repair: student (card or typed name), then the
+  loaner's barcode, then done. The device-they-brought scan has to be easy to bypass.
+- Today that bypass is the "Skip (no device)" button after the loaner scan; the loaner is due in
+  3 days at the loaner due time. The name doesn't say "no repair", and the due time is fixed.
+- Proposed: rename it "Lend without a repair" and make it the main button; pressing it asks the
+  due date (today at the loaner due time, in 3 days, or pick a date). Open question: a separate
+  window/mode for plain loans instead, or this button on the same flow.
 
 ## Tech station menus
 - [x] **Setup > Students window doesn't fit the workflow.** *(Done 2026-12-21.)* It repeats hand-out
