@@ -75,6 +75,25 @@ public sealed class OfficeTests : IDisposable
     }
 
     [Fact]
+    public void Another_students_device_can_be_a_temp_loaner_and_goes_back_to_them()
+    {
+        Office(); var before = _r.Everything();
+        _r.Scan(Ben, "31001"); Assert.Equal("NOT THEIR DEVICE", _r.Main); _r.Press("Lend as a temp loaner..."); Assert.Equal("yesno", _r.Desk.Ask!.Kind); Assert.Contains("Ada Lark's device", _r.Desk.Ask.Text);
+        _r.Answer(null); Assert.Equal(before, _r.Everything());
+        _r.Scan(Ben, "31001"); _r.Press("Lend as a temp loaner..."); _r.Answer("yes");
+        Assert.Equal("LOANED 31001", _r.Main); Assert.Contains("Ada Lark (1000001)'s device", _r.Sub);
+        var h = _r.Device("31001").Holder!; Assert.Equal((Ben, true, "Ada Lark (1000001)"), (h.PersonKey, h.Loan, h.From)); Assert.NotNull(h.Due);
+        Assert.Equal("lent to Ben Moss (1000002) as a temp loaner", _r.Sql("SELECT end_note FROM checkout WHERE device_id = ?1 AND kind = 'assigned' ORDER BY id DESC LIMIT 1", _r.Device("31001").Id));
+        Assert.Contains(St.Loaners(), d => d.Asset == "31001");
+        // Back: it is Ada's again.
+        _r.Desk.Cancel(); var lent = _r.Everything(); _r.Scan("31001"); Assert.Equal("LOANER BACK 31001", _r.Main); Assert.Contains("Ada Lark (1000001)'s again", _r.Sub); Assert.Equal(Ada, _r.Holder("31001"));
+        _r.Press("Undo"); Assert.Equal(lent, _r.Everything()); _r.Desk.UndoLast(); Assert.Equal(before, _r.Everything());
+        // A loaner in the pool, a staff member's device, and one in repair are not offered.
+        _r.Scan(Ben, "31008"); Assert.DoesNotContain("Lend as a temp loaner...", Buttons); _r.Desk.Cancel();
+        _r.Scan(Ben, "31012"); Assert.DoesNotContain("Lend as a temp loaner...", Buttons);
+    }
+
+    [Fact]
     public void A_broken_device_asks_what_is_wrong_and_Cancel_does_nothing()
     {
         Office(); _r.SaysWhatIsWrong = null; var before = _r.Everything();
@@ -132,7 +151,7 @@ public sealed class OfficeTests : IDisposable
     [Fact]
     public void Only_a_loaner_can_be_lent()
     {
-        Office(); _r.Scan(Ada); var before = _r.Everything(); _r.Scan("31003"); Assert.Equal("31003 IS NOT A LOANER", _r.Main); Assert.Equal(["Send for repair"], Buttons); Assert.Equal(before, _r.Everything()); Assert.Equal(Ada, _r.Desk.HeldPerson!.Key);
+        Office(); _r.Scan(Ada); var before = _r.Everything(); _r.Scan("31003"); Assert.Equal("31003 IS NOT A LOANER", _r.Main); Assert.Equal(["Lend as a temp loaner...", "Send for repair"], Buttons); Assert.Equal(before, _r.Everything()); Assert.Equal(Ada, _r.Desk.HeldPerson!.Key);
         Assert.Contains("not a loaner", Assert.Throws<RefusedException>(() => St.OfficeLend(St.FindPerson(Ben)!, _r.Device("31003"))).Message); Assert.Equal(before, _r.Everything());
         // Their own, with nothing on record: it is sent for repair for them.
         _r.Press("Send for repair"); Assert.Equal("IN REPAIR 31003", _r.Main); Assert.Equal(Ada, Repair("31003").PersonKey);

@@ -107,7 +107,7 @@ sealed class View(Station st, Desk desk, bool demo)
     string Who(Device d)
     {
         var missing = d.MissingSince == "" ? "" : $" - missing since {Words.LocalTime(d.MissingSince)}";
-        if (d.Holder is { Loan: true } l) return $"On loan: {l}, {Words.Due(l.Due, st.Now)}{missing}";
+        if (d.Holder is { Loan: true } l) return $"On loan: {l}, {Words.Due(l.Due, st.Now)}{(l.From == "" ? "" : $", temp loaner ({l.From}'s device)")}{missing}";
         if (d.Holder is { } h) return $"{h}{(d.Cart == "" ? "" : $" - {d.Cart}")}{missing}";
         if (!d.InService) return st.Office ? "" : d.ConditionNote.Trim();   // the office sees the state only
         if (d.Flag != "") return d.Flag;
@@ -150,7 +150,7 @@ sealed class View(Station st, Desk desk, bool demo)
 
     public object Loaners() => st.Loaners().Select(d => new
     {
-        key = "d" + d.Id, asset = d.Asset, serial = d.Serial, state = st.LoanerState(d), who = d.Holder is { } h ? $"{h}" : d.InService || st.Office ? "" : d.ConditionNote.Trim(),
+        key = "d" + d.Id, asset = d.Asset, serial = d.Serial, state = st.LoanerState(d), who = d.Holder is { } h ? $"{h}{(h.From == "" ? "" : $" (it is {h.From}'s)")}" : d.InService || st.Office ? "" : d.ConditionNote.Trim(),
         since = d.Holder?.Since ?? "", due = d.Holder is { Loan: true } l ? l.Due ?? "" : "", dueText = d.Holder is { Loan: true } x ? Words.Due(x.Due, st.Now) : "", building = d.Building, type = d.Type, pool = d.Loaner,
     });
 

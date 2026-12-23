@@ -78,6 +78,15 @@ public sealed class ShareTests : IDisposable
     }
 
     [Fact]
+    public async Task A_temp_loaner_reaches_IT_and_goes_back_to_its_student()
+    {
+        await Linked(); _office.Scan(Ben, "31001"); _office.Press("Lend as a temp loaner..."); _office.Answer("yes"); Assert.Equal("LOANED 31001", _office.Main); await Go();
+        Assert.Empty(It.Clashes()); Same(); Assert.Equal((Ben, "Ada Lark (1000001)"), (_it.Holder("31001"), _it.Device("31001").Holder!.From));
+        _office.Desk.Cancel(); _office.Scan("31001"); Assert.Equal("LOANER BACK 31001", _office.Main); await Go();
+        Assert.Empty(It.Clashes()); Same(); Assert.Equal(Ada, _it.Holder("31001"));
+    }
+
+    [Fact]
     public async Task The_office_gives_back_a_repair_IT_marked_ready()
     {
         await Linked(); _office.Scan(Ada, "31008", "31001"); await Go();

@@ -149,7 +149,7 @@ public sealed partial class Station : IDisposable
           d.condition_note AS v_condition_note, d.condition_at AS v_condition_at, d.condition_by AS v_condition_by, d.returned AS v_returned,
           d.flag_note AS v_flag_note, d.is_loaner AS v_is_loaner, d.hold_note AS v_hold_note,
           c.id AS v_c_id, c.key AS v_c_key, c.person_id AS v_c_person, p.external_id AS v_p_id, p.name AS v_p_name, c.kind AS v_c_kind,
-          c.started_at AS v_c_since, c.due_at AS v_c_due, m.started_at AS v_missing_since,
+          c.started_at AS v_c_since, c.due_at AS v_c_due, c.lent_from_id AS v_c_from, (SELECT lp.name || ' (' || lp.external_id || ')' FROM person lp WHERE lp.id = c.lent_from_id) AS v_c_from_name, m.started_at AS v_missing_since,
           ct.code AS v_cart, cs.slot AS v_slot, t.label_needed AS v_label_needed, t.started_at AS v_tagged_at, a.pool_order AS v_pool_order,
           CASE WHEN c.id IS NULL THEN coalesce(
             (SELECT f.problem FROM import_followup f WHERE f.asset_text = t.asset_id AND f.asset_text <> '' AND f.needs_hand_out = 1 LIMIT 1),
@@ -171,7 +171,7 @@ public sealed partial class Station : IDisposable
         long.Parse(r["v_id"]), r["v_serial"], r["v_asset"], r["v_type"], r["v_school"], r["v_condition"], r["v_condition_note"], r["v_condition_at"], r["v_condition_by"],
         r["v_returned"] == "1", r["v_flag_note"], r["v_is_loaner"] == "1",
         r["v_c_id"] == "" ? null : new(long.Parse(r["v_c_id"]), r["v_c_key"], long.Parse(r["v_c_person"]), r["v_p_id"].StartsWith("no-id:", StringComparison.Ordinal) ? Holder.NoId : r["v_p_id"],
-            r["v_p_name"], r["v_c_kind"] == "loan", r["v_c_since"], r["v_c_due"] == "" ? null : r["v_c_due"]),
+            r["v_p_name"], r["v_c_kind"] == "loan", r["v_c_since"], r["v_c_due"] == "" ? null : r["v_c_due"], r["v_c_from"] == "" ? null : long.Parse(r["v_c_from"]), r["v_c_from_name"]),
         r["v_missing_since"], r["v_cart"] == "" ? "" : r["v_slot"] == "" ? r["v_cart"] : $"{r["v_cart"]} slot {r["v_slot"]}", r["v_followup"], r["v_label_needed"] == "1",
         r["v_tagged_at"], r["v_pool_order"] == "" ? null : long.Parse(r["v_pool_order"]), r["v_repair"] == "" ? null : long.Parse(r["v_repair"]), r["v_hold_note"]))];
 

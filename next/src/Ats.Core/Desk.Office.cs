@@ -161,7 +161,7 @@ public sealed partial class Desk
         }
         if (HeldPerson is { } p && (d.Holder != null && d.Holder.PersonId != p.Id || repair is { PersonId: { } owner } && owner != p.Id))
         {
-            Say("NOT THEIR DEVICE", $"{d.Asset} is somebody else's, not {p.Name}'s. Nothing was done. Scan {p.Name}'s own device, or a loaner. To send this one for repair, press Esc and scan it on its own.{Waiting}", "warn");
+            Say("NOT THEIR DEVICE", $"{d.Asset} is somebody else's, not {p.Name}'s. Nothing was done. Scan {p.Name}'s own device, or a loaner. To send this one for repair, press Esc and scan it on its own.{Waiting}", "warn", TempButton(p, d));
             return;
         }
         if (repair is { State: "Ready" }) { Repaired(repair); return; }
@@ -174,11 +174,18 @@ public sealed partial class Desk
         }
         if (HeldPerson is { } q && d.Holder == null && d.InService)
         {
-            Say($"{d.Asset} IS NOT A LOANER", $"{d.Tagged} is not in the loaner pool, so it can't be lent. Scan a loaner. If this is the broken device {q.Name} brought, send it for repair. Esc cancels.", "warn", new BannerButton("Send for repair", "plain", () => TakeIn(d)));
+            Say($"{d.Asset} IS NOT A LOANER", $"{d.Tagged} is not in the loaner pool. Scan a loaner, or lend this one as a temp loaner. If this is the broken device {q.Name} brought, send it for repair. Esc cancels.", "warn", [.. TempButton(q, d), new BannerButton("Send for repair", "plain", () => TakeIn(d))]);
             return;
         }
         TakeIn(d);
     }
+
+    /// <summary>A device that isn't a loaner, for a few days: a spare, or another student's own (PLANS.md, decisions 2026-12-23).</summary>
+    BannerButton[] TempButton(Person p, Device d) => _st.NoTempLoan(p, d) != null ? [] : [new("Lend as a temp loaner...", "plain", () =>
+    {
+        var whose = d.Holder is { } h ? $"It is {h.Name}'s device: it is checked in from them, ATS notes on both that it was lent to {p.Name}, and when it comes back it is {h.Name}'s again." : "It is a spare, not in the loaner pool.";
+        AskYesNo("Temp loaner", $"Lend {d.Tagged} to {p} for 3 days?\n\n{whose}", "Lend it", () => Try("LOANER NOT LENT", () => { Drop(); Say(_st.OfficeTempLend(p, d), buttons: DueButton(d)); }), () => { });
+    })];
 
     void TakeBack(Device d, string held, params BannerButton[] buttons)
     {

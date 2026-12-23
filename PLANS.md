@@ -114,7 +114,9 @@ techs seeing and picking devices that aren't in their building.
       box), per building once the building work lands. The tech station's
       pool comes from that OU, and the front office loaner screen is filled
       from it through the shared Sheet (the front office never picks the OU).
-- [ ] **Temp loaner (front office), idea.** Scan any device - even one
+- [x] **Temp loaner (front office)** *(built in ATS-Next 2026-12-23: with a student held, a spare or
+      another student's own device offers "Lend as a temp loaner...": 3 days; the owner's check-in and
+      the loan both say so; back, it is the owner's again; IT's sync accepts only that.)* Scan any device - even one
       assigned to another student - and make it a temporary loaner. Today's
       one-time loan only takes spares. Questions before building: what
       happens to the student it's assigned to (stays assigned, shown as "lent
@@ -176,6 +178,18 @@ Asked 2026-12-23, built 2026-12-23: a loaner without a repair.
 - A loaner lent for a repair is due when the repair is picked up. The office scans the loaner
   back first (Give back is refused at the office while the loaner is out), then Give back.
 - Overdue loaners at the office: red note above the list, red rows, "Overdue: date" in red.
+
+## Decisions, 2026-12-23 (ATS-Next only; the old version is dropped)
+
+- **No, just the loaner** stays due in 3 days at the loaner due time ("sounds good").
+- **Merging claude/next-improve into main:** probably never.
+- **Build:** ATS-Next's own sign-ins (Connections), the rest of Jamf item 4, the front office
+  temp loaner (another student's device; ATS notes that A's device was lent to B), and "Add a
+  school" on IT's station.
+- **Going live (sends):** the user asked whether they can run real work in ATS-Next and merge
+  with the old version afterwards. They can't: an import starts from nothing and replaces
+  ATS-Next's database, and nothing goes back to the old station. Going live is a cut-over per
+  station: a last import, then only ATS-Next from that day, then unlock the sends.
 
 ## Tech station menus
 - [x] **Setup > Students window doesn't fit the workflow.** *(Done 2026-12-21.)* It repeats hand-out
@@ -616,7 +630,8 @@ some techs never leave their building; the front office should only ever see its
   school's students, loaners and devices.
 - Settled: **All schools** means every school in the list. A set is per signed-in tech;
   nobody signed in keeps one school per computer.
-- [ ] Still open: reports that compare schools side by side.
+- [x] ~~Reports that compare schools side by side.~~ Decided 2026-12-23: not wanted. Reports are
+      needed, but per school (as now), not compared.
 
 ## New version: one scan desk (decided 2026-12-22, built 2026-12-22)
 

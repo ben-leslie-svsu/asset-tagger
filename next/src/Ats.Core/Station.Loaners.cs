@@ -32,9 +32,9 @@ public sealed partial class Station
         return d;
     }
 
-    void LoanStep(Change c, Person p, Device d, string note, string? dueAt)
+    void LoanStep(Change c, Person p, Device d, string note, string? dueAt, long? lentFrom = null)
     {
-        c.Insert("checkout", ("key", c.Id), ("device_id", d.Id), ("person_id", p.Id), ("kind", "loan"), ("one_per_person", p.Staff ? 0 : 1), ("started_at", c.At), ("started_by", Operator), ("note", note), ("due_at", dueAt));
+        c.Insert("checkout", [("key", c.Id), ("device_id", d.Id), ("person_id", p.Id), ("kind", "loan"), ("one_per_person", p.Staff ? 0 : 1), ("started_at", c.At), ("started_by", Operator), ("note", note), ("due_at", dueAt), .. lentFrom is { } from ? new (string, object?)[] { ("lent_from_id", from) } : []]);
         InHand(c, d);
         c.Log("loan.out", d, p.Id, note, d.Asset, main: true);
     }
@@ -68,9 +68,13 @@ public sealed partial class Station
             c.Log("repair.loanerback", GetDevice(r.DeviceId), r.PersonId, "", d.Asset);
             repair = r.State == "Ready" ? $" {r.Asset} is repaired and kept for {r.Who}." : $" {r.Asset}, which it was lent for, is still in repair.";
         }
+        // A temp loaner: it is its student's own again, when they have none meanwhile.
+        var owner = h.FromId is { } from && _cn.Scalar("SELECT external_id FROM person WHERE id = ?1", from) is string key ? FindPerson(key) : null;
+        var theirs = owner != null && DevicesOf(owner).Count == 0 && !d.Loaner;
+        if (theirs) HandOutStep(c, owner!, d, $"back from a temp loan to {h}");
         c.Commit();
-        var where = d.Loaner ? "and in the loaner pool again" : "(it was a one-time loaner, not in the pool)";
-        return new($"LOANER BACK {d.Asset}", $"{d.Tagged} is back from {h} {where}.{(late ? $" It was {Words.Due(h.Due, Now).Replace("OVERDUE", "overdue")}." : "")}{repair}", late ? "warn" : "ok", c.Id);
+        var where = theirs ? $"and is {owner}'s again. Give it back to them." : owner != null ? $"It is {owner}'s device, but they have {Names(DevicesOf(owner))} now: give it to IT." : d.Loaner ? "and in the loaner pool again" : "(it was a one-time loaner, not in the pool)";
+        return new($"LOANER BACK {d.Asset}", $"{d.Tagged} is back from {h} {where}{(where.EndsWith('.') ? "" : ".")}{(late ? $" It was {Words.Due(h.Due, Now).Replace("OVERDUE", "overdue")}." : "")}{repair}", late ? "warn" : "ok", c.Id);
     }
 
     /// <summary>Another due date for a loaner that is out. Null: no due date.</summary>

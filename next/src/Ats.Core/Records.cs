@@ -7,7 +7,8 @@ public sealed record Person(long Id, string Key, string Name, bool Staff, string
 }
 
 /// <summary>Who has a device now, and since when. Loan: it is lent, not theirs.</summary>
-public sealed record Holder(long CheckoutId, string CheckoutKey, long PersonId, string PersonKey, string Name, bool Loan, string Since, string? Due)
+/// <summary>FromId and From: a temp loaner, a student's own device lent to this one; it goes back to them (From is "Name (ID)").</summary>
+public sealed record Holder(long CheckoutId, string CheckoutKey, long PersonId, string PersonKey, string Name, bool Loan, string Since, string? Due, long? FromId = null, string From = "")
 {
     /// <summary>The PersonKey of someone the old records had no ID for.</summary>
     public const string NoId = "no ID";

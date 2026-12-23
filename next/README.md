@@ -234,6 +234,7 @@ that runs the current ATS brings its mode and PIN along.
 - **Missing** lists what IT marked missing in ATS, and never anything from SolarWinds. The office
   only looks at it. Scanning one says to keep it and tell IT. Lending it, taking it back or
   sending it for repair clears the mark, because it's there.
+- **Temp loaner:** with a student held, scanning a spare or another student's own device offers **Lend as a temp loaner...** (3 days). For another student's device, it is checked in from them with a note that it was lent, the loan says whose it is (Loaners list: "Temp loaner", "it is ...'s"), and when it comes back it is handed back to them.
 - **A loaner lent for a repair** is due when the repaired device is picked up. Scanning the repaired device says to take the loaner back first: scan the loaner, then **Give back to ...** hands theirs back.
 - **Overdue loaners are red:** a red note above the Loaners list, the rows in red with "Overdue" in the Due back column, and a red badge on the tab.
 - **Repairs stay in ATS.** Nothing goes to the ticket system, and there's no ticket number to fill in. The Repairs list has no Ticket column there, and shows the problem only for repairs the office started.

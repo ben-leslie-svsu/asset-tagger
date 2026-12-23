@@ -61,13 +61,13 @@ export function RepairList({ scope, stamp, select, open, onOpen, focusScan, offi
   );
 }
 
-/** Lent just once, by the front office: it isn't in the pool. */
+/** A temp loaner, lent by the front office: it isn't in the pool. */
 const oneTime = (r: Loaner) => !r.pool;
 
 const loanerColumns: Column<Loaner>[] = [
   { id: 'asset', text: 'Asset ID', width: '14%', mono: true, value: (r) => r.asset },
   { id: 'serial', text: 'Serial', width: '14%', mono: true, value: (r) => r.serial },
-  { id: 'state', text: 'State', width: '190px', value: (r) => r.state, plain: (r) => `${r.state}${oneTime(r) ? ', one-time' : ''}`, cell: (r) => <><Mark text={r.state} />{oneTime(r) && <em>One-time</em>}</> },
+  { id: 'state', text: 'State', width: '190px', value: (r) => r.state, plain: (r) => `${r.state}${oneTime(r) ? ', temp loaner' : ''}`, cell: (r) => <><Mark text={r.state} />{oneTime(r) && <em>Temp loaner</em>}</> },
   { id: 'who', text: 'Lent to', value: (r) => r.who },
   { id: 'since', text: 'Since', width: '182px', value: (r) => r.since, plain: (r) => r.since && localTime(r.since), cell: (r) => r.since && localTime(r.since) },
   { id: 'due', text: 'Due back', width: '240px', value: (r) => r.due, plain: (r) => r.due && localTime(r.due), cell: (r) => (r.due ? (r.state === 'Overdue' ? <strong className="overdue">Overdue: {localTime(r.due)}</strong> : localTime(r.due)) : r.dueText && 'No due date') },

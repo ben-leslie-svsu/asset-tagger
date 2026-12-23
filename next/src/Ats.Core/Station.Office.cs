@@ -133,6 +133,39 @@ public sealed partial class Station
         return new($"LOANED {l.Asset}", $"{before}{l.Tagged} is lent to {p}, {(dueAt == null ? "until their own is back" : Words.Due(dueAt, Now))}.", "ok", c.Id);
     }
 
+    /// <summary>
+    /// Whether the front office can lend this device, which isn't a loaner, to this student for a few days: a spare of
+    /// this school, or another student's own device. Why not, or null.
+    /// </summary>
+    public string? NoTempLoan(Person p, Device device)
+    {
+        var d = GetDevice(device.Id);
+        if (!Office || p.Staff || d.Loaner || !d.InService || d.Held || d.Gone || AtOther(d) || OpenRepair(d) != null) return "";
+        if (d.Holder is { } h && (h.Loan || h.PersonId == p.Id || FindPerson(h.PersonKey) is not { Staff: false })) return "";
+        if (DevicesOf(p, loans: true) is [var has, ..]) return $"{p} already has loaner {has.Asset}. Scan it to take it back first.";
+        return null;
+    }
+
+    /// <summary>
+    /// A temp loaner: this device lent to the student for 3 days. When it is another student's own device, it is checked
+    /// in from them, the loan says whose it is, and it goes back to them when it comes back (LoanBack).
+    /// </summary>
+    public Result OfficeTempLend(Person p, Device device)
+    {
+        var d = GetDevice(device.Id);
+        if (NoTempLoan(p, d) is { } no) throw new RefusedException(no == "" ? $"{d.Asset} can't be lent as a temp loaner." : no);
+        NeedHere(p);
+        var owner = d.Holder is { } h ? FindPerson(h.PersonKey)! : null;
+        var due = Utc(InDays(3));
+        using var c = new Change(this, _cn);
+        if (owner != null) CheckInStep(c, d, $"lent to {p} as a temp loaner");
+        LoanStep(c, p, d, owner == null ? "temp loaner (a spare)" : $"temp loaner: {owner.Name}'s device", due, owner?.Id);
+        c.Commit();
+        return new($"LOANED {d.Asset}", owner == null
+            ? $"{d.Tagged} is lent to {p} as a temp loaner, {Words.Due(due, Now)}."
+            : $"{d.Tagged} is {owner}'s device. It is lent to {p} as a temp loaner, {Words.Due(due, Now)}, and ATS notes it on both. When it comes back it is {owner.Name}'s again.", "ok", c.Id);
+    }
+
     /// <summary>That many days from now at LoanerDueTime, or the Monday after.</summary>
     DateTime InDays(int days)
     {

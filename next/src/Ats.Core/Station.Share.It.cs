@@ -173,6 +173,9 @@ public sealed partial class Station
         // Giving a repaired device back (PLANS.md: only IT closes a repair; the office gives it back once it is Ready).
         var giveBack = a.Lines[a.Main].Action == "repair.closed";
         if (giveBack && GiveBackProblem(a) is { } why) return No(why);
+        // A temp loaner coming back goes to its own student again (PLANS.md, decisions 2026-12-23).
+        var tempBack = a.Lines[a.Main].Action == "loan.back" && a.Steps.Any(s => s.Table == "checkout" && s.Col == "" && s.Now.ValueKind == JsonValueKind.Object && !(s.Now.TryGetProperty("kind", out var k) && k.ValueKind == JsonValueKind.String && k.GetString() == "loan"));
+        if (tempBack && TempBackProblem(a) is { } whyNot) return No(whyNot);
         foreach (var s in a.Steps)
         {
             if (s.Col == "*" || s.Col == "")
@@ -183,14 +186,32 @@ public sealed partial class Station
                 var columns = Columns(s.Table);
                 var unknown = s.Now.EnumerateObject().Select(p => p.Name).FirstOrDefault(n => !columns.Contains(n));
                 if (unknown != null) return No($"{s.Table}.{unknown}");
-                if (s.Table == "checkout" && !giveBack && !(s.Now.TryGetProperty("kind", out var k) && k.ValueKind == JsonValueKind.String && k.GetString() == "loan")) return No("handing out a device that isn't a loan");
+                if (s.Table == "checkout" && !giveBack && !tempBack && !(s.Now.TryGetProperty("kind", out var k) && k.ValueKind == JsonValueKind.String && k.GetString() == "loan")) return No("handing out a device that isn't a loan");
             }
             // Its work puts a device in repair or back in service; never Decommissioned, Lost or Stolen.
             else if (s.Table == "device" && s.Col == "condition" && !(s.Now.ValueKind == JsonValueKind.String && s.Now.GetString() is "InService" or "InRepair" or "NotCollected")) return No("making a device something other than in repair or in service");
             else if (!(OfficeChanges.TryGetValue(s.Table, out var cols) && cols.Contains(s.Col))
-                && !(giveBack && (s.Table == "repair" && s.Col is "closed_at" or "outcome" || s.Table == "device" && s.Col is "building_id" or "flag_note"))) return No($"changing {s.Table}.{s.Col}");
+                && !(giveBack && (s.Table == "repair" && s.Col is "closed_at" or "outcome" || s.Table == "device" && s.Col is "building_id" or "flag_note"))
+                && !(tempBack && s.Table == "device" && s.Col is "building_id" or "flag_note")) return No($"changing {s.Table}.{s.Col}");
         }
         return null;
+    }
+
+    /// <summary>
+    /// A temp loaner back: the loan that ends was one of a student's own device, here, and the only device handed out is
+    /// that one, to that student. Why not, or null.
+    /// </summary>
+    string? TempBackProblem(ActionCard a)
+    {
+        static string Text(JsonElement e) => e.ValueKind == JsonValueKind.String ? e.GetString()! : "";
+        var ends = a.Steps.Where(s => s.Table == "checkout" && s.Col == "ended_at").Select(s => s.Key).ToList();
+        var handed = a.Steps.Where(s => s.Table == "checkout" && s.Col == "" && s.Now.ValueKind == JsonValueKind.Object && !(s.Now.TryGetProperty("kind", out var k) && Text(k) == "loan")).ToList();
+        if (ends.Count != 1 || handed.Count != 1) return "handing out a device that isn't a loan";
+        if (_cn.Rows("SELECT d.serial, coalesce(p.external_id, '') FROM checkout c JOIN device d ON d.id = c.device_id LEFT JOIN person p ON p.id = c.lent_from_id WHERE c.key = ?1 AND c.kind = 'loan'", ends[0]).FirstOrDefault() is not { } l || l[1] == "")
+            return "handing out a device that wasn't a temp loaner";
+        var s = handed[0].Now;
+        return s.TryGetProperty("device_id", out var dv) && Text(dv).Equals(l[0], StringComparison.OrdinalIgnoreCase) && s.TryGetProperty("person_id", out var pv) && Text(pv).Equals(l[1], StringComparison.OrdinalIgnoreCase)
+            ? null : "handing a temp loaner to someone other than its own student";
     }
 
     /// <summary>
@@ -231,7 +252,7 @@ public sealed partial class Station
         using var c = new Change(this, _cn, a.Id, a.At, a.Station, a.Operator);
         long Dev(string serial) => _cn.Scalar("SELECT id FROM device WHERE serial = ?1", serial) as long? ?? throw new ClashException($"There is no device with serial {serial} in the records here.", true);
         long Who(string key) => _cn.Scalar("SELECT id FROM person WHERE external_id = ?1", key) as long? ?? throw new ClashException($"{key} is not a student in the records here.", true);
-        object? Value(string col, JsonElement v) => v.ValueKind != JsonValueKind.String ? Change.Value(v) : col switch { "device_id" or "loaner_device_id" => Dev(v.GetString()!), "person_id" => Who(v.GetString()!), _ => v.GetString() };
+        object? Value(string col, JsonElement v) => v.ValueKind != JsonValueKind.String ? Change.Value(v) : col switch { "device_id" or "loaner_device_id" => Dev(v.GetString()!), "person_id" or "lent_from_id" => Who(v.GetString()!), _ => v.GetString() };
         long? Row(StepCard s)
         {
             if (Keyed.TryGetValue(s.Table, out var key)) return _cn.Scalar($"SELECT id FROM {s.Table} WHERE {key} = ?1", s.Key) as long?;

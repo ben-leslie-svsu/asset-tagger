@@ -19,7 +19,7 @@ public sealed partial class Station
         // Row numbers are only this database's own.
         JsonElement Value(string col, JsonElement v) => v.ValueKind != JsonValueKind.Number ? v : col switch
         {
-            "device_id" or "loaner_device_id" => JsonSerializer.SerializeToElement(SerialOf(v.GetInt64())), "person_id" => JsonSerializer.SerializeToElement(KeyOf(v.GetInt64())), _ => v,
+            "device_id" or "loaner_device_id" => JsonSerializer.SerializeToElement(SerialOf(v.GetInt64())), "person_id" or "lent_from_id" => JsonSerializer.SerializeToElement(KeyOf(v.GetInt64())), _ => v,
         };
         JsonElement Whole(JsonElement row) => row.ValueKind != JsonValueKind.Object ? row : JsonSerializer.SerializeToElement(row.EnumerateObject().Where(p => p.Name != "id").ToDictionary(p => p.Name, p => Value(p.Name, p.Value)));
         string Key(string table, long row, JsonElement deleted)
@@ -208,9 +208,9 @@ public sealed partial class Station
                 // What was done here meanwhile may still have them with another one: IT settles that.
                 var one = h.One && _cn.Scalar("SELECT 1 FROM checkout WHERE person_id = ?1 AND kind = ?2 AND one_per_person = 1 AND ended_at IS NULL AND key <> ?3", who, h.Loan ? "loan" : "assigned", h.Key) == null;
                 _cn.Run("""
-                    INSERT INTO checkout(key, device_id, person_id, kind, one_per_person, started_at, started_by, note, due_at) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
-                    ON CONFLICT(key) DO UPDATE SET device_id = ?2, person_id = ?3, one_per_person = ?5, note = ?8, due_at = ?9, ended_at = NULL, ended_by = NULL, end_reason = NULL, end_note = NULL, return_reason = NULL
-                    """, h.Key, dev, who, h.Loan ? "loan" : "assigned", one ? 1 : 0, h.At, h.By, h.Note, Null(h.Due));
+                    INSERT INTO checkout(key, device_id, person_id, kind, one_per_person, started_at, started_by, note, due_at, lent_from_id) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+                    ON CONFLICT(key) DO UPDATE SET device_id = ?2, person_id = ?3, one_per_person = ?5, note = ?8, due_at = ?9, lent_from_id = ?10, ended_at = NULL, ended_by = NULL, end_reason = NULL, end_note = NULL, return_reason = NULL
+                    """, h.Key, dev, who, h.Loan ? "loan" : "assigned", one ? 1 : 0, h.At, h.By, h.Note, Null(h.Due), h.From == null ? null : _cn.Scalar("SELECT id FROM person WHERE external_id = ?1", h.From));
             }
             if (d.Missing is { } x)
             {

@@ -31,7 +31,8 @@ sealed record ShareMessage(string Type, string From)
 sealed record SchoolCard(string Name, string Ou, Dictionary<string, string> Grades);
 /// <summary>Gone: not at this school any more.</summary>
 sealed record PersonCard(string Id, string Name, string Kind, string Grade, string Homeroom, string Email, string Ou, bool Gone = false);
-sealed record HolderCard(string Key, string Person, string Name, string Kind, bool Loan, bool One, string At, string By, string Note, string Due);
+/// <summary>From: a temp loaner's own student (their ID), or null; left out of the card when null, so older cards hash the same.</summary>
+sealed record HolderCard(string Key, string Person, string Name, string Kind, bool Loan, bool One, string At, string By, string Note, string Due, string? From = null);
 sealed record MissingCard(string At, string By, string Note, string Person);
 sealed record RepairCard(string Key, string Person, string Name, string Kind, string Problem, string Ticket, string Loaner, bool Back, bool Warranty, string At, string By, string Ready);
 sealed record DeviceCard(string Serial, string Asset, string Type = "", string School = "", string Condition = "InService", string Note = "", string At = "", string By = "", bool Returned = false, string Flag = "", bool Loaner = false,
@@ -229,7 +230,7 @@ public sealed partial class Station
         SELECT d.serial AS v_serial, t.asset_id AS v_asset, d.type AS v_type, b.name AS v_school, d.condition AS v_condition, d.condition_note AS v_condition_note,
           d.condition_at AS v_condition_at, d.condition_by AS v_condition_by, d.returned AS v_returned, d.flag_note AS v_flag_note, d.is_loaner AS v_is_loaner,
           c.key AS v_c_key, p.external_id AS v_p_id, p.name AS v_p_name, p.kind AS v_p_kind, c.kind AS v_c_kind, c.one_per_person AS v_c_one,
-          c.started_at AS v_c_since, c.started_by AS v_c_by, c.note AS v_c_note, c.due_at AS v_c_due,
+          c.started_at AS v_c_since, c.started_by AS v_c_by, c.note AS v_c_note, c.due_at AS v_c_due, (SELECT lp.external_id FROM person lp WHERE lp.id = c.lent_from_id) AS v_c_from,
           m.started_at AS v_m_since, m.started_by AS v_m_by, m.note AS v_m_note, mp.external_id AS v_m_person,
           r.key AS v_r_key, rp.external_id AS v_r_person, rp.name AS v_r_name, rp.kind AS v_r_kind, r.problem AS v_r_problem, r.ticket AS v_r_ticket,
           ld.serial AS v_r_loaner, r.loaner_back AS v_r_loaner_back, r.warranty AS v_r_warranty, r.opened_at AS v_r_opened_at, r.opened_by AS v_r_opened_by, r.ready_at AS v_r_ready_at
@@ -245,7 +246,7 @@ public sealed partial class Station
     IEnumerable<DeviceCard> Cards(string where, params object?[] args) => _cn.Named(CardSql + where, args).Select(r => new DeviceCard(
         r["v_serial"], r["v_asset"], r["v_type"], r["v_school"], r["v_condition"], Short(r["v_condition_note"]), r["v_condition_at"], r["v_condition_by"], r["v_returned"] == "1",
         Short(r["v_flag_note"]), r["v_is_loaner"] == "1",
-        r["v_c_key"] == "" ? null : new(r["v_c_key"], r["v_p_id"], r["v_p_name"], r["v_p_kind"], r["v_c_kind"] == "loan", r["v_c_one"] == "1", r["v_c_since"], r["v_c_by"], Short(r["v_c_note"]), r["v_c_due"]),
+        r["v_c_key"] == "" ? null : new(r["v_c_key"], r["v_p_id"], r["v_p_name"], r["v_p_kind"], r["v_c_kind"] == "loan", r["v_c_one"] == "1", r["v_c_since"], r["v_c_by"], Short(r["v_c_note"]), r["v_c_due"], r["v_c_from"] == "" ? null : r["v_c_from"]),
         r["v_m_since"] == "" ? null : new(r["v_m_since"], r["v_m_by"], Short(r["v_m_note"]), r["v_m_person"]),
         r["v_r_key"] == "" ? null : new(r["v_r_key"], r["v_r_person"], r["v_r_name"], r["v_r_kind"], Short(r["v_r_problem"]), r["v_r_ticket"], r["v_r_loaner"], r["v_r_loaner_back"] == "1",
             r["v_r_warranty"] == "1", r["v_r_opened_at"], r["v_r_opened_by"], r["v_r_ready_at"])));
