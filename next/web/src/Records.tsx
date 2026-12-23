@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { backups, jamfDevices, jamfRefresh, localTime, sends, planList, problem, readList, type ListFile, type ListPlan } from './api';
+import { backups, jamfAct, jamfDevices, jamfRefresh, type JamfAct, type JamfListed, localTime, sends, planList, problem, readList, type ListFile, type ListPlan } from './api';
 import type { Send } from './App';
 import { useLatest } from './Lists';
 import { saveCsv } from './paper';
@@ -54,6 +54,10 @@ function JamfDevices({ stamp, send }: { stamp: number; send: Send }) {
   const [said, setSaid] = useState('');
   const [show, setShow] = useState('look');
   const [text, setText] = useState('');
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [doing, setDoing] = useState<JamfAct['what'] | ''>('');
+  const [edit, setEdit] = useState({ building: '', room: '', po: '' });
+  const [retired, setRetired] = useState(() => localStorage.getItem('ats-jamf-retired') ?? 'Recycled');
   if (!all) return null;
   const refresh = () => { setBusy(true); setSaid(''); jamfRefresh().then((r) => { setSaid(r.error ?? r.text ?? ''); setRound((n) => n + 1); }).catch(problem).finally(() => setBusy(false)); };
   const t = text.trim().toLowerCase();
@@ -63,6 +67,25 @@ function JamfDevices({ stamp, send }: { stamp: number; send: Send }) {
   const csv = () => saveCsv({ title: 'iPads and Macs in Jamf', columns: ['Type', 'Serial', 'Name', 'Jamf asset tag', 'ATS asset ID', 'Status', 'Warnings', 'Model', 'OS', 'Managed', 'Last seen', 'Building', 'Room', 'PO number'],
     rows: rows.map((r) => [r.type, r.serial, r.name, r.jamfTag, r.asset, r.status, r.flags.join(' '), r.model, r.os, r.managed == null ? '' : r.managed ? 'Yes' : 'No', r.lastSeen ? localTime(r.lastSeen) : '', r.building, r.room, r.po]) });
   const shown = rows.slice(0, 500);
+  const checked = all.rows.filter((r) => picked.has(r.serial));
+  const pick = (serial: string, on: boolean) => setPicked((s) => { const n = new Set(s); if (on) n.add(serial); else n.delete(serial); return n; });
+  const acts: { what: JamfAct['what']; text: string; fits: (r: JamfListed) => boolean; about: string }[] = [
+    { what: 'add', text: 'Add checked to ATS', fits: (r) => r.key === 'NotInAts', about: 'Adds each one that is "Not in ATS: can be added" to the records, with the asset tag Jamf has and type iPad or Mac. Nobody has them yet.' },
+    { what: 'type', text: 'Set type from Jamf', fits: (r) => r.key === 'WrongType', about: 'Records each one that is "In ATS as another type" as iPad or Mac, as Jamf has it.' },
+    { what: 'edit', text: 'Edit checked...', fits: (r) => r.device != null && r.key !== 'NotInJamf', about: 'Sets the building, room or PO number in Jamf for the checked ones that are in ATS. A box left empty is left as it is.' },
+    { what: 'tags', text: 'Fix asset tags...', fits: (r) => r.device != null && r.key !== 'NotInJamf' && r.jamfTag.toLowerCase() !== r.asset.toLowerCase(), about: "Sends ATS's asset ID to Jamf as the asset tag, for the checked ones where Jamf has another tag or none. ATS's ID is the label on the device." },
+    { what: 'retire', text: 'Mark retired...', fits: (r) => r.device != null && r.key !== 'NotInJamf', about: 'In Jamf: moves each to the building for retired devices and clears its room and username. In ATS: marks it decommissioned (its records are kept). Nothing is wiped or deleted.' },
+  ];
+  const act = acts.find((a) => a.what === doing);
+  const go = () => {
+    if (!act) return;
+    const serials = checked.filter(act.fits).map((r) => r.serial);
+    const b: JamfAct = { what: act.what, serials };
+    if (act.what === 'edit') { b.building = edit.building.trim() || null; b.room = edit.room.trim() || null; b.po = edit.po.trim() || null; }
+    if (act.what === 'retire') { b.building = retired.trim(); localStorage.setItem('ats-jamf-retired', retired.trim()); }
+    setBusy(true); setSaid('');
+    jamfAct(b).then((r) => { setSaid(r.error ?? r.text ?? ''); if (!r.error) { setDoing(''); setPicked(new Set()); } setRound((n) => n + 1); }).catch(problem).finally(() => setBusy(false));
+  };
   return (
     <section aria-label="iPads and Macs in Jamf">
       <h2>iPads and Macs in Jamf</h2>
@@ -84,11 +107,29 @@ function JamfDevices({ stamp, send }: { stamp: number; send: Send }) {
             </select>{' '}
             <input aria-label="Find" placeholder="Serial, name, asset tag, model, PO, building..." value={text} onChange={(e) => setText(e.target.value)} />
           </p>
+          <div className="pick" aria-label="Checked">
+            <button onClick={() => setPicked(new Set([...picked, ...shown.map((r) => r.serial)]))}>Check all shown</button>
+            <button disabled={picked.size === 0} onClick={() => { setPicked(new Set()); setDoing(''); }}>Clear checks</button>
+            {acts.map((a) => <button key={a.what} disabled={busy || checked.filter(a.fits).length === 0 || ((a.what === 'edit' || a.what === 'tags' || a.what === 'retire') && !all.linked)} onClick={() => setDoing(a.what)}>{a.text}</button>)}
+            <small>{picked.size} checked</small>
+          </div>
+          {act && (
+            <div className="jamf-act" role="group" aria-label={act.text.replace('...', '')}>
+              <p><b>{act.text.replace('...', '')}</b>: {act.about} {checked.filter(act.fits).length} of the {checked.length} checked {checked.filter(act.fits).length === 1 ? 'fits' : 'fit'}.</p>
+              {act.what === 'edit' && <p>
+                <input aria-label="Building" placeholder="Building" value={edit.building} onChange={(e) => setEdit({ ...edit, building: e.target.value })} />{' '}
+                <input aria-label="Room" placeholder="Room" value={edit.room} onChange={(e) => setEdit({ ...edit, room: e.target.value })} />{' '}
+                <input aria-label="PO number" placeholder="PO number" value={edit.po} onChange={(e) => setEdit({ ...edit, po: e.target.value })} /></p>}
+              {act.what === 'retire' && <p><label>Jamf building for retired devices <input aria-label="Retired building" value={retired} onChange={(e) => setRetired(e.target.value)} /></label></p>}
+              {(act.what === 'edit' || act.what === 'tags' || act.what === 'retire') && <p><small>Changes to Jamf go through the station's write lock: while it is locked, nothing is sent and the Jamf list shows what would have been.</small></p>}
+              <div className="pick"><button className="primary" disabled={busy || (act.what === 'edit' && !edit.building.trim() && !edit.room.trim() && !edit.po.trim()) || (act.what === 'retire' && !retired.trim())} onClick={go}>{busy ? 'Working...' : act.text.replace('...', '')}</button><button onClick={() => setDoing('')}>Cancel</button></div>
+            </div>)}
           {rows.length === 0 ? <p>None.</p> : (
             <table className="sends">
-              <thead><tr><th>Type</th><th>Serial</th><th>Name</th><th>Jamf tag</th><th>ATS</th><th>Status</th><th>Building / room</th><th>Last seen</th></tr></thead>
+              <thead><tr><th aria-label="Checked"></th><th>Type</th><th>Serial</th><th>Name</th><th>Jamf tag</th><th>ATS</th><th>Status</th><th>Building / room</th><th>Last seen</th></tr></thead>
               <tbody>{shown.map((r) => (
                 <tr key={`${r.serial}${r.key}`}>
+                  <td><input type="checkbox" aria-label={`Check ${r.serial}`} checked={picked.has(r.serial)} onChange={(e) => pick(r.serial, e.target.checked)} /></td>
                   <td>{r.type}</td><td>{r.serial}</td><td>{r.name}</td><td>{r.jamfTag}</td>
                   <td>{r.device ? <button className="link" onClick={() => void send('do', { key: `d${r.device}`, action: 'open' })}>{r.asset}</button> : r.asset}{r.key === 'WrongType' && <small> ({r.atsType})</small>}</td>
                   <td>{r.status}{r.flags.map((f) => <div key={f} className="flagged"><small>{f}</small></div>)}</td>

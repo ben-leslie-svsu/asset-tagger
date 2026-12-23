@@ -21,6 +21,7 @@ public static class Web
     sealed record NameBody(string Name);
     sealed record NameLabelBody(string Name, string Id, int Copies);
     sealed record JamfGroupBody(string Group, bool Add);
+    sealed record JamfActBody(string What, List<string> Serials, string? Building = null, string? Room = null, string? Po = null);
     sealed record RecycleBody(long List, long[] Rows, string Action);
     sealed record PileBody(long[] Devices);
     sealed record FillBody(int Id, Dictionary<string, string> Values, string[] Typed);
@@ -206,6 +207,57 @@ public static class Web
             try { rows = await outside.ReadAllJamf(); }
             catch (Exception e) when (e is not OperationCanceledException) { return Results.Json(new { error = $"Jamf couldn't be read: {e.Message}" }); }
             lock (gate) return Results.Json(new { text = station.SaveJamfCopy(rows) });
+        });
+        // The checked rows of the Jamf list: add to ATS, set the type (ATS only), or change them in Jamf through the write lock.
+        app.MapPost("/api/jamf/act", async (JamfActBody b) =>
+        {
+            List<JamfListed> rows;
+            lock (gate)
+                try
+                {
+                    station.MayChangeJamf();
+                    if (b.What == "add") return Results.Json(new { text = station.JamfAddChecked(b.Serials) });
+                    if (b.What == "type") return Results.Json(new { text = station.JamfSetTypes(b.Serials) });
+                    if (b.What is not ("edit" or "tags" or "retire")) return Results.Json(new { error = "That isn't a change from the Jamf list." });
+                    if (b.What == "retire" && (b.Building ?? "").Trim() == "") return Results.Json(new { error = "Give the Jamf building retired devices go to." });
+                    rows = station.JamfChecked(b.Serials);
+                }
+                catch (RefusedException e) { return Results.Json(new { error = e.Message }); }
+            if (outside?.JamfLinked != true) return Results.Json(new { error = "The station isn't signed in to Jamf on this PC." });
+            int sent = 0, locked = 0, same = 0; var skipped = new List<string>();
+            foreach (var r in rows)
+            {
+                if (r.DeviceId is not { } id || r.Jamf == null) { skipped.Add($"{r.Serial}: {(r.Jamf == null ? "not in Jamf" : "not in ATS")}"); continue; }
+                Device d; lock (gate) d = station.GetDevice(id);
+                if (b.What == "tags" && r.AtsAsset == "") { skipped.Add($"{r.Serial}: no asset ID in ATS"); continue; }
+                Outside.JamfDevice? j;
+                try { j = await outside.FindJamf(r.Serial, r.Jamf.Kind); }
+                catch (Exception e) when (e is not OperationCanceledException) { skipped.Add($"{r.Serial}: {e.Message.TrimEnd('.')}"); continue; }
+                if (j == null) { skipped.Add($"{r.Serial}: Jamf doesn't have it now"); continue; }
+                var plan = Station.JamfListPlan(j.Fields, b.What, r.AtsAsset, b.Building, b.Room, b.Po);
+                var kind = b.What switch { "tags" => "Asset tag", "retire" => "Retired", _ => "Edit" };
+                string state, note;
+                if (plan.Count == 0) { (state, note) = ("matched", "Jamf has that already."); same++; }
+                else
+                    try
+                    {
+                        var back = await outside.PutJamf(j, plan);
+                        var now = back == null ? [] : Station.JamfListPlan(back.Fields, b.What, r.AtsAsset, b.Building, b.Room, b.Po);
+                        (state, note) = now.Count == 0 ? ("sent", "Checked: Jamf shows it now.") : ("unconfirmed", "Sent, but Jamf doesn't show it yet: look at the device in Jamf.");
+                        sent++;
+                    }
+                    catch (SendLockedException e) { (state, note) = ("locked", e.Message); locked++; }
+                    catch (Exception e) when (e is not OperationCanceledException) { skipped.Add($"{r.Serial}: {e.Message.TrimEnd('.')}"); continue; }
+                lock (gate)
+                {
+                    station.JamfDone(d, kind, state, Plans.Text(plan), note);
+                    if (b.What == "retire" && station.JamfRetireHere(d) is { } why) skipped.Add($"{(r.AtsAsset == "" ? r.Serial : r.AtsAsset)}: not decommissioned in ATS ({why})");
+                }
+            }
+            var what = b.What switch { "tags" => "asset tags", "retire" => "retired devices", _ => "changes" };
+            var text = $"Jamf {what}: {sent:N0} sent, {locked:N0} would send (locked, nothing left), {same:N0} already so.{(b.What == "retire" ? " The ones that could be are decommissioned in ATS." : "")}" +
+                (skipped.Count == 0 ? "" : $" Not done ({skipped.Count:N0}): {string.Join("; ", skipped.Take(10))}{(skipped.Count > 10 ? "; ..." : "")}.");
+            return Results.Json(new { text });
         });
         // A held device (Station.Hold.cs): when SolarWinds has it at a school being worked at, ATS follows and the hold clears.
         IResult Looked(long id, List<Outside.Answer> answers)

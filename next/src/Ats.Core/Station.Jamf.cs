@@ -54,8 +54,7 @@ public sealed partial class Station
             var type = JamfType(j.Kind);
             var key = ats == "" ? (j.Asset == "" ? "NoTag" : r[17] == "1" ? "TagUsed" : "NotInAts")
                 : JamfPlan.Kind(atsType) != j.Kind ? "WrongType" : j.Asset != "" && !j.Asset.Equals(ats, StringComparison.OrdinalIgnoreCase) ? "TagDiffers" : "InAts";
-            DateTimeOffset? seen = DateTimeOffset.TryParse(j.LastSeen, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var s) ? s : null;
-            var flags = JamfPlan.Flags(new(j.Kind == "computers", j.Managed, j.Supervised, null, null, false, j.Asset, seen, j.Kind == "computers"), ats, condition, Now)
+            var flags = SavedFlags(j, ats, condition)
                 .Where(f => !f.StartsWith("Jamf has asset tag", StringComparison.Ordinal)).ToList();   // that one is its status
             list.Add(new(j, j.Serial, type, r[13] == "" ? null : long.Parse(r[13], CultureInfo.InvariantCulture), ats, atsType, key, JamfStatusText[key], flags));
         }
@@ -67,5 +66,85 @@ public sealed partial class Station
             """).ToList())
             list.Add(new(null, r[1], JamfType(JamfPlan.Kind(r[2])), long.Parse(r[0], CultureInfo.InvariantCulture), r[3], r[2], "NotInJamf", JamfStatusText["NotInJamf"], []));
         return (at, list);
+    }
+
+    /// <summary>Jamf's warnings for a device from the saved copy (what it can say: no FileVault or Lost Mode there).</summary>
+    List<string> SavedFlags(JamfRow j, string ats, string condition)
+    {
+        DateTimeOffset? seen = DateTimeOffset.TryParse(j.LastSeen, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var s) ? s : null;
+        return JamfPlan.Flags(new(j.Kind == "computers", j.Managed, j.Supervised, null, null, false, j.Asset, seen, j.Kind == "computers"), ats, condition, Now);
+    }
+
+    /// <summary>For an audit: Jamf's warnings on an iPad or Mac from the saved copy, so no device is looked up. Empty when the copy hasn't it.</summary>
+    List<string> JamfAuditFlags(Device d)
+    {
+        if (d.Serial == "" || JamfPlan.Kind(d.Type) == "") return [];
+        var r = _cn.Rows("SELECT kind, jamf_id, serial, name, asset_tag, model, os, managed, supervised, last_seen, building, room, po FROM jamf_device WHERE serial = ?1 COLLATE NOCASE LIMIT 1", d.Serial).FirstOrDefault();
+        if (r == null) return [];
+        var j = new JamfRow(r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7] == "1", r[8] == "1", r[9], r[10], r[11], r[12]);
+        return [.. SavedFlags(j, d.Asset, d.Condition).Select(f => $"Jamf: {f.TrimEnd('.')}")];
+    }
+
+    /// <summary>The checked rows of "iPads and Macs in Jamf", by serial, as the list has them now.</summary>
+    public List<JamfListed> JamfChecked(IEnumerable<string> serials)
+    {
+        var want = serials.Select(x => x.Trim()).Where(x => x != "").ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return JamfInventory().Rows.Where(r => want.Contains(r.Serial)).ToList();
+    }
+
+    static string Tally(int done, string did, List<string> skipped) =>
+        $"{did.Replace("{n}", done.ToString("N0", CultureInfo.InvariantCulture))}{(skipped.Count == 0 ? "" : $" Not done ({skipped.Count:N0}): {string.Join("; ", skipped.Take(10))}{(skipped.Count > 10 ? "; ..." : "")}.")}";
+
+    /// <summary>Add checked to ATS: each "Not in ATS: can be added" row, with Jamf's asset tag and type iPad or Mac, and nobody.</summary>
+    public string JamfAddChecked(IEnumerable<string> serials)
+    {
+        var done = 0; var skipped = new List<string>();
+        foreach (var r in JamfChecked(serials))
+        {
+            if (r.Key != "NotInAts") { skipped.Add($"{r.Serial}: {r.Status.ToLowerInvariant()}"); continue; }
+            try { AddExisting(r.Jamf!.Asset, r.Serial, "", r.Type); done++; }
+            catch (RefusedException e) { skipped.Add($"{r.Serial}: {e.Message.TrimEnd('.')}"); }
+        }
+        return Tally(done, "Added {n} to ATS, as Jamf has them (nobody has them yet).", skipped);
+    }
+
+    /// <summary>Set type from Jamf: each "In ATS as another type" row becomes iPad or Mac, as Jamf has it.</summary>
+    public string JamfSetTypes(IEnumerable<string> serials)
+    {
+        var done = 0; var skipped = new List<string>();
+        foreach (var r in JamfChecked(serials))
+        {
+            if (r.Key != "WrongType" || r.DeviceId is not { } id) { skipped.Add($"{r.Serial}: {r.Status.ToLowerInvariant()}"); continue; }
+            try { SetType(GetDevice(id), r.Type); done++; }
+            catch (RefusedException e) { skipped.Add($"{r.Serial}: {e.Message.TrimEnd('.')}"); }
+        }
+        return Tally(done, "Set the type of {n} from Jamf.", skipped);
+    }
+
+    /// <summary>
+    /// What a change from the Jamf list sends for one device: edit (the building, room or PO given; null leaves it), tag
+    /// (ATS's asset ID as Jamf's asset tag), retire (the retired building, no room, no username). Only what differs.
+    /// </summary>
+    public static List<PlanField> JamfListPlan(JamfPlan.Theirs now, string what, string atsAsset, string? building, string? room, string? po)
+    {
+        var plan = new List<PlanField>();
+        void To(string name, string was, string? v) { if (v != null && v.Trim() != was.Trim()) plan.Add(new(name, was, v.Trim())); }
+        switch (what)
+        {
+            case "edit": To(JamfPlan.Building, now.Building, building); To(JamfPlan.Room, now.Room, room); To(JamfPlan.Po, now.Po, po); break;
+            case "tags": if (atsAsset != "") To(JamfPlan.AssetTag, now.Asset, atsAsset); break;
+            case "retire": To(JamfPlan.Building, now.Building, building); To(JamfPlan.Room, now.Room, ""); To(JamfPlan.Username, now.User, ""); break;
+            default: throw new RefusedException($"'{what}' isn't a change from the Jamf list.");
+        }
+        return plan;
+    }
+
+    /// <summary>Mark retired, the ATS half: decommissioned, unless somebody has it or it is in repair (then it is said why not).</summary>
+    public string? JamfRetireHere(Device d)
+    {
+        var x = GetDevice(d.Id);
+        if (x.Condition == "Decommissioned") return null;
+        try { SetCondition(x, "Decommissioned", "Retired (from the Jamf list)"); return null; }
+        catch (RefusedException e) { return e.Message.TrimEnd('.'); }
     }
 }

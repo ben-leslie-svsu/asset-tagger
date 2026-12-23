@@ -132,6 +132,8 @@ export const jamfGroup = (id: number, group: string, add: boolean) => call<{ err
 export type JamfListed = { type: string; serial: string; name: string; jamfTag: string; asset: string; atsType: string; device: number | null; model: string; os: string; managed: boolean | null; lastSeen: string; building: string; room: string; po: string; key: string; status: string; flags: string[] };
 export const jamfDevices = () => call<{ at: string; linked: boolean; rows: JamfListed[] }>('GET', 'jamf/devices');
 export const jamfRefresh = () => call<{ text?: string; error?: string }>('POST', 'jamf/refresh');
+export type JamfAct = { what: 'add' | 'type' | 'edit' | 'tags' | 'retire'; serials: string[]; building?: string | null; room?: string | null; po?: string | null };
+export const jamfAct = (b: JamfAct) => call<{ text?: string; error?: string }>('POST', 'jamf/act', b);
 /** Which outside systems the station's sign-ins link, and where they were read from. */
 export const outsideStatus = () => call<{ google?: boolean; jamf?: boolean; solarWinds?: boolean; folder?: string; found?: boolean }>('GET', 'outside');
 let linked: Promise<boolean> | null = null;

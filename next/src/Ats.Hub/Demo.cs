@@ -44,6 +44,14 @@ public static class Demo
         st.UseOffice("");
     }
 
+    /// <summary>A saved Jamf copy with two iPads ATS hasn't: one tagged (can be added), one with no tag. Made-up serials.</summary>
+    public static void Jamf(Station st)
+    {
+        var seen = st.Now.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture);
+        st.SaveJamfCopy([new("mobiledevices", "901", "DMX29001A", "Demo iPad 1", "DEMO1090", "iPad (10th generation)", "18.2", true, true, seen, "North High", "Library", ""),
+            new("mobiledevices", "902", "DMX29002B", "Demo iPad 2", "", "iPad (10th generation)", "18.2", true, true, seen, "", "", "")]);
+    }
+
     /// <summary>Two schools: the last four students are at the second one, with their devices and two spares.</summary>
     static void AddSchools(string data)
     {

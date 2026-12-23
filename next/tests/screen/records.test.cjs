@@ -102,3 +102,17 @@ test('a name label straight to the Brother: nothing kept', async () => {
   assert.equal(await sheet.locator('[name=name]').inputValue(), ''); await many(sheet.locator('.cards > div'), 0);
   await page.keyboard.press('Escape');
 });
+
+test('the Jamf list: check an iPad Jamf has and add it to ATS', async () => {
+  await tab('Records'); const s = page.getByRole('region', { name: 'iPads and Macs in Jamf' });
+  await s.getByRole('cell', { name: 'DMX29001A', exact: true }).waitFor();
+  assert.equal(await s.getByRole('button', { name: 'Add checked to ATS' }).isDisabled(), true);   // nothing checked yet
+  await s.getByLabel('Check DMX29001A').check(); await s.getByLabel('Check DMX29002B').check();
+  assert.equal(await s.getByRole('button', { name: 'Edit checked...' }).isDisabled(), true);   // not in ATS, and no Jamf sign-in here
+  await s.getByRole('button', { name: 'Add checked to ATS' }).click();
+  const ask = s.getByRole('group', { name: 'Add checked to ATS' }); await ask.getByText(/1 of the 2 checked fits/).waitFor();
+  await ask.getByRole('button', { name: 'Add checked to ATS' }).click();
+  await s.getByRole('status').getByText(/^Added 1 to ATS/).waitFor();
+  await s.getByRole('cell', { name: 'DMX29001A', exact: true }).waitFor({ state: 'detached' });   // in ATS now: no longer needs a look
+  await s.getByRole('cell', { name: 'DMX29002B', exact: true }).waitFor(); await s.getByText('0 checked').waitFor();
+});

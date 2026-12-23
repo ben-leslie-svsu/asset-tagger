@@ -31,6 +31,19 @@ public sealed class AuditTests : IDisposable
     }
 
     [Fact]
+    public void An_iPad_gets_Jamfs_warnings_from_the_saved_copy()
+    {
+        _r.Sql("UPDATE device SET type = 'iPad' WHERE id = ?1 RETURNING 1", _r.Device("31001").Id);
+        var seen = _r.Station.Now.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ");
+        _r.Station.SaveJamfCopy([new("mobiledevices", "1", "5CND1001X", "", "31099", "", "", false, true, seen, "", "", "")]);
+        Start(); _r.Scan("31001");
+        Assert.Equal("CHECK 31001", _r.Main);
+        Assert.Contains(Rows.Single().Flags, f => f.StartsWith("Jamf: Not managed", StringComparison.Ordinal));
+        Assert.Contains(Rows.Single().Flags, f => f.StartsWith("Jamf: Jamf has asset tag 31099", StringComparison.Ordinal));
+        _r.Scan("31002"); Assert.Equal("31002 IS FINE", _r.Main);   // a Chromebook: nothing from Jamf
+    }
+
+    [Fact]
     public void Twice_is_once()
     {
         Start(); _r.Scan("31001", "ZZ99999"); var was = _r.Everything(); _r.Scan("5CND1001X"); Assert.Equal("ALREADY SCANNED", _r.Main); _r.Scan("zz99999"); Assert.Equal("ALREADY SCANNED", _r.Main); Assert.Equal(was, _r.Everything());

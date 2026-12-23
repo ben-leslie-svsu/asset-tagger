@@ -125,6 +125,43 @@ public sealed class JamfTests : IDisposable
     }
 
     [Fact]
+    public void Checked_rows_of_the_Jamf_list_are_added_or_get_their_type()
+    {
+        Apple("31001"); Apple("31003", "MacBook Air");
+        var seen = _r.Station.Now.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ");
+        JamfRow J(string serial, string asset) => new("mobiledevices", "1", serial, "", asset, "", "", true, true, seen, "", "", "");
+        var mac = _r.Device("31003").Serial;
+        _r.Station.SaveJamfCopy([J(_r.Device("31001").Serial, "31001"), J(mac, "31003"), J("5CND7777X", "31077"), J("NEWSERIAL4", "")]);
+        var said = _r.Station.JamfAddChecked(["5CND7777X", "NEWSERIAL4"]);
+        Assert.StartsWith("Added 1 to ATS", said);
+        Assert.Contains("NEWSERIAL4: not in ats: no asset tag in jamf", said);
+        Assert.Equal(("iPad", "5CND7777X"), (_r.Device("31077").Type, _r.Device("31077").Serial));
+        Assert.StartsWith("Set the type of 1 from Jamf.", _r.Station.JamfSetTypes([mac, "5CND7777X"]));
+        Assert.Equal("iPad", _r.Device("31003").Type);
+        Assert.Equal("InAts", _r.Station.JamfChecked([mac]).Single().Key);
+    }
+
+    [Fact]
+    public void A_change_from_the_Jamf_list_sends_only_what_differs()
+    {
+        var now = new JamfPlan.Theirs("31001", "9100001", "North", "Cart 1", "PO-1");
+        Assert.Equal("room: Cart 1 to Room 5", Plans.Text(Station.JamfListPlan(now, "edit", "31001", null, "Room 5", "PO-1")));
+        Assert.Empty(Station.JamfListPlan(now, "tags", "31001", null, null, null));
+        Assert.Equal("asset tag: (none) to 31001", Plans.Text(Station.JamfListPlan(now with { Asset = "" }, "tags", "31001", null, null, null)));
+        Assert.Equal("building: North to Recycled\nroom: Cart 1 to (none)\nusername: 9100001 to (none)", Plans.Text(Station.JamfListPlan(now, "retire", "31001", "Recycled", null, null)));
+        Assert.Throws<RefusedException>(() => Station.JamfListPlan(now, "wipe", "", null, null, null));
+    }
+
+    [Fact]
+    public void Marking_retired_decommissions_in_ATS_unless_somebody_has_it()
+    {
+        Apple("31001"); Apple("31003");   // 31001 is handed out, 31003 isn't
+        Assert.Null(_r.Station.JamfRetireHere(_r.Device("31003")));
+        Assert.Equal("Decommissioned", _r.Device("31003").Condition);
+        Assert.Contains("Check it in first", _r.Station.JamfRetireHere(_r.Device("31001")));
+    }
+
+    [Fact]
     public async Task Every_iPad_and_Mac_is_read_page_by_page_without_user_fields()
     {
         if (!OperatingSystem.IsWindows()) return;

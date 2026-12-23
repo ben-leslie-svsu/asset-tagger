@@ -50,6 +50,7 @@ try
     if (!station.Settings.Practice) { Console.WriteLine($"{db} is not a practice database. This version only opens practice ones."); Wait(); return 2; }
 
     if (demo && office) Demo.OpenOffice(station);
+    if (demo && !office) Demo.Jamf(station);
     if (leave && station.Office) { station.ResetOffice(); Console.WriteLine("This computer is a tech desk again, and the front office PIN is gone."); }
 
     // Read-only links to Google, Jamf and SolarWinds, with the station's own sign-ins. Never with made-up records.

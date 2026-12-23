@@ -269,6 +269,14 @@ Open a device and choose **Look it up** under *In Google, Jamf and SolarWinds*. 
   matched to ATS by serial and marked: in ATS, not in ATS (can be added, no asset tag in Jamf, or its tag is used
   here), in ATS as another type, asset tag differs, or tagged here but not in Jamf, with the Jamf warnings. *Needs a
   look* shows all but the ones that match; **Save as CSV** saves what is shown.
+- **Changing the checked ones.** Tick devices in that list (or **Check all shown**), then: **Add checked to ATS**
+  (Jamf's tagged ones ATS hasn't, as iPad or Mac, with nobody), **Set type from Jamf**, **Edit checked...** (the
+  building, room or PO number in Jamf), **Fix asset tags...** (ATS's asset ID, the label, goes to Jamf), or **Mark
+  retired...** (in Jamf: the retired building, default *Recycled*, and no room or username; in ATS: decommissioned,
+  unless somebody has it). Each says first what it will do. The Jamf ones go through the write lock and show in
+  *Updates to Jamf*; nothing is wiped or deleted.
+- **Jamf warnings in audits.** An iPad or Mac scanned in an audit also gets Jamf's warnings (not managed, asset
+  tag differs, no check-in for 30 days...) from that saved copy, so refresh it before a big audit.
 - **A school's Jamf building.** If Jamf calls a school's building something else, put that name in *Its building in
   Jamf* on the school's form; iPads and Macs handed out there get that building.
 - **Profiles, apps and groups.** For an iPad or Mac Jamf has, this button lists the configuration profiles, apps

@@ -566,7 +566,7 @@ wanted, never creating new ones.
       offered); the lock allows only one device added to or taken off one group. Locked: what
       would be done goes in Records > Updates to Jamf. The update client will need Update
       Static Mobile Device Groups and Update Static Computer Groups.
-- [~] **4. iPads and Macs in Jamf** (old window): a saved copy refreshed from Jamf, matched
+- [x] **4. iPads and Macs in Jamf** (old window): a saved copy refreshed from Jamf, matched
       by serial; add Jamf's tagged devices to ATS, set type from Jamf, CSV; edit building /
       room / PO for checked ones, fix asset tags either way, mark retired.
       *Built 2026-12-23:* Records > iPads and Macs in Jamf: Refresh from Jamf (read-only, no
@@ -574,11 +574,17 @@ wanted, never creating new ones.
       "Needs a look" filter, find, open the ATS device, Save as CSV. **Still to do:** add
       Jamf's tagged devices to ATS, set type, the bulk edits, fix asset tags, mark retired
       (the edits go through the Jamf lock), and the audit using this copy.
+      *Done 2026-12-23:* checkboxes with Add checked to ATS, Set type from Jamf, Edit checked...
+      (building, room, PO), Fix asset tags... (ATS's ID to Jamf only: the label is the truth;
+      taking Jamf's tag into ATS would mean relabelling, so it isn't offered), Mark retired...
+      (Jamf: retired building, no room or username; ATS: decommissioned). Jamf changes go
+      through the write lock and Updates to Jamf.
 - [x] **5. Audits:** Jamf's flags (not managed, not supervised, FileVault off, Lost Mode,
       asset tag differs, no check-in for N days, decommissioned but still managed).
       *Built 2026-12-23* as warnings in a device's Jamf look-up (30 days, as the old
       AuditStaleDays). Still to do: the same flags across an audit's devices (with item 4's
       saved copy, so an audit doesn't look up each device).
+      *Done 2026-12-23:* an audit scan of an iPad or Mac adds "Jamf: ..." flags from the copy.
 
 ## New version: setup card for a front office (decided 2026-12-23, built 2026-12-23)
 
