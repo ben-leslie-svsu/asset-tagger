@@ -441,17 +441,22 @@ for a tech with a scanner, no modes to switch. Built only when the user says "bu
 - **Manage (F4) stays** for lists, reports, jobs and settings.
 - **A device from another school, scanned:** flagged, and not handed out until the flag is
   resolved. *(Decided 2026-12-22.)* Today the scan says "BELONGS TO ..." with Move to / Keep
-  in and does nothing, but leaves no mark. To answer: what resolves the flag (moving it to
-  this school, sending it back, a tech clearing it by hand); whether the front office can
-  resolve it or only a tech; where flagged devices are listed (a Filter choice, the device
-  window).
+  in and does nothing, but leaves no mark.
+  - **The fix is made in SolarWinds first**, then synced to ATS. ATS doesn't move it.
+  - Until then the device is in a **held status of ATS's own**, never sent out: not a
+    Workspace status and not a SolarWinds one.
+  - Still to confirm: the hold clears by itself when the SolarWinds sync brings the device's
+    new school; where held devices are listed (a Filter choice, the device window).
 - **A student who already has a device is given a second one:** the device they have moves
-  to a status of its own (for example "Replaced, needs review"), to be dealt with case by
-  case, and the reason for the replacement must be given. *(Decided 2026-12-22.)* Today
-  ATS asks to check the old device in, then asks why. To answer: the status's name; a set
-  list of reasons (broken, lost, left at home...) or typed; the choices when the device
-  is reviewed (back in service, to repair, missing, decommission); whether Bulk swap still
-  skips the question (today it marks the old device not collected without asking).
+  to a status of its own, to be dealt with case by case, and the reason for the replacement
+  must be given. *(Decided 2026-12-22.)* Today ATS asks to check the old device in, then
+  asks why.
+  - **The original device is marked not returned**, as in the original ATS (the new version's
+    **Not collected** is that status), and **the tech must accept a manual confirmation at
+    check-out** before the second device goes out. *(Decided 2026-12-22.)*
+  - Still to answer: a set list of reasons (broken, lost, left at home...) or typed;
+    whether Bulk swap still skips the confirmation (today it marks the old device not
+    collected without asking).
 - To settle when building: what "hold for further action" offers (found, back in service,
   to repair, keep missing); where the Options switches go (Bulk swap, Tag fields).
 - **Built 2026-12-22 as a screen layout** (see Screen layouts below): the Desk layout has the
