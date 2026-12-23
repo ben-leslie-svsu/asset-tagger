@@ -459,8 +459,7 @@ for a tech with a scanner, no modes to switch. Built only when the user says "bu
     collected without asking).
 - **An unknown barcode, scanned:** asks the tech to verify it in SolarWinds, and puts the
   device on hold (the same ATS-only held status as another school's device). *(Decided
-  2026-12-22.)* To settle: how a barcode ATS doesn't know is kept on hold (a placeholder
-  record with only the barcode), and what clears it (the SolarWinds sync bringing it in).
+  2026-12-22.)* How it's kept and cleared: see the answers below.
 - **Answered 2026-12-22 (not built):**
   - **A missing device, scanned:** the choices are **Found, back in service**, **Found, to
     repair**, **Keep missing, hold it aside**, and **Cancel**.
@@ -478,9 +477,11 @@ for a tech with a scanner, no modes to switch. Built only when the user says "bu
     Other with a typed note.
   - **Bulk swap** skips the check-out confirmation and still marks the old device Not
     returned; its banner says so.
-- Still to settle: a second student's card scanned while one student is waiting; how an
-  unknown barcode is kept on hold (a placeholder record with only the barcode, merged into
-  the real device when the sync brings it in, or a log line only).
+  - **A second student's card while one student is waiting:** refused until the tech presses
+    Esc to drop the waiting student.
+  - **An unknown barcode on hold:** a placeholder record with only the barcode, listed under
+    Held, merged into the real device when the SolarWinds sync brings it in.
+- Every one scan desk question is now answered.
 - **Built 2026-12-22 as a screen layout** (see Screen layouts below): the Desk layout has the
   step strip, the big next-scan line, Just done, Waiting on the desk and Keys. It still uses
   F2 hand out / F3 check in.
