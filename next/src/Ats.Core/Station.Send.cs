@@ -130,6 +130,28 @@ public static partial class JamfPlan
 
     [GeneratedRegex(@" #\d+$")] private static partial Regex SlotLabel();
 
+    /// <summary>How Jamf has an iPad or Mac, for the audit's flags. Ade, FileVault: null when Jamf didn't say (iPads: always).</summary>
+    public sealed record Health(bool Mac, bool Managed, bool Supervised, bool? Ade, bool? FileVault, bool LostMode, string Asset, DateTimeOffset? LastSeen, bool CheckIn);
+
+    /// <summary>The current ATS audits' Jamf age limit (AuditStaleDays).</summary>
+    public const int StaleDays = 30;
+
+    /// <summary>What doesn't add up for one iPad or Mac (Get-JamfAuditFlags). Asset: ATS's ("" not tagged).</summary>
+    public static List<string> Flags(Health h, string asset, string condition, DateTimeOffset now)
+    {
+        var f = new List<string>();
+        if (!h.Managed) f.Add("Not managed in Jamf.");
+        else if (!h.Mac && !h.Supervised) f.Add("Not supervised.");
+        if (h.Mac && h.Ade == false) f.Add("Not enrolled through Automated Device Enrollment.");
+        if (h.Mac && h.FileVault == false) f.Add("FileVault is off.");
+        if (h.LostMode) f.Add("Lost Mode is on.");
+        if (condition == "Decommissioned" && h.Managed) f.Add("Decommissioned here, still managed in Jamf.");
+        if (asset != "" && h.Asset.Trim() != "" && !h.Asset.Trim().Equals(asset, StringComparison.OrdinalIgnoreCase)) f.Add($"Jamf has asset tag {h.Asset.Trim()}.");
+        if (asset != "" && h.Asset.Trim() == "") f.Add("No asset tag in Jamf.");
+        if (h.LastSeen is { } seen && (now - seen).TotalDays is var days && days >= StaleDays) f.Add($"No Jamf {(h.CheckIn ? "check-in" : "update")} for {(int)days} days.");
+        return f;
+    }
+
     /// <summary>What to send, and why something was left. buildings: Jamf's building names, null when they couldn't be read.</summary>
     public static (List<PlanField> Plan, List<string> Notes) For(string kind, string asset, string user, JamfFacts ours, Theirs j, IReadOnlyCollection<string>? buildings)
     {

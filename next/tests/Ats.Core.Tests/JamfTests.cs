@@ -64,6 +64,46 @@ public sealed class JamfTests : IDisposable
         Assert.Contains(_r.Station.Waiting(Outward.Jamf, TimeSpan.Zero), a => a.Kind == "HandOut" && a.User == "1000006");
     }
 
+    [Fact]
+    public void A_school_can_have_its_own_Jamf_building_name()
+    {
+        var north = _r.Station.Schools().First(x => x.Name == "North School");
+        _r.Station.SaveSchool(north.Id, "North School", north.Ou, "", "North Elementary (iPads)");
+        Assert.Equal("North Elementary (iPads)", _r.Station.GetSchool(north.Id).Jamf);
+        _r.Station.SetBuilding(_r.Device("31001"), "North School"); Apple("31001"); _r.Station.CheckIn(_r.Device("31001"));
+        Assert.Equal("North Elementary (iPads)", Assert.Single(_r.Station.Waiting(Outward.Jamf, TimeSpan.Zero)).Jamf!.Building);
+        _r.Station.SaveSchool(north.Id, "North School", north.Ou, "", "north school");   // its own name again: cleared
+        Assert.Equal("", _r.Station.GetSchool(north.Id).Jamf);
+        Assert.Throws<RefusedException>(() => _r.Station.SaveSchool(north.Id, "North School", north.Ou, ""));   // nothing changed, Jamf name left
+    }
+
+    [Fact]
+    public void Jamf_flags_what_doesnt_add_up()
+    {
+        var now = new DateTimeOffset(2026, 12, 23, 12, 0, 0, TimeSpan.Zero);
+        var ok = new JamfPlan.Health(false, true, true, null, null, false, "31001", now.AddDays(-2), false);
+        Assert.Empty(JamfPlan.Flags(ok, "31001", "InService", now));
+        Assert.Equal(["Not supervised.", "Lost Mode is on.", "Jamf has asset tag 31009.", "No Jamf update for 45 days."],
+            JamfPlan.Flags(ok with { Supervised = false, LostMode = true, Asset = "31009", LastSeen = now.AddDays(-45) }, "31001", "InService", now));
+        Assert.Equal(["Not managed in Jamf.", "No asset tag in Jamf."], JamfPlan.Flags(ok with { Managed = false, Asset = "" }, "31001", "Decommissioned", now));
+        Assert.Equal(["Decommissioned here, still managed in Jamf."], JamfPlan.Flags(ok, "31001", "Decommissioned", now));
+        var mac = new JamfPlan.Health(true, true, false, false, false, false, "31001", now.AddDays(-31), true);
+        Assert.Equal(["Not enrolled through Automated Device Enrollment.", "FileVault is off.", "No Jamf check-in for 31 days."], JamfPlan.Flags(mac, "31001", "InService", now));
+    }
+
+    [Fact]
+    public void A_Macs_record_is_read_for_its_flags()
+    {
+        using var doc = System.Text.Json.JsonDocument.Parse("""
+            {"general":{"asset_tag":"31001","supervised":false,"remote_management":{"managed":true},"management_status":{"enrolled_via_dep":true},"last_contact_time_epoch":1766000000000},
+             "security":{"lost_mode_enabled":false},
+             "hardware":{"storage":[{"device":{"partitions":[{"name":"Macintosh HD (Boot Partition)","type":"boot","filevault2_status":"Encrypted"}]}}]}}
+            """);
+        var h = Outside.JamfHealth(doc.RootElement, true);
+        Assert.Equal((true, true, (bool?)true, (bool?)true, false, true), (h.Mac, h.Managed, h.Ade, h.FileVault, h.LostMode, h.CheckIn));
+        Assert.Equal(DateTimeOffset.FromUnixTimeMilliseconds(1766000000000), h.LastSeen);
+    }
+
     const string Host = "jamf.example.test";
     const string Put = "https://jamf.example.test/JSSResource/mobiledevices/id/7";
 

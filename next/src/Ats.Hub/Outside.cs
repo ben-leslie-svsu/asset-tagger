@@ -152,9 +152,10 @@ public sealed class Outside
 {
     public sealed record Field(string Name, string Theirs, string Ours);
     /// <summary>Recent: who signed in to it lately, newest first (Google only). Shown, never kept.</summary>
-    public sealed record Answer(string System, string State, string Note, List<Field> Fields, List<string>? Recent = null);
+    /// <summary>Flags: what doesn't add up (Jamf only), shown as warnings.</summary>
+    public sealed record Answer(string System, string State, string Note, List<Field> Fields, List<string>? Recent = null, List<string>? Flags = null);
     /// <summary>What ATS has about the device, to set beside theirs.</summary>
-    public sealed record Ours(string Serial, string Asset, string Type, string Holder, string School);
+    public sealed record Ours(string Serial, string Asset, string Type, string Holder, string School, string Condition = "");
 
     readonly StationSignIns _keys;
     readonly StationSignIns.GoogleKey? _google;
@@ -328,6 +329,34 @@ public sealed class Outside
         ? [.. r.EnumerateArray().Select(u => S(u, "email") is { Length: > 0 } e ? e : "Someone outside the school (not a managed account)")]
         : [];
 
+    /// <summary>How Jamf has it, from its classic record (ConvertTo-JamfDevice). Only management facts: no user fields.</summary>
+    internal static JamfPlan.Health JamfHealth(JsonElement x, bool mac)
+    {
+        static DateTimeOffset? Epoch(string ms) => long.TryParse(ms, NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n > 0 ? DateTimeOffset.FromUnixTimeMilliseconds(n) : null;
+        var contact = mac ? Epoch(S(x, "general", "last_contact_time_epoch")) : null;
+        var seen = contact ?? Epoch(S(x, "general", "last_inventory_update_epoch")) ?? Epoch(S(x, "general", "report_date_epoch"));
+        var ade = S(x, "general", "management_status", "enrolled_via_dep") switch { "true" => true, "false" => (bool?)false, _ => null };
+        return new(mac, (mac ? S(x, "general", "remote_management", "managed") : S(x, "general", "managed")) == "true", S(x, "general", "supervised") == "true",
+            mac ? ade : null, mac ? FileVault(x) : null, S(x, "security", "lost_mode_enabled") == "true" || S(x, "general", "lost_mode_enabled") == "true",
+            S(x, "general", "asset_tag"), seen, contact != null);
+    }
+
+    /// <summary>A Mac's boot volume's FileVault: true or false, null when Jamf didn't say. The storage section's shape varies, so it is searched.</summary>
+    static bool? FileVault(JsonElement x)
+    {
+        bool? found = null;
+        void Walk(JsonElement e)
+        {
+            if (e.ValueKind == JsonValueKind.Array) { foreach (var i in e.EnumerateArray()) Walk(i); return; }
+            if (e.ValueKind != JsonValueKind.Object) return;
+            var st = S(e, "filevault2_status") is { Length: > 0 } v ? v : S(e, "filevault_status");
+            if (st != "" && (S(e, "type") == "boot" || S(e, "name").Contains("boot", StringComparison.OrdinalIgnoreCase))) found = st.StartsWith("Encrypted", StringComparison.OrdinalIgnoreCase);
+            foreach (var p in e.EnumerateObject()) Walk(p.Value);
+        }
+        if (x.TryGetProperty("hardware", out var h) && h.TryGetProperty("storage", out var s)) Walk(s);
+        return found;
+    }
+
     Task<string> JamfToken() => Token(new Uri(_jamf!.Url, "/api/oauth/token"), new() { ["grant_type"] = "client_credentials", ["client_id"] = _jamf.ClientId, ["client_secret"] = _jamf.Secret }, () => _jamfAccess, t => _jamfAccess = t);
     string JamfRoot => _jamf!.Url.GetLeftPart(UriPartial.Authority);
 
@@ -342,10 +371,13 @@ public sealed class Outside
             if (doc == null) continue;
             var x = doc.RootElement.TryGetProperty(kind == "computers" ? "computer" : "mobile_device", out var v) ? v : default;
             if (x.ValueKind != JsonValueKind.Object) continue;
+            var health = JamfHealth(x, kind == "computers");
             return new("Jamf", "found", kind == "computers" ? "A computer (Mac) in Jamf. Read-only client." : "A mobile device (iPad) in Jamf. Read-only client.", [
                 F("Asset tag", S(x, "general", "asset_tag"), d.Asset), F("Username", S(x, "location", "username"), d.Holder), F("Building", S(x, "location", "building"), d.School),
                 F("Room", S(x, "location", "room")), F("Name", S(x, "general", "name")), F("PO number", S(x, "purchasing", "po_number")),
-            ]);
+                F("Managed", !health.Managed ? "no" : health.Mac ? "yes" : health.Supervised ? "yes, supervised" : "yes, not supervised"),
+                F(health.CheckIn ? "Last check-in" : "Last update", health.LastSeen is { } seen ? seen.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) : ""),
+            ], Flags: JamfPlan.Flags(health, d.Asset, d.Condition, DateTimeOffset.UtcNow));
         }
         return new("Jamf", "not found", $"No iPad or Mac with serial {d.Serial} in Jamf.", []);
     }

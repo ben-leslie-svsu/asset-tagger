@@ -399,6 +399,7 @@ wanted, never creating new ones.
       `JamfPlan`, `JamfWriteGate`, `JamfSender`, Records > Updates to Jamf, the setting
       "A check-in also sets an iPad's or Mac's building in Jamf". Still to do: a place on the
       school form for its Jamf building name (the `jamf_building` column is read already).
+      *Done 2026-12-23:* "Its building in Jamf" on the school form.
 - [x] **2. What Jamf has on a device:** profiles, apps, groups, and a Mac's policies (read).
       *Built 2026-12-23:* "Profiles, apps and groups" under a device's Jamf look-up.
 - [x] **3. Applying existing ones:** add or take a device off an existing *static* group;
@@ -410,8 +411,11 @@ wanted, never creating new ones.
 - [ ] **4. iPads and Macs in Jamf** (old window): a saved copy refreshed from Jamf, matched
       by serial; add Jamf's tagged devices to ATS, set type from Jamf, CSV; edit building /
       room / PO for checked ones, fix asset tags either way, mark retired.
-- [ ] **5. Audits:** Jamf's flags (not managed, not supervised, FileVault off, Lost Mode,
+- [x] **5. Audits:** Jamf's flags (not managed, not supervised, FileVault off, Lost Mode,
       asset tag differs, no check-in for N days, decommissioned but still managed).
+      *Built 2026-12-23* as warnings in a device's Jamf look-up (30 days, as the old
+      AuditStaleDays). Still to do: the same flags across an audit's devices (with item 4's
+      saved copy, so an audit doesn't look up each device).
 
 ## New version: setup card for a front office (decided 2026-12-23, built 2026-12-23)
 

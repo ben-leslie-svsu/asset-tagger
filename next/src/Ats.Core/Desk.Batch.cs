@@ -115,8 +115,9 @@ public sealed partial class Desk
         var ideas = _st.OuIdeas(s?.Ou ?? "");
         AskForm(s == null ? "Add a school" : $"Change {s.Name}", $"{(s == null ? "" : "With a new name, everything at this school goes by that name.\n\n")}The students in its OU are at this school. Without one, its front office gets no students.{(ideas.Count == 0 ? "" : " Where the students are in Google is below the OU: pick one, or type it.")}", "Save",
             [new("name", "text", "Name", s?.Name ?? "", true), new("ou", "text", "Its OU in Google, for example /Students/North Elementary", s?.Ou ?? "", false, Ideas(ideas)),
-             new("grades", "lines", "Grades with an OU of their own (optional), one to a line: 3 = /Students/North Elementary/3rd Grade", s == null ? "" : string.Join('\n', s.Grades.Select(g => $"{g.Grade} = {g.Ou}")))],
-            f => { var here = s != null && TagBuilding == s.Name; var at = _st.Here; Say(_st.SaveSchool(id, f["name"], f["ou"], f["grades"])); if (here) SetTagBuilding(_st.GetSchool(id!.Value).Name); SchoolsChanged(at); });
+             new("grades", "lines", "Grades with an OU of their own (optional), one to a line: 3 = /Students/North Elementary/3rd Grade", s == null ? "" : string.Join('\n', s.Grades.Select(g => $"{g.Grade} = {g.Ou}"))),
+             new("jamf", "text", "Its building in Jamf, if Jamf calls it something else (optional): iPads and Macs handed out here get that building", s?.Jamf ?? "", false)],
+            f => { var here = s != null && TagBuilding == s.Name; var at = _st.Here; Say(_st.SaveSchool(id, f["name"], f["ou"], f["grades"], f["jamf"])); if (here) SetTagBuilding(_st.GetSchool(id!.Value).Name); SchoolsChanged(at); });
     }
 
     void AskRemoveSchool(long id)

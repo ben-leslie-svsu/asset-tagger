@@ -121,7 +121,7 @@ export const clashes = () => call<Clash[]>('GET', 'clashes');
 export const people = (q: string) => call<Person[]>('GET', `people?q=${encodeURIComponent(q)}`);
 export const detail = (id: string) => call<Detail>('GET', `devices/${id}`);
 /** What Google, Jamf and SolarWinds say about a device: read-only, with the station's sign-ins (Outside.cs). */
-export type OutsideAnswer = { system: string; state: 'found' | 'not found' | 'not linked' | 'error' | 'stopped'; note: string; fields: { name: string; theirs: string; ours: string }[]; recent?: string[] | null };
+export type OutsideAnswer = { system: string; state: 'found' | 'not found' | 'not linked' | 'error' | 'stopped'; note: string; fields: { name: string; theirs: string; ours: string }[]; recent?: string[] | null; flags?: string[] | null };
 export const outside = (id: number) => call<{ answers: OutsideAnswer[]; stopped: number; settled?: string }>('GET', `outside/${id}`);
 /** What Jamf has on an iPad or Mac: profiles, apps, groups, a Mac's policies. Read-only. */
 export type JamfSetup = { found: boolean; rows: { what: string; name: string; detail: string }[]; missed: string[]; groups: { id: string; name: string; member: boolean }[]; locked: boolean };

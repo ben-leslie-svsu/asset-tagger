@@ -253,6 +253,12 @@ Open a device and choose **Look it up** under *In Google, Jamf and SolarWinds*. 
 
 - **It uses the station's own sign-ins.** ATS reads them from the station's `data` folder, `Documents\asset-tagger\data` unless you start it with `ats --station-data <folder>`. They open only for the Windows user who signed in at the station, on that PC. Nothing is copied, changed or shown, and no new keys are needed. Of Jamf's two clients, only the read-only one is read while sending to Jamf is locked. `ats --no-outside` leaves the links off.
 - **It is locked to reading.** Every request goes through one lock in the program (`ReadOnlyGate` in `Outside.cs`). It lets out only `GET` requests, over https, to Google's Admin API, the station's Jamf and its SolarWinds, plus the one request each that gets an access token. Anything else, such as a change, a move, a wipe, another site or a redirect, is stopped before it is sent. No setting turns the lock off.
+- **Jamf warnings.** For an iPad or Mac, the look-up also says whether Jamf manages it (and supervises an iPad), when
+  it last checked in, and warns when something doesn't add up: not managed, not supervised, a Mac not enrolled
+  through Automated Device Enrollment or with FileVault off, Lost Mode on, a different or missing asset tag, no
+  check-in for 30 days, or decommissioned here but still managed.
+- **A school's Jamf building.** If Jamf calls a school's building something else, put that name in *Its building in
+  Jamf* on the school's form; iPads and Macs handed out there get that building.
 - **Profiles, apps and groups.** For an iPad or Mac Jamf has, this button lists the configuration profiles, apps
   and groups on it, and a Mac's policies, read from Jamf each time and never kept.
 - **Static groups.** The same window lists the Jamf static groups the device is in, with **Take off**, and

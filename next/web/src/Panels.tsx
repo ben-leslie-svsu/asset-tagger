@@ -162,6 +162,7 @@ function Outside({ id, name, send }: { id: number; name: string; send: Send }) {
           {a.system === 'Google' && a.state === 'found' && (a.recent?.length
             ? <p className="opens"><button onClick={() => setUsers(a.recent!)}>Recent users ({a.recent.length})</button><small>Last: {a.recent[0]}</small></p>
             : <p><small>Google has no recent sign-ins for it.</small></p>)}
+          {a.flags && a.flags.length > 0 && <ul className="flagged" aria-label={`${a.system} warnings`}>{a.flags.map((f) => <li key={f}>{f}</li>)}</ul>}
           {a.system === 'Jamf' && a.state === 'found' && <p className="opens"><button disabled={busy} onClick={showSetup}>Profiles, apps and groups</button></p>}
         </div>
       ))}

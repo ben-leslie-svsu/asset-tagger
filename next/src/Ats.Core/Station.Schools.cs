@@ -3,8 +3,8 @@ using Ats.Data.Import;
 
 namespace Ats.Core;
 
-/// <summary>A school in the list (schools.csv). Ou: its top-level Google OU. Grades: a grade with an OU of its own.</summary>
-public sealed record School(long Id, string Name, string Ou, IReadOnlyList<(string Grade, string Ou)> Grades, int Devices, int People, int Carts);
+/// <summary>A school in the list (schools.csv). Ou: its top-level Google OU. Grades: a grade with an OU of its own. Jamf: its building's name in Jamf, when that isn't its own name.</summary>
+public sealed record School(long Id, string Name, string Ou, IReadOnlyList<(string Grade, string Ou)> Grades, int Devices, int People, int Carts, string Jamf = "");
 
 public sealed partial class Station
 {
@@ -13,9 +13,9 @@ public sealed partial class Station
         var grades = _cn.Rows("SELECT building_id, grade, ou FROM building_ou ORDER BY building_id, CASE WHEN grade GLOB '[0-9]*' THEN 1 ELSE 0 END, CAST(grade AS INTEGER), grade").ToLookup(r => long.Parse(r[0]), r => (r[1], r[2]));
         return [.. _cn.Rows("""
             SELECT b.id, b.name, b.student_ou, (SELECT count(*) FROM device d JOIN tag t ON t.device_id = d.id AND t.ended_at IS NULL WHERE d.building_id = b.id),
-              (SELECT count(*) FROM person p WHERE p.building_id = b.id AND p.active = 1), (SELECT count(*) FROM cart c WHERE c.building_id = b.id)
+              (SELECT count(*) FROM person p WHERE p.building_id = b.id AND p.active = 1), (SELECT count(*) FROM cart c WHERE c.building_id = b.id), COALESCE(b.jamf_building, '')
             FROM building b WHERE b.listed = 1 ORDER BY b.name
-            """).Select(r => new School(long.Parse(r[0]), r[1], r[2], [.. grades[long.Parse(r[0])]], int.Parse(r[3]), int.Parse(r[4]), int.Parse(r[5])))];
+            """).Select(r => new School(long.Parse(r[0]), r[1], r[2], [.. grades[long.Parse(r[0])]], int.Parse(r[3]), int.Parse(r[4]), int.Parse(r[5]), r[6]))];
     }
 
     /// <summary>
@@ -46,11 +46,12 @@ public sealed partial class Station
 
     /// <summary>
     /// A new school (id null), or changes to one. Everything at it follows a new name. Grades: "3 = /North/3rd Grade",
-    /// one to a line.
+    /// one to a line. Jamf: its building's name in Jamf ("" its own name; null left as it is).
     /// </summary>
-    public Result SaveSchool(long? id, string name, string ou, string grades)
+    public Result SaveSchool(long? id, string name, string ou, string grades, string? jamf = null)
     {
         name = OneLine(name); ou = CleanOu(ou);
+        if (jamf != null) { jamf = OneLine(jamf); if (jamf.Equals(name, StringComparison.OrdinalIgnoreCase)) jamf = ""; if (jamf.Length > 80) throw new RefusedException("That Jamf building name is too long: up to 80 characters."); }
         if (name == "") throw new RefusedException("Give the school a name.");
         if (name.Length > 80) throw new RefusedException("That name is too long: up to 80 characters.");
         var want = new List<(string Grade, string Ou)>();
@@ -68,12 +69,13 @@ public sealed partial class Station
             if (id != null) throw new RefusedException($"Older records name a school {same[1]} that isn't in the list. Add that one to the list instead of giving this one its name.");
         }
         var was = id == null ? null : GetSchool(id.Value);
-        if (was != null && was.Name == name && was.Ou == ou && was.Grades.ToHashSet().SetEquals(want)) throw new RefusedException("Nothing was changed.");
+        if (was != null && was.Name == name && was.Ou == ou && was.Grades.ToHashSet().SetEquals(want) && (jamf == null || jamf == was.Jamf)) throw new RefusedException("Nothing was changed.");
 
         using var c = new Change(this, _cn);
         // One that old records name is put in the list, with what is at it already.
         var school = id ?? (same == null ? c.Insert("building", ("name", name), ("listed", 1), ("student_ou", ou == "" ? null : ou)) : long.Parse(same[0]));
         c.Set("building", school, ("name", name), ("listed", 1), ("student_ou", ou == "" ? null : ou));
+        if (jamf != null) c.Set("building", school, ("jamf_building", jamf == "" ? null : jamf));
         SchoolGrades(c, school, want);
         c.Log(was == null ? "school.added" : "school.changed", null, null, was == null || was.Name == name ? "" : $"was {was.Name}", name);
         c.Commit();
