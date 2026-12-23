@@ -410,6 +410,11 @@ for a tech with a scanner, no modes to switch. Built only when the user says "bu
   - **A loaner that is out** checks back in, unless it is marked missing or misplaced.
   - **A device already marked broken, scanned again:** left as it is for now (no automatic
     repair). Audits keep their own rules.
+  - **An available device, scanned on its own:** shows its details. While the details are
+    still open, scanning a known student's card assigns the device to that student. Any
+    other scan just carries on as normal.
+  - **A missing device (a loaner or anything else), scanned:** asks to hold the device for
+    further action. *(Recorded 2026-12-22.)*
 - **F2 and F3 stay, as overrides:** F2 makes every scan a hand-out and F3 a check-in, for
   bulk runs (bulk swap, bulk return). Esc goes back to the desk.
 - **A step strip says what the next scan is for:** for example "Device: DEMO1007, broken" ✓,
@@ -420,9 +425,8 @@ for a tech with a scanner, no modes to switch. Built only when the user says "bu
 - **Waiting on the desk:** loaners due today, repairs ready to give back, from what ATS
   already knows. A click opens the list.
 - **Manage (F4) stays** for lists, reports, jobs and settings.
-- To settle when building: what a scan of an available device alone does (hold it for the
-  next card, as the front office desk does, or look it up); what a missing or misplaced
-  loaner shows when scanned; where the Options switches go (Bulk swap, Tag fields);
+- To settle when building: what "hold for further action" offers (found, back in service,
+  to repair, keep missing); where the Options switches go (Bulk swap, Tag fields);
   the duplicate lock and its alarm in the new layout.
 - **Built 2026-12-22 as a screen layout** (see Screen layouts below): the Desk layout has the
   step strip, the big next-scan line, Just done, Waiting on the desk and Keys. It still uses
