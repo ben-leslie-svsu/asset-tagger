@@ -66,12 +66,12 @@ test('a lost scan stops the scanning, so no label is saved with the wrong serial
 });
 
 test('a scan into the Batch / PO box is a scan, and typing there still works', async () => {
-  await click('Options'); const po = page.locator('.work-options').getByLabel('Batch / PO');   // Options opens Settings, with the other switches for a stretch of work
+  await click('Options'); const po = page.locator('.work-options').getByLabel('Batch / PO');   // the switches for a stretch of work, also in Settings
   await po.click(); await scan('DEMO1001');
-  await page.waitForFunction(() => document.activeElement?.id === 'scan'); assert.equal(await po.inputValue(), '');   // the scan went to the scan box
+  await page.waitForFunction(() => document.activeElement?.id === 'scan'); await many(po, 0);   // the scan closed Options
+  await click('Options'); assert.equal(await po.inputValue(), '');
   await po.click(); await po.pressSequentially('PO-7', { delay: 150 }); await page.keyboard.press('Enter');
   await page.waitForFunction(() => document.activeElement?.id === 'scan'); assert.equal(await po.inputValue(), 'PO-7');
-  await page.keyboard.press('F2'); await page.locator('.app.mode-HandOut').waitFor();   // back to the job: the chip shows what is on
   await page.locator('.chip-on', { hasText: 'Batch / PO: PO-7' }).click(); await many(page.locator('.chip-on'), 0);   // its chip shows it, and clears it
 });
 

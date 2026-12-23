@@ -18,7 +18,7 @@ sealed class View(Station st, Desk desk, bool demo)
     public object Everything(string session)
     {
         st.Touched.Clear(); st.TouchedIds.Clear();
-        st.SettleHolds();
+        try { st.SettleHolds(); } catch (Exception) { }   // a bad hold never stops the screen loading
         var old = st.OldList(); _old = [.. old.Select(o => "o" + o.Id)]; _held = [.. st.HeldBarcodes().Select(b => "k" + b.Id)];
         return new
         {
@@ -37,6 +37,7 @@ sealed class View(Station st, Desk desk, bool demo)
     public object After(Action<Desk> act)
     {
         Do(act);
+        try { st.SettleHolds(); } catch (Exception) { }   // a sync or SolarWinds look may have settled a hold
         var rows = new List<object>(); var gone = new List<string>();
         foreach (var id in st.Touched)
             if (st.GetDevice(id) is { Asset: not "" } d) rows.Add(Row(d)); else gone.Add("d" + id);
@@ -84,7 +85,7 @@ sealed class View(Station st, Desk desk, bool demo)
             here = st.Here, covers = st.Covers, techCovers = st.TechCovers(), repairs, late, backupProblem = BackupProblem,
             cart = desk.Cart is { } c ? new { id = c, slot = desk.Slot, counting = desk.Counted != null } : null, collection = desk.Collection ?? 0, audit = desk.AuditId ?? 0, recycle = desk.RecycleId ?? 0,
             undo = desk.LastUndo, select = desk.Select, keepText = desk.KeepText,
-            nextId = next, idsLeft = left, idsLow = left <= st.Settings.LowStockWarning, nextFree = st.NextFree() is { } f ? new { key = "d" + f.Id, asset = f.Asset } : null,
+            nextId = next, idsLeft = left, idsLow = left <= st.Settings.LowStockWarning, nextFree = desk.Mode == ScanMode.HandOut && st.NextFree() is { } f ? new { key = "d" + f.Id, asset = f.Asset } : null,
         };
     }
 
@@ -108,7 +109,7 @@ sealed class View(Station st, Desk desk, bool demo)
         var missing = d.MissingSince == "" ? "" : $" - missing since {Words.LocalTime(d.MissingSince)}";
         if (d.Holder is { Loan: true } l) return $"On loan: {l}, {Words.Due(l.Due, st.Now)}{missing}";
         if (d.Holder is { } h) return $"{h}{(d.Cart == "" ? "" : $" - {d.Cart}")}{missing}";
-        if (!d.InService) return d.ConditionNote.Trim();
+        if (!d.InService) return st.Office ? "" : d.ConditionNote.Trim();   // the office sees the state only
         if (d.Flag != "") return d.Flag;
         if (d.FollowUp != "") return $"Import: {d.FollowUp}";
         return d.Cart + missing;
@@ -121,7 +122,7 @@ sealed class View(Station st, Desk desk, bool demo)
         var d = st.GetDevice(id);
         return new
         {
-            id = d.Id, row = Row(d), condition = d.InService ? "" : d.ConditionText, conditionAt = d.ConditionAt, flag = d.Flag, loaner = d.Loaner, cart = d.Cart, label = d.LabelNeeded && !st.Office,   // labels are IT's
+            id = d.Id, row = Row(d), condition = d.InService ? "" : st.Office ? Words.Condition(d.Condition) : d.ConditionText, conditionAt = d.ConditionAt, flag = d.Flag, loaner = d.Loaner, cart = d.Cart, label = d.LabelNeeded && !st.Office,   // labels are IT's
 
             missing = d.MissingSince,
             holder = d.Holder is { } h ? new { key = "p" + h.PersonId, name = h.Name, id = h.PersonKey, loan = h.Loan, since = h.Since, due = h.Loan ? Words.Due(h.Due, st.Now) : "" } : null,
@@ -143,13 +144,13 @@ sealed class View(Station st, Desk desk, bool demo)
 
     public object Repairs(bool finished) => st.Repairs(finished).Select(Row).Concat(st.InRepairWithoutRecord().Select(d => (object)new
     {
-        id = -d.Id, key = "d" + d.Id, asset = d.Asset, serial = d.Serial, who = "", problem = d.ConditionNote.Trim(), ticket = "", warranty = false, building = d.Building, opened = d.ConditionAt, by = "",
+        id = -d.Id, key = "d" + d.Id, asset = d.Asset, serial = d.Serial, who = "", problem = st.Office ? "" : d.ConditionNote.Trim(), ticket = "", warranty = false, building = d.Building, opened = d.ConditionAt, by = "",
         days = Words.Parse(d.ConditionAt) is { } at ? (int?)Math.Floor((st.Now - at).TotalDays) : null, loaner = "", state = "Status only", open = true, closed = "",
     }));
 
     public object Loaners() => st.Loaners().Select(d => new
     {
-        key = "d" + d.Id, asset = d.Asset, serial = d.Serial, state = st.LoanerState(d), who = d.Holder is { } h ? $"{h}" : d.InService ? "" : d.ConditionNote.Trim(),
+        key = "d" + d.Id, asset = d.Asset, serial = d.Serial, state = st.LoanerState(d), who = d.Holder is { } h ? $"{h}" : d.InService || st.Office ? "" : d.ConditionNote.Trim(),
         since = d.Holder?.Since ?? "", due = d.Holder is { Loan: true } l ? l.Due ?? "" : "", dueText = d.Holder is { Loan: true } x ? Words.Due(x.Due, st.Now) : "", building = d.Building, type = d.Type, pool = d.Loaner,
     });
 
@@ -191,12 +192,12 @@ sealed class View(Station st, Desk desk, bool demo)
     public object Collection(long id)
     {
         var l = st.GetList("collection", id); var p = st.Progress(l);
-        var ids = st.TaggedDevices().ToDictionary(d => d.Asset, d => "d" + d.Id, StringComparer.OrdinalIgnoreCase);
+        var ids = st.TaggedIds().ToDictionary(x => x.Key, x => "d" + x.Value, StringComparer.OrdinalIgnoreCase);
         return new
         {
             list = Row(l, l.Info.Name == "" ? l.Key : l.Info.Name), reason = l.Info.Reason, progress = p.ToString(), total = p.Total, back = p.Back,
             groups = p.Groups.Select(g => new { key = g.Group, expected = g.Expected, back = g.Back }),
-            items = p.Items.Select((x, i) => new { key = $"{i}", device = ids.GetValueOrDefault(x.Item.AssetId, ""), asset = x.Item.AssetId, serial = x.Item.Serial, id = x.Item.StudentId, name = x.Item.Name, group = x.Item.Group, old = x.Item.Out == "Not returned", back = x.Back }),
+            items = p.Items.Select((x, i) => new { key = $"{i}", device = ids.GetValueOrDefault(x.Item.AssetId, ""), asset = x.Item.AssetId, serial = x.Item.Serial, id = x.Item.StudentId, name = x.Item.Name, group = x.Item.Group, old = x.Item.Out is "Not returned" or "Not collected", back = x.Back }),
             scans = st.CollectionScans(id).Select(s => new { key = "s" + s.Id, device = s.DeviceId is { } d ? "d" + d : "", at = s.At, asset = s.Asset, serial = s.Serial, who = Named(s.StudentId), result = s.Result, by = s.By }),
         };
     }

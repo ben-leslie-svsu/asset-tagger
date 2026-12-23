@@ -20,7 +20,7 @@ public sealed partial class Station
                 coalesce((SELECT t.asset_id FROM tag t WHERE t.device_id = e.device_id ORDER BY t.ended_at IS NULL DESC, t.id DESC LIMIT 1), '') AS asset,
                 coalesce(d.serial, '') AS serial, coalesce(p.name, '') AS person, e.note,
                 EXISTS (SELECT 1 FROM event u WHERE u.undoes = e.id) AS undone, e.undoes IS NOT NULL AS undo, e.id,
-                json_extract(e.data, '$.steps') IS NOT NULL AS steps
+                coalesce(json_array_length(e.data, '$.steps'), 0) > 0 AS steps
               FROM event e LEFT JOIN device d ON d.id = e.device_id LEFT JOIN person p ON p.id = e.person_id
               WHERE e.seq < ?1)
             WHERE ?2 = '%%' OR action LIKE ?2 ESCAPE '\' OR note LIKE ?2 ESCAPE '\' OR operator LIKE ?2 ESCAPE '\' OR station LIKE ?2 ESCAPE '\'

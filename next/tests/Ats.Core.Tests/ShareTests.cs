@@ -78,6 +78,16 @@ public sealed class ShareTests : IDisposable
     }
 
     [Fact]
+    public async Task The_office_gives_back_a_repair_IT_marked_ready()
+    {
+        await Linked(); _office.Scan(Ada, "31008", "31001"); await Go();
+        It.FinishRepair(It.Repairs().Single(r => r.Asset == "31001").Id, "hold"); await Go(); Same();
+        _office.Desk.Cancel(); _office.Scan("31001"); Assert.Equal("READY FOR PICKUP 31001", _office.Main); _office.Press("Give back to Ada Lark");
+        Assert.Equal("BACK TO STUDENT 31001", _office.Main); await Go();
+        Assert.Empty(It.Clashes()); Same(); Assert.Equal((Ada, ""), (_it.Holder("31001"), _it.Holder("31008"))); Assert.DoesNotContain(It.Repairs(), r => r.Asset == "31001");
+    }
+
+    [Fact]
     public async Task Either_can_connect_first_and_nothing_changes_until_ITs_records_come()
     {
         var before = _office.Everything(); await Connect(_office, _oa); await _oa.Once(S(Of).Id); Assert.Equal(before, _office.Everything()); Assert.False(S(Of).Known);

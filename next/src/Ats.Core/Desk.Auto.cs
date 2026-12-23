@@ -45,13 +45,7 @@ public sealed partial class Desk
     {
         Drop();
         Say($"MISSING {d.Asset}", $"{d.Tagged} was marked missing {Words.LocalTime(d.MissingSince).Split(' ')[0]}{(d.Holder == null ? "" : $" (with {d.Holder})")}. What now? Nothing was changed yet.", "error",
-            new BannerButton("Found, back in service", "main", () => Try("NOT CHANGED", () =>
-            {
-                var r = _st.MarkFound(d, "found at the desk");
-                var now = _st.GetDevice(d.Id);
-                if (now.InService || now.Gone) Say(r);
-                else Say(_st.SetCondition(now, "InService", "found at the desk"), before: r.Sub + " ");
-            })),
+            new BannerButton("Found, back in service", "main", () => Try("NOT CHANGED", () => Say(_st.MarkFound(d, "found at the desk", backInService: true)))),
             new BannerButton("Found, to repair", "plain", () => Try("NOT CHANGED", () => { Say(_st.MarkFound(d, "found at the desk")); AskRepair(d.Id, null, ""); })),
             new BannerButton("Keep missing, hold it aside", "plain", () => Say("HELD ASIDE", $"{d.Asset} is still marked missing. Put it somewhere safe for a decision. Scan the next card or device.", "warn")),
             new BannerButton("Cancel", "plain", Cancel));

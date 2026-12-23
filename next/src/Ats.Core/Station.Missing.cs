@@ -6,14 +6,19 @@ namespace Ats.Core;
 public sealed partial class Station
 {
     /// <summary>A missing device turned up.</summary>
-    public Result MarkFound(Device device, string note)
+    /// <summary>Found. With <paramref name="backInService"/> it is also put back in service in the same save,
+    /// unless it is in repair, retired or gone: those keep their state.</summary>
+    public Result MarkFound(Device device, string note, bool backInService = false)
     {
         var d = GetDevice(device.Id);
         if (d.MissingSince == "") throw new RefusedException($"{d.Asset} is not marked missing.");
         using var c = new Change(this, _cn);
         MarkFoundStep(c, d, note, main: true);
+        var back = backInService && !d.InService && !d.Gone && d.Condition is not ("InRepair" or "Decommissioned");
+        if (back) ConditionStep(c, d, "InService", note);
         c.Commit();
-        return new($"FOUND {d.Asset}", $"{d.Asset} was marked missing since {Words.LocalTime(d.MissingSince)}, and is found.", "ok", c.Id);
+        var kept = backInService && !d.InService && !back ? $" It stays {Words.Condition(d.Condition)}." : back ? " It is back in service." : "";
+        return new($"FOUND {d.Asset}", $"{d.Asset} was marked missing since {Words.LocalTime(d.MissingSince)}, and is found.{kept}", "ok", c.Id);
     }
 
     void MarkFoundStep(Change c, Device d, string note, bool main = false)

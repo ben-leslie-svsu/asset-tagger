@@ -146,8 +146,8 @@ public sealed partial class Station
         return new($"REPAIR CANCELLED {r.Asset}", u.Sub, "ok", u.Undo);
     }
 
-    /// <summary>The save that started this repair, and the station that made it.</summary>
-    (string Id, string Station)? Opened(Repair r) => _cn.Rows("SELECT id, station FROM event WHERE action = 'repair.opened' AND device_id = ?1 AND at >= ?2 AND json_extract(data, '$.steps') IS NOT NULL ORDER BY seq DESC LIMIT 1", r.DeviceId, r.Opened)
+    /// <summary>The save that started this repair (its main line may be the loan made with it), and the station that made it.</summary>
+    (string Id, string Station)? Opened(Repair r) => _cn.Rows("SELECT coalesce(json_extract(data, '$.action'), id), station FROM event WHERE action = 'repair.opened' AND device_id = ?1 AND at >= ?2 ORDER BY seq DESC LIMIT 1", r.DeviceId, r.Opened)
         .Select(x => ((string, string)?)(x[0], x[1])).FirstOrDefault();
 
     /// <summary>Started at this station: the front office may cancel only what it started itself.</summary>

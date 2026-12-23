@@ -7,7 +7,8 @@ import { FilterMenu, Find, Nothing, Table, type Column } from './Table';
 
 const statuses = ['Assigned', 'Available', 'In cart', 'On loan', 'Loaner', 'Not returned', 'Broken', 'In repair', 'Missing', 'Stolen', 'Lost', 'Held', 'Check import', 'On old list', 'Decommissioned'];
 const free = (r: Row) => r.key[0] === 'a';
-const byOrder = (a: Row, b: Row) => (a.order ?? Infinity) - (b.order ?? Infinity) || (a.asset || a.serial).localeCompare(b.asset || b.serial, 'en', { numeric: true });
+const assetOrder = new Intl.Collator('en', { numeric: true });
+const byOrder = (a: Row, b: Row) => (a.order ?? Infinity) - (b.order ?? Infinity) || assetOrder.compare(a.asset || a.serial, b.asset || b.serial);
 
 /** The views to pick from: what each is called, and what is in it. */
 const views: Record<string, (r: Row) => boolean> = {

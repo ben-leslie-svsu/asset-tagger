@@ -36,7 +36,12 @@ public sealed partial class Station
     ];
 
     /// <summary>The grades there are, as PeopleRows says them, in order.</summary>
-    public List<string> Grades(bool here = false) => [.. PeopleRows().Where(p => !(here && AtOther(p)) && !p.Staff && p.Active && p.Grade != "").Select(p => p.Grade).Distinct().OrderBy(g => int.TryParse(g, out var n) ? n : -1).ThenBy(g => g)];
+    public List<string> Grades(bool here = false) => here
+        ? [.. PeopleRows().Where(p => !AtOther(p) && !p.Staff && p.Active && p.Grade != "").Select(p => p.Grade).Distinct().OrderBy(g => int.TryParse(g, out var n) ? n : -1).ThenBy(g => g)]
+        // Every school: no need to build each person's row, only the grades.
+        : [.. _cn.Rows("SELECT DISTINCT p.grade FROM person p WHERE p.active = 1 AND p.kind <> 'staff' AND coalesce(p.grade, '') <> '' AND (p.kind <> 'unknown' OR EXISTS (SELECT 1 FROM checkout c WHERE c.person_id = p.id AND c.ended_at IS NULL))")
+            .Select(r => int.TryParse(r[0], NumberStyles.None, CultureInfo.InvariantCulture, out var g) ? g.ToString(CultureInfo.InvariantCulture) : r[0])
+            .Distinct().OrderBy(g => int.TryParse(g, out var n) ? n : -1).ThenBy(g => g)];
 
     /// <param name="from">The first day, on this PC's calendar.</param>
     /// <param name="to">The last day, included.</param>

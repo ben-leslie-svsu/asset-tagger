@@ -70,7 +70,8 @@ nothing has happened yet it is one quiet line, so the list has the room.
 Settings for a stretch of work (Bulk swap, Loans due today, Bulk return, Batch / PO,
 New asset setup's Type, School and Serial must contain, and the audit's Check labels) are
 in **Settings**, under "For this stretch of work". **Options** at the right of the scan bar
-opens them. Whatever is on shows as a chip beside the scan bar ("Bulk swap on ✕"), and
+opens the same switches as a menu over the job, so a student waiting at the desk is kept;
+"All settings" goes to Settings. Bulk swap counts only in Hand out. Whatever is on shows as a chip beside the scan bar ("Bulk swap on ✕"), and
 clicking the chip turns it off.
 
 Under Manage, the look-up box is one compact line. Manage's tabs go in three groups:
@@ -174,7 +175,8 @@ this computer:
     the one they have comes off them and is marked **Not returned** (the old ATS's name; it was
     "Not collected" here) until it is handed in, and a reason is needed (Broken, Lost, Stolen,
     Left at home, Upgrade, or type another). **X handed in now** on the banner takes it in at
-    once. Bulk swap skips the question and still marks it Not returned.
+    once; when the reason was Broken the button is **X handed in: send for repair**, which marks
+    it Broken and asks about the repair. Bulk swap skips the question and still marks it Not returned.
   - **Just done** on the desk has an **Undo** on each of the last five steps. It is refused if
     something since changed the same device or person.
 

@@ -100,7 +100,7 @@ export function ScanBar({ state, all, box, send, blocked, onCancel, find, onOpti
       </div>
       {find && <div className="scan-filter" ref={find.slot} />}
       {state.hold && <Hold key={`${state.banner.id}`} hold={state.hold} cancel={() => void send('cancel')} />}
-      {!state.office && <Options state={state} send={send} onOptions={onOptions} />}
+      {!state.office && <Options state={state} all={all} send={send} onOptions={onOptions} />}
     </section>
   );
 }
@@ -151,9 +151,21 @@ export function WorkOptions({ state, all, send }: { state: State; all: Everythin
   );
 }
 
-function Options({ state, send, onOptions }: { state: State; send: Send; onOptions?: () => void }) {
+/** Options opens the same switches over the job, so nothing waiting is dropped; All settings goes to the page. */
+function Options({ state, all, send, onOptions }: { state: State; all: Everything; send: Send; onOptions?: () => void }) {
   const o = state.options, m = state.mode;
   const set = (name: string, value: string) => void send('option', { name, value });
+  const [open, setOpen] = useState(false);
+  // A scan, or anything else that brings news, closes it: the banner's buttons are under it.
+  useEffect(() => setOpen(false), [state.banner.id]);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener('mousedown', away);
+    return () => document.removeEventListener('mousedown', away);
+  }, [open]);
+  const close = () => { setOpen(false); document.getElementById('scan')?.focus(); };
   const batch = !['Cart', 'Collect', 'Audit', 'Recycle', 'Batch', 'Look'].includes(m);
   const chips: [string, (() => void) | null][] = [];
   if (m === 'HandOut' && o.bulkSwap) chips.push(['Bulk swap on', () => set('bulkSwap', 'false')]);
@@ -165,11 +177,17 @@ function Options({ state, send, onOptions }: { state: State; send: Send; onOptio
   if (m === 'Tag' && o.serialMustContain) chips.push([`Serial has ${o.serialMustContain}`, () => set('serialMustContain', '')]);
   if (batch && o.batch) chips.push([`Batch / PO: ${o.batch}`, () => set('batch', '')]);
   return (
-    <div className="options">
+    <div className="options" ref={box} onKeyDown={(e) => { if (open && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } }}>
       {chips.map(([text, off]) => off
         ? <button key={text} className="chip-on" title={`Turn off: ${text}`} onClick={() => { off(); document.getElementById('scan')?.focus(); }}>{text}<span aria-hidden="true">✕</span></button>
-        : <button key={text} className="chip-on fixed" title="Change it in Settings" onClick={onOptions}>{text}</button>)}
-      {onOptions && <button className="options-button" title="The switches for a stretch of work are in Settings" onClick={onOptions}>Options</button>}
+        : <button key={text} className="chip-on fixed" title="Change it in Options" onClick={() => setOpen(true)}>{text}</button>)}
+      <button className="options-button" aria-haspopup="true" aria-expanded={open} title="The switches for a stretch of work (they are in Settings too)" onClick={() => setOpen(!open)}>Options<span aria-hidden="true" className="caret">▾</span></button>
+      {open && (
+        <div className="options-menu work-pop" role="group" aria-label="Options">
+          <WorkOptions state={state} all={all} send={send} />
+          {onOptions && <button className="link" onClick={() => { setOpen(false); onOptions(); }}>All settings</button>}
+        </div>
+      )}
     </div>
   );
 }

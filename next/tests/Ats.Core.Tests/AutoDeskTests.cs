@@ -87,6 +87,9 @@ public sealed class AutoDeskTests : IDisposable
         Assert.Equal("5CND7777Q", Assert.Single(_r.Station.HeldBarcodes()).Barcode);
         _r.Scan("5CND7777Q"); Assert.Single(_r.Station.HeldBarcodes());
         _r.Press("Not a device: let it go"); Assert.Empty(_r.Station.HeldBarcodes());
+        // Each step in Just done can be undone: the let-go, then the hold.
+        var steps = _r.Station.AdminLog("", count: 2); Assert.All(steps, l => Assert.True(l.CanUndo));
+        _r.Desk.UndoStep(steps[0].Id); Assert.Single(_r.Station.HeldBarcodes()); _r.Desk.UndoStep(steps[1].Id); Assert.Empty(_r.Station.HeldBarcodes());
         // Once ATS knows it (tagged here), the hold clears by itself.
         _r.Scan("5CND7777Q"); _r.Mode(ScanMode.Tag).Scan("31015", "5CND7777Q");
         Assert.Equal(1, _r.Station.SettleHolds()); Assert.Empty(_r.Station.HeldBarcodes());

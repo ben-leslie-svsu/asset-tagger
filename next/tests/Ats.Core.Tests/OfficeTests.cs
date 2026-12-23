@@ -219,6 +219,9 @@ public sealed class OfficeTests : IDisposable
         _r.Do("31001", "repair"); _r.Fill(("problem", "Hinge")); Assert.Equal("In repair", Repair("31001").State);
         Assert.Contains("Only IT closes a repair", Assert.Throws<RefusedException>(() => St.FinishRepair(Repair("31001").Id, "spare")).Message);
         _r.Do("31001", "cancelrepair"); _r.Answer("yes"); Assert.Equal("REPAIR CANCELLED 31001", _r.Main); Assert.Equal(before, _r.Everything());
+        // Started with a loaner at the desk: cancelling takes the loaner back too.
+        _r.Scan(Ada, "31008", "31001"); Assert.Equal(Ada, _r.Holder("31008")); Assert.Equal(["cancelrepair"], Actions("31001"));
+        _r.Do("31001", "cancelrepair"); _r.Answer("yes"); Assert.Equal("REPAIR CANCELLED 31001", _r.Main); Assert.Equal(before, _r.Everything());
     }
 
     [Fact]

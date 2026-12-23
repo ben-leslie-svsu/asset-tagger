@@ -113,7 +113,7 @@ test('a refused form keeps what was filled in', async () => {
 
 test('loaners and their due dates', async () => {
   await row('DEMO1007').click(); await act('Make it a loaner'); await banner('LOANER DEMO1007');
-  await click('Options'); await page.getByRole('switch', { name: 'Loans due today' }).click(); await page.keyboard.press('F2'); await page.locator('.chip-on', { hasText: 'Loans due today' }).waitFor();
+  await click('Options'); await page.getByRole('switch', { name: 'Loans due today' }).click(); await page.locator('.chip-on', { hasText: 'Loans due today' }).waitFor();
   await scan('9100001'); await scan('DEMO1007'); await banner('LOANED DEMO1007'); await t.shows(page.locator('.banner'), /3:30 PM/);
   await page.locator('.banner button', { hasText: 'Due date...' }).click(); const dialog = page.getByRole('dialog'); await dialog.getByLabel('Due back').fill(''); await dialog.getByRole('button', { name: 'Save' }).click();
   await tab(/Loaners/); await page.locator('td', { hasText: 'No due date' }).waitFor(); await t.many(page.getByRole('tab', { name: /Loaners/, selected: true }), 1);

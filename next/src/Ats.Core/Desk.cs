@@ -63,6 +63,8 @@ public sealed partial class Desk
     public Person? HeldPerson { get; private set; }
     public Device? HeldDevice { get; private set; }
     public bool BulkSwap { get; private set; }
+    /// <summary>Bulk swap counts only in Hand out, where its switch shows; the tech's desk always asks.</summary>
+    bool Bulk => BulkSwap && Mode == ScanMode.HandOut;
     public bool BulkReturn { get; private set; }
     public int BulkReturnCount { get; private set; }
     public string Batch { get; private set; } = "";
@@ -486,7 +488,7 @@ public sealed partial class Desk
             {
                 Select = "d" + owned[0].Id;
                 var names = Station.Names(owned);
-                if (BulkSwap) Say($"STUDENT: {p.Name}", $"{p.Key}{info} has {names}. Scan the new device - {names} is checked off them without asking and marked not returned (bulk swap is on). Esc cancels.", "info");
+                if (Bulk) Say($"STUDENT: {p.Name}", $"{p.Key}{info} has {names}. Scan the new device - {names} is checked off them without asking and marked not returned (bulk swap is on). Esc cancels.", "info");
                 else Say("ALREADY HAS A DEVICE", $"{p}{info} has {names}. To swap it for another device, scan the new one - you'll be asked to check {names} in first. To lend a loaner for the day, scan the loaner. Esc cancels.{loans}", "warn", DeviceButtons(owned[0]));
                 return;
             }
@@ -550,7 +552,7 @@ public sealed partial class Desk
                     () => { Drop(); Say("NOT HANDED BACK", $"{p} keeps {names}. {d.Asset} is still Not returned.", "warn"); });
                 return;
             }
-            if (!swapOk && !BulkSwap)
+            if (!swapOk && !Bulk)
             {
                 AskYesNo("Student already has a device", $"{p} already has {names}.\n\nHanding out {d.Asset} takes {names} off them and marks {(owned.Count == 1 ? "it" : "them")} Not returned, until {(owned.Count == 1 ? "it is" : "they are")} handed in. Hand out {d.Asset} to {p.Name}?", $"Yes, hand out {d.Asset}",
                     () => GiveScanned(d, true, true, takeOk, reason, oldBack),
@@ -565,7 +567,7 @@ public sealed partial class Desk
                 () => Say("NOT HANDED OUT", $"{d.Asset} stays with {h}{(owned.Count > 0 ? $", and {p} keeps {names}: nothing was checked in" : "")}. Still holding {p} for their device.", "warn"));
             return;
         }
-        if (owned.Count > 0 && !BulkSwap && reason == "")
+        if (owned.Count > 0 && !Bulk && reason == "")
         {
             AskFor("reason", "Why another device?", oldBack ? $"{names} is coming back from {p} and {d.Asset} goes out in its place.\n\nWhy is it being swapped?" : $"{names} will be marked Not returned and {d.Asset} goes to {p}.\n\nWhy is {p.Name} getting another device? Pick one, or type another reason.", "Hand out", "Cancel", why =>
             {
@@ -576,10 +578,18 @@ public sealed partial class Desk
         }
         Try("NOT HANDED OUT", () =>
         {
-            var r = _st.HandOut(p, d, owned.Count > 0, takeOk, reason, BulkSwap && !back, Batch, oldBack || back);
+            var r = _st.HandOut(p, d, owned.Count > 0, takeOk, reason, Bulk && !back, Batch, oldBack || back);
             Drop();
             // Not returned, but it is here after all: one click takes it in.
-            BannerButton[] handedIn = owned is [var old] && !oldBack && !back ? new[] { new BannerButton($"{old.Asset} handed in now", "plain", () => Try("NOT CHANGED", () => Say(_st.SetCondition(_st.GetDevice(old.Id), "InService", "handed in at the swap")))) } : [];
+            // A broken one goes to Broken and on to a repair, never straight back into service.
+            bool broken = reason.Equals("Broken", StringComparison.OrdinalIgnoreCase);
+            BannerButton[] handedIn = owned is [var old] && !oldBack && !back
+                ? [new BannerButton(broken ? $"{old.Asset} handed in: send for repair" : $"{old.Asset} handed in now", "plain", () => Try("NOT CHANGED", () =>
+                {
+                    Say(_st.SetCondition(_st.GetDevice(old.Id), broken ? "Broken" : "InService", broken ? "handed in broken at the swap" : "handed in at the swap"));
+                    if (broken) AskRepair(old.Id, null, "Broken");
+                }))]
+                : [];
             Say(r, after: NextFreeText(), buttons: handedIn);
             if (_st.NextFree() is { } next) Select = "d" + next.Id;
         }, still);

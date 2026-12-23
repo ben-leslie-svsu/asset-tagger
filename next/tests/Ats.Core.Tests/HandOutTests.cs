@@ -60,11 +60,14 @@ public sealed class HandOutTests : IDisposable
         _r.Scan("31003"); Assert.Equal("yesno", _r.Desk.Ask?.Kind); Assert.Contains("Not returned", _r.Desk.Ask!.Text);
         _r.Answer("yes"); Assert.Equal("reason", _r.Desk.Ask?.Kind); Assert.Equal(Station.ReplacementReasons, _r.Desk.Ask!.Suggestions); Assert.Equal("1000001", _r.Holder("31001"));
         _r.Answer("Broken");
-        Assert.Equal("HANDED OUT 31003", _r.Main); Assert.Contains("31001 is taken off Ada Lark and marked Not returned.", _r.Sub); Assert.Contains("31001 handed in now", _r.Desk.Banner.Buttons.Select(b => b.Text));
+        Assert.Equal("HANDED OUT 31003", _r.Main); Assert.Contains("31001 is taken off Ada Lark and marked Not returned.", _r.Sub); Assert.Contains("31001 handed in: send for repair", _r.Desk.Banner.Buttons.Select(b => b.Text));
         Assert.Equal("", _r.Holder("31001")); Assert.Equal("1000001", _r.Holder("31003")); Assert.Equal("Not returned", _r.Device("31001").Status);
         Assert.Equal("Broken", _r.Sql("SELECT return_reason FROM checkout c JOIN tag t ON t.device_id = c.device_id WHERE t.asset_id = '31001'"));
         Assert.Equal(4L, _r.Sql("SELECT count(*) FROM event WHERE station = 'test-pc'"));
         Assert.Equal(1L, _r.Sql("SELECT count(DISTINCT json_extract(data, '$.action')) FROM event WHERE station = 'test-pc'"));
+        // Broken, so handing it in marks it Broken and asks about a repair: it never goes straight back into service.
+        _r.Press("31001 handed in: send for repair");
+        Assert.Equal("Broken", _r.Device("31001").Condition); Assert.NotNull(_r.Desk.Ask);
     }
 
     [Fact]

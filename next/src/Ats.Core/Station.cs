@@ -107,7 +107,7 @@ public sealed partial class Station : IDisposable
     {
         var t = Words.Clean(text);
         if (t.Length < 2) return [];
-        return [.. (t.Any(char.IsAsciiDigit) ? _people.Values.Where(p => p.Key.StartsWith(t, StringComparison.OrdinalIgnoreCase)).OrderBy(p => p.Key, StringComparer.OrdinalIgnoreCase) : (IEnumerable<Person>)MatchPeople(t)).OrderBy(AtOther).Take(max)];
+        return [.. (t.Any(char.IsAsciiDigit) ? _people.Values.Where(p => p.Key.StartsWith(t, StringComparison.OrdinalIgnoreCase)).OrderBy(p => p.Key, StringComparer.OrdinalIgnoreCase) : (IEnumerable<Person>)MatchPeople(t)).OrderBy(AtOtherTest()).Take(max)];
     }
 
     /// <summary>Jane Mary Doe; Mary Doe, Jane; Mary Doe Jane; Doe, Jane Mary; Doe Jane Mary.</summary>
@@ -166,6 +166,10 @@ public sealed partial class Station : IDisposable
 
     /// <summary>Every tagged device, in the order of the asset ID list.</summary>
     public List<Device> TaggedDevices() => ReadDevices("WHERE t.id IS NOT NULL " + ListOrder);
+
+    /// <summary>Asset ID to device id for every tagged device, without reading the devices.</summary>
+    public Dictionary<string, long> TaggedIds() =>
+        _cn.Rows("SELECT asset_id, device_id FROM tag WHERE ended_at IS NULL").ToDictionary(r => r[0], r => long.Parse(r[1]), StringComparer.OrdinalIgnoreCase);
 
     public Device GetDevice(long id) => ReadDevices("WHERE d.id = ?1", id) is [var d] ? d : throw new RefusedException("That device is not in the records.");
 

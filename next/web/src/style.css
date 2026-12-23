@@ -309,3 +309,4 @@ main { position: relative; }
 .deskview .banner.slim { align-items: baseline; } .deskview .banner.slim p { white-space: normal; }
 .mode-Auto { --mode: var(--teal); }
 .work-options h3 { margin: 12px 0 4px; font-size: 14px; } .work-options .options-menu { position: static; display: flex; flex-wrap: wrap; gap: 8px; box-shadow: none; border: 0; padding: 0; background: none; }
+.options-menu.work-pop { width: min(460px, 92vw); max-height: 70vh; overflow: auto; } .work-pop .work-options h2, .work-pop .work-options > p { display: none; }

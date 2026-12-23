@@ -84,6 +84,15 @@ public sealed partial class Station
     }
 
     bool Other(string school) => school != "" && CoverSchools() is { Count: > 0 } covers && !covers.Exists(c => c.Name.Equals(school, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>AtOther for many people at once: the schools and OUs are read once, not once a person.</summary>
+    Func<Person, bool> AtOtherTest()
+    {
+        var covers = CoverSchools();
+        if (covers.Count == 0) return _ => false;
+        var ous = SchoolOus();
+        return p => !p.Staff && p.Ou != "" && SchoolByOu(ous, p.Ou) is { Length: > 0 } s && !covers.Exists(c => c.Name.Equals(s, StringComparison.OrdinalIgnoreCase));
+    }
     public bool AtOther(Device d) => d.Building != "" && Other(d.Building);
     public bool AtOther(PersonRow p) => !p.Staff && Other(p.Building);
     /// <summary>Staff can be handed a device at any school.</summary>

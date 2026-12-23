@@ -1,4 +1,7 @@
 import { GridSheet, saveCsv, usePaper, type Grid } from './paper';
+
+// Made once: localeCompare with options builds a collator on every call, which is slow over long lists.
+const collator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 
 const height = 34;
@@ -28,7 +31,7 @@ export interface Column<T> {
 
 /** Empty ones go last; IDs with numbers in them go in number order. */
 const compare = (a: string | number, b: string | number) =>
-  typeof a === 'number' && typeof b === 'number' ? a - b : (a === '') !== (b === '') ? (a === '' ? 1 : -1) : String(a).localeCompare(String(b), 'en', { numeric: true, sensitivity: 'base' });
+  typeof a === 'number' && typeof b === 'number' ? a - b : (a === '') !== (b === '') ? (a === '' ? 1 : -1) : collator.compare(String(a), String(b));
 
 /** A long list, of which only the rows in sight are drawn. Rows come in their own order; a heading sorts them. */
 export function Table<T extends { key: string }>({ rows, columns: given, tint, select, stamp, open, onOpen, focusScan, none, title, about, toBatch }: {

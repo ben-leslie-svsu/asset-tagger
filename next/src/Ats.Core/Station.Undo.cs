@@ -86,6 +86,7 @@ public sealed partial class Station
                 var d = GetDevice(id);
                 if (d.Asset == "") continue;
                 if (Changed("condition")) Tell(d, null, d.InService ? $"{d.Asset} is back in service." : $"{d.Asset} is marked {d.Status.ToLowerInvariant()} again.", d.InService ? "back in service" : d.Status.ToLowerInvariant());
+                if (Changed("hold_note")) Tell(d, null, d.Held ? $"{d.Asset} is held again." : $"{d.Asset} is not held.", d.Held ? "held again" : "not held");
                 if (Changed("is_loaner")) Tell(d, null, d.Loaner ? $"{d.Asset} is a loaner again." : $"{d.Asset} is not a loaner.", d.Loaner ? "a loaner again" : "not a loaner");
                 if (Changed("type")) Tell(d, null, $"{d.Asset} is recorded as {d.Type} again.", $"type {d.Type}");
                 else if (Changed("building_id") && !Changed("condition")) Tell(d, null, d.Building == "" ? $"{d.Asset} is set aside for no school." : $"{d.Asset} is set aside for {d.Building} again.", d.Building == "" ? "no school" : d.Building);
@@ -108,6 +109,7 @@ public sealed partial class Station
                     case "cart_slot": Tell(on, null, $"{on!.Asset} is out of {on.Cart}.", $"out of {on.Cart}"); break;
                     case "no_device": Tell(null, id, $"{GetPerson(id).Name} counts as needing a device again.", "needs a device"); break;
                     case "cart": Tell(null, null, "The cart is gone.", "the cart"); break;
+                    case "held_barcode": var held = Change.Value(made.Now.GetProperty("barcode")); Tell(null, null, $"{held} is not held.", $"{held} not held"); break;
                 }
             }
             else if (deleted != null)
@@ -119,6 +121,7 @@ public sealed partial class Station
                     case "cart_slot": var d = GetDevice(id); Tell(d, null, $"{d.Asset} is in {d.Cart} again.", $"in {d.Cart}"); break;
                     case "no_device": Tell(null, id, $"{GetPerson(id).Name} doesn't need a device, as before.", "doesn't need a device"); break;
                     case "cart": Tell(null, null, $"Cart {_cn.Scalar("SELECT code FROM cart WHERE id = ?1", id)} is back.", "the cart is back"); break;
+                    case "held_barcode": var again = Change.Value(deleted.Was.GetProperty("barcode")); Tell(null, null, $"{again} is held again.", $"{again} held again"); break;
                 }
             }
             else if (DeviceOf(table, id) is { } about)

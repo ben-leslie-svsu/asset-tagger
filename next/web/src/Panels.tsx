@@ -123,24 +123,27 @@ export function DevicePanel({ id, stamp, locked, send, onOpen, onClose }: Props)
         </Window>
       )}
       </section>
-      {linked && <section className="theirs"><Outside key={d.id} id={d.id} name={d.row.asset || d.row.serial} /></section>}
+      {linked && <section className="theirs"><Outside key={d.id} id={d.id} name={d.row.asset || d.row.serial} send={send} /></section>}
       </div>
     </Frame>
   );
 }
 
 /** Google, Jamf and SolarWinds, looked up when asked: they are read, and nothing is ever sent to them from here. */
-function Outside({ id, name }: { id: number; name: string }) {
+function Outside({ id, name, send }: { id: number; name: string; send: Send }) {
   const [answers, setAnswers] = useState<OutsideAnswer[] | null>(null);
+  const [settled, setSettled] = useState('');
   const [users, setUsers] = useState<string[] | null>(null);
   const [busy, setBusy] = useState(false);
-  const look = () => { setBusy(true); outside(id).then((r) => setAnswers(r.answers)).catch(problem).finally(() => setBusy(false)); };
+  // A held device that SolarWinds has at a school being worked at is moved and no longer held: the screen is told.
+  const look = () => { setBusy(true); outside(id).then((r) => { setAnswers(r.answers); if (r.settled) { setSettled(r.settled); void send('news'); } }).catch(problem).finally(() => setBusy(false)); };
   // Looked up as it opens: it only reads.
   useEffect(look, [id]);
   const differs = (f: { theirs: string; ours: string }) => f.ours !== '' && f.theirs.trim().toLowerCase() !== f.ours.trim().toLowerCase();
   return (
     <>
       <h3>In Google, Jamf and SolarWinds <small>(read-only)</small></h3>
+      {settled && <p className="ok" role="status">{settled}</p>}
       <p><button className="link" disabled={busy} onClick={look}>{busy ? 'Looking...' : answers ? 'Look again' : 'Look it up'}</button></p>
       {answers?.map((a) => (
         <div key={a.system} className="outside">

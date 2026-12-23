@@ -128,7 +128,7 @@ public sealed partial class Station
     // changed copy, or anybody with the passphrase, could send anything. Only what its own work changes is done here.
 
     /// <summary>The main line of what a front office may do here.</summary>
-    static bool OfficeMain(string action) => action is "loan.out" or "loan.back" or "loan.due" or "repair.opened" or "undo";
+    static bool OfficeMain(string action) => action is "loan.out" or "loan.back" or "loan.due" or "repair.opened" or "repair.closed" or "undo";
 
     /// <summary>What it may change in a row here, table by table. Who a device is handed out to is not among them.</summary>
     static readonly Dictionary<string, string[]> OfficeChanges = new()
@@ -156,6 +156,9 @@ public sealed partial class Station
         if (Malformed(a)) return Unreadable;
         string No(string what) => $"The front office sent something it can't do: {what}. Nothing was changed here. Keep what is here.";
         if (!OfficeMain(a.Lines[a.Main].Action)) return No($"\"{a.Lines[a.Main].Action}\"");
+        // Giving a repaired device back (PLANS.md: only IT closes a repair; the office gives it back once it is Ready).
+        var giveBack = a.Lines[a.Main].Action == "repair.closed";
+        if (giveBack && GiveBackProblem(a) is { } why) return No(why);
         foreach (var s in a.Steps)
         {
             if (s.Col == "*" || s.Col == "")
@@ -166,10 +169,32 @@ public sealed partial class Station
                 var columns = Columns(s.Table);
                 var unknown = s.Now.EnumerateObject().Select(p => p.Name).FirstOrDefault(n => !columns.Contains(n));
                 if (unknown != null) return No($"{s.Table}.{unknown}");
-                if (s.Table == "checkout" && !(s.Now.TryGetProperty("kind", out var k) && k.ValueKind == JsonValueKind.String && k.GetString() == "loan")) return No("handing out a device that isn't a loan");
+                if (s.Table == "checkout" && !giveBack && !(s.Now.TryGetProperty("kind", out var k) && k.ValueKind == JsonValueKind.String && k.GetString() == "loan")) return No("handing out a device that isn't a loan");
             }
-            else if (!(OfficeChanges.TryGetValue(s.Table, out var cols) && cols.Contains(s.Col))) return No($"changing {s.Table}.{s.Col}");
+            else if (!(OfficeChanges.TryGetValue(s.Table, out var cols) && cols.Contains(s.Col))
+                && !(giveBack && (s.Table == "repair" && s.Col is "closed_at" or "outcome" || s.Table == "device" && s.Col is "building_id" or "flag_note"))) return No($"changing {s.Table}.{s.Col}");
         }
+        return null;
+    }
+
+    /// <summary>
+    /// A give-back is one repair closed by going back to its student, and IT marked it Ready here. The only device handed
+    /// out is that repair's, to that repair's student. Why not, or null.
+    /// </summary>
+    string? GiveBackProblem(ActionCard a)
+    {
+        static string Text(JsonElement e) => e.ValueKind == JsonValueKind.String ? e.GetString()! : "";
+        var closes = a.Steps.Where(s => s.Table == "repair" && s.Col == "closed_at").ToList();
+        if (closes.Count != 1) return "closing a repair";
+        var key = closes[0].Key;
+        if (a.Steps.FirstOrDefault(s => s.Table == "repair" && s.Col == "outcome" && s.Key == key) is not { } outcome || Text(outcome.Now) is not ("Back to student" or "Swapped back"))
+            return "closing a repair other than by giving it back";
+        if (_cn.Rows("SELECT d.serial, coalesce(p.external_id, ''), coalesce(r.ready_at, '') FROM repair r JOIN device d ON d.id = r.device_id LEFT JOIN person p ON p.id = r.person_id WHERE r.key = ?1", key).FirstOrDefault() is not { } r || r[2] == "")
+            return "giving back a repair IT hasn't marked Ready for pickup";
+        var handed = a.Steps.Where(s => s.Table == "checkout" && s.Col == "" && s.Now.ValueKind == JsonValueKind.Object && !(s.Now.TryGetProperty("kind", out var k) && Text(k) == "loan")).ToList();
+        if (handed.Count > 1 || handed.Any(s => !(s.Now.TryGetProperty("device_id", out var d) && Text(d).Equals(r[0], StringComparison.OrdinalIgnoreCase)
+            && s.Now.TryGetProperty("person_id", out var p) && Text(p).Equals(r[1], StringComparison.OrdinalIgnoreCase))))
+            return "handing out a device that isn't the repaired one, to its student";
         return null;
     }
 

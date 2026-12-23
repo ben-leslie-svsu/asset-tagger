@@ -185,7 +185,7 @@ public sealed partial class Desk
     {
         if (!d.InService)
         {
-            Say($"LOANER {d.Asset}", $"{d.Tagged} is {d.ConditionText}, so it can't be lent. {(d.RepairId != null ? "IT marks it repaired." : "Give it to IT.")}{Waiting}", "warn", LoanButtons());
+            Say($"LOANER {d.Asset}", $"{d.Tagged} is {Words.Condition(d.Condition)}, so it can't be lent. {(d.RepairId != null ? "IT marks it repaired." : "Give it to IT.")}{Waiting}", "warn", LoanButtons());
             return;
         }
         if (_loan is { } l)

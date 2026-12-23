@@ -92,7 +92,7 @@ public sealed partial class Station
         if (_cn.Scalar("SELECT 1 FROM held_barcode WHERE barcode = ?1", b) != null) return new("UNKNOWN: HELD", $"{text} It was held already.", "error");
         using var c = new Change(this, _cn);
         c.Insert("held_barcode", ("barcode", b), ("held_at", c.At), ("held_by", Operator), ("station", Environment.MachineName));
-        c.Log("barcode.held", null, null, b);
+        c.Log("barcode.held", null, null, b, b);
         c.Commit();
         return new("UNKNOWN: HELD", text, "error");
     }
@@ -104,7 +104,7 @@ public sealed partial class Station
         if (_cn.Scalar("SELECT id FROM held_barcode WHERE barcode = ?1", b) is not long id) throw new RefusedException($"'{b}' is not held.");
         using var c = new Change(this, _cn);
         c.Delete("held_barcode", id);
-        c.Log("barcode.released", null, null, b);
+        c.Log("barcode.released", null, null, b, b);
         c.Commit();
         return new("NOT HELD", $"'{b}' is off the Held list.", "ok");
     }
