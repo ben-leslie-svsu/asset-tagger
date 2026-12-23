@@ -60,7 +60,7 @@ function AllSettings({ stamp, state, all: everything, send, allow, layout, setLa
         <SharingSettings stamp={stamp} state={state} send={send} allow={allow} />
         <section aria-label="Front office">
           <h2>Front office</h2>
-          <p>For the computer at a school's front office: it only lends loaners and takes them back, sends broken devices for repair, and shows what is marked missing. With Google Sheets allowed here first, the same step connects it to IT, with the link and passphrase IT gave you.</p>
+          <p>For the computer at a school's front office: it only lends loaners and takes them back, sends broken devices for repair, and shows what is marked missing. With Google Sheets allowed here first, the same step connects it to IT, with the 6-digit code and the setup card IT gives you.</p>
           <div><button onClick={() => void send('do', { key: 'f0', action: 'change' })}>Make this the front office desk...</button></div>
         </section>
       </div></div>
