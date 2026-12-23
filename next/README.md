@@ -140,6 +140,26 @@ It asks Google for the address only, keeps no password or key, and stays signed 
 on that computer until **Sign out**. Tested against a stand-in for Google, not the
 real one yet.
 
+### Screen layouts
+
+Settings > **Screen layout** picks how the screen is laid out, for whoever is signed in on
+this computer:
+
+- **Lists**: the device list fills the screen, with Check out, Check in and Manage on top.
+- **Desk**: the scan fills the screen: what the next scan is for, the steps so far, what was
+  just done and what is waiting on the desk. **F4 Manage** has the lists.
+- **Jobs**: a home screen of jobs (Hand out, Check in, Repairs, Loaners, Collection day,
+  Audit…), each opening on a screen of its own. **F4** goes back to Jobs.
+
+The front office always has its own screen.
+
+### Schools I cover
+
+Signed in, a tech who covers more than one school ticks them under **At** at the top of
+the page, once. Lists, counts, reports, hand-outs, loans and repairs then work across those
+schools with no switching. The same picker sets where new devices and carts go. A school
+outside the set still warns as below. Nobody signed in: one school at a time, as below.
+
 ### One school at a time
 
 With two or more schools in the list, ATS asks **Which school are you at?** when it starts.

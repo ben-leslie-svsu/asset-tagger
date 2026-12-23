@@ -365,7 +365,7 @@ records), so the dialog's School choice was empty. Ideas to make it one guided f
   or more schools are listed. FES wasn't on the list yet, so the user didn't see it. The
   set-up flow above should make adding the second school obvious.
 
-## New version: schools I cover (requested 2026-12-22, backend built 2026-12-22, screen not started)
+## New version: schools I cover (requested 2026-12-22, built 2026-12-22)
 
 Today a tech works at one school at a time: lists can show **All schools**, but hand-outs,
 loans and repairs only work at the school picked under **At**, so a tech who covers FES and
@@ -376,26 +376,25 @@ some techs never leave their building; the front office should only ever see its
       `covers.<email>`, `Station.SetCovers`, option `covers` in /api/option, `covers` and
       `techCovers` in the page's state. Nobody signed in: one school only, as before.)* Remembered with their
       Google sign-in, not the computer, so a shared desk follows whoever is signed in.
-- [ ] **Several schools:** *(Backend done: every limit, count, report and collection list uses
-      the set. Still to do on the screen: the lists' own filter still compares with one school.)*
+- [x] **Several schools:** *(Every limit, count, report, collection list and the lists' own
+      filter uses the set.)*
       Lists, counts and reports show them together, with the School
       column. Hand-outs, check-ins, loans and repairs work for any device or student at any of
       them, with no switching and no "BELONGS TO" between them. A school outside the set still
       warns as today (Move to / Keep in; a student there can't be given a device).
 - [x] **One school:** nothing is asked at start any more; everything works as today.
-- [ ] **The start question** ("Which school are you at?") only comes up for a tech who hasn't
-      picked yet *(built)*. The header's **At** becomes the place to change the set *(screen to
-      do; for now At picks where new devices go inside the set, and a school outside it
-      becomes the whole set)*.
+- [x] **The start question** ("Which school are you at?") only comes up for a tech who hasn't
+      picked yet. Signed in, the header's **At** button opens the picker: tick the
+      schools, and pick where new devices and carts go. Not signed in, **At** works as before.
 - [ ] **Where one school is still needed:** tagging a new device and making a cart. It
       defaults to the last one used, and the Tag fields' School chip changes it.
 - **Front office: unchanged.** Locked to its one school by IT, and it only ever has that
   school's students, loaners and devices.
-- To settle when building: what **All schools** means with a set (the set, or every school in
-  the list); reports that compare schools; whether a set of one is per tech or per computer
-  for techs who never sign in.
+- Settled: **All schools** means every school in the list. A set is per signed-in tech;
+  nobody signed in keeps one school per computer.
+- [ ] Still open: reports that compare schools side by side.
 
-## New version: one scan desk (decided 2026-12-22, not started)
+## New version: one scan desk (decided 2026-12-22, screen layout built, auto-detect not started)
 
 The user picked layout B of the three mockups (`next/docs/mockups/layouts.html`): one desk
 for a tech with a scanner, no modes to switch. Built only when the user says "build".
@@ -418,8 +417,28 @@ for a tech with a scanner, no modes to switch. Built only when the user says "bu
   next card, as the front office desk does, or look it up); whether a check-in always asks
   why, or only with Shift / a button; where the Options switches go (Bulk swap, Tag fields);
   the duplicate lock and its alarm in the new layout.
+- **Built 2026-12-22 as a screen layout** (see Screen layouts below): the Desk layout has the
+  step strip, the big next-scan line, Just done, Waiting on the desk and Keys. It still uses
+  F2 hand out / F3 check in. **Not built:** ATS working out the job from the scan, and
+  per-step Undo in Just done (Ctrl+Z undoes the last, as before).
 - Suggested order: the desk's rules and step strip first (core, with tests), then Just done
   with per-step Undo, then Waiting on the desk, then removing Check out / Check in.
+
+## New version: screen layouts (built 2026-12-22)
+
+Three layouts of the same ATS, picked under Settings > **Screen layout**. Each tech keeps
+their own choice (on this computer, by Google sign-in). The front office always gets its own
+screen.
+
+- [x] **Lists** (today's screen): the list fills the screen; Check out, Check in and Manage
+      across the top. For techs who work from the list: filtering, sorting, many devices.
+- [x] **Desk**: the scan fills the screen, with what ATS waits for next, a step strip, what
+      was just done and what is waiting (late loaners, repairs, clashes). F4 Manage has the
+      lists. For a busy desk with a scanner.
+- [x] **Jobs**: a home screen of job tiles (Hand out, Check in, Repairs, Loaners, Collection
+      day, Audit, New devices, Carts, People, Recycle, Batch), each with a live count. A job
+      opens on a screen of its own; F4 goes back to Jobs. For jobs done now and then.
+- [ ] Ideas: ask techs which they use after a few weeks; drop or merge a layout nobody picks.
 
 ## New version: admin log (idea, 2026-12-22)
 

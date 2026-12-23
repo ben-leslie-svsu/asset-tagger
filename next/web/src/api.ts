@@ -32,6 +32,8 @@ export interface State {
   lock: { seconds: number; alarms: number } | null;
   /** The school being worked at, or "". */
   here: string;
+  /** Every school being worked at: the ones the signed-in tech covers, or just here. techCovers: the ones they picked. */
+  covers: string[]; techCovers: string[];
   options: { bulkSwap: boolean; bulkReturn: boolean; batch: string; tagType: string; tagBuilding: string; serialMustContain: string; loansDue: boolean; workingOn: string; checkLabels: boolean };
   repairs: number; late: number; backupProblem: string;
   /** Goes up when something came in from the Google Sheet. */

@@ -17,6 +17,7 @@ import { Choice, ScanBar, type Matches } from './ScanBar';
 import { useMedia } from './Table';
 import { SettingsPage } from './SettingsPage';
 import { AdminLog } from './AdminLog';
+import { DeskView, JobsHome, jobs, useLayout, type Job } from './Layouts';
 import { FrontOffice, howItGoes } from './Sharing';
 import { TicketUrl } from './Ticket';
 import { useCutScans, useScansElsewhere } from './typing';
@@ -72,6 +73,10 @@ export function App() {
   const [panel, setPanel] = useState<string | null>(null);
   const [picked, setTab] = useState<Tab>('Devices');
   const [everywhere, setEverywhere] = useState(false);
+  // Each tech's own layout (Layouts.tsx). In Jobs, the job that is open, or none for the home screen.
+  const [layout, setLayout] = useLayout(state?.signIn.email ?? '');
+  const [job, setJob] = useState<Job | null>(null);
+  const toHome = useRef(() => {});
   const [sheet, setSheet] = useState<ReactNode>(null);
   const scanBox = useRef<HTMLInputElement>(null);
   const queue = useRef<Promise<void>>(Promise.resolve());
@@ -146,7 +151,7 @@ export function App() {
       if (e.key === 'F2' || e.key === 'F3') { e.preventDefault(); if (!office) { void send('mode', { mode: e.key === 'F2' ? 'HandOut' : 'CheckIn' }); setPanel(null); } focusScan(); return; }
       // Esc closes the device or person that is open (in the scan box too, when it is empty: ScanBar).
       if (e.key === 'Escape' && !writing) { if (!windowOpen()) setPanel(null); focusScan(); return; }
-      if (e.key === 'F4') { e.preventDefault(); if (!office) { void send('mode', { mode: 'Look' }); setTab('Devices'); setPanel(null); } focusScan(); return; }
+      if (e.key === 'F4') { e.preventDefault(); if (!office) { void send('mode', { mode: 'Look' }); setTab('Devices'); setPanel(null); toHome.current(); } focusScan(); return; }
       if (e.key.toLowerCase() === 'z' && (e.ctrlKey || e.metaKey) && !e.shiftKey && (!writing || (at === scanBox.current && !scanBox.current?.value))) { e.preventDefault(); void send('undo'); return; }
       // A scan goes to the scan box wherever the cursor was left, unless somebody is writing in another box.
       if (!writing && (e.key.length === 1 || e.key === 'Enter') && !e.ctrlKey && !e.metaKey && !e.altKey) focusScan();
@@ -155,6 +160,8 @@ export function App() {
     return () => window.removeEventListener('keydown', down, true);
   }, [blocked, focusScan, send, office]);
 
+  // In Jobs, a key or a button that changes what scans do opens that job.
+  useEffect(() => { if (state && state.mode !== 'Look') setJob((j) => (j?.mode === state.mode ? j : jobs.find((x) => x.mode === state.mode) ?? j)); }, [state?.mode]);   // eslint-disable-line react-hooks/exhaustive-deps
   // Coming away from carts, a collection or an audit, the devices are what matters.
   useEffect(() => { setTab((t) => (state && listOf[state.mode]) ?? (Object.values(listOf).includes(t) ? 'Devices' : t)); }, [state?.mode]);
 
@@ -172,7 +179,8 @@ export function App() {
   useEffect(() => setEverywhere(false), [here]);
   // The browser's tab says it too.
   useEffect(() => { const base = document.title.replace(/^Front office.*? - /, ''); document.title = office ? `Front office${here ? ` of ${here}` : ''} - ${base}` : base; }, [office, here]);
-  const scope = useMemo<Scope>(() => ({ here, all: everywhere }), [here, everywhere]);
+  const coversKey = state?.covers.join('\n') ?? '';
+  const scope = useMemo<Scope>(() => ({ here, covers: coversKey ? coversKey.split('\n') : [], all: everywhere }), [here, coversKey, everywhere]);
   const openPanel = useCallback((k: string) => { setPanel(k); focusScan(); }, [focusScan]);
   const closePanel = () => { setPanel(null); focusScan(); };
   // Manage's look-up opens whatever was scanned.
@@ -191,11 +199,30 @@ export function App() {
   const shownTabs = manage.filter((i) => i.tab !== 'Front office' || state.shares.length > 0);
   const on = (i: Item) => state.mode === i.mode && (i.mode !== 'Look' || tab === i.tab);
   const go = (i: Item) => { if (state.mode !== i.mode) void send('mode', { mode: i.mode }); setTab(i.tab); setPanel(null); focusScan(); };
-  const tick = here && !office && all.buildings.length > 1 && bySchool.includes(tab) && <label className="tick" title={`Off: only ${here}, and what has no school. A search looks everywhere either way`}><input type="checkbox" checked={everywhere} onChange={(e) => { setEverywhere(e.target.checked); focusScan(); }} />All schools</label>;
+  const tick = here && !office && all.buildings.length > 1 && bySchool.includes(tab) && <label className="tick" title={`Off: only ${state.covers.join(' and ') || here}, and what has no school. A search looks everywhere either way`}><input type="checkbox" checked={everywhere} onChange={(e) => { setEverywhere(e.target.checked); focusScan(); }} />All schools</label>;
+  const lay = office ? 'lists' : layout, atHome = lay === 'jobs' && !job, deskNow = lay === 'desk' && checking(state.mode);
+  const setMode = (m: Mode) => { if (state.mode !== m) void send('mode', { mode: m }); setPanel(null); focusScan(); };
+  toHome.current = () => setJob(null);
+  const startJob = (j: Job) => { void send('mode', { mode: j.mode }); setPanel(null); focusScan(); setTab(j.tab as Tab); setJob(j); };
+  const goHome = () => { setMode('Look'); setTab('Devices'); setJob(null); };
+  const toManage = (t: Tab) => { setMode('Look'); setTab(t); };
+  const banner = <Banner state={state} volume={all.alarmVolume} send={send} />;
+  const deskNav = (
+    <nav aria-label="Scan mode">
+      <button className={`mode ${state.mode === 'CheckIn' ? 'CheckIn' : 'HandOut'}`} aria-pressed={checking(state.mode)} disabled={!!state.lock} onClick={() => { if (!checking(state.mode)) setMode('HandOut'); }}>Desk<kbd>F2</kbd></button>
+      <button className="mode Manage" aria-pressed={managing} disabled={!!state.lock} title={needs ? `Needs looking at: ${needs}` : 'Lists, reports, jobs and settings'} onClick={() => { if (!managing) toManage('Devices'); }}>Manage<kbd>F4</kbd>{!managing && needs && <b className="late">{needs}</b>}</button>
+    </nav>
+  );
+  const jobsNav = (
+    <nav aria-label="Jobs" className="jobsnav">
+      <button className="mode Manage" aria-pressed={atHome} disabled={!!state.lock} onClick={goHome}>Jobs<kbd>F4</kbd></button>
+      {job && <h1 className="crumb">{job.name}</h1>}
+    </nav>
+  );
   return (
     <Paper.Provider value={setSheet}>
     <TicketUrl.Provider value={all.ticketUrl}>
-    <div className={`app mode-${state.mode}`}>
+    <div className={`app mode-${state.mode} layout-${lay}`}>
       {state.practice && (
         <div className="practice" role="note">
           <strong>PRACTICE</strong>
@@ -203,7 +230,7 @@ export function App() {
         </div>
       )}
       <header>
-        {office ? <h1 className="desk" title="This computer is a front office desk: loaners, repairs and what is missing. IT does the rest.">Front office{here && <small>{here}</small>}</h1> : <nav aria-label="Scan mode">
+        {office ? <h1 className="desk" title="This computer is a front office desk: loaners, repairs and what is missing. IT does the rest.">Front office{here && <small>{here}</small>}</h1> : lay === 'jobs' ? jobsNav : lay === 'desk' ? deskNav : <nav aria-label="Scan mode">
           {modes.map((m) => (
             <button key={m.mode} className={`mode ${m.mode}`} aria-pressed={state.mode === m.mode} disabled={!!state.lock} onClick={() => { void send('mode', { mode: m.mode }); setPanel(null); focusScan(); }}>
               {m.text}<kbd>{m.key}</kbd>
@@ -213,7 +240,8 @@ export function App() {
             Manage<kbd>F4</kbd>{!managing && needs && <b className="late">{needs}</b>}
           </button>
         </nav>}
-        {!office && all.buildings.length > 1 && <Choice text="At" value={here} from={here ? all.buildings : ['', ...all.buildings]} set={(v) => void send('option', { name: 'school', value: v })} />}
+        {!office && all.buildings.length > 1 && (state.signIn.email ? <Covers state={state} schools={all.buildings} send={send} />
+          : <Choice text="At" value={here} from={here ? all.buildings : ['', ...all.buildings]} set={(v) => void send('option', { name: 'school', value: v })} />)}
         {!office && all.types.length > 1 && typed.includes(state.mode) && <Choice text="Working on" value={state.options.workingOn} from={all.types} set={(v) => void send('option', { name: 'workingOn', value: v })} />}
         <button className="undo" disabled={!state.undo || !!state.lock} onClick={() => { void send('undo'); focusScan(); }} title={state.undo ? `Undo: ${state.undo}` : 'Nothing to undo'}>
           Undo last{state.undo && <span>{state.undo}</span>}
@@ -223,8 +251,8 @@ export function App() {
         {state.signIn.ready && !state.signIn.email && <button className={state.signIn.needed ? 'main' : ''} onClick={() => void toGoogle()}>Sign in with Google</button>}
       </header>
       <ScanBar state={state} all={all} box={scanBox} send={send} blocked={blocked} onCancel={() => { if (!windowOpen()) setPanel(null); }} find={oneBox ? { set: setListFind, slot: setFilterSlot, matches, clear: findClear } : undefined} />
-      <Banner state={state} volume={all.alarmVolume} send={send} />
-      {managing && (
+      {!deskNow && banner}
+      {managing && lay !== 'jobs' && (
         <div className="tabs manage" role="tablist" aria-label="Manage">
           {(fold ? manage.filter((i) => !i.group) : shownTabs).map((i, n, list) => (
             <button key={i.text} role="tab" className={i.group !== list[n - 1]?.group ? `gap g${i.group}` : ''} aria-selected={on(i)} onClick={() => go(i)}>{i.text}{badge(i.tab)}</button>
@@ -234,7 +262,9 @@ export function App() {
         </div>
       )}
       <main>
-        <section className="list" aria-label={tab}>
+        {deskNow ? <DeskView state={state} stamp={stamp} banner={banner} setMode={setMode} manage={(t) => toManage(t)} />
+        : atHome ? <JobsHome state={state} start={startJob} link={(t) => { toManage(t as Tab); setJob({ id: t, name: t, mode: 'Look', tab: t, colour: '', about: () => '' }); }} />
+        : <section className="list" aria-label={tab}>
           {office ? (
             <div className="tabs" role="tablist" aria-label="Lists">
               {officeTabs.map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => { setTab(t); setPanel(null); focusScan(); }}>{t}{badge(t)}</button>)}
@@ -245,8 +275,8 @@ export function App() {
             : tab === 'Carts' ? <CartList {...shared} state={state} send={send} /> : tab === 'Collections' ? <CollectionList {...shared} at={state.mode === 'Collect' ? state.collection : 0} send={send} /> : tab === 'Audits' ? <AuditList {...shared} at={state.mode === 'Audit' ? state.audit : 0} send={send} />
             : tab === 'Recycling' ? <RecycleList {...shared} at={state.mode === 'Recycle' ? state.recycle : 0} send={send} />
             : tab === 'Batch' ? <BatchList {...shared} state={state} schools={all.buildings.length > 0} types={all.types.length} send={send} />
-            : tab === 'Settings' ? <SettingsPage stamp={stamp} state={state} send={send} allow={() => void toGoogle(true)} /> : tab === 'Front office' ? <FrontOffice stamp={stamp} state={state} send={send} /> : tab === 'Reports' ? <Reports {...shared} toBatch={toBatch} all={all.reports} grades={all.grades} /> : tab === 'Admin log' ? <AdminLog stamp={stamp} /> : <Records stamp={stamp} problem={state.backupProblem} types={all.types} send={send} />}
-        </section>
+            : tab === 'Settings' ? <SettingsPage stamp={stamp} state={state} send={send} allow={() => void toGoogle(true)} layout={layout} setLayout={(l) => { setLayout(l); if (l === 'jobs') setJob({ id: 'Settings', name: 'Settings', mode: 'Look', tab: 'Settings', colour: '', about: () => '' }); }} /> : tab === 'Front office' ? <FrontOffice stamp={stamp} state={state} send={send} /> : tab === 'Reports' ? <Reports {...shared} toBatch={toBatch} all={all.reports} grades={all.grades} /> : tab === 'Admin log' ? <AdminLog stamp={stamp} /> : <Records stamp={stamp} problem={state.backupProblem} types={all.types} send={send} />}
+        </section>}
         {shownPanel?.[0] === 'd' && <DevicePanel key={shownPanel} id={shownPanel} stamp={stamp} locked={!!state.lock} send={send} onOpen={openPanel} onClose={closePanel} />}
         {shownPanel?.[0] === 'p' && <PersonPanel key={shownPanel} id={shownPanel} stamp={stamp} locked={!!state.lock} send={send} onOpen={openPanel} onClose={closePanel} />}
         {shownPanel?.[0] === 'o' && <OldPanel key={shownPanel} row={rows.get(shownPanel)!} locked={!!state.lock} send={send} onClose={closePanel} />}
@@ -258,6 +288,31 @@ export function App() {
     </div>
     </TicketUrl.Provider>
     </Paper.Provider>
+  );
+}
+
+/**
+ * The schools the signed-in tech covers, picked once and kept with their sign-in. Where new devices and carts go is one of
+ * them. A tech at one building picks just that one.
+ */
+function Covers({ state, schools, send }: { state: State; schools: string[]; send: Send }) {
+  const [open, setOpen] = useState(false), [picked, setPicked] = useState<string[]>([]);
+  const shown = state.covers.length > 1 ? state.covers.join(', ') : state.here || 'Pick...';
+  const toggle = (s: string) => setPicked((p) => (p.includes(s) ? p.filter((x) => x !== s) : [...p, s]));
+  return (
+    <div className="covers">
+      <span>At</span>
+      <button aria-haspopup="dialog" aria-expanded={open} onClick={() => { setPicked(state.covers.length ? state.covers : state.here ? [state.here] : []); setOpen(!open); }}>{shown} ▾</button>
+      {open && (
+        <div className="covers-pop" role="dialog" aria-label="Schools you cover">
+          <p>The schools you work at. Hand-outs, check-ins and the lists take all of them. Kept with your sign-in on this station.</p>
+          {schools.map((s) => <label key={s} className="tick"><input type="checkbox" checked={picked.includes(s)} onChange={() => toggle(s)} />{s}</label>)}
+          {state.covers.length > 1 && <label className="field"><span>New devices and carts go to</span>
+            <select value={state.here} onChange={(e) => { void send('option', { name: 'school', value: e.target.value }); }}>{state.covers.map((s) => <option key={s}>{s}</option>)}</select></label>}
+          <div className="row"><button className="main" disabled={!picked.length} onClick={() => { void send('option', { name: 'covers', value: picked.join('\n') }); setOpen(false); }}>Save</button><button onClick={() => setOpen(false)}>Cancel</button></div>
+        </div>
+      )}
+    </div>
   );
 }
 

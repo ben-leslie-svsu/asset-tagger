@@ -272,3 +272,38 @@ main { position: relative; }
 .adminlog th, .adminlog td { padding: 5px 8px; border-bottom: 1px solid #e3e7eb; vertical-align: top; } .adminlog td small { display: block; color: var(--slate); }
 .adminlog tr.undone td { text-decoration: line-through; color: var(--slate); } .adminlog .mono { font-family: var(--mono); }
 .adminlog > button { margin: 10px 0; }
+/* The schools a tech covers: a button in the header, and the boxes under it. */
+.covers { position: relative; display: flex; align-items: center; gap: 8px; white-space: nowrap; } .covers > span { color: var(--slate); font-size: 13px; }
+.covers > button { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+.covers-pop { position: absolute; top: calc(100% + 6px); left: 0; z-index: 30; width: 320px; padding: 12px 14px; background: #fff; border: 1px solid #b9c2cb; border-radius: 8px; box-shadow: 0 6px 18px rgba(0,0,0,.15); white-space: normal; display: grid; gap: 8px; }
+.covers-pop p { margin: 0; font-size: 13px; color: var(--slate); } .covers-pop .row { display: flex; gap: 8px; }
+/* ------------------------------------------------------------ the three layouts (Layouts.tsx) */
+.layouts .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.layouts label { display: grid; gap: 4px; padding: 12px 14px; border: 1px solid var(--line, #d5dbe1); border-radius: 8px; cursor: pointer; background: #fff; }
+.layouts label.on { border: 2px solid var(--ink, #1d2733); padding: 11px 13px; } .layouts label input { justify-self: start; }
+.layouts label b { font-size: 18px; } .layouts label small { color: var(--slate); }
+
+/* Desk: the scan in the middle, what it waits for, and what was just done. */
+.deskview { flex: 1; display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(300px, 1fr); min-height: 0; overflow: auto; }
+.deskview .now { padding: 16px 20px; border-right: 1px solid #e3e7eb; display: flex; flex-direction: column; gap: 14px; }
+.deskview .what { display: flex; gap: 0; } .deskview .what button { border-radius: 0; } .deskview .what button:first-child { border-radius: 6px 0 0 6px; } .deskview .what button:last-child { border-radius: 0 6px 6px 0; border-left: 0; }
+.deskview .what button[aria-pressed=true] { background: var(--mode); color: #fff; border-color: var(--mode); }
+.deskview .strip { display: flex; margin: 0; padding: 0; list-style: none; } .deskview .strip li { flex: 1; padding: 10px 12px; border: 1px solid #d5dbe1; background: var(--paper); font-size: 15px; } .deskview .strip li + li { border-left: 0; }
+.deskview .strip li.done { background: #e6f4ec; color: var(--green); } .deskview .strip li.now { background: var(--mode); color: #fff; font-weight: 600; }
+.deskview .banner { border-radius: 8px; border: 1px solid #d5dbe1; }
+.deskview .next { margin: 0; padding: 18px; border: 2px dashed var(--mode); border-radius: 8px; text-align: center; font-size: 22px; font-weight: 600; color: var(--mode); }
+.deskview .side { padding: 14px 18px; background: #fafbfc; display: flex; flex-direction: column; gap: 8px; } .deskview .side h3 { margin: 6px 0 0; font-size: 13px; color: var(--slate); }
+.deskview .feed { list-style: none; margin: 0; padding: 0; } .deskview .feed li { display: flex; gap: 10px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid #e6eaee; font-size: 14px; }
+.deskview .feed time { width: 64px; flex: none; color: var(--slate); font-size: 12px; } .deskview .feed .u { margin-left: auto; color: var(--slate); font-size: 12px; white-space: nowrap; } .deskview .feed li.undone span { text-decoration: line-through; color: var(--slate); }
+.deskview .card { display: grid; text-align: left; gap: 2px; padding: 10px 12px; border: 1px solid #d5dbe1; border-radius: 8px; background: #fff; } .deskview .card.late b { color: var(--red); } .deskview .card span { color: var(--slate); font-size: 13px; }
+.deskview .keys { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-size: 13px; } .deskview .keys span { background: #fff; border: 1px solid #d5dbe1; border-radius: 6px; padding: 5px 8px; }
+.deskview .none { margin: 0; color: var(--slate); }
+
+/* Jobs: a home screen of jobs, and one job at a time. */
+.jobsnav { display: flex; align-items: center; gap: 12px; } .jobsnav .crumb { margin: 0; font-size: 22px; }
+.jobshome { flex: 1; overflow: auto; padding: 20px; }
+.jobshome .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
+.jobshome .tile { display: grid; gap: 6px; text-align: left; min-height: 116px; padding: 14px 16px; border: 1px solid #d5dbe1; border-top: 6px solid var(--t); border-radius: 10px; background: #fff; align-content: start; position: relative; }
+.jobshome .tile b { font-size: 19px; } .jobshome .tile span { color: var(--slate); } .jobshome .tile span b { font-size: inherit; color: var(--t); } .jobshome .tile kbd { position: absolute; right: 12px; top: 12px; }
+.jobshome .tile:hover { border-color: var(--t); } .jobshome .links { margin: 18px 2px 0; color: var(--slate); }
+.deskview .banner.slim { align-items: baseline; } .deskview .banner.slim p { white-space: normal; }

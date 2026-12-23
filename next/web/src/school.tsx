@@ -1,10 +1,13 @@
 import type { ReactNode } from 'react';
 
-/** Which school's things a list shows. here: the one being worked at, or "" for no limit. all: the All schools switch. */
-export interface Scope { here: string; all: boolean }
+/**
+ * Which schools' things a list shows. here: where new devices go, or "" for no limit. covers: every school being worked
+ * at (the ones the tech covers, or just here). all: the All schools switch.
+ */
+export interface Scope { here: string; covers: string[]; all: boolean }
 
 /** At another school. What has none recorded counts as being here. */
-export const elsewhere = (s: Scope, school: string) => !!s.here && !!school && school.toLowerCase() !== s.here.toLowerCase();
+export const elsewhere = (s: Scope, school: string) => !!s.here && !!school && !(s.covers.length ? s.covers : [s.here]).some((c) => c.toLowerCase() === school.toLowerCase());
 
 /**
  * This school's rows. A search looks everywhere, and lists what is at other schools after what is here. `keep`: always

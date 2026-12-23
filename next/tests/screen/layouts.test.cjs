@@ -1,0 +1,28 @@
+// The three screen layouts (Settings > Screen layout), in a real browser on the made-up records.
+const { test, beforeEach } = require('node:test');
+const assert = require('node:assert/strict');
+const t = require('./desk.cjs')(9);
+const { banner, scan, tab, many } = t;
+let page; beforeEach(() => { page = t.page; });
+const pick = async (name) => { await page.keyboard.press('F4'); await tab('Settings'); await page.getByRole('radio', { name: new RegExp(`^${name}`) }).check(); };
+
+test('Jobs: a home of jobs, one job at a time, and F4 goes back', async () => {
+  await pick('Jobs'); await page.keyboard.press('F4'); await page.locator('.jobshome .tile').first().waitFor(); await page.locator('.mode-Look').waitFor();
+  await many(page.getByRole('tab'), 0);
+  await page.locator('.jobshome .tile', { hasText: 'Hand out' }).click(); await page.locator('.jobsnav .crumb', { hasText: 'Hand out' }).waitFor();
+  await scan('DEMO1007'); await banner('SCAN THE STUDENT FIRST');
+  await page.keyboard.press('Escape'); await page.keyboard.press('F4'); await page.locator('.jobshome .tile').first().waitFor(); await page.locator('.mode-Look').waitFor();
+  await page.reload(); await page.locator('.jobshome .tile').first().waitFor();   // the choice is kept
+});
+
+test('Desk: the scan fills the screen, and Manage has the lists', async () => {
+  await pick('Jobs'); await page.keyboard.press('F4'); await page.locator('.jobshome .links').getByText('Settings').click(); await page.getByRole('radio', { name: /^Desk/ }).check();   // from the Jobs layout too
+  await page.keyboard.press('F2'); await page.locator('.deskview').waitFor(); await many(page.locator('main tbody tr'), 0);
+  await page.getByText('Scan a student card or a device').waitFor();
+  await page.keyboard.press('F4'); await page.locator('main tbody tr').first().waitFor(); await many(page.locator('.deskview'), 0);
+});
+
+test('Lists: back to the list screen everyone knows', async () => {
+  await pick('Lists'); await page.keyboard.press('F2'); await page.locator('main tbody tr').first().waitFor(); await many(page.locator('.deskview'), 0);
+  assert.ok(await page.locator('nav[aria-label="Scan mode"] button').count() >= 3);
+});
