@@ -150,6 +150,21 @@ techs seeing and picking devices that aren't in their building.
       what the front office doesn't need. *(Done in the new version. Decided
       2026-12-22: the front office doesn't print labels.)*
 
+## Front office review (2026-12-23)
+
+Fixed 2026-12-23:
+- A broken device scanned at the office (on its own, or as the device a student brought for a
+  loaner) now asks "What is wrong with it?", with the usual ideas. Empty is allowed: the repair
+  then says "Brought to the front office" (it used to say "see the ticket", and the office has
+  no tickets).
+- The office's Repairs list has no Ticket column, and shows the problem for repairs it started.
+- "Issued to" for a device that is only missing reads "Missing since ...", without a leading dash.
+
+Still to decide:
+- Office reports (the current version has Daily activity and Loaners; ATS-Next's office has none,
+  only CSV save/print of the lists).
+- Skip (no device) lends for 3 days; the tech desk's day loans are due at 15:30 the same day.
+
 ## Tech station menus
 - [x] **Setup > Students window doesn't fit the workflow.** *(Done 2026-12-21.)* It repeats hand-out
       and check-in, which the main scan box already does, and it sits under

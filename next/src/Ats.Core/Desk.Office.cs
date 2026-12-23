@@ -215,20 +215,37 @@ public sealed partial class Desk
 
     BannerButton DueButton(Device d) => new("Due date...", "plain", () => AskDue(d.Id));
 
-    /// <summary>Broken: what they brought. Null: nothing.</summary>
+    /// <summary>Broken: what they brought, which goes in repair once the office says what is wrong. Null: nothing.</summary>
     void LendHeld(Device? broken)
     {
         if (_loan is not { } l || LoanExpired()) return;
-        try { var r = _st.OfficeLend(l.Person, l.Loaner, broken); Drop(); Say(r, buttons: DueButton(l.Loaner)); Select = "d" + l.Loaner.Id; }
+        if (broken == null) { Lend(l, null, ""); return; }
+        AskWhatIsWrong(broken, $"{broken.Asset} goes in repair, and {l.Person.Name} gets loaner {l.Loaner.Asset}.", $"Lend {l.Loaner.Asset}", problem =>
+        {
+            if (ReferenceEquals(_loan, l)) Lend(l, broken, problem);
+            else Say("LOANER NOT LENT", $"The loan was cancelled first. Nothing was done.{Waiting}", "warn");
+        });
+    }
+
+    void Lend(WaitingLoan l, Device? broken, string problem)
+    {
+        try { var r = _st.OfficeLend(l.Person, l.Loaner, broken, problem); Drop(); Say(r, buttons: DueButton(l.Loaner)); Select = "d" + l.Loaner.Id; }
         catch (RefusedException e) { Say("LOANER NOT LENT", e.Message + Waiting, "error", LoanButtons()); }
     }
 
-    /// <summary>In repair, in one scan. What is wrong with it is in the teacher's ticket.</summary>
-    void TakeIn(Device d) => Try("NOT SENT FOR REPAIR", () =>
+    /// <summary>The office isn't IT: it writes what the student or teacher said, and may leave it empty.</summary>
+    void AskWhatIsWrong(Device d, string text, string button, Action<string> then) =>
+        AskForm("What is wrong with it?", $"{text}\n\nWrite what the student or teacher said is wrong, so IT knows. Leave it empty if nobody said.", button,
+            [new("problem", "text", "What is wrong", "", false, Ideas(Station.RepairProblems))], f => then(f["problem"]));
+
+    /// <summary>In repair, once the office says what is wrong.</summary>
+    void TakeIn(Device d) => AskWhatIsWrong(d, $"Send {d.Tagged} for repair? It can't be handed out until IT is done with it.", "Send for repair", problem => SendIn(d, problem));
+
+    void SendIn(Device d, string problem) => Try("NOT SENT FOR REPAIR", () =>
     {
         d = _st.GetDevice(d.Id);
         var p = HeldPerson; var who = d.Holder?.PersonId ?? p?.Id;
-        var r = _st.StartRepair(d, Station.OfficeProblem, owner: who);
+        var r = _st.StartRepair(d, Station.OfficeSaid(problem), owner: who);
         if (p != null) Hold(p);
         var owner = who is { } id && p == null && d.Holder is { } h ? _st.FindPerson(h.PersonKey) : null;
         Say(r, after: p != null ? $" Scan a loaner to lend it to {p.Name}, or press Esc." : "", buttons: owner is { Staff: false } && !_st.AtOther(owner) ? [new($"Lend {owner.Name} a loaner", "plain", () => DeskPerson(owner))] : []);

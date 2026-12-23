@@ -53,7 +53,7 @@ export function RepairList({ scope, stamp, select, open, onOpen, focusScan, offi
         <p>{away.length - ready} in repair, {ready} ready to go back, {out} {out === 1 ? 'loaner' : 'loaners'} out</p>
       </div>
       <Table
-        title="Repairs" rows={shown} columns={shown.some((r) => elsewhere(scope, r.building)) ? [...repairColumns, schoolColumn(scope, '12%')] : repairColumns} tint={(r) => (r.state === 'Ready' ? 'green' : r.state === 'Status only' ? 'amber' : r.open ? '' : 'retired')} select={shown.find((r) => r.device === select && r.open)?.key ?? ''} stamp={stamp}
+        title="Repairs" rows={shown} columns={[...repairColumns.filter((c) => !office || c.id !== 'ticket'), ...(shown.some((r) => elsewhere(scope, r.building)) ? [schoolColumn(scope, '12%')] : [])]} tint={(r) => (r.state === 'Ready' ? 'green' : r.state === 'Status only' ? 'amber' : r.open ? '' : 'retired')} select={shown.find((r) => r.device === select && r.open)?.key ?? ''} stamp={stamp}
         open={shown.find((r) => r.device === open && r.open)?.key ?? null} onOpen={(r) => onOpen(r.device)} focusScan={focusScan}
         none={all && (find ? <Nothing find={find} where="repairs" clear={() => setFind('')} /> : office ? 'Nothing is in repair. To send a device, scan it on its own.' : 'Nothing is in repair. To send a device, open it in Devices and choose Send for repair.')}
       />

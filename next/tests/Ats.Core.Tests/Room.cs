@@ -66,12 +66,15 @@ sealed class Room : IDisposable
     /// <summary>Close the program and open it again.</summary>
     public void Restart() { Station.Dispose(); (Station, Desk) = Start(); }
 
-    public Room Scan(params string[] values) { foreach (var v in values) Desk.Scan(v, false); return this; }
+    public Room Scan(params string[] values) { foreach (var v in values) { Desk.Scan(v, false); Said(); } return this; }
+    /// <summary>Set, the front office's "What is wrong with it?" is answered with it at once, as when the tests don't look at it.</summary>
+    public string? SaysWhatIsWrong;
+    void Said() { if (SaysWhatIsWrong is { } said && Desk.Ask is { Kind: "form", Title: "What is wrong with it?" }) Fill(("problem", said)); }
     public Room Mode(ScanMode m) { Desk.SetMode(m); return this; }
     public string Main => Desk.Banner.Main;
     public string Sub => Desk.Banner.Sub;
     public void Answer(string? value) { Assert.NotNull(Desk.Ask); Desk.Answer(Desk.Ask.Id, value); }
-    public void Press(string text) { var i = Desk.Banner.Buttons.ToList().FindIndex(b => b.Text == text); Assert.True(i >= 0, $"No button '{text}' on {Main}"); Desk.Press(Desk.Banner.Id, i); }
+    public void Press(string text) { var i = Desk.Banner.Buttons.ToList().FindIndex(b => b.Text == text); Assert.True(i >= 0, $"No button '{text}' on {Main}"); Desk.Press(Desk.Banner.Id, i); Said(); }
     /// <summary>Fills in the form on the screen and sends it.</summary>
     public void Fill(params (string Name, string Value)[] values)
     {

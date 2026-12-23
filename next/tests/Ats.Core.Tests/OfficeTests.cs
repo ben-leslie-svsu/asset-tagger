@@ -15,7 +15,7 @@ public sealed class OfficeTests : IDisposable
 
     OfficeTests Office(string pin = "", Action? first = null)
     {
-        St.WorkAt("North School"); first?.Invoke(); _r.Desk.Do("f0", "change"); _r.Fill(("pin", pin), ("again", pin));
+        _r.SaysWhatIsWrong = ""; St.WorkAt("North School"); first?.Invoke(); _r.Desk.Do("f0", "change"); _r.Fill(("pin", pin), ("again", pin));
         Assert.Equal("FRONT OFFICE", _r.Main); Assert.True(St.Office); Assert.Equal(ScanMode.Desk, _r.Desk.Mode); Assert.True(_r.Desk.Reload); return this;
     }
     /// <summary>IT's own station, for a moment.</summary>
@@ -31,7 +31,7 @@ public sealed class OfficeTests : IDisposable
         _r.Scan("31008"); Assert.Equal("LOANER 31008 FOR Ada Lark", _r.Main); Assert.Contains("theirs: 31001", _r.Sub); Assert.Equal(["Skip (no device)"], Buttons); Assert.Equal("", _r.Holder("31008")); Assert.Equal("Ada Lark", _r.Desk.HeldLoan!.Person.Name);
         _r.Scan("5CND1001X"); Assert.Equal("LOANED 31008", _r.Main); Assert.Contains("until their own is back", _r.Sub); Assert.Null(_r.Desk.HeldLoan);
         var l = _r.Device("31008").Holder!; Assert.Equal((Ada, true, (string?)null), (l.PersonKey, l.Loan, l.Due)); Assert.Equal("for 31001 in repair", _r.Sql("SELECT note FROM checkout WHERE id = ?1", l.CheckoutId));
-        var d = _r.Device("31001"); Assert.Equal(("In repair", null), (d.Status, d.Holder)); var r = Repair("31001"); Assert.Equal((Ada, "31008", true, "Brought to the office (see the ticket); loaner 31008 lent"), (r.PersonKey, r.Loaner, r.LoanerOut, r.Problem));
+        var d = _r.Device("31001"); Assert.Equal(("In repair", null), (d.Status, d.Holder)); var r = Repair("31001"); Assert.Equal((Ada, "31008", true, "Brought to the front office; loaner 31008 lent"), (r.PersonKey, r.Loaner, r.LoanerOut, r.Problem));
         _r.Press("Undo"); Assert.Equal(before, _r.Everything());
     }
 
@@ -68,9 +68,21 @@ public sealed class OfficeTests : IDisposable
     [Fact]
     public void For_a_repair_that_is_open_already_it_is_lent_at_once()
     {
-        Office(); _r.Scan("31001"); Assert.Equal("IN REPAIR 31001", _r.Main); Assert.Equal("Brought to the office (see the ticket)", Repair("31001").Problem); Assert.Equal(Ada, Repair("31001").PersonKey); Assert.Equal(["Undo", "Lend Ada Lark a loaner"], Buttons);
+        Office(); _r.Scan("31001"); Assert.Equal("IN REPAIR 31001", _r.Main); Assert.Equal("Brought to the front office", Repair("31001").Problem); Assert.Equal(Ada, Repair("31001").PersonKey); Assert.Equal(["Undo", "Lend Ada Lark a loaner"], Buttons);
         _r.Press("Lend Ada Lark a loaner"); Assert.Equal("STUDENT: Ada Lark", _r.Main); Assert.Contains("31001 is in repair", _r.Sub); _r.Scan("31008"); Assert.Equal("LOANED 31008", _r.Main); Assert.Equal(("31008", true), (Repair("31001").Loaner, Repair("31001").LoanerOut)); Assert.Null(_r.Device("31008").Holder!.Due);
         _r.Press("Undo"); Assert.Equal(("", ""), (_r.Holder("31008"), Repair("31001").Loaner)); _r.Desk.UndoLast(); Assert.Equal(Ada, _r.Holder("31001"));
+    }
+
+    [Fact]
+    public void A_broken_device_asks_what_is_wrong_and_Cancel_does_nothing()
+    {
+        Office(); _r.SaysWhatIsWrong = null; var before = _r.Everything();
+        _r.Scan("31001"); Assert.Equal(("form", "What is wrong with it?"), (_r.Desk.Ask!.Kind, _r.Desk.Ask.Title)); Assert.Equal(before, _r.Everything());
+        _r.Answer(null); Assert.Null(_r.Desk.Ask); Assert.Equal(before, _r.Everything());
+        _r.Scan("31001"); _r.Fill(("problem", " Cracked screen ")); Assert.Equal("IN REPAIR 31001", _r.Main); Assert.Equal("Cracked screen", Repair("31001").Problem);
+        _r.Press("Undo"); Assert.Equal(before, _r.Everything());
+        _r.Scan(Ada, "31008", "31001"); Assert.Equal("Lend 31008", _r.Desk.Ask!.Yes); Assert.Equal("", _r.Holder("31008")); _r.Fill(("problem", "Will not charge"));
+        Assert.Equal("LOANED 31008", _r.Main); Assert.Equal("Will not charge; loaner 31008 lent", Repair("31001").Problem);
     }
 
     [Fact]

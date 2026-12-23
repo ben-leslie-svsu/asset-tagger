@@ -41,7 +41,7 @@ public sealed class ShareTests : IDisposable
 
     public ShareTests()
     {
-        _it = new(more: Students); _office = new();
+        _it = new(more: Students); _office = new() { SaysWhatIsWrong = "" };
         _it.Station.WorkAt("North School"); _office.Station.WorkAt("North School"); _office.Station.UseOffice(""); _office.User = "kim"; _office.Restart();
         // The office's own records are nothing like IT's before they are connected.
         _office.Sql("UPDATE person SET name = 'Old name'");

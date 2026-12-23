@@ -112,7 +112,7 @@ sealed class View(Station st, Desk desk, bool demo)
         if (!d.InService) return st.Office ? "" : d.ConditionNote.Trim();   // the office sees the state only
         if (d.Flag != "") return d.Flag;
         if (d.FollowUp != "") return $"Import: {d.FollowUp}";
-        return d.Cart + missing;
+        return d.Cart != "" || missing == "" ? d.Cart + missing : $"Missing since {Words.LocalTime(d.MissingSince)}";
     }
 
     public object Clashes() => st.Clashes().Select(c => new { key = "x" + c.Id, school = c.School, at = c.At, by = c.By, what = c.What, why = c.Why, behind = c.Behind });
@@ -138,7 +138,7 @@ sealed class View(Station st, Desk desk, bool demo)
 
     object Row(Repair r) => new
     {
-        id = r.Id, key = "d" + r.DeviceId, asset = r.Asset, serial = r.Serial, who = r.Who, problem = st.Office ? "" : r.Problem, ticket = st.Office ? "" : r.Ticket, warranty = r.Warranty, opened = r.Opened, by = r.OpenedBy,
+        id = r.Id, key = "d" + r.DeviceId, asset = r.Asset, serial = r.Serial, who = r.Who, problem = !st.Office || st.StartedHere(r) ? r.Problem : "", ticket = st.Office ? "" : r.Ticket, warranty = r.Warranty, opened = r.Opened, by = r.OpenedBy,
         building = r.Building, days = (int?)r.Days(st.Now), loaner = r.Loaner == "" ? "" : r.LoanerOut ? r.Loaner : $"{r.Loaner} (back)", state = r.State, open = r.Open, closed = r.Closed,
     };
 

@@ -12,7 +12,10 @@ namespace Ats.Core;
 public sealed partial class Station
 {
     public const string ItDoesThat = "This computer is the front office desk. IT does that at their own station. Nothing was changed.";
-    public const string OfficeProblem = "Brought to the office (see the ticket)";
+    public const string OfficeProblem = "Brought to the front office";
+
+    /// <summary>What the front office was told is wrong, or that it was brought in.</summary>
+    public static string OfficeSaid(string problem) => problem.Trim() is "" ? OfficeProblem : problem.Trim();
 
     public bool Office => Settings.Office;
 
@@ -95,7 +98,7 @@ public sealed partial class Station
     /// repair knows its loaner. Without a device, the loaner is due in 3 days and theirs is left as it is. With nothing of
     /// their own on record, it is for a repair of theirs that is still open.
     /// </summary>
-    public Result OfficeLend(Person p, Device loaner, Device? broken = null)
+    public Result OfficeLend(Person p, Device loaner, Device? broken = null, string problem = "")
     {
         if (!Office) throw new RefusedException("This is not a front office desk.");
         if (p.Staff) throw new RefusedException($"{p} is not a student. IT lends to staff.");
@@ -116,7 +119,7 @@ public sealed partial class Station
         }
         else if (d != null)
         {
-            RepairStep(c, d, $"{OfficeProblem}; loaner {l.Asset} lent", "", false, p.Id, l.Id);
+            RepairStep(c, d, $"{OfficeSaid(problem)}; loaner {l.Asset} lent", "", false, p.Id, l.Id);
             (note, before) = ($"for {d.Asset} in repair", $"{d.Asset} is in repair now. ");
         }
         else

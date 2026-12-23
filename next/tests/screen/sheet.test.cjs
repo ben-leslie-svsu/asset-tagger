@@ -42,7 +42,7 @@ test('connected, a loan at the desk is there at IT, and what IT does comes back'
   assert.equal(g.asked.at(-1).access_type, 'offline'); assert.match(g.asked.at(-1).scope, /spreadsheets$/);
   assert.doesNotMatch(JSON.stringify(g.sheets), /Avery|9100001|DEMO1|North/); assert.deepEqual(Object.keys(g.sheets[sheet]), ['Sheet1', 'ATS', 'IT', 'Front office']);
   await of.tab('Loaners'); await of.many(of.page.locator('tbody tr'), 3); await of.page.keyboard.press('Escape');
-  await of.scan('9100001'); await of.scan('DEMO1023'); await of.scan('DEMO1001'); await of.banner('LOANED DEMO1023');
+  await of.scan('9100001'); await of.scan('DEMO1023'); await of.scan('DEMO1001'); await of.page.locator('[role=dialog]:not(.list-window)').getByRole('button', { name: 'Lend DEMO1023' }).click(); await of.banner('LOANED DEMO1023');
   // Nobody touches IT's screen: it shows by itself.
   await it.tab('Repairs'); await it.row('DEMO1001').waitFor({ timeout: 40000 }); await it.shows(it.row('DEMO1001'), /In repair[^]*DEMO1023/); await it.tab('Loaners'); await it.shows(it.row('DEMO1023'), /Avery Brooks/);
   await sync(of); await of.shows(state(), 'Up to date'); await of.scan('DEMO1023'); await of.banner('LOANER BACK DEMO1023'); await sync(it); await it.tab('Loaners'); await it.many(it.page.locator('tbody tr', { hasText: 'Avery Brooks' }), 0);
