@@ -6,9 +6,12 @@ using Microsoft.Data.Sqlite;
 namespace Ats.Core;
 
 /// <summary>The scanning settings: the station's own names and defaults (01-Config.ps1), as imported.</summary>
-public sealed class Settings(SqliteConnection cn)
+public sealed class Settings(SqliteConnection? cn)
 {
-    readonly Dictionary<string, string> _all = cn.Rows("SELECT key, value FROM setting").ToDictionary(r => r[0], r => r[1], StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, string> _all = cn == null ? new(StringComparer.OrdinalIgnoreCase) : cn.Rows("SELECT key, value FROM setting").ToDictionary(r => r[0], r => r[1], StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Every setting as it is when nothing was changed: what Settings shows as "Usual".</summary>
+    public static readonly Settings Usual = new(null);
 
     public bool Practice => _all.GetValueOrDefault("mode") != "live";
     public string SerialPattern => Text("SerialPattern", @"^[A-Za-z0-9\-]{5,25}$");
@@ -54,7 +57,7 @@ public sealed class Settings(SqliteConnection cn)
     public IReadOnlyList<string> MaintenanceTypes => List("MaintenanceTypes",
     [
         "Cleaned", "Inspected / tested", "Screen replaced", "Keyboard replaced", "Battery replaced", "Charging port repaired", "Hinge or case repaired",
-        "Powerwashed / re-enrolled", "Sent for repair", "Back from repair", "Other",
+        "Powerwashed / re-enrolled", "Other",
     ]);
 
     public string StudentIdPattern => Text("StudentIdPattern", "").Trim() is { Length: > 0 } p ? p : "^[A-Za-z0-9][A-Za-z0-9._-]{2,24}$";
@@ -96,7 +99,7 @@ public sealed class Settings(SqliteConnection cn)
     void Save(string key, string value)
     {
         _all["station." + key] = value;
-        cn.Run("INSERT INTO setting(key, value) VALUES(?1, ?2) ON CONFLICT(key) DO UPDATE SET value = ?2", "station." + key, value);
+        (cn ?? throw new InvalidOperationException("The usual settings can't be changed.")).Run("INSERT INTO setting(key, value) VALUES(?1, ?2) ON CONFLICT(key) DO UPDATE SET value = ?2", "station." + key, value);
     }
 
     string Text(string key, string fallback) => _all.GetValueOrDefault("station." + key) ?? fallback;

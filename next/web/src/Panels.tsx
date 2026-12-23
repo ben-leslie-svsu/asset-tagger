@@ -35,20 +35,21 @@ let windows = 0;
 export const windowOpen = () => windows > 0;
 
 /** A list of a device's in a window of its own, over everything: its history, or who signed in to it. */
-function Window({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Window({ title, onClose, children, foot, wide }: { title: string; onClose: () => void; children: ReactNode; foot?: ReactNode; wide?: boolean }) {
   const close = useRef<HTMLButtonElement>(null);
   const shut = useRef(onClose); shut.current = onClose;
   useEffect(() => {
     windows++; close.current?.focus();
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); shut.current(); } };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('[aria-modal="true"]')) { e.preventDefault(); shut.current(); } };   // a question over the window answers Esc itself
     window.addEventListener('keydown', esc, true);
     return () => { windows--; window.removeEventListener('keydown', esc, true); };
   }, []);
   return createPortal(
     <div className="veil window" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="dialog list-window" role="dialog" aria-label={title}>
+      <div className={`dialog list-window${wide ? ' wide' : ''}`} role="dialog" aria-label={title}>
         <div className="head"><h2>{title}</h2><button ref={close} onClick={onClose} title="Close (Esc)">Close</button></div>
         <div className="body">{children}</div>
+        {foot && <div className="window-foot">{foot}</div>}
       </div>
     </div>,
     document.body,

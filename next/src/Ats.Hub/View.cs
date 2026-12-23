@@ -251,7 +251,7 @@ sealed class View(Station st, Desk desk, bool demo)
 
     public object Schools() => st.Schools().Select(s => new { id = s.Id, name = s.Name, ou = s.Ou, grades = s.Grades.Count, devices = s.Devices, people = s.People, carts = s.Carts });
 
-    public object Settings() => Station.SettingList.Select(s => new { key = s.Key, group = s.Group, text = s.Text, kind = s.Kind, min = s.Min, max = s.Max, about = s.About, value = st.Settings.Shown(s.Key) });
+    public object Settings() => Station.SettingList.Select(s => new { key = s.Key, group = s.Group, text = s.Text, kind = s.Kind, min = s.Min, max = s.Max, about = s.About, unit = s.Unit, box = s.Box, value = st.Settings.Shown(s.Key), usual = Ats.Core.Settings.Usual.Shown(s.Key) });
 
     public object Report(string key, DateOnly from, DateOnly to, string grade, long before, long after, bool everywhere)
     {

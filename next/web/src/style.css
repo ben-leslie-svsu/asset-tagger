@@ -311,3 +311,32 @@ main { position: relative; }
 .work-options h3 { margin: 12px 0 4px; font-size: 14px; } .work-options .options-menu { position: static; display: flex; flex-wrap: wrap; gap: 8px; box-shadow: none; border: 0; padding: 0; background: none; }
 .options-menu.work-pop { width: min(460px, 92vw); max-height: 70vh; overflow: auto; } .work-pop .work-options h2, .work-pop .work-options > p { display: none; }
 .dialog .qr { display: block; width: min(340px, 70vw); height: auto; margin: 8px auto; }
+
+/* Settings: a menu, each part in a window of its own. */
+.veil.window { z-index: 9; }
+.list-window.wide { width: min(920px, calc(100vw - 48px)); }
+.window-foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 12px 22px; border-top: 1px solid var(--rule); background: var(--ground); }
+.window-foot span { margin-right: auto; color: var(--slate); font-size: 13px; }
+.settings > .settings-menu { columns: auto; max-width: 860px; display: grid; gap: 12px; }
+.settings-find { height: 38px; padding: 0 12px; border: 1px solid #b2bbc5; border-radius: 6px; font: inherit; }
+.settings-menu ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.settings-menu li button { width: 100%; display: grid; gap: 2px; text-align: left; white-space: normal; padding: 12px 16px; border-color: var(--rule); border-left: 4px solid var(--cobalt); }
+.settings-menu li button:hover { background: #f1f5fa; }
+.settings-menu li button b { font-size: 16px; } .settings-menu li button span { color: var(--slate); font-size: 14px; } .settings-menu li button small { color: var(--ink); }
+.settings-menu li button.attention { border-left-color: var(--red); } .settings-menu li button.attention small { color: var(--red); font-weight: 600; }
+.part { display: grid; gap: 18px; padding-top: 12px; }
+.part > div, .part fieldset, .part details[open] { display: grid; gap: 14px; }
+.part fieldset { margin: 0; border: 1px solid var(--rule); border-radius: 8px; padding: 10px 14px 14px; } .part legend { padding: 0 6px; font-weight: 600; }
+.part details summary { cursor: pointer; font-weight: 600; }
+.part .setting { display: grid; gap: 3px; } .part .setting.lit { outline: 2px solid var(--yellow); outline-offset: 4px; border-radius: 4px; }
+.part .setting > span:first-child { font-weight: 600; }
+.part .with-unit { display: flex; align-items: center; gap: 8px; } .part .with-unit input { width: 120px; } .part .field.text .with-unit input { flex: 1; width: auto; }
+.part .with-unit em { font-style: normal; color: var(--slate); }
+.part h3 { font-size: 16px; } .part section { display: grid; gap: 10px; } .part p { color: var(--slate); }
+.list-edit { margin: 0; } .list-edit legend small { font-weight: 400; }
+.list-edit ol { list-style: none; margin: 4px 0; padding: 0; display: grid; gap: 4px; }
+.list-window .list-edit li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0; border: 0; }
+.list-edit li input, .list-add input { flex: 1; min-width: 200px; height: 32px; padding: 0 9px; border: 1px solid #b2bbc5; border-radius: 6px; font: inherit; }
+.list-edit li.twice input { border-color: var(--red); } .list-edit li small { flex-basis: 100%; }
+.list-add { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.part .catches { margin: 0; } .linked { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }

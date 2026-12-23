@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { labelPrinters, schools, settings, type Everything, type LabelPrinters, type Setting, type State } from './api';
+import { labelPrinters, outsideStatus, schools, settings, type Everything, type LabelPrinters, type Setting, type State } from './api';
 import { WorkOptions } from './ScanBar';
 import type { Send } from './App';
 import { useLatest } from './Lists';
 import { SharingSettings } from './Sharing';
 import { LayoutSettings, type Layout } from './Layouts';
+import { Window } from './Panels';
 
 interface Props { stamp: number; state: State; all: Everything; send: Send; allow: () => void; layout: Layout; setLayout: (l: Layout) => void }
 
@@ -34,42 +35,138 @@ function OfficeSettings({ stamp, state, send, allow }: Props) {
   );
 }
 
-function AllSettings({ stamp, state, all: everything, send, allow, layout, setLayout }: Props) {
+interface Part { id: string; title: string; about: string; find: string }
+const parts: Part[] = [
+  { id: 'station', title: 'This station', about: 'Which school it is at, tech desk or front office, the screen layout and the scanning options.', find: 'school here layout screen scanning options front office desk pin' },
+  { id: 'schools', title: 'Schools', about: "The schools, each one's OU in Google, its grade OUs and its Jamf building.", find: 'school ou grade jamf building' },
+  { id: 'connections', title: 'Connections', about: "Google, Jamf and SolarWinds, and the front offices' Google Sheets.", find: 'google jamf solarwinds sheet sheets front office share connect sign-in' },
+  { id: 'checkout', title: 'Check out and check in', about: 'Check-in reasons, how long a scanned student waits, the same-student alarm, Jamf on check-in.', find: '' },
+  { id: 'repairs', title: 'Repairs and loaners', about: 'When day loans are due, the repair words, maintenance kinds, repeat repairs, the helpdesk link.', find: 'loaner loan' },
+  { id: 'labels', title: 'Tagging and labels', about: 'Typed serials, the asset ID warning, the Brother templates and printer.', find: 'tag brother print printer' },
+  { id: 'audits', title: 'Audits and the school year', about: 'When an audit is due, when a device is suspected missing, when the school year starts.', find: 'audit missing year' },
+  { id: 'signin', title: 'Sign-in', about: 'Who is signed in, whether signing in is needed, who may sign in.', find: 'sign in google account' },
+  { id: 'backups', title: 'Backups', about: 'How often the records are copied and how many copies are kept.', find: 'backup copy restore' },
+];
+
+function AllSettings(props: Props) {
+  const { stamp, state } = props;
   const all = useLatest(settings, [stamp]);
-  const [edits, setEdits] = useState<Record<string, string>>({});
-  // Saved, or changed by an undo: what is in the records counts.
-  const saved = JSON.stringify(all?.map((s) => s.value));
-  useEffect(() => setEdits({}), [saved]);
+  const list = useLatest(schools, [stamp]);
+  const [links, setLinks] = useState<{ google?: boolean; jamf?: boolean; solarWinds?: boolean } | null>(null);
+  useEffect(() => { outsideStatus().then(setLinks).catch(() => setLinks({})); }, []);
+  const [open, setOpen] = useState<string | null>(null);
+  const [find, setFind] = useState('');
   if (!all) return null;
-  const changed = all.filter((s) => (edits[s.key] ?? s.value) !== s.value);
-  const set = (key: string, value: string) => setEdits((e) => ({ ...e, [key]: value }));
+  const v = (key: string) => all.find((s) => s.key === key)?.value ?? '';
+  const count = (key: string) => v(key).split('\n').filter(Boolean).length;
+  const yes = (key: string) => v(key) === 'true';
+  const linked = (name: string, on?: boolean) => `${name} ${on ? 'linked' : 'not linked'}`;
+  const now: Record<string, { text: string; attention?: boolean }> = {
+    station: { text: `${state.here ? `At ${state.here}` : 'No school chosen'}, ${state.office ? 'front office desk' : 'tech desk'}` },
+    schools: { text: list ? `${list.length} ${list.length === 1 ? 'school' : 'schools'}` : '' },
+    connections: { text: links ? [linked('Google', links.google), linked('Jamf', links.jamf), linked('SolarWinds', links.solarWinds)].join(', ') : '' },
+    checkout: { text: `${count('CheckInReasons')} reasons, same-student alarm ${v('DupWindowMinutes') === '0' ? 'off' : `within ${v('DupWindowMinutes')} minutes`}` },
+    repairs: { text: `Day loans due at ${v('LoanerDueTime')}, ${count('MaintenanceReasonWords')} repair words, ${count('MaintenanceTypes')} maintenance kinds` },
+    labels: { text: v('LabelTemplate') ? `Labels from ${v('LabelTemplate').split(/[\\/]/).pop()}${yes('LabelAfterTag') ? ', printed when tagged' : ''}` : 'No label template' },
+    audits: { text: `Audit due after ${v('AuditEveryDays')} days, missing after ${v('MissingDays')} days` },
+    signin: { text: `${state.signIn.email ? `Signed in as ${state.signIn.email}` : 'Nobody is signed in'}, ${yes('RequireSignIn') ? 'needed to change anything' : 'not needed'}` },
+    backups: state.backupProblem ? { text: 'The last backup could not be made', attention: true } : { text: `Every ${v('BackupEveryMinutes')} minutes when something changed, ${v('BackupKeep')} copies kept` },
+  };
+  const f = find.trim().toLowerCase();
+  const shown = parts.filter((p) => !f || `${p.title} ${p.about} ${p.find} ${all.filter((s) => s.group === p.id).map((s) => `${s.text} ${s.about} ${s.box}`).join(' ')}`.toLowerCase().includes(f));
+  const part = parts.find((p) => p.id === open);
   return (
-    <>
-      <div className="settings"><div>
-        <LayoutSettings layout={layout} set={setLayout} />
-        <WorkOptions state={state} all={everything} send={send} />
-        {[...new Set(all.map((s) => s.group))].map((g) => (
-          <section key={g}>
-            <h2>{g}</h2>
-            {g === 'Sign-in' && <p>{state.signIn.email ? `Signed in as ${state.signIn.email}.` : state.signIn.ready ? 'Nobody is signed in.' : 'Sign-in is not set up on this computer: there is no Google client file (client_secret...json) beside the database. Until there is, what is done is recorded under the computer\'s user name.'}</p>}
-            {all.filter((s) => s.group === g).map((s) => <One key={s.key} setting={s} value={edits[s.key] ?? s.value} set={(v) => set(s.key, v)} />)}
-            {g === 'Labels' && <LabelTools send={send} saved={changed.every((s) => s.group !== 'Labels')} />}
+    <div className="settings"><div className="settings-menu">
+      <h2>Settings</h2>
+      <input className="settings-find" aria-label="Find a setting" placeholder="Find a setting: backup, alarm, Jamf..." value={find} onChange={(e) => setFind(e.target.value)} />
+      <ul aria-label="Settings">{shown.map((p) => (
+        <li key={p.id}>
+          <button className={now[p.id]?.attention ? 'attention' : ''} onClick={() => setOpen(p.id)}>
+            <b>{p.title}</b><span>{p.about}</span>{now[p.id]?.text && <small>{now[p.id].text}</small>}
+          </button>
+        </li>))}
+        {shown.length === 0 && <li><p>No setting has "{find.trim()}".</p></li>}
+      </ul>
+      {part && <PartWindow {...props} part={part} settings={all.filter((s) => s.group === part.id)} find={f} close={() => setOpen(null)} />}
+    </div></div>
+  );
+}
+
+/** One part of Settings in a window of its own: nothing is saved until Save. */
+function PartWindow({ part, settings: list, find, close, stamp, state, all: everything, send, allow, layout, setLayout }: Props & { part: Part; settings: Setting[]; find: string; close: () => void }) {
+  const [edits, setEdits] = useState<Record<string, string>>({});
+  const [leaving, setLeaving] = useState(false);
+  const [problem, setProblem] = useState('');
+  const changed = list.filter((s) => (edits[s.key] ?? s.value) !== s.value);
+  const set = (key: string, value: string) => { setEdits((e) => ({ ...e, [key]: value })); setProblem(''); };
+  const save = async () => {
+    const body = Object.fromEntries(changed.map((s) => [s.key, edits[s.key]]));
+    await send('settings', body);
+    const after = await settings();
+    // Saved when the records now have it; otherwise the reason is in the banner.
+    if (changed.every((s) => { const a = after.find((x) => x.key === s.key)!.value; return a === (s.kind === 'lines' ? cleanLines(body[s.key]) : body[s.key].trim()); })) close();
+    else setProblem('Nothing was saved. Check what is highlighted at the top of the screen, fix it here, and save again.');
+  };
+  const n = (k: number) => `${k} ${k === 1 ? 'setting' : 'settings'}`;
+  const shut = () => { if (changed.length && !leaving) setLeaving(true); else close(); };
+  const boxes = [...new Set(list.map((s) => s.box))];
+  const one = (s: Setting) => <One key={s.key} setting={s} value={edits[s.key] ?? s.value} set={(x) => set(s.key, x)} lit={!!find && `${s.text} ${s.about}`.toLowerCase().includes(find)} reasons={s.key === 'MaintenanceReasonWords' ? (edits.CheckInReasons ?? '') : undefined} />;
+  const foot = list.length === 0 ? <button onClick={close}>Done</button> : leaving
+    ? <><span>{n(changed.length)} changed and not saved. Close anyway?</span><button onClick={() => setLeaving(false)}>Keep changing</button><button onClick={close}>Close without saving</button><button className="main" onClick={() => void save()}>Save</button></>
+    : <><span>{changed.length ? `${n(changed.length)} changed` : 'Nothing changed'}</span><button onClick={shut}>Cancel</button><button className="main" disabled={!changed.length} onClick={() => void save()}>Save</button></>;
+  return (
+    <Window title={part.title} onClose={shut} foot={foot}>
+      <div className="part">
+        {problem && <p className="refused" role="alert">{problem}</p>}
+        {part.id === 'station' && <>
+          <LayoutSettings layout={layout} set={setLayout} />
+          <WorkOptions state={state} all={everything} send={send} />
+          <section aria-label="Front office">
+            <h3>Front office desk</h3>
+            <p>For the computer at a school's front office: it only lends loaners and takes them back, sends broken devices for repair, and shows what is marked missing. Connect the school's Google Sheet first (Connections). This happens at once, in a question of its own.</p>
+            <div><button onClick={() => void send('do', { key: 'f0', action: 'change' })}>Make this the front office desk...</button></div>
           </section>
-        ))}
-        <Schools stamp={stamp} send={send} />
-        <SharingSettings stamp={stamp} state={state} send={send} allow={allow} />
-        <section aria-label="Front office">
-          <h2>Front office</h2>
-          <p>For the computer at a school's front office: it only lends loaners and takes them back, sends broken devices for repair, and shows what is marked missing. With Google Sheets allowed here first, the same step connects it to IT, with the 6-digit code and the setup card IT gives you.</p>
-          <div><button onClick={() => void send('do', { key: 'f0', action: 'change' })}>Make this the front office desk...</button></div>
-        </section>
-      </div></div>
-      <div className="foot">
-        <span>{changed.length ? `${changed.length} not saved yet` : 'Everything is saved. Settings for Google, Jamf, SolarWinds, email and labels come with those parts.'}</span>
-        <button disabled={!changed.length} onClick={() => setEdits({})}>Put back</button>
-        <button className="main" disabled={!changed.length} onClick={() => void send('settings', Object.fromEntries(changed.map((s) => [s.key, edits[s.key]])))}>Save settings</button>
+        </>}
+        {part.id === 'schools' && <Schools stamp={stamp} send={send} />}
+        {part.id === 'connections' && <>
+          <Linked />
+          <SharingSettings stamp={stamp} state={state} send={send} allow={allow} />
+        </>}
+        {part.id === 'signin' && <p>{state.signIn.email ? `Signed in as ${state.signIn.email}.` : state.signIn.ready ? 'Nobody is signed in: use Sign in at the top right.' : 'Signing in is not set up on this computer: there is no Google client file beside the records.'}</p>}
+        {boxes.map((b) => {
+          const these = list.filter((s) => s.box === b);
+          if (b === 'Advanced') return <details key={b} open={these.some((s) => !!find && `${s.text} ${s.about}`.toLowerCase().includes(find))}><summary>Advanced: the template's object names</summary>{these.map(one)}</details>;
+          return b ? <fieldset key={b}><legend>{b}</legend>{these.map(one)}</fieldset> : <div key="-">{these.map(one)}</div>;
+        })}
+        {part.id === 'labels' && <LabelTools send={send} saved={!changed.length} />}
+        {part.id === 'backups' && <section>
+          {state.backupProblem && <p className="refused" role="alert">The last backup could not be made: {state.backupProblem}</p>}
+          <p>The copies are listed, and put back, under Records, Backups.</p>
+          <div><button onClick={() => void send('backup')}>Back up now</button></div>
+        </section>}
       </div>
-    </>
+    </Window>
+  );
+}
+
+const cleanLines = (text: string) => { const seen = new Set<string>(); return text.split('\n').map((l) => l.trim()).filter((l) => l && !seen.has(l.toLowerCase()) && seen.add(l.toLowerCase())).join('\n'); };
+
+/** Google, Jamf and SolarWinds: linked through the station's sign-ins for now. */
+function Linked() {
+  const [o, setO] = useState<{ google?: boolean; jamf?: boolean; solarWinds?: boolean; folder?: string; found?: boolean } | null>(null);
+  useEffect(() => { outsideStatus().then(setO).catch(() => setO({})); }, []);
+  if (!o) return null;
+  const row = (name: string, on?: boolean, what?: string) => <li key={name}><b>{name}</b> <span className={on ? '' : 'flagged'}>{on ? 'linked' : 'not linked'}</span><small> {what}</small></li>;
+  return (
+    <section aria-label="Google, Jamf and SolarWinds">
+      <h3>Google, Jamf and SolarWinds</h3>
+      <ul className="linked">
+        {row('Google', o.google, "Chromebooks' asset ID and user. Sending is locked in this version.")}
+        {row('Jamf', o.jamf, "iPads' and Macs' username, building, room, groups. Sending is locked in this version.")}
+        {row('SolarWinds', o.solarWinds, "Assets' status, site and Service Date. Sending is locked in this version.")}
+      </ul>
+      <p><small>For now ATS uses the station's own sign-ins{o.folder ? ` (in ${o.folder})` : ''}; signing in here comes later.</small></p>
+    </section>
   );
 }
 
@@ -92,16 +189,62 @@ function Schools({ stamp, send }: { stamp: number; send: Send }) {
   );
 }
 
-function One({ setting: s, value, set }: { setting: Setting; value: string; set: (v: string) => void }) {
-  const about = [s.kind === 'number' ? `${s.min} to ${s.max.toLocaleString('en')}.` : '', s.about].filter(Boolean).join(' ');
-  if (s.kind === 'check') return <label className="tick"><input type="checkbox" name={s.key} checked={value === 'true'} onChange={(e) => set(String(e.target.checked))} />{s.text}</label>;
+function One({ setting: s, value, set, lit, reasons }: { setting: Setting; value: string; set: (v: string) => void; lit?: boolean; reasons?: string }) {
+  const usual = s.usual === value ? '' : s.kind === 'check' ? `Usual: ${s.usual === 'true' ? 'on' : 'off'}.` : s.kind === 'lines' ? '' : `Usual: ${s.usual || 'empty'}${s.unit && s.usual ? ` ${s.unit}` : ''}.`;
+  const about = [s.about, s.kind === 'number' ? `${s.min} to ${s.max.toLocaleString('en')}.` : '', usual].filter(Boolean).join(' ');
+  const cls = `setting${lit ? ' lit' : ''}`;
+  if (s.kind === 'check') return <div className={cls}><label className="tick"><input type="checkbox" name={s.key} checked={value === 'true'} onChange={(e) => set(String(e.target.checked))} />{s.text}</label>{about && <small>{about}</small>}</div>;
+  if (s.kind === 'lines') return <div className={cls}><ListEdit setting={s} value={value} set={set} />{reasons !== undefined && <Catches words={value} />}</div>;
   return (
-    <label className={`field ${s.kind}`}><span>{s.text}</span>
-      {s.kind === 'lines' ? <textarea name={s.key} rows={Math.min(12, Math.max(3, value.split('\n').length + 1))} spellCheck={false} value={value} onChange={(e) => set(e.target.value)} />
-        : <input name={s.key} value={value} inputMode={s.kind === 'number' ? 'numeric' : undefined} maxLength={400} autoComplete="off" spellCheck={false} onChange={(e) => set(e.target.value)} />}
+    <label className={`${cls} field ${s.kind}`}><span>{s.text}</span>
+      <span className="with-unit">
+        <input name={s.key} value={value} inputMode={s.kind === 'number' ? 'numeric' : undefined} maxLength={400} autoComplete="off" spellCheck={false} onChange={(e) => set(e.target.value)} />
+        {s.unit && <em>{s.unit}</em>}
+      </span>
       {about && <small>{about}</small>}
     </label>
   );
+}
+
+/** A list setting, edited as a list: change an item in place, move it, take it off, add one. A repeat is refused as it is typed. */
+function ListEdit({ setting: s, value, set }: { setting: Setting; value: string; set: (v: string) => void }) {
+  const items = value === '' ? [] : value.split('\n');   // a line emptied to be typed again stays until Save, which drops empty lines
+  const [add, setAdd] = useState('');
+  const put = (next: string[]) => set(next.join('\n'));
+  const twice = (text: string, except = -1) => text.trim() !== '' && items.some((x, i) => i !== except && x.trim().toLowerCase() === text.trim().toLowerCase());
+  const adding = add.trim() !== '' && twice(add);
+  const doAdd = () => { if (add.trim() && !adding) { put([...items, add.trim()]); setAdd(''); } };
+  return (
+    <fieldset className="list-edit" aria-label={s.text}>
+      <legend>{s.text} <small>({items.filter((x) => x.trim()).length})</small></legend>
+      {s.about && <small>{s.about}</small>}
+      <ol>{items.map((x, i) => (
+        <li key={i} className={twice(x, i) ? 'twice' : ''}>
+          <input aria-label={`${s.text} ${i + 1}`} value={x} spellCheck={false} maxLength={200} onChange={(e) => put(items.map((y, k) => (k === i ? e.target.value : y)))} />
+          <button className="link" aria-label={`Move ${x} up`} disabled={i === 0} onClick={() => put(items.map((y, k) => (k === i - 1 ? items[i] : k === i ? items[i - 1] : y)))}>Up</button>
+          <button className="link" aria-label={`Move ${x} down`} disabled={i === items.length - 1} onClick={() => put(items.map((y, k) => (k === i + 1 ? items[i] : k === i ? items[i + 1] : y)))}>Down</button>
+          <button className="link" aria-label={`Take ${x} off`} onClick={() => put(items.filter((_, k) => k !== i))}>Remove</button>
+          {twice(x, i) && <small className="refused">Already in the list: only one is kept.</small>}
+        </li>))}
+      </ol>
+      <div className="list-add">
+        <input aria-label={`Add to ${s.text}`} placeholder="Add one..." value={add} spellCheck={false} maxLength={200} onChange={(e) => setAdd(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); doAdd(); } }} />
+        <button disabled={!add.trim() || adding} onClick={doAdd}>Add</button>
+        {s.usual && value !== s.usual && <button className="link" onClick={() => set(s.usual)}>Put back the usual list</button>}
+      </div>
+      {adding && <small className="refused">That is in the list already.</small>}
+    </fieldset>
+  );
+}
+
+/** Which check-in reasons the repair words catch, so a missing word is seen. */
+function Catches({ words }: { words: string }) {
+  const all = useLatest(settings, []);
+  const reasons = (all?.find((s) => s.key === 'CheckInReasons')?.value ?? '').split('\n').filter(Boolean);
+  const w = words.split('\n').map((x) => x.trim().toLowerCase()).filter(Boolean);
+  const caught = reasons.filter((r) => w.some((x) => r.toLowerCase().includes(x)));
+  const not = reasons.filter((r) => !caught.includes(r));
+  return <p className="catches"><small>{caught.length ? `Catches these check-in reasons: ${caught.join(', ')}.` : 'Catches none of the check-in reasons.'}{not.length > 0 && ` Not: ${not.join(', ')}.`}</small></p>;
 }
 
 /** Which printers Brother's software can see, and one made-up label to check the template and printer. */

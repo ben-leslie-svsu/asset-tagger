@@ -4,7 +4,8 @@ const assert = require('node:assert/strict');
 const t = require('./desk.cjs')(9);
 const { banner, scan, tab, many } = t;
 let page; beforeEach(() => { page = t.page; });
-const pick = async (name) => { await page.keyboard.press('F4'); await tab('Settings'); await page.getByRole('radio', { name: new RegExp(`^${name}`) }).check(); };
+const station = () => page.locator('.settings-menu button', { hasText: 'This station' }).first().click();   // Settings, This station: the layout is in its window
+const pick = async (name) => { await page.keyboard.press('F4'); await tab('Settings'); await station(); await page.getByRole('radio', { name: new RegExp(`^${name}`) }).check(); };
 
 test('Jobs: a home of jobs, one job at a time, and F4 goes back', async () => {
   await pick('Jobs'); await page.keyboard.press('F4'); await page.locator('.jobshome .tile').first().waitFor(); await page.locator('.mode-Look').waitFor();
@@ -16,7 +17,7 @@ test('Jobs: a home of jobs, one job at a time, and F4 goes back', async () => {
 });
 
 test('Desk: the scan fills the screen, and Manage has the lists', async () => {
-  await pick('Jobs'); await page.keyboard.press('F4'); await page.locator('.jobshome .links').getByText('Settings').click(); await page.getByRole('radio', { name: /^Desk/ }).check();   // from the Jobs layout too
+  await pick('Jobs'); await page.keyboard.press('F4'); await page.locator('.jobshome .links').getByText('Settings').click(); await station(); await page.getByRole('radio', { name: /^Desk/ }).check();   // from the Jobs layout too
   await page.keyboard.press('F2'); await page.locator('.deskview').waitFor(); await many(page.locator('main tbody tr'), 0);
   await page.getByRole('button', { name: /^Desk/ }).first().click(); await page.locator('.mode-Auto').waitFor(); await banner('DESK');
   await scan('DEMO1007'); await banner('AVAILABLE DEMO1007'); await page.getByText('Scan a student\'s card to hand out DEMO1007').waitFor();

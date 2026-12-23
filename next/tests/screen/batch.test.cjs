@@ -4,10 +4,10 @@ const assert = require('node:assert/strict');
 const t = require('./desk.cjs')(4);
 const { banner, scan, click, row, tab, shows, many } = t;
 let page; beforeEach(() => { page = t.page; });
-const dialog = () => page.getByRole('dialog').or(page.getByRole('alertdialog'));
+const dialog = () => page.locator('[role=dialog]:not(.list-window), [role=alertdialog]');   // a question, not a Settings window
 const chip = (name) => page.locator('.chips button', { hasText: name });
 const answer = async (name) => { await dialog().getByRole('button', { name, exact: true }).click(); };
-const school = async (name, ou = '') => { await tab('Settings'); await click('Add a school...'); await dialog().locator('[name=name]').fill(name); await dialog().locator('[name=ou]').fill(ou); await answer('Save'); await banner(`SCHOOL: ${name}`); };
+const school = async (name, ou = '') => { await t.part('Schools'); await click('Add a school...'); await dialog().locator('[name=name]').fill(name); await dialog().locator('[name=ou]').fill(ou); await answer('Save'); await banner(`SCHOOL: ${name}`); };
 const cart = async (code, slots) => {
   await tab('Carts'); await click('Add a cart'); for (const [n, v] of [['code', code], ['name', `Cart ${code}`], ['slots', slots]]) await dialog().locator(`[name=${n}]`).fill(v);
   await answer('Save'); await banner(`CART ${code}`);
@@ -41,12 +41,10 @@ test('a list from Devices, a report and a paste; school and type', async () => {
 test('schools: add, change, take off, undo', async () => {
   const line = (name) => page.locator('section[aria-label="Schools"] li', { hasText: name });
   await school('North', '/Students/North'); await school('South'); await many(page.locator('section[aria-label="Schools"] li'), 2); await shows(line('North'), /\/Students\/North, 0 devices/);
-  await page.getByRole('spinbutton').or(page.locator('.settings .number input')).first().fill('90');                      // not saved yet: a school saved meanwhile doesn't lose it
   await page.getByRole('button', { name: 'Change North' }).click(); await dialog().locator('[name=name]').fill('South'); await answer('Save'); await dialog().getByText(/There is a school called South already/).waitFor();
   await dialog().locator('[name=name]').fill('North Academy'); await dialog().locator('[name=grades]').fill('3 = /Students/North/3\n4 = /Students/North/4'); await answer('Save'); await banner('SCHOOL: North Academy'); await shows(line('North Academy'), /2 grades have their own/);
-  assert.equal(await page.locator('.settings .number input').first().inputValue(), '90');
   await tab('New asset setup'); await banner('TAG NEW DEVICES'); await click('Options'); await many(page.getByLabel('School').locator('option'), 3); assert.deepEqual(await page.getByLabel('School').locator('option').allInnerTexts().then((x) => x.slice(1)), ['North Academy', 'South']);
   await click('Options');   // closes the menu, which sits over the tabs
-  await tab('Settings'); await page.getByRole('button', { name: 'Take South off the list' }).click(); await answer('Yes, take it off'); await banner('SCHOOL: South'); await many(page.locator('section[aria-label="Schools"] li'), 1);
+  await t.part('Schools'); await page.getByRole('button', { name: 'Take South off the list' }).click(); await answer('Yes, take it off'); await banner('SCHOOL: South'); await many(page.locator('section[aria-label="Schools"] li'), 1);
   await page.keyboard.press('Control+z'); await banner('UNDONE South'); await many(page.locator('section[aria-label="Schools"] li'), 2);
 });

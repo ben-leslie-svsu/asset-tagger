@@ -30,7 +30,10 @@ module.exports = function desk(offset, schools = false, more = []) {
   t.type = async (text) => { await t.page.keyboard.type(text, { delay: 70 }); await t.page.keyboard.press('Enter'); };
   t.click = (name) => t.page.getByRole('button', { name, exact: true }).click();
   // Manage's toolbar shows only under Manage (F4). The front office has its own tabs, always there.
-  t.tab = async (name) => { const at = t.page.getByRole('tab', { name }); if (!(await at.isVisible())) { await t.many(t.page.getByRole('dialog'), 0); await t.page.keyboard.press('F4'); await t.page.getByRole('tablist', { name: 'Manage' }).waitFor(); } await at.click(); };
+  t.tab = async (name) => { if (await t.page.locator('.veil.window').count()) { await t.page.keyboard.press('Escape'); await t.many(t.page.locator('.veil.window'), 0); }   // a Settings window closes first
+    const at = t.page.getByRole('tab', { name }); if (!(await at.isVisible())) { await t.many(t.page.getByRole('dialog'), 0); await t.page.keyboard.press('F4'); await t.page.getByRole('tablist', { name: 'Manage' }).waitFor(); } await at.click(); };
+  // Settings is a menu: each part opens in a window of its own.
+  t.part = async (title) => { await t.tab('Settings'); await t.page.locator('.settings-menu button', { has: t.page.locator('b', { hasText: new RegExp(`^${title}$`) }) }).click(); await t.page.getByRole('dialog', { name: title, exact: true }).waitFor(); };
   t.row = (text) => t.page.locator('tbody tr', { hasText: text });
   // The device list's Filter button: pick a choice from its menu. Its count shows on the button once picked.
   t.filter = async (name) => { await t.page.locator('.filter-button').click(); await t.page.getByRole('menuitemradio', { name: new RegExp(`^${name}\\s*[\\d,]+$`) }).click(); };

@@ -250,7 +250,7 @@ itself.
       run; after that ATS-Next only uses its own, and `--station-data` is no longer needed.
 - Only a tech desk has these; a front office has none.
 
-## New version: the Settings page redone (asked 2026-12-23, not built)
+## New version: the Settings page redone (asked 2026-12-23, built 2026-12-23)
 
 User: a lot of the settings page needs redoing, cleaner and easier to tell what's what.
 What is wrong today: one long page (layout, work options, nine groups, schools, Sheets, front
@@ -283,19 +283,23 @@ and SolarWinds settings "come with those parts".
          starts in.
       8. *Sign-in*: who is signed in, require sign-in, who may sign in.
       9. *Backups*: how often, how many kept, Back up now, the copies.
-- [ ] **One way to save:** each window has its own Save and Cancel; nothing is saved until Save.
+- [x] **Built 2026-12-23:** the menu with a line per part saying how it stands (a failed backup
+      is marked), the nine windows, the search box (it narrows the menu and highlights the
+      matching settings in the window). Not yet: "sending locked" and the last backup's time on
+      the rows; Connections still shows the station's sign-ins until ATS-Next has its own.
+- [x] **One way to save:** each window has its own Save and Cancel; nothing is saved until Save.
       Things that happen at once inside a window (adding a school, connecting a Sheet, signing
       in) say so on their button, and open a smaller window of their own over it.
-- [ ] **Each setting:** a short label, a line under it saying what it does, its usual value
+- [x] **Each setting:** a short label, a line under it saying what it does, its usual value
       ("Usual: 30"), and the unit beside the box (minutes, days) instead of in the label.
-- [ ] **Lists edited as lists** (the GUI tweak below).
-- [ ] A search box over the menu: typing "backup" or "alarm" narrows the menu to the parts
+- [x] **Lists edited as lists** (the GUI tweak below).
+- [x] A search box over the menu: typing "backup" or "alarm" narrows the menu to the parts
       that have it, and opening one shows that setting first.
 
-## New version: GUI tweak list (started 2026-12-22, nothing built yet)
+## New version: GUI tweak list (started 2026-12-22)
 
 Small changes to the new version's screens, gathered here and built together later.
-- [ ] **List settings edited as lists, not text boxes** (asked 2026-12-23). Settings has four:
+- [x] **List settings edited as lists, not text boxes** (asked 2026-12-23, built 2026-12-23). Settings has four:
       check-in reasons, the repair words, maintenance kinds, and who may sign in. Today each is a
       plain text box, one to a line, so a typo, a blank line or a repeat isn't seen until saved.
       Make each a list: one row per item with its text editable in place, up and down to reorder

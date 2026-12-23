@@ -77,7 +77,7 @@ export interface AuditDetail { list: ListRow; expected: number; rows: AuditItem[
 export interface BatchItem { key: string; id: number; order: number; asset: string; serial: string; status: string; who: string; cart: string; building: string; type: string; left: string }
 export interface School { id: number; name: string; ou: string; grades: number; devices: number; people: number; carts: number }
 export interface RecycleItem { key: string; id: number; device: string; at: string; asset: string; serial: string; then: string; now: string; hold: string; ready: boolean; done: string; note: string; google: string; by: string }
-export interface Setting { key: string; group: string; text: string; kind: 'number' | 'check' | 'lines' | 'time' | 'text'; min: number; max: number; about: string; value: string }
+export interface Setting { key: string; group: string; text: string; kind: 'number' | 'check' | 'lines' | 'time' | 'text'; min: number; max: number; about: string; unit: string; box: string; value: string; usual: string }
 export interface ListFile { error: string; columns: string[]; rows: number; sample: string[][]; guess: Record<string, string>; asks: { name: string; text: string; required: boolean }[] }
 export interface ListPlan { error: string; count: number; text: string; notes: string[]; warn: boolean; details: { title: string; lines: string[] }[] }
 export interface Detail {
@@ -132,6 +132,8 @@ export const jamfGroup = (id: number, group: string, add: boolean) => call<{ err
 export type JamfListed = { type: string; serial: string; name: string; jamfTag: string; asset: string; atsType: string; device: number | null; model: string; os: string; managed: boolean | null; lastSeen: string; building: string; room: string; po: string; key: string; status: string; flags: string[] };
 export const jamfDevices = () => call<{ at: string; linked: boolean; rows: JamfListed[] }>('GET', 'jamf/devices');
 export const jamfRefresh = () => call<{ text?: string; error?: string }>('POST', 'jamf/refresh');
+/** Which outside systems the station's sign-ins link, and where they were read from. */
+export const outsideStatus = () => call<{ google?: boolean; jamf?: boolean; solarWinds?: boolean; folder?: string; found?: boolean }>('GET', 'outside');
 let linked: Promise<boolean> | null = null;
 /** Whether ATS was started with the station's sign-ins: never with made-up records. Asked once. */
 export const outsideLinked = () => linked ??= call<{ google?: boolean; jamf?: boolean; solarWinds?: boolean }>('GET', 'outside')

@@ -69,7 +69,7 @@ nothing has happened yet it is one quiet line, so the list has the room.
 
 Settings for a stretch of work (Bulk swap, Loans due today, Bulk return, Batch / PO,
 New asset setup's Type, School and Serial must contain, and the audit's Check labels) are
-in **Settings**, under "For this stretch of work". **Options** at the right of the scan bar
+in **Settings, This station**, under "For this stretch of work". **Options** at the right of the scan bar
 opens the same switches as a menu over the job, so a student waiting at the desk is kept;
 "All settings" goes to Settings. Bulk swap counts only in Hand out. Whatever is on shows as a chip beside the scan bar ("Bulk swap on ✕"), and
 clicking the chip turns it off.
@@ -117,7 +117,7 @@ What works:
 | **Reports** | 16 of them, by date or grade where it fits, with audits due, suspected missing, and two audits compared. Any list or report prints, or saves as a CSV |
 | **Records** | Bring in students, staff or asset IDs (CSV, text or `.xlsx`), or make a run of asset IDs. Bring in devices that already have labels: a whole list, one by hand, or several with only the scanner. Backups, and putting one back |
 | **Admin log** | Every step recorded, newest first: when, who and at which computer, the device, the person and the note. Undone steps are struck through. A Find box searches all of it, and **Show older** pages back |
-| **Settings** | The station's settings for what works so far, with the same limits. Saved together, or not at all. The list of schools is here too: add, rename or take one off, with its OUs |
+| **Settings** | A menu of nine parts (This station, Schools, Connections, Check out and check in, Repairs and loaners, Tagging and labels, Audits and the school year, Sign-in, Backups), each with a line saying how it stands now. A part opens in a window of its own with **Save** and **Cancel**: nothing in it is saved until Save, and then all of it or none; closing with changes asks first. Each setting shows its unit, and its usual value when it differs. Lists (check-in reasons, repair words, maintenance kinds, who may sign in) are edited a line at a time: change in place, Up/Down, Remove, Add, and "Put back the usual list"; a repeat is refused. The repair words show which check-in reasons they catch. The search box narrows the menu to the parts that have the word. Schools: add, rename or take one off, with its OUs |
 
 A list import says what it would do before it does it, and makes a backup first.
 It can't be undone with Undo: put that backup back instead. A list of existing devices
@@ -135,7 +135,7 @@ Without this, what is done is recorded under the computer's user name.
    `ats.db`. Keep it on the PC: never in Drive or GitHub.
 2. Reload the page. **Sign in with Google** appears at the top right, and nothing
    can be changed until somebody signs in.
-3. In Settings, put the school's domain under "Who may sign in". Empty lets in any
+3. In Settings, Sign-in, add the school's domain to "Who may sign in". Empty lets in any
    Google account.
 
 It asks Google for the address only, keeps no password or key, and stays signed in
@@ -144,7 +144,7 @@ real one yet.
 
 ### Screen layouts
 
-Settings > **Screen layout** picks how the screen is laid out, for whoever is signed in on
+Settings, This station, **Screen layout** picks how the screen is laid out, for whoever is signed in on
 this computer:
 
 - **Lists**: the device list fills the screen, with Check out, Check in and Manage on top.
@@ -214,7 +214,7 @@ Change it during the day at the top of the page. With one school, or none, nothi
 
 ### Front office mode
 
-For the computer at a school's front office. Turn it on in **Settings, Front office**, with a
+For the computer at a school's front office. Turn it on in **Settings, This station, Front office desk**, with a
 PIN if you like: changing it back then takes the PIN. Importing the records of a front office
 that runs the current ATS brings its mode and PIN along.
 
@@ -314,7 +314,7 @@ as Duplicate, Hold or Replacement is never changed. **Records, Updates to SolarW
 Jamf is told what the current ATS's Update Jamf tells it, each time an iPad or Mac is handed out, checked in, or put
 in or taken out of a cart: the **username** (the student ID on a hand-out, nothing else about them; cleared on a
 check-in or for a loaner), the **building** (the school, only a building Jamf has; on a check-in only when
-*Settings, A check-in also sets an iPad's or Mac's building in Jamf* is ticked), the **room** (the cart slot, like
+*Settings, Check out and check in, A check-in also sets an iPad's or Mac's building in Jamf to the school* is ticked), the **room** (the cart slot, like
 "Cart one #5"; a slot label left from a cart is cleared), and the **asset tag** and **PO number** (the Batch / PO
 text from tagging) only when Jamf has none. A different asset tag in Jamf is left as it is, and said so.
 **Records, Updates to Jamf** lists each one.
@@ -339,7 +339,7 @@ their own records and work without internet. **Tested only against a stand-in fo
    the current ATS uses is refused.
 4. Put the `client_secret...json` beside `ats.db` on both computers (see Sign in).
 
-**On IT's computer:** in **Settings**, press **Allow Google Sheets**. Under **Sharing with front
+**On IT's computer:** in **Settings, Connections**, press **Allow Google Sheets**. Under **Sharing with front
 offices** every school is listed: connected or not, how the sync goes, and a warning when it has
 no OU. Press **Connect a front office...** beside the school and paste the Sheet's link. ATS
 makes the passphrase itself (nobody types or remembers it) and shows a **setup card**: a QR code
@@ -349,8 +349,8 @@ The code and the passphrase are kept nowhere, so if the card is lost before it i
 disconnect the Sheet, make a new empty Sheet in the school's folder and connect that ("Show the
 setup card again" on the banner works until ATS closes).
 
-**On the front office's computer:** press **Allow Google Sheets** in Settings, then **Make this
-the front office desk...**. Type the 6-digit code, then scan the QR code on IT's screen with the
+**On the front office's computer:** press **Allow Google Sheets** in Settings, Connections, then **Make this
+the front office desk...** in Settings, This station. Type the 6-digit code, then scan the QR code on IT's screen with the
 barcode scanner (it has to read QR codes), or leave the scan box empty with IT's USB stick in:
 ATS finds the card on the stick and deletes it once it is connected. Add a PIN if you want
 one. That one step makes it the front office and connects it to IT. The link and a typed
@@ -374,8 +374,8 @@ before can still use **Connect to IT...**.)
 **On purpose, not the same as the station:**
 
 - **Name labels print on paper** from the browser, several to a page, or one at a time on the
-  Brother with **Print on the Brother**. That uses the hand-out label's design (Settings, Labels,
-  "Brother template for name labels"; `templates\Brother\student-label.lbx` unless changed):
+  Brother with **Print on the Brother**. That uses the hand-out label's design (Settings, Tagging and labels,
+  "Name label template"; `templates\Brother\student-label.lbx` unless changed):
   its objects StudentName, StudentID and StudentIDBarcode get what was typed, and the ones the
   design doesn't have are left out. Asset labels go to the Brother too (see *Brother labels*).
 - **Undo puts back exactly what was there,** or says why it can't. It won't undo

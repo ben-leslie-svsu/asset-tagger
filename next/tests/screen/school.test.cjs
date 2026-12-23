@@ -38,7 +38,7 @@ test('a device from another school: kept, moved, and handed out', async () => {
 test('changing the school during the day, by keyboard at the start', async () => {
   await start('South High'); await row('DEMO1012').waitFor(); await many(row('DEMO1001'), 0);
   await page.locator('header select').first().selectOption('North High'); await banner('WORKING AT: North High'); await row('DEMO1001').waitFor(); await many(row('DEMO1012'), 0);
-  await tab('Settings'); await page.getByRole('button', { name: 'Take North High off the list' }).click(); await click('Yes, take it off'); await banner('SCHOOL: North High'); await many(page.getByLabel('At', { exact: true }), 0);
+  await t.part('Schools'); await page.getByRole('button', { name: 'Take North High off the list' }).click(); await click('Yes, take it off'); await banner('SCHOOL: North High'); await many(page.getByLabel('At', { exact: true }), 0);
 });
 
 test('a narrow window leaves out School and Tagged, and the other columns fill the list', async () => {
