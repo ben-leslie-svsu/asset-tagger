@@ -11,3 +11,5 @@ import-report.txt
 import-details-PRIVATE.txt
 # The Google client file stays on the PC.
 client_secret*.json
+# Test output (screenshots, results) kept beside the repo, never in it.
+ats-next-local/

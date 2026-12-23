@@ -82,10 +82,10 @@ test('the device list filters through one Filter button, not a row of chips', as
     await button.click(); await page.getByRole('menu', { name: 'Filter' }).waitFor();
     await page.keyboard.press('ArrowDown'); await page.keyboard.press('Escape'); await many(page.getByRole('menu'), 0);   // Esc closes only the menu
     await t.filter('Assigned'); await shows(button, /Filter:\s*Assigned/); assert.equal(await page.locator('tbody tr').count(), await t.filtered());
-    if (key === 'F2') await page.screenshot({ path: '../../ats-next-local/filter.png', clip: { x: 0, y: 0, width: 1280, height: 420 } });
+    if (key === 'F2') await page.screenshot({ path: require('node:path').join(__dirname, '../../../../ats-next-local/filter.png'), clip: { x: 0, y: 0, width: 1280, height: 420 } });
     await t.filter('All devices');
   }
-  await page.locator('.filter-button').click(); await page.screenshot({ path: '../../ats-next-local/filter-open.png', clip: { x: 0, y: 0, width: 1280, height: 620 } }); await page.keyboard.press('Escape');
+  await page.locator('.filter-button').click(); await page.screenshot({ path: require('node:path').join(__dirname, '../../../../ats-next-local/filter-open.png'), clip: { x: 0, y: 0, width: 1280, height: 620 } }); await page.keyboard.press('Escape');
 });
 
 test('Check out and Check in find in the list with the scan box', async () => {
@@ -105,6 +105,6 @@ test('Check out and Check in find in the list with the scan box', async () => {
   await empty(); await listed(all);
   await page.keyboard.type('zzzz', { delay: 70 }); await page.getByText('Nothing matches "zzzz"').waitFor();
   await click('Clear the search'); await empty(); await listed(all);
-  await page.screenshot({ path: '../../ats-next-local/one-box.png', clip: { x: 0, y: 0, width: 1280, height: 420 } });
+  await page.screenshot({ path: require('node:path').join(__dirname, '../../../../ats-next-local/one-box.png'), clip: { x: 0, y: 0, width: 1280, height: 420 } });
   await tab('Devices'); await page.getByRole('searchbox').waitFor();   // Manage keeps its own Find box
 });
