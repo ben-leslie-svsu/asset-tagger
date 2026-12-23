@@ -260,7 +260,13 @@ and the helpdesk link sit under Loaners and repairs; the duplicate-scan lock and
 Hand out and check in; who may sign in is split from sign-in); label template object names sit
 beside everyday settings; the lists are plain text boxes; the footer still says Google, Jamf
 and SolarWinds settings "come with those parts".
-- [ ] **Pages down the left**, one shown at a time:
+- **Changed 2026-12-23 (user): a menu, each part in a window of its own.** Settings opens as
+  a menu: one row per part below, each with its name, a line saying what is in it, and how it
+  stands now ("3 reasons, alarm on", "Jamf: linked, sending locked", "last backup 10:42").
+  Choosing one opens that part in its own window over the page, with its own **Save** and
+  **Cancel** (closing with changes not saved asks first). Nothing else is on the page. A part
+  needing attention shows it on its row (a backup that failed, a sign-in that stopped working).
+  The parts, in this order:
       1. *This station*: which school it is at, tech desk or front office (and the PIN),
          the screen layout, the scanning options.
       2. *Schools*: the list, each school's OUs, grade OUs and Jamf building.
@@ -277,13 +283,14 @@ and SolarWinds settings "come with those parts".
          starts in.
       8. *Sign-in*: who is signed in, require sign-in, who may sign in.
       9. *Backups*: how often, how many kept, Back up now, the copies.
-- [ ] **One way to save:** each page has its own Save and Put back at the bottom, and a page
-      with unsaved changes is marked in the list on the left; leaving it asks first. Things
-      that happen at once (a school, a Sheet, sign in) say so on their button.
+- [ ] **One way to save:** each window has its own Save and Cancel; nothing is saved until Save.
+      Things that happen at once inside a window (adding a school, connecting a Sheet, signing
+      in) say so on their button, and open a smaller window of their own over it.
 - [ ] **Each setting:** a short label, a line under it saying what it does, its usual value
       ("Usual: 30"), and the unit beside the box (minutes, days) instead of in the label.
 - [ ] **Lists edited as lists** (the GUI tweak below).
-- [ ] A search box over the pages: typing "backup" or "alarm" shows where it is.
+- [ ] A search box over the menu: typing "backup" or "alarm" narrows the menu to the parts
+      that have it, and opening one shows that setting first.
 
 ## New version: GUI tweak list (started 2026-12-22, nothing built yet)
 
