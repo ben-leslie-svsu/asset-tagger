@@ -7,6 +7,17 @@ public sealed class GoneTests : IDisposable
     void Refused(string why, Action act) { var was = _r.Everything(); Assert.Contains(why, Assert.Throws<RefusedException>(act).Message); Assert.Equal(was, _r.Everything()); }
 
     [Fact]
+    public void An_untagged_device_or_one_an_asset_ID_moves_onto_is_looked_for_no_more()
+    {
+        var open = () => _r.Sql("SELECT count(*) FROM missing WHERE ended_at IS NULL"); var was = (long)open()!;   // the made-up records have some already
+        var serial = _r.Device("31004").Serial;
+        _r.Do("31004", "missing"); _r.Station.Untag(_r.Device("31004"), "x"); Assert.Equal(was, open());
+        // An older record may still have it open: the asset ID moved onto it ends that one.
+        _r.Sql("UPDATE missing SET ended_at = NULL WHERE end_note = 'untagged: x' RETURNING 1"); _r.Do("31005", "missing"); Assert.Equal(was + 2, open());
+        _r.Station.Reassign(_r.Device("31005"), serial); Assert.Equal(was + 1, open()); Assert.Equal(serial, _r.Device("31005").Serial);
+    }
+
+    [Fact]
     public void Missing_and_found()
     {
         _r.Do("31001", "missing"); Assert.Equal("MISSING 31001", _r.Main); Assert.Equal(("Missing", "1000001"), (_r.Device("31001").Status, _r.Holder("31001")));

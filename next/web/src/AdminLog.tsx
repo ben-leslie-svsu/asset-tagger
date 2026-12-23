@@ -59,16 +59,17 @@ const step = (a: string) => steps[a] ?? (a.charAt(0).toUpperCase() + a.slice(1))
 
 /** Every step that was recorded, newest first: who, where, and what was undone. For looking into what happened. */
 export function AdminLog({ stamp }: { stamp: number }) {
-  const [q, setQ] = useState(''), [rows, setRows] = useState<LogRow[] | null>(null), [more, setMore] = useState(true);
+  const [q, setQ] = useState(''), [rows, setRows] = useState<LogRow[] | null>(null), [more, setMore] = useState(true), [fault, setFault] = useState('');
   useEffect(() => {
-    let on = true; const wait = setTimeout(() => void adminLog(q).then((r) => { if (on) { setRows(r); setMore(r.length === 200); } }), q ? 250 : 0);
+    let on = true; const wait = setTimeout(() => void adminLog(q).then((r) => { if (on) { setRows(r); setMore(r.length === 200); setFault(''); } }).catch(() => { if (on) setFault('The admin log could not be read. Try again in a moment.'); }), q ? 250 : 0);
     return () => { on = false; clearTimeout(wait); };
   }, [q, stamp]);
-  const older = () => rows && void adminLog(q, rows.at(-1)!.seq).then((r) => { setRows([...rows, ...r]); setMore(r.length === 200); });
+  const older = () => rows && void adminLog(q, rows.at(-1)!.seq).then((r) => { setRows([...rows, ...r]); setMore(r.length === 200); setFault(''); }).catch(() => setFault('The older steps could not be read. Try again in a moment.'));
   return (
     <div className="adminlog">
       <div className="tools"><input type="search" aria-label="Find in the admin log" placeholder="Find a device, person or step" value={q} onChange={(e) => setQ(e.target.value)} spellCheck={false} autoComplete="off" />
         <small>Every step, newest first, with who did it and at which computer. Struck through: undone later.</small></div>
+      {fault && <p className="refused" role="alert">{fault}</p>}
       <table>
         <thead><tr><th>When</th><th>Who</th><th>Step</th><th>Device</th><th>Person</th><th>Note</th></tr></thead>
         <tbody>{(rows ?? []).map((r) => (

@@ -132,10 +132,10 @@ public sealed partial class Station
 
     public ListProgress Progress(ScanList list)
     {
-        // Back: no longer with that student, or no longer Not returned.
+        // Back: no longer with that student (and not left Not collected by a bulk swap), or no longer Not returned.
         var now = _cn.Rows("SELECT t.asset_id, p.external_id, d.condition FROM tag t JOIN device d ON d.id = t.device_id LEFT JOIN checkout c ON c.device_id = d.id AND c.ended_at IS NULL AND c.kind = 'assigned' LEFT JOIN person p ON p.id = c.person_id WHERE t.ended_at IS NULL")
             .ToDictionary(r => r[0], r => (Who: r[1].StartsWith("no-id:", StringComparison.Ordinal) ? "no ID" : r[1], Condition: r[2]), StringComparer.OrdinalIgnoreCase);
-        bool Back(Expected e) => !now.TryGetValue(e.AssetId, out var d) || (e.Out is "Not returned" or "Not collected" ? d.Condition != "NotCollected" : !d.Who.Equals(e.StudentId, StringComparison.OrdinalIgnoreCase) || d.Who == "");
+        bool Back(Expected e) => !now.TryGetValue(e.AssetId, out var d) || (e.Out is "Not returned" or "Not collected" ? d.Condition != "NotCollected" : (!d.Who.Equals(e.StudentId, StringComparison.OrdinalIgnoreCase) || d.Who == "") && d.Condition != "NotCollected");   // swapped in bulk later: still not handed in
         var items = list.Info.Expected.Select(e => (Item: e, Back: Back(e))).ToList();
         return new(items.Count, items.Count(i => i.Back), [.. items.GroupBy(i => i.Item.Group).OrderBy(g => GroupOrder(g.Key), StringComparer.OrdinalIgnoreCase).Select(g => (g.Key, g.Count(), g.Count(i => i.Back)))], items);
     }

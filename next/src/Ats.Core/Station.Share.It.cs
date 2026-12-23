@@ -97,7 +97,7 @@ public sealed partial class Station
         var open = OpenKeys(s.Id);
         if (KeysOf(a).Any(open.Contains)) { Put("waiting", ""); return; }
         // Anything else that goes wrong with it waits for IT too, so what came after it isn't held up. A busy disk or database is tried again.
-        try { DoTheirs(a, false); Again(s.Id, a); } catch (ClashException e) { Put("clash", e.Message); } catch (Exception e) when (Unusable(e)) { Put("clash", CouldNot(e)); }
+        try { DoTheirs(a, false, s.Id); Again(s.Id, a); } catch (ClashException e) { Put("clash", e.Message); } catch (Exception e) when (Unusable(e)) { Put("clash", CouldNot(e)); }
         // Nothing is said about these until IT has decided, only that it was read.
         void Put(string state, string why)
         {
@@ -149,6 +149,20 @@ public sealed partial class Station
 
     static bool Malformed(ActionCard a) => a.Id == null || a.At == null || a.Station == null || a.Operator == null || a.Lines == null || a.Steps == null
         || a.Main < 0 || a.Main >= a.Lines.Count || !a.Lines.All(WellFormed) || a.Steps.Any(s => s is not { Table: not null, Key: not null, Col: not null });
+
+    /// <summary>
+    /// A front office works only on the devices IT shares with it (its school's, and its students'): a device
+    /// of another school named in what it sent is refused, even from someone with the passphrase.
+    /// </summary>
+    string? NotTheirDevice(ActionCard a, long share)
+    {
+        if (_cn.Scalar("SELECT b.name FROM share s JOIN building b ON b.id = s.building_id WHERE s.id = ?1", share) is not string school) return "The school this front office is for isn't in the records here any more. Nothing was changed here.";
+        var named = a.Lines.Select(l => l.Device).Concat(a.Steps.Where(x => x.Table == "device").Select(x => x.Key)).Where(x => x != "").Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (named.Count == 0) return null;
+        var theirs = CardsFor(school).Devices.Select(d => d.Serial).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return named.FirstOrDefault(x => !theirs.Contains(x)) is { } serial
+            ? $"The front office sent something it can't do: {serial} isn't one of {school}'s devices here. Nothing was changed here. Keep what is here." : null;
+    }
 
     /// <summary>Why this isn't front office work, or null when it is.</summary>
     string? NotOfficeWork(ActionCard a)
@@ -209,9 +223,10 @@ public sealed partial class Station
     static string CouldNot(Exception e) => $"ATS couldn't do what the front office sent ({e.Message}). Nothing was changed here. Keep what is here, or update ATS on both computers and use the front office's.";
 
     /// <summary>Does here what was done there, as it was done there. Force: what is in its way here gives way.</summary>
-    void DoTheirs(ActionCard a, bool force)
+    void DoTheirs(ActionCard a, bool force, long share)
     {
         if (NotOfficeWork(a) is { } no) throw new ClashException(no, true);
+        if (NotTheirDevice(a, share) is { } other) throw new ClashException(other, true);
         if (_cn.Scalar("SELECT 1 FROM event WHERE id = ?1", a.Id) != null) return;     // read twice
         using var c = new Change(this, _cn, a.Id, a.At, a.Station, a.Operator);
         long Dev(string serial) => _cn.Scalar("SELECT id FROM device WHERE serial = ?1", serial) as long? ?? throw new ClashException($"There is no device with serial {serial} in the records here.", true);
@@ -326,7 +341,7 @@ public sealed partial class Station
         var share = long.Parse(row[0]); var a = Card(row[1]); var what = TheyDid(a);
         if (theirs)
         {
-            try { DoTheirs(a, true); }
+            try { DoTheirs(a, true, share); }
             catch (ClashException e) { throw new RefusedException($"The front office's can't be used: {e.Message} Keep what is here."); }
             catch (Exception e) when (Unusable(e)) { throw new RefusedException($"The front office's can't be used: {CouldNot(e)}"); }
         }
@@ -348,7 +363,7 @@ public sealed partial class Station
         {
             var next = Card(w[1]); var before = _cn.Rows("SELECT body FROM share_in WHERE share_id = ?1 AND id < ?2", share, long.Parse(w[0])).SelectMany(r => KeysOf(Card(r[0]))).ToHashSet(StringComparer.OrdinalIgnoreCase);
             if (KeysOf(next).Any(before.Contains)) continue;
-            try { DoTheirs(next, false); _cn.Run("DELETE FROM share_in WHERE id = ?1", w[0]); Again(share, next); }
+            try { DoTheirs(next, false, share); _cn.Run("DELETE FROM share_in WHERE id = ?1", w[0]); Again(share, next); }
             catch (ClashException e) { _cn.Run("UPDATE share_in SET state = 'clash', why = ?2 WHERE id = ?1", w[0], e.Message); }
             catch (Exception e) when (Unusable(e)) { _cn.Run("UPDATE share_in SET state = 'clash', why = ?2 WHERE id = ?1", w[0], CouldNot(e)); }
         }

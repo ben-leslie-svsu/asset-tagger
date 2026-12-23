@@ -140,6 +140,9 @@ public sealed partial class Station
     {
         var r = OpenRepairNow(repairId);
         if (r.State == "Ready") throw new RefusedException($"IT has repaired {r.Asset} already, so the repair can't be cancelled.");
+        // Moved to another serial since (Reassign): taking it back would put the old serial in repair again. It is finished instead.
+        if (Opened(r) == null && _cn.Scalar("SELECT 1 FROM event WHERE action = 'tag.assigned' AND device_id = ?1 AND at >= ?2", r.DeviceId, r.Opened) != null)
+            throw new RefusedException($"{r.Asset} was moved to another serial after the repair started, so it can't be cancelled. Finish the repair instead.");
         var opened = Opened(r) ?? throw new RefusedException($"The repair of {r.Asset} wasn't started here, so it can't be cancelled here.");
         if (Office && !opened.Station.Equals(Name, StringComparison.OrdinalIgnoreCase)) throw new RefusedException($"IT started the repair of {r.Asset}, so only IT can close it.");
         var u = Undo(opened.Id, "repair cancelled: started by mistake");

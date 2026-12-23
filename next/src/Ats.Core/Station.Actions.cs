@@ -232,6 +232,7 @@ public sealed partial class Station
         var note = why.Trim() == "" ? "untagged" : $"untagged: {why.Trim()}";
         using var c = new Change(this, _cn);
         if (d.Holder != null) { CheckInStep(c, d, note); LoanerBack(c, d); }
+        MarkFoundStep(c, d, note);   // an untagged device is looked for no more
         OutOfCartStep(c, d, note);
         c.Set("tag", (long)_cn.Scalar("SELECT id FROM tag WHERE device_id = ?1 AND ended_at IS NULL", d.Id)!, ("ended_at", c.At), ("end_reason", note), ("label_needed", 0));
         c.Log("tag.void", d, null, note, d.Asset, main: true);
@@ -251,6 +252,7 @@ public sealed partial class Station
         var known = BySerial(serial);
         using var c = new Change(this, _cn);
         var id = known?.Id ?? c.Insert("device", ("serial", serial), ("type", d.Type));
+        if (known != null) MarkFoundStep(c, known, $"found: {d.Asset} was reassigned onto it");   // it is in hand, and only one missing record may be open
         c.Set("tag", (long)_cn.Scalar("SELECT id FROM tag WHERE device_id = ?1 AND ended_at IS NULL", d.Id)!, ("ended_at", c.At), ("end_reason", $"reassigned to {serial}"), ("label_needed", 0));
         c.Insert("tag", ("asset_id", d.Asset), ("device_id", id), ("started_at", c.At), ("started_by", Operator), ("note", $"reassigned from {d.Serial}"), ("label_needed", 1));
         foreach (var table in new[] { "checkout", "missing" })

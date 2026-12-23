@@ -270,9 +270,11 @@ public sealed class ShareTests : IDisposable
     [InlineData("sql")]
     [InlineData("main")]
     [InlineData("table")]
+    [InlineData("decommissioned")]
+    [InlineData("another school's")]
     public async Task IT_does_only_front_office_work_whatever_a_front_office_sends(string meddle)
     {
-        await Linked(); var before = _it.Everything();
+        await Linked(); var before = _it.Everything(); var notTheirs = _it.Device("31003").Serial;   // a spare of no school, with nobody: not shared with the front office
         _office.Scan(Fay, "31008");
         Meddle(a =>
         {
@@ -284,6 +286,8 @@ public sealed class ShareTests : IDisposable
                 case "sql": add["now"]!["note) VALUES(1); DROP TABLE device; --"] = "x"; break;
                 case "main": a["lines"]![0]!["action"] = "handout.issued"; break;
                 case "table": steps.Add(new JsonObject { ["table"] = "person", ["key"] = Fay, ["col"] = "name", ["was"] = "Fay Marsh", ["now"] = "Somebody" }); break;
+                case "decommissioned": steps.Add(new JsonObject { ["table"] = "device", ["key"] = (string)a["lines"]![0]!["device"]!, ["col"] = "condition", ["was"] = "InService", ["now"] = "Decommissioned" }); break;
+                case "another school's": steps.Add(new JsonObject { ["table"] = "device", ["key"] = notTheirs, ["col"] = "returned", ["was"] = 1, ["now"] = 0 }); break;
             }
         });
         await Go();

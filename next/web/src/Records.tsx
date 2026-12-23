@@ -102,7 +102,7 @@ function JamfDevices({ stamp, send }: { stamp: number; send: Send }) {
   );
 }
 
-const states: Record<string, string> = { waiting: 'Waiting', locked: 'Would send (locked)', sent: 'Sent', matched: 'Already matched', skipped: 'Not sent' };
+const states: Record<string, string> = { waiting: 'Waiting', locked: 'Would send (locked)', sent: 'Sent', unconfirmed: 'Sent, not seen in Jamf', matched: 'Already matched', skipped: 'Not sent' };
 const about = {
   Google: "Each hand-out sets the Chromebook's asset ID and user (the student ID) in Google; each check-in clears the user.",
   Jamf: "Each hand-out, check-in and cart move of an iPad or Mac sets, in Jamf, its username (the student ID, or cleared), the school's building (on a check-in only with that setting on), the cart slot as the room, and the asset tag and PO number when Jamf has none.",

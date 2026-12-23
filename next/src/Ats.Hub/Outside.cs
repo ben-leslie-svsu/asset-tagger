@@ -540,7 +540,7 @@ public sealed class Outside
                 if (r.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) throw new OutsideException($"Jamf refused the change ({(int)r.StatusCode}): the update client needs Update Static Mobile Device Groups and Update Static Computer Groups.");
                 if (!r.IsSuccessStatusCode) throw new OutsideException($"Jamf answered {(int)r.StatusCode} {r.ReasonPhrase}.");
             }
-            return await In() == add ? ("sent", plan, "Checked: Jamf shows it now.") : ("sent", plan, "Sent, but Jamf doesn't show it yet.");
+            return await In() == add ? ("sent", plan, "Checked: Jamf shows it now.") : ("unconfirmed", plan, "Sent, but Jamf doesn't show it yet: look at the device in Jamf.");
         }
         finally { _one.Release(); }
     }

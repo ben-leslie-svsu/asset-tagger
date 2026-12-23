@@ -33,6 +33,17 @@ public sealed class CollectionTests : IDisposable
     }
 
     [Fact]
+    public void A_device_swapped_in_bulk_later_is_still_not_back()
+    {
+        _r.Desk.OpenCollection(null); _r.Desk.Do("l0", "start"); _r.Fill(("kind", "Grade"), ("values", "Grade:6"), ("name", "Sixth"));
+        // Bulk swap ends the student's checkout and leaves their old device Not collected.
+        const string his = "(SELECT device_id FROM checkout WHERE ended_at IS NULL AND person_id = (SELECT id FROM person WHERE external_id = '1000002'))";
+        _r.Sql($"UPDATE device SET condition = 'NotCollected' WHERE id = {his} RETURNING 1");
+        _r.Sql("UPDATE checkout SET ended_at = '2026-01-01T00:00:00Z', end_reason = 'swapped' WHERE ended_at IS NULL AND person_id = (SELECT id FROM person WHERE external_id = '1000002') RETURNING 1");
+        Assert.Equal((3, 0), (_r.Station.Progress(List).Total, _r.Station.Progress(List).Back));
+    }
+
+    [Fact]
     public void Starting_one_needs_a_group_with_something_out()
     {
         _r.Desk.OpenCollection(null); _r.Desk.Do("l0", "start"); var was = _r.Everything();
