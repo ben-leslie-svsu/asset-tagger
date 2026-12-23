@@ -30,7 +30,7 @@ test('it asks at the start; Enter takes the last one; the lists are this school\
 
 test('a device from another school: kept, moved, and handed out', async () => {
   await start('North High'); await scan('9100009'); await banner('STUDENT: Grace Okonkwo'); await scan('DEMO1021'); await banner('BELONGS TO South High'); await row('DEMO1021').waitFor();
-  await click('Keep in South High'); await banner('KEPT IN South High'); await scan('DEMO1021'); await click('Move to North High'); await banner('HANDED OUT DEMO1021'); await shows(row('DEMO1021'), /Grace Okonkwo[^]*North High/); await many(row('DEMO1021').locator('.away'), 0);
+  await click('Keep in South High'); await banner('KEPT IN South High'); await scan('DEMO1021'); await click('Fixed in SolarWinds: move to North High'); await banner('HANDED OUT DEMO1021'); await shows(row('DEMO1021'), /Grace Okonkwo[^]*North High/); await many(row('DEMO1021').locator('.away'), 0);
   await page.keyboard.press('Control+z'); await banner('UNDONE'); await page.keyboard.press('Control+z'); await banner('UNDONE'); await scan('DEMO1021'); await banner('BELONGS TO South High');
   await scan('9100012'); await banner('STUDENT AT South High');
 });

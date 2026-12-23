@@ -16,6 +16,7 @@ public static class Web
     sealed record ModeBody(ScanMode Mode);
     sealed record OptionBody(string Name, string Value);
     sealed record DoBody(string Key, string Action);
+    sealed record UndoBody(string Id);
     sealed record PlanBody(string Kind, Dictionary<string, string> Values, bool Replace, string Shown = "");
     sealed record NameBody(string Name);
     sealed record NameLabelBody(string Name, string Id, int Copies);
@@ -146,7 +147,15 @@ public static class Web
         app.MapGet("/api/outside/{id:long}", async (long id) =>
             outside == null ? Results.Json(new { answers = Array.Empty<object>(), stopped = 0 })
             : Ours(id) is not { } ours ? Results.NotFound()
-            : Results.Json(new { answers = await outside.Look(ours), stopped = outside.Gate.Stopped }));
+            : Looked(id, await outside.Look(ours)));
+        // A held device (Station.Hold.cs): when SolarWinds has it at a school being worked at, ATS follows and the hold clears.
+        IResult Looked(long id, List<Outside.Answer> answers)
+        {
+            var site = answers.FirstOrDefault(a => a.System == "SolarWinds" && a.State == "found")?.Fields.FirstOrDefault(f => f.Name == "Site")?.Theirs ?? "";
+            string settled = "";
+            if (site != "") lock (gate) try { settled = station.SchoolFromSolarWinds(id, site)?.Sub ?? ""; } catch (RefusedException) { }
+            return Results.Json(new { answers, stopped = outside!.Gate.Stopped, settled });
+        }
         Look("/api/person/{id:long}", view.Person);
         Look("/api/collections/{id:long}", view.Collection);
         Look("/api/audits/{id:long}", view.Audit);
@@ -176,7 +185,7 @@ public static class Web
             lock (gate) return Results.Json(Send(d => d.LabelOutcome(b.Id, done.Copies, done.Error)));
         });
         app.MapGet("/api/label/printers", async () => Results.Json(await labels.Printers()));
-        app.MapGet("/api/log", (string? q, long? before) => { lock (gate) return Results.Json(station.AdminLog(q ?? "", before ?? long.MaxValue)); });
+        app.MapGet("/api/log", (string? q, long? before, int? count) => { lock (gate) return Results.Json(station.AdminLog(q ?? "", before ?? long.MaxValue, Math.Clamp(count ?? 200, 1, 200))); });
         app.MapGet("/api/backups", () => { lock (gate) return Results.Json(view.Backups()); });
 
         // A list to import: read, looked at as often as needed, then brought in. Only the last one read is kept.
@@ -197,6 +206,7 @@ public static class Web
         Act<FillBody>("/api/fill", (d, b) => d.Fill(b.Id, b.Values, b.Typed));
         app.MapPost("/api/cancel", () => { lock (gate) return Results.Json(view.After(d => d.Cancel())); });
         app.MapPost("/api/undo", () => { lock (gate) return Results.Json(Send(d => d.UndoLast())); });
+        Act<UndoBody>("/api/undo-step", (d, b) => d.UndoStep(b.Id));
         Act<PlanBody>("/api/list/apply", (d, b) => d.Import(view.PlanFor(b.Kind, b.Values, b.Replace), b.Shown));
         Act<Dictionary<string, string>>("/api/settings", (d, b) => d.SaveSettings(b));
         Act<NameBody>("/api/restore", (d, b) => d.AskRestore(b.Name));

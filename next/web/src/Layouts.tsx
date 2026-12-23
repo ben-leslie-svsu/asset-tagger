@@ -72,9 +72,10 @@ function nextScan(state: State): string {
 }
 
 /** The middle of the Desk layout: the last scan, what comes next, and what is waiting. The banner goes in it. */
-export function DeskView({ state, stamp, banner, setMode, manage }: { state: State; stamp: number; banner: ReactNode; setMode: (m: Mode) => void; manage: (tab: 'Loaners' | 'Repairs' | 'Admin log' | 'Front office') => void }) {
+export function DeskView({ state, stamp, banner, setMode, manage, undo }: { state: State; stamp: number; banner: ReactNode; setMode: (m: Mode) => void; manage: (tab: 'Loaners' | 'Repairs' | 'Admin log' | 'Front office') => void; undo: (id: string) => void }) {
   const [done, setDone] = useState<LogRow[]>([]);
-  useEffect(() => { let on = true; void adminLog('').then((r) => on && setDone(r.slice(0, 6))).catch(() => {}); return () => { on = false; }; }, [stamp]);
+  // Only the last few: the screen asks for six, not the whole log.
+  useEffect(() => { let on = true; void adminLog('', undefined, 6).then((r) => on && setDone(r)).catch(() => {}); return () => { on = false; }; }, [stamp]);
   const clashes = state.shares.reduce((n, s) => n + s.clashes, 0);
   return (
     <div className="deskview">
@@ -91,7 +92,7 @@ export function DeskView({ state, stamp, banner, setMode, manage }: { state: Sta
       <aside className="side">
         <h3>Just done</h3>
         <ul className="feed">
-          {done.map((r, i) => <li key={r.seq} className={r.undone ? 'undone' : ''}><time>{localTime(r.at).slice(-8).trim()}</time><span>{r.asset && <b className="tag">{r.asset}</b>} {r.note || r.action}{r.person && `, ${r.person}`}</span>{i === 0 && state.undo && !r.undone && <span className="u">Ctrl+Z undoes</span>}</li>)}
+          {done.map((r, i) => <li key={r.seq} className={r.undone ? 'undone' : ''}><time>{localTime(r.at).slice(-8).trim()}</time><span>{r.asset && <b className="tag">{r.asset}</b>} {r.note || r.action}{r.person && `, ${r.person}`}</span>{i < 5 && r.canUndo && <button className="u" disabled={!!state.lock || !!state.ask} title="Undo this step. Refused if something since changed the same device or person." onClick={() => undo(r.id)}>Undo</button>}</li>)}
           {done.length === 0 && <li>Nothing yet today.</li>}
         </ul>
         <h3>Waiting on the desk</h3>
@@ -100,7 +101,7 @@ export function DeskView({ state, stamp, banner, setMode, manage }: { state: Sta
         {clashes > 0 && <button className="card late" onClick={() => manage('Front office')}><b>{clashes} to decide</b><span>The front office and IT both changed a device</span></button>}
         {state.late + state.repairs + clashes === 0 && <p className="none">Nothing waiting.</p>}
         <h3>Keys</h3>
-        <div className="keys"><span><kbd>F2</kbd> hand out only (bulk)</span><span><kbd>F3</kbd> check in only (bulk)</span><span><kbd>F4</kbd> lists and the rest</span><span><kbd>Esc</kbd> cancel, then back to Desk</span><span><kbd>Ctrl+Z</kbd> undo the last</span></div>
+        <div className="keys"><span><kbd>F2</kbd> hand out only (bulk)</span><span><kbd>F3</kbd> check in only (bulk)</span><span><kbd>F4</kbd> lists and the rest</span><span><kbd>Esc</kbd> cancel, then back to Desk</span><span><kbd>Ctrl+Z</kbd> undo the last; Undo on a step above undoes that one</span></div>
       </aside>
     </div>
   );

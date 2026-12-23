@@ -68,9 +68,10 @@ Under the scan bar, a banner shows what just happened, in green, amber or red. W
 nothing has happened yet it is one quiet line, so the list has the room.
 
 Settings for a stretch of work (Bulk swap, Loans due today, Bulk return, Batch / PO,
-and New asset setup's Type, School and Serial must contain) are behind **Options** at
-the right of the scan bar. Whatever is on shows as a chip beside it ("Bulk swap on ✕"),
-and clicking the chip turns it off. A scan closes Options.
+New asset setup's Type, School and Serial must contain, and the audit's Check labels) are
+in **Settings**, under "For this stretch of work". **Options** at the right of the scan bar
+opens them. Whatever is on shows as a chip beside the scan bar ("Bulk swap on ✕"), and
+clicking the chip turns it off.
 
 Under Manage, the look-up box is one compact line. Manage's tabs go in three groups:
 every day (Devices, People, Carts, Repairs, Loaners), now and then (New asset setup,
@@ -152,9 +153,30 @@ this computer:
   - an available device: its details. A student's card scanned next gets it; anything else
     carries on;
   - a loaner that is out: checked back in;
-  - a device marked missing: held aside for a decision (**Found** or **Hold it aside**). It is
-    not marked found by the scan;
-  - a broken device: its details only.
+  - a device marked missing: nothing changes until you choose **Found, back in service**,
+    **Found, to repair**, **Keep missing, hold it aside** or **Cancel**;
+  - a broken device: its details only;
+  - a device in repair: what is wrong, for how long, and whose it is, with **Ready for pickup**
+    (or **Give back** once it is ready). It is never handed out from here;
+  - a second student's card while one is waiting for a device: refused until **Esc** drops
+    the first.
+
+  On every layout:
+  - **A device from another school** scanned in hand out, check in or the desk is **Held**:
+    ATS's own status, never sent to Google or SolarWinds. It can't be handed out or lent
+    until its site is put right in SolarWinds. The hold clears by itself when its panel shows
+    SolarWinds has it at a school you work at (or the school is one you cover), or press
+    **Fixed in SolarWinds: move to ...** once it is.
+  - **A barcode ATS doesn't know** is held too: check it in SolarWinds. It is listed as Held in
+    the device list until ATS knows it (tagged here), then the hold clears by itself. **Not a
+    device: let it go** takes a mistyped scan off the list.
+  - **A student who already has a device** can be given another only after a confirmation:
+    the one they have comes off them and is marked **Not returned** (the old ATS's name; it was
+    "Not collected" here) until it is handed in, and a reason is needed (Broken, Lost, Stolen,
+    Left at home, Upgrade, or type another). **X handed in now** on the banner takes it in at
+    once. Bulk swap skips the question and still marks it Not returned.
+  - **Just done** on the desk has an **Undo** on each of the last five steps. It is refused if
+    something since changed the same device or person.
 
   **F2** (hand out only) and **F3** (check in only, with Bulk return in Options) are for bulk
   runs; **Esc** goes back to the desk. The screen shows what the next scan is for, the steps
@@ -207,7 +229,11 @@ that runs the current ATS brings its mode and PIN along.
   only looks at it. Scanning one says to keep it and tell IT. Lending it, taking it back or
   sending it for repair clears the mark, because it's there.
 - **Repairs stay in ATS.** Nothing goes to the ticket system, and there's no ticket number to fill in.
-- **What it can't do:** everything else: giving repaired devices back, marking things missing,
+- **Repairs start at either place, and only IT closes them.** IT marks a repair **Ready for
+  pickup**; then the office's scan offers **Give back to ...**. The office can **Cancel the
+  repair...** it started by mistake (it isn't an official ticket), unless IT has done something
+  with it since. The office sees where a repair stands, not IT's notes or ticket.
+- **What it can't do:** everything else: closing repairs, marking things missing,
   one-time loans, reports, labels. That is refused by the records
   themselves, not only hidden.
 - **Its school** is asked for once and then fixed.

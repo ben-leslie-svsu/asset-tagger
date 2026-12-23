@@ -197,6 +197,17 @@ export function PersonPanel({ id, stamp, locked, send, onOpen, onClose }: Props)
 }
 
 /** A device the old list only half knows. */
+/** A barcode ATS didn't know, held from the desk until it is checked in SolarWinds and ATS knows it. */
+export function HeldPanel({ row, locked, send, onClose }: { row: Row; locked: boolean; send: Send; onClose: () => void }) {
+  return (
+    <Frame title={row.asset} sub="Unknown barcode" mono onClose={onClose} quick={<Actions of={row.key} actions={[{ name: 'letgo', text: 'Not a device: let it go', main: false, more: false, danger: false }]} locked={locked} send={send} />}>
+      <p className="now"><i className={dot(row.status)} />Held</p>
+      <p>{row.who}.</p>
+      <p>Look it up in SolarWinds. Once ATS knows it (tagged here, or brought in from the records), the hold clears by itself. If it was a mistyped scan, let it go.</p>
+    </Frame>
+  );
+}
+
 export function OldPanel({ row, locked, send, onClose }: { row: Row; locked: boolean; send: Send; onClose: () => void }) {
   return (
     <Frame title={row.asset || 'No asset ID known'} sub={row.serial || 'No serial known'} mono onClose={onClose} quick={<Actions of={row.key} actions={[{ name: 'remove', text: 'Take it off the old list...', main: false, more: false }]} locked={locked} send={send} />}>

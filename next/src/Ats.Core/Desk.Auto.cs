@@ -27,7 +27,8 @@ public sealed partial class Desk
         }
         if (person != null || found.Device is not { } d || HeldPerson != null) { HandOutScan(value, found); return; }
 
-        if (d.Holder != null) Say($"ASSET {d.Asset}", $"{d.Tagged}, {d.Type}, with {d.Holder}. Nothing was changed. To check it in, press Check in.", "info", DeviceButtons(d));
+        if (d.RepairId != null || d.Condition == "InRepair") ShowRepair(d);
+        else if (d.Holder != null) Say($"ASSET {d.Asset}", $"{d.Tagged}, {d.Type}, with {d.Holder}. Nothing was changed. To check it in, press Check in.", "info", DeviceButtons(d));
         else if (d.InService && !d.Loaner && d.RepairId == null) ShowAvailable(d);
         else Say($"ASSET {d.Asset}", $"{d.Tagged}, {d.Type}: {(d.Loaner && d.InService ? "a loaner, in the pool" : d.ConditionText)}{(d.Cart == "" ? "" : $", in {d.Cart}")}. Nothing was changed.", d.InService ? "info" : "warn", DeviceButtons(d));
     }
@@ -43,8 +44,28 @@ public sealed partial class Desk
     void MissingScan(Device d)
     {
         Drop();
-        Say($"MISSING {d.Asset}", $"{d.Tagged} was marked missing {Words.LocalTime(d.MissingSince).Split(' ')[0]}{(d.Holder == null ? "" : $" (with {d.Holder})")}. Hold it aside for now: nothing was changed. Found takes it off the missing list.", "error",
-            new BannerButton("Found", "main", () => Do(d.Id, "found")),
-            new BannerButton("Hold it aside", "plain", () => Say("HELD ASIDE", $"{d.Asset} is still marked missing. Put it somewhere safe for a decision. Scan the next card or device.", "warn")));
+        Say($"MISSING {d.Asset}", $"{d.Tagged} was marked missing {Words.LocalTime(d.MissingSince).Split(' ')[0]}{(d.Holder == null ? "" : $" (with {d.Holder})")}. What now? Nothing was changed yet.", "error",
+            new BannerButton("Found, back in service", "main", () => Try("NOT CHANGED", () =>
+            {
+                var r = _st.MarkFound(d, "found at the desk");
+                var now = _st.GetDevice(d.Id);
+                if (now.InService || now.Gone) Say(r);
+                else Say(_st.SetCondition(now, "InService", "found at the desk"), before: r.Sub + " ");
+            })),
+            new BannerButton("Found, to repair", "plain", () => Try("NOT CHANGED", () => { Say(_st.MarkFound(d, "found at the desk")); AskRepair(d.Id, null, ""); })),
+            new BannerButton("Keep missing, hold it aside", "plain", () => Say("HELD ASIDE", $"{d.Asset} is still marked missing. Put it somewhere safe for a decision. Scan the next card or device.", "warn")),
+            new BannerButton("Cancel", "plain", Cancel));
+    }
+
+    /// <summary>In repair: what is wrong and where it stands, and what can be done. It is never handed out from here.</summary>
+    void ShowRepair(Device d)
+    {
+        Drop();
+        if (_st.OpenRepair(d) is not { } r) { Say($"IN REPAIR {d.Asset}", $"{d.Tagged} is marked in repair, with no repair on record. It can't be handed out. Nothing was changed.", "warn", DeviceButtons(d)); return; }
+        var who = r.PersonId == null ? "" : $" It is {r.Who}'s{(r.LoanerOut ? $"; they have loaner {r.Loaner}" : "")}.";
+        var ticket = r.Ticket == "" ? "" : $" Ticket #{r.Ticket}.";
+        if (r.State == "Ready") { Say($"READY FOR PICKUP {d.Asset}", $"{d.Tagged} is repaired ({r.Problem}).{who}{ticket} Nothing was changed.", "info", DeviceButtons(d)); return; }
+        BannerButton[] ready = r.PersonId != null && d.Holder == null ? [new("Ready for pickup", "main", () => FinishRepair(r.Id, "hold"))] : [];
+        Say($"IN REPAIR {d.Asset}", $"{d.Tagged}: {r.Problem}, in repair {r.Days(_st.Now)} {(r.Days(_st.Now) == 1 ? "day" : "days")}.{who}{ticket} It can't be handed out. Nothing was changed.", "warn", [.. ready, .. DeviceButtons(d).Where(b => b.Text != "Ready for pickup")]);
     }
 }

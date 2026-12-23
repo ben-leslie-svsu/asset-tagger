@@ -114,6 +114,7 @@ public sealed partial class Station
         if (!AtOther(d)) throw new RefusedException(here == "" ? "Pick the school this station is working at first." : $"{d.Asset} is not at another school.");
         using var c = new Change(this, _cn);
         BuildingStep(c, d, here);
+        if (d.Held) ReleaseStep(c, d, $"moved to {here}: SolarWinds was put right");
         c.Commit();
         return new($"MOVED {d.Asset}", $"{d.Tagged} belongs to {here} now. It was at {d.Building}.{(d.Cart == "" ? "" : $" It is still listed in {d.Cart}.")}", "ok", c.Id);
     }

@@ -57,8 +57,10 @@ public sealed partial class Desk
     {
         Select = "d" + d.Id;
         var who = d.Holder != null ? $"It is with {d.Holder}." : d.InService ? "Nobody has it." : $"It is {d.ConditionText}.";
-        Say($"BELONGS TO {d.Building}", $"{d.Tagged} belongs to {d.Building}, and this station is working at {_st.CoversText}. {who} Nothing was done.", "warn",
-            new BannerButton($"Move to {_st.Here}", "main", () => MoveHere(d, again)),
+        // Held (PLANS.md): its school is put right in SolarWinds first; ATS follows.
+        var held = d.Held ? " It is held in ATS: it can't be handed out or lent until its site is put right in SolarWinds. The hold clears by itself when its panel shows SolarWinds has it here, or press Fixed in SolarWinds once it is." : "";
+        Say(d.Held ? $"HELD: BELONGS TO {d.Building}" : $"BELONGS TO {d.Building}", $"{d.Tagged} belongs to {d.Building}, and this station is working at {_st.CoversText}. {who}{held} Nothing else was done.", d.Held ? "error" : "warn",
+            new BannerButton(d.Held ? $"Fixed in SolarWinds: move to {_st.Here}" : $"Move to {_st.Here}", "main", () => MoveHere(d, again)),
             new BannerButton($"Keep in {d.Building}", "plain", () => Say($"KEPT IN {d.Building}", $"Nothing about {d.Asset} was changed. Open it in the list to see its details.{(HeldPerson is { } p ? $" Still holding {p}." : "")}", "info")));
     }
 

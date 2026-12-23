@@ -30,7 +30,7 @@ public sealed class ReportTests : IDisposable
         _r.Scan("1000006", "31003"); _r.Mode(ScanMode.CheckIn).Scan("31002", "1000002"); _r.Mode(ScanMode.HandOut).Scan("1000001", "31004"); _r.Answer("yes"); _r.Answer("Sticky keys");
         _r.Do("31002", "broken"); _r.Answer("Cracked"); _r.Scan("1000008", "31008"); _r.Mode(ScanMode.CheckIn).Scan("31009");
         var t = Get("activity"); var totals = t.Totals.ToDictionary(x => x.Text, x => x.Value);
-        Assert.Equal(("2", "2", "2", "1", "1"), (totals["Hand-outs"], totals["Check-ins"], totals["Loans out and back"], totals["Status changes"], totals["Swaps, counted in the check-ins"]));
+        Assert.Equal(("2", "2", "2", "2", "1"), (totals["Hand-outs"], totals["Check-ins"], totals["Loans out and back"], totals["Status changes"], totals["Swaps, counted in the check-ins"]));
         Assert.Contains(t.Rows, r => Of(t, r, "What") == "Handed out" && Of(t, r, "Asset ID") == "31003" && Of(t, r, "Who") == "Fay Marsh (1000006)");
         Assert.Contains(t.Rows, r => Of(t, r, "Detail").Contains("Sticky keys") && Of(t, r, "Asset ID") == "31001");
 
@@ -83,7 +83,7 @@ public sealed class ReportTests : IDisposable
     public void Needs_attention_says_why()
     {
         var t = Get("attention"); var why = t.Rows.Select(r => (r[0], r[1])).ToList();
-        Assert.Contains(("Missing", "31011"), why); Assert.Contains(("Not collected", "31006"), why); Assert.Contains(("Loaner overdue", "31009"), why); Assert.Contains(("Waiting on the old list", "31016"), why); Assert.Contains(("In repair 30 days or more", "31014"), why);
+        Assert.Contains(("Missing", "31011"), why); Assert.Contains(("Not returned", "31006"), why); Assert.Contains(("Loaner overdue", "31009"), why); Assert.Contains(("Waiting on the old list", "31016"), why); Assert.Contains(("In repair 30 days or more", "31014"), why);
     }
 
     [Fact]

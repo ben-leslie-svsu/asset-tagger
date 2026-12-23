@@ -134,7 +134,7 @@ public sealed partial class Station : IDisposable
     const string DeviceSql = """
         SELECT d.id AS v_id, d.serial AS v_serial, t.asset_id AS v_asset, d.type AS v_type, b.name AS v_school, d.condition AS v_condition,
           d.condition_note AS v_condition_note, d.condition_at AS v_condition_at, d.condition_by AS v_condition_by, d.returned AS v_returned,
-          d.flag_note AS v_flag_note, d.is_loaner AS v_is_loaner,
+          d.flag_note AS v_flag_note, d.is_loaner AS v_is_loaner, d.hold_note AS v_hold_note,
           c.id AS v_c_id, c.key AS v_c_key, c.person_id AS v_c_person, p.external_id AS v_p_id, p.name AS v_p_name, c.kind AS v_c_kind,
           c.started_at AS v_c_since, c.due_at AS v_c_due, m.started_at AS v_missing_since,
           ct.code AS v_cart, cs.slot AS v_slot, t.label_needed AS v_label_needed, t.started_at AS v_tagged_at, a.pool_order AS v_pool_order,
@@ -160,7 +160,7 @@ public sealed partial class Station : IDisposable
         r["v_c_id"] == "" ? null : new(long.Parse(r["v_c_id"]), r["v_c_key"], long.Parse(r["v_c_person"]), r["v_p_id"].StartsWith("no-id:", StringComparison.Ordinal) ? "no ID" : r["v_p_id"],
             r["v_p_name"], r["v_c_kind"] == "loan", r["v_c_since"], r["v_c_due"] == "" ? null : r["v_c_due"]),
         r["v_missing_since"], r["v_cart"] == "" ? "" : r["v_slot"] == "" ? r["v_cart"] : $"{r["v_cart"]} slot {r["v_slot"]}", r["v_followup"], r["v_label_needed"] == "1",
-        r["v_tagged_at"], r["v_pool_order"] == "" ? null : long.Parse(r["v_pool_order"]), r["v_repair"] == "" ? null : long.Parse(r["v_repair"])))];
+        r["v_tagged_at"], r["v_pool_order"] == "" ? null : long.Parse(r["v_pool_order"]), r["v_repair"] == "" ? null : long.Parse(r["v_repair"]), r["v_hold_note"]))];
 
     const string ListOrder = "ORDER BY a.pool_order IS NULL, a.pool_order, t.asset_id";
 
@@ -250,7 +250,6 @@ public sealed partial class Station : IDisposable
         "condition.spare" => "Back in service",
         "condition.broken" => "Marked broken",
         "condition.decommissioned" => "Decommissioned",
-        "condition.notcollected" => "Not collected yet",
         "condition.inrepair" => "Went for repair",
         "condition.stolen" or "condition.lost" => detail is "lost" or "stolen" ? $"Reported {detail}" : "Reported lost or stolen",
         "loan.out" => $"Lent to {who}",
@@ -260,6 +259,10 @@ public sealed partial class Station : IDisposable
         "loaner-pool.removed" => "Taken out of the loaners",
         "missing.missing" => "Marked missing",
         "missing.found" => "Found",
+        "device.held" => "Held in ATS (another school's)",
+        "device.released" => "No longer held",
+        "barcode.known" => "Was held as an unknown barcode",
+        "condition.notcollected" => "Not returned",
         "place" => "Location recorded",
         "staged" => detail == "" ? "Set aside for a school" : $"Set aside for {detail}",
         "type" => $"Type set: {(type == "" ? detail : type)}",
@@ -274,7 +277,7 @@ public sealed partial class Station : IDisposable
         "repair.loanerback" => detail == "" ? "Its loaner came back" : $"Its loaner {detail} came back",
         "repair.ticket" => "Repair ticket number",
         "repair.warranty" => "Warranty repair",
-        "repair.ready" => $"Back from repair, kept for {(who == "" ? "its student" : who)}",
+        "repair.ready" => $"Ready for pickup, for {(who == "" ? "its student" : who)}",
         "repair.closed" => detail == "" ? "Repair finished" : $"Repair finished: {detail}",
         "undo" => detail == "" ? "Undone" : detail,
         "it.update" => "IT's records",

@@ -14,13 +14,14 @@ public sealed record Holder(long CheckoutId, string CheckoutKey, long PersonId, 
 
 /// <summary>A device as it is now.</summary>
 public sealed record Device(long Id, string Serial, string Asset, string Type, string Building, string Condition, string ConditionNote, string ConditionAt, string ConditionBy,
-    bool Returned, string Flag, bool Loaner, Holder? Holder, string MissingSince, string Cart, string FollowUp, bool LabelNeeded, string TaggedAt, long? PoolOrder, long? RepairId = null)
+    bool Returned, string Flag, bool Loaner, Holder? Holder, string MissingSince, string Cart, string FollowUp, bool LabelNeeded, string TaggedAt, long? PoolOrder, long? RepairId = null, string HoldNote = "")
 {
     public bool InService => Condition == "InService";
 
     /// <summary>The one word for it in the list (Update-RowItem).</summary>
     public string Status =>
-        !InService ? (LostOrStolen == "lost" ? "Lost" : Words.Condition(Condition))
+        HoldNote != "" ? "Held"
+        : !InService ? (LostOrStolen == "lost" ? "Lost" : Words.Condition(Condition))
         : FollowUp != "" ? "Check import"
         : MissingSince != "" ? "Missing"
         : Holder is { Loan: true } ? "On loan"
@@ -33,6 +34,8 @@ public sealed record Device(long Id, string Serial, string Asset, string Type, s
     public string ConditionText => Words.Condition(Condition) + (ConditionNote.Trim() == "" ? "" : $": {ConditionNote.Trim()}");
     public string Tagged => $"{Asset} (serial {Serial})";
     public bool Gone => Condition is "Lost" or "Stolen";
+    /// <summary>Held in ATS (its own status, never sent out): it can't be handed out or lent until the hold is cleared.</summary>
+    public bool Held => HoldNote != "";
     /// <summary>ATS keeps a lost device as Stolen, with a note that starts "Lost:".</summary>
     public string LostOrStolen => Condition == "Lost" || (Condition == "Stolen" && ConditionNote.StartsWith("Lost:", StringComparison.OrdinalIgnoreCase)) ? "lost" : Condition == "Stolen" ? "stolen" : "";
 }
@@ -46,6 +49,9 @@ public sealed record Repair(long Id, long DeviceId, string Asset, string Serial,
     public string Who => PersonId == null ? "" : PersonName == "" ? $"({PersonKey})" : $"{PersonName} ({PersonKey})";
     public int Days(DateTimeOffset now) => Words.Parse(Opened) is { } from ? (int)Math.Floor(((Words.Parse(Closed) ?? now) - from).TotalDays) : 0;
 }
+
+/// <summary>A barcode ATS didn't know, scanned at the desk: on hold until it is checked in SolarWinds and ATS knows it.</summary>
+public sealed record HeldBarcode(long Id, string Barcode, string At, string By);
 
 /// <summary>A device an old list only half knows: a serial, or an asset ID, but not both. Student: who the list has it with.</summary>
 public sealed record OldEntry(long Id, string Asset, string Serial, string StudentId, string StudentName, string StudentText)

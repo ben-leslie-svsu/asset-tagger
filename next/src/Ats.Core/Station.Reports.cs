@@ -26,7 +26,7 @@ public sealed partial class Station
         new("leavers", "People", "Devices with people who have left", "Still checked out to somebody no longer on the student or staff list."),
         new("assignments", "Devices", "Every tagged device", "Each one with its status and who has it."),
         new("inventory", "Devices", "Inventory by school", "How many devices are in each state at each school."),
-        new("attention", "Devices", "Needs attention", "Exceptions, missing and not collected devices, overdue loaners, labels to print, and what the old list left open."),
+        new("attention", "Devices", "Needs attention", "Exceptions, missing and not returned devices, overdue loaners, labels to print, and what the old list left open."),
         new("repeat", "Devices", "Repeat repairs", "Devices and students with repairs or damage again and again this school year."),
         new("carts", "Devices", "Devices in carts", "Every cart, slot by slot."),
         new("schedule", "Audits", "Audits due", "When each cart was last counted, and how much of each school has been seen lately. How often is in Settings."),
@@ -63,7 +63,7 @@ public sealed partial class Station
             case "activity":
                 var all = Activity(lo, hi).Where(a => In(a.School)).ToList();
                 foreach (var g in new[] { ("Handed out", "Hand-outs"), ("Checked in", "Check-ins"), ("Loan", "Loans out and back"), ("Status", "Status changes"), ("Maintenance", "Maintenance") }) Total(g.Item2, all.Count(a => a.Kind == g.Item1));
-                Total("Swaps, counted in the check-ins", all.Count(a => a.Kind == "Checked in" && a.Detail.Contains("swapped for", StringComparison.OrdinalIgnoreCase)));
+                Total("Swaps, counted in the check-ins", all.Count(a => a.Kind == "Checked in" && (a.Detail.Contains("swapped for", StringComparison.OrdinalIgnoreCase) || a.Detail.Contains("replaced by", StringComparison.OrdinalIgnoreCase))));
                 foreach (var a in all) Row(a.Device == 0 ? "" : $"d{a.Device}", a.At, a.What, a.Asset, a.Serial, a.Who, a.School, a.Detail, a.Ticket, a.By);
                 return Done(new("Time", "time"), new("What"), asset, serial, new("Who"), school, new("Detail"), new("Ticket"), new("By"));
 
@@ -130,7 +130,7 @@ public sealed partial class Station
                     if (d.Flag != "") Why("Exception at check-in", d.Flag);
                     if (d.FollowUp != "") Why("Left open by an import", d.FollowUp);
                     if (d.MissingSince != "") Why("Missing", $"since {Words.LocalTime(d.MissingSince)}");
-                    if (d.Condition == "NotCollected") Why("Not collected", d.ConditionNote);
+                    if (d.Condition == "NotCollected") Why("Not returned", d.ConditionNote);
                     if (LoanerState(d) == "Overdue") Why("Loaner overdue", Words.Due(d.Holder!.Due, Now));
                     if (d.LabelNeeded) Why("Needs a label", "");
                     if (OpenRepair(d) is { } r && r.Days(Now) >= 30) Why("In repair 30 days or more", $"{r.Problem}, {r.Days(Now)} days");

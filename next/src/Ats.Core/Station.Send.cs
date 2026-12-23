@@ -72,7 +72,7 @@ public static class SolarWindsPlan
         "Stolen" => ("Stolen", "Marked stolen here.", false, true),
         "InRepair" => ("", "In repair: SolarWinds is only told about warranty repairs shipped out.", false, false),
         "Broken" => ("", "Broken: the status is left as it is.", false, false),
-        "NotCollected" => ("", "Not collected yet: SolarWinds is not told.", true, false),
+        "NotCollected" => ("", "Not returned yet: SolarWinds is not told.", true, false),
         _ when d.Holder is { Loan: false } => ("Operational", "Handed out.", false, false),
         _ when d.Loaner => d.Holder != null ? ("Operational", "A loaner, out on loan.", false, false) : ("Spare", "A loaner, in the pool.", false, false),
         _ when d.Cart != "" => ("Operational", "In a cart.", false, false),

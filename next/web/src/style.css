@@ -294,7 +294,7 @@ main { position: relative; }
 .deskview .next { margin: 0; padding: 18px; border: 2px dashed var(--mode); border-radius: 8px; text-align: center; font-size: 22px; font-weight: 600; color: var(--mode); }
 .deskview .side { padding: 14px 18px; background: #fafbfc; display: flex; flex-direction: column; gap: 8px; } .deskview .side h3 { margin: 6px 0 0; font-size: 13px; color: var(--slate); }
 .deskview .feed { list-style: none; margin: 0; padding: 0; } .deskview .feed li { display: flex; gap: 10px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid #e6eaee; font-size: 14px; }
-.deskview .feed time { width: 64px; flex: none; color: var(--slate); font-size: 12px; } .deskview .feed .u { margin-left: auto; color: var(--slate); font-size: 12px; white-space: nowrap; } .deskview .feed li.undone span { text-decoration: line-through; color: var(--slate); }
+.deskview .feed time { width: 64px; flex: none; color: var(--slate); font-size: 12px; } .deskview .feed .u { margin-left: auto; flex: none; font-size: 12px; padding: 2px 8px; white-space: nowrap; } .deskview .feed li.undone span { text-decoration: line-through; color: var(--slate); }
 .deskview .card { display: grid; text-align: left; gap: 2px; padding: 10px 12px; border: 1px solid #d5dbe1; border-radius: 8px; background: #fff; } .deskview .card.late b { color: var(--red); } .deskview .card span { color: var(--slate); font-size: 13px; }
 .deskview .keys { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-size: 13px; } .deskview .keys span { background: #fff; border: 1px solid #d5dbe1; border-radius: 6px; padding: 5px 8px; }
 .deskview .none { margin: 0; color: var(--slate); }
@@ -308,3 +308,4 @@ main { position: relative; }
 .jobshome .tile:hover { border-color: var(--t); } .jobshome .links { margin: 18px 2px 0; color: var(--slate); }
 .deskview .banner.slim { align-items: baseline; } .deskview .banner.slim p { white-space: normal; }
 .mode-Auto { --mode: var(--teal); }
+.work-options h3 { margin: 12px 0 4px; font-size: 14px; } .work-options .options-menu { position: static; display: flex; flex-wrap: wrap; gap: 8px; box-shadow: none; border: 0; padding: 0; background: none; }

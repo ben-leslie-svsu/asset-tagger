@@ -141,12 +141,12 @@ public sealed class OfficeTests : IDisposable
     {
         Office(); _r.Scan(Ada, "31008", "31001"); _r.Scan("31001"); Assert.Equal("IN REPAIR 31001", _r.Main); Assert.Contains("already in repair", _r.Sub);
         AsIt(() => St.FinishRepair(Repair("31001").Id, "hold")); var before = _r.Everything();
-        _r.Scan(Ben, "31001"); Assert.Equal("NOT THEIR DEVICE", _r.Main); _r.Desk.Cancel(); _r.Scan("31001"); Assert.Equal("REPAIRED 31001", _r.Main); Assert.Contains("kept for Ada Lark", _r.Sub); Assert.Contains("IT gives it back", _r.Sub); Assert.Empty(Buttons); Assert.Equal(before, _r.Everything());
+        _r.Scan(Ben, "31001"); Assert.Equal("NOT THEIR DEVICE", _r.Main); _r.Desk.Cancel(); _r.Scan("31001"); Assert.Equal("READY FOR PICKUP 31001", _r.Main); Assert.Contains("for Ada Lark", _r.Sub); Assert.Contains("Give it back when they are here", _r.Sub); Assert.Equal(["Give back to Ada Lark"], Buttons); Assert.Equal(before, _r.Everything());
         // The loaner still comes back here.
         _r.Scan("31008"); Assert.Equal("LOANER BACK 31008", _r.Main); Assert.Contains("31001 is repaired and kept for Ada", _r.Sub); Assert.False(Repair("31001").LoanerOut);
-        _r.Scan(Ada); Assert.Contains("IT gives it back", _r.Sub);
+        _r.Scan(Ada); Assert.Contains("kept for them", _r.Sub);
         // A loaner is held, and theirs is the repaired one.
-        AsIt(() => { St.StartRepair(_r.Device("31002"), "screen"); St.FinishRepair(Repair("31002").Id, "hold"); St.HandOut(St.FindPerson(Ben)!, _r.Device("31003")); }); before = _r.Everything(); _r.Scan(Ben, "31008", "31002"); Assert.Equal("REPAIRED 31002", _r.Main); Assert.Equal(["Skip (no device)"], Buttons); Assert.Equal(before, _r.Everything());
+        AsIt(() => { St.StartRepair(_r.Device("31002"), "screen"); St.FinishRepair(Repair("31002").Id, "hold"); St.HandOut(St.FindPerson(Ben)!, _r.Device("31003")); }); before = _r.Everything(); _r.Scan(Ben, "31008", "31002"); Assert.Equal("READY FOR PICKUP 31002", _r.Main); Assert.Equal(["Give back to Ben Moss", "Skip (no device)"], Buttons); Assert.Equal(before, _r.Everything());
     }
 
 
@@ -207,8 +207,18 @@ public sealed class OfficeTests : IDisposable
         Office(); Assert.Equal(["repair"], Actions("31001")); Assert.Equal(["lend", "repair"], Actions("31008")); Assert.Equal(["loanback", "due"], Actions("31009")); Assert.Empty(Actions("31014")); Assert.Equal(["repair"], Actions("31011")); Assert.Empty(Actions("31010"));
         _r.Do("31008", "lend"); Assert.Equal("31008", _r.Desk.HeldDevice!.Asset); _r.Desk.Cancel(); var before = _r.Everything(); foreach (var no in new[] { "missing", "found", "repairticket", "swapback" }) _r.Desk.Do(_r.Device("31001").Id, no); Assert.Equal(before, _r.Everything());
         _r.Do("31001", "repair"); Assert.Equal(["problem"], _r.Desk.Ask!.Fields!.Select(f => f.Name)); _r.Fill(("problem", "Hinge")); Assert.Equal("Hinge", Repair("31001").Problem);
-        AsIt(() => St.FinishRepair(Repair("31001").Id, "hold")); Assert.Empty(Actions("31001"));
+        Assert.Equal(["cancelrepair"], Actions("31001"));
+        AsIt(() => St.FinishRepair(Repair("31001").Id, "hold")); Assert.Equal(["swapback"], Actions("31001"));
         _r.Do("31009", "due"); _r.Fill(("due", "2026-12-23T15:30")); _r.Do("31009", "loanback"); Assert.Equal("LOANER BACK 31009", _r.Main); Assert.Empty(_r.Desk.PersonActions(St.PeopleRows().First(p => p.Key == Fay)));
+    }
+
+    [Fact]
+    public void The_office_can_cancel_a_repair_it_started_but_not_close_one()
+    {
+        Office(); var before = _r.Everything();
+        _r.Do("31001", "repair"); _r.Fill(("problem", "Hinge")); Assert.Equal("In repair", Repair("31001").State);
+        Assert.Contains("Only IT closes a repair", Assert.Throws<RefusedException>(() => St.FinishRepair(Repair("31001").Id, "spare")).Message);
+        _r.Do("31001", "cancelrepair"); _r.Answer("yes"); Assert.Equal("REPAIR CANCELLED 31001", _r.Main); Assert.Equal(before, _r.Everything());
     }
 
     [Fact]

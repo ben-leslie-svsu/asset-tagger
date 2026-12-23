@@ -7,7 +7,7 @@ import { CartList } from './Carts';
 import { AuditList, CollectionList } from './Collections';
 import { DeviceList } from './DeviceList';
 import { LoanerList, MissingList, PeopleList, RepairList } from './Lists';
-import { DevicePanel, OldPanel, PersonPanel, windowOpen } from './Panels';
+import { DevicePanel, HeldPanel, OldPanel, PersonPanel, windowOpen } from './Panels';
 import { Paper, Sheet } from './paper';
 import { Records } from './Records';
 import { RecycleList } from './Recycling';
@@ -250,7 +250,7 @@ export function App() {
         <div className="operator">{state.operator}<small>{state.station}{state.signIn.email && <button className="link" onClick={() => void send('sign-out')}>Sign out</button>}</small></div>
         {state.signIn.ready && !state.signIn.email && <button className={state.signIn.needed ? 'main' : ''} onClick={() => void toGoogle()}>Sign in with Google</button>}
       </header>
-      <ScanBar state={state} all={all} box={scanBox} send={send} blocked={blocked} onCancel={() => { if (!windowOpen()) setPanel(null); if (lay === 'desk' && !state.hold && (state.mode === 'HandOut' || state.mode === 'CheckIn')) setMode('Auto'); }} find={oneBox ? { set: setListFind, slot: setFilterSlot, matches, clear: findClear } : undefined} />
+      <ScanBar state={state} all={all} box={scanBox} send={send} blocked={blocked} onOptions={state.office ? undefined : () => { if (lay === 'desk' || checking(state.mode)) toManage('Settings'); else { setTab('Settings'); setPanel(null); } if (lay === 'jobs') setJob({ id: 'Settings', name: 'Settings', mode: 'Look', tab: 'Settings', colour: '', about: () => '' }); }} onCancel={() => { if (!windowOpen()) setPanel(null); if (lay === 'desk' && !state.hold && (state.mode === 'HandOut' || state.mode === 'CheckIn')) setMode('Auto'); }} find={oneBox ? { set: setListFind, slot: setFilterSlot, matches, clear: findClear } : undefined} />
       {!deskNow && banner}
       {managing && lay !== 'jobs' && (
         <div className="tabs manage" role="tablist" aria-label="Manage">
@@ -262,7 +262,7 @@ export function App() {
         </div>
       )}
       <main>
-        {deskNow ? <DeskView state={state} stamp={stamp} banner={banner} setMode={setMode} manage={(t) => toManage(t)} />
+        {deskNow ? <DeskView state={state} stamp={stamp} banner={banner} setMode={setMode} manage={(t) => toManage(t)} undo={(id) => void send('undo-step', { id })} />
         : atHome ? <JobsHome state={state} start={startJob} link={(t) => { toManage(t as Tab); setJob({ id: t, name: t, mode: 'Look', tab: t, colour: '', about: () => '' }); }} />
         : <section className="list" aria-label={tab}>
           {office ? (
@@ -275,10 +275,11 @@ export function App() {
             : tab === 'Carts' ? <CartList {...shared} state={state} send={send} /> : tab === 'Collections' ? <CollectionList {...shared} at={state.mode === 'Collect' ? state.collection : 0} send={send} /> : tab === 'Audits' ? <AuditList {...shared} at={state.mode === 'Audit' ? state.audit : 0} send={send} />
             : tab === 'Recycling' ? <RecycleList {...shared} at={state.mode === 'Recycle' ? state.recycle : 0} send={send} />
             : tab === 'Batch' ? <BatchList {...shared} state={state} schools={all.buildings.length > 0} types={all.types.length} send={send} />
-            : tab === 'Settings' ? <SettingsPage stamp={stamp} state={state} send={send} allow={() => void toGoogle(true)} layout={layout} setLayout={(l) => { setLayout(l); if (l === 'jobs') setJob({ id: 'Settings', name: 'Settings', mode: 'Look', tab: 'Settings', colour: '', about: () => '' }); }} /> : tab === 'Front office' ? <FrontOffice stamp={stamp} state={state} send={send} /> : tab === 'Reports' ? <Reports {...shared} toBatch={toBatch} all={all.reports} grades={all.grades} /> : tab === 'Admin log' ? <AdminLog stamp={stamp} /> : <Records stamp={stamp} problem={state.backupProblem} types={all.types} send={send} />}
+            : tab === 'Settings' ? <SettingsPage stamp={stamp} state={state} all={all} send={send} allow={() => void toGoogle(true)} layout={layout} setLayout={(l) => { setLayout(l); if (l === 'jobs') setJob({ id: 'Settings', name: 'Settings', mode: 'Look', tab: 'Settings', colour: '', about: () => '' }); }} /> : tab === 'Front office' ? <FrontOffice stamp={stamp} state={state} send={send} /> : tab === 'Reports' ? <Reports {...shared} toBatch={toBatch} all={all.reports} grades={all.grades} /> : tab === 'Admin log' ? <AdminLog stamp={stamp} /> : <Records stamp={stamp} problem={state.backupProblem} types={all.types} send={send} />}
         </section>}
         {shownPanel?.[0] === 'd' && <DevicePanel key={shownPanel} id={shownPanel} stamp={stamp} locked={!!state.lock} send={send} onOpen={openPanel} onClose={closePanel} />}
         {shownPanel?.[0] === 'p' && <PersonPanel key={shownPanel} id={shownPanel} stamp={stamp} locked={!!state.lock} send={send} onOpen={openPanel} onClose={closePanel} />}
+        {shownPanel?.[0] === 'k' && rows.has(shownPanel) && <HeldPanel row={rows.get(shownPanel)!} locked={!!state.lock} send={send} onClose={closePanel} />}
         {shownPanel?.[0] === 'o' && <OldPanel key={shownPanel} row={rows.get(shownPanel)!} locked={!!state.lock} send={send} onClose={closePanel} />}
       </main>
       {state.ask && !away && <Ask key={state.ask.id} ask={state.ask} gapMs={all.typedGapMs} cuts={cuts} lost={lost} send={send} />}

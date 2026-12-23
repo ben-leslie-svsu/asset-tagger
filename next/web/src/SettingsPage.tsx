@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { labelPrinters, schools, settings, type LabelPrinters, type Setting, type State } from './api';
+import { labelPrinters, schools, settings, type Everything, type LabelPrinters, type Setting, type State } from './api';
+import { WorkOptions } from './ScanBar';
 import type { Send } from './App';
 import { useLatest } from './Lists';
 import { SharingSettings } from './Sharing';
 import { LayoutSettings, type Layout } from './Layouts';
 
-interface Props { stamp: number; state: State; send: Send; allow: () => void; layout: Layout; setLayout: (l: Layout) => void }
+interface Props { stamp: number; state: State; all: Everything; send: Send; allow: () => void; layout: Layout; setLayout: (l: Layout) => void }
 
 /** What can be changed about how ATS works. Nothing is saved until Save, and then all of it or none. */
 export function SettingsPage(props: Props) {
@@ -33,7 +34,7 @@ function OfficeSettings({ stamp, state, send, allow }: Props) {
   );
 }
 
-function AllSettings({ stamp, state, send, allow, layout, setLayout }: Props) {
+function AllSettings({ stamp, state, all: everything, send, allow, layout, setLayout }: Props) {
   const all = useLatest(settings, [stamp]);
   const [edits, setEdits] = useState<Record<string, string>>({});
   // Saved, or changed by an undo: what is in the records counts.
@@ -46,6 +47,7 @@ function AllSettings({ stamp, state, send, allow, layout, setLayout }: Props) {
     <>
       <div className="settings"><div>
         <LayoutSettings layout={layout} set={setLayout} />
+        <WorkOptions state={state} all={everything} send={send} />
         {[...new Set(all.map((s) => s.group))].map((g) => (
           <section key={g}>
             <h2>{g}</h2>

@@ -239,7 +239,7 @@ public sealed partial class Desk
         if (Mode == ScanMode.Auto) ShowAuto();
         else if (Mode == ScanMode.HandOut)
             Say("HAND OUT", "Scan a student's card, then the asset tag (or serial) of their device. One device per student."
-                + (BulkSwap ? " Bulk swap is on: a student's old device is checked off them without asking, and marked not collected." : "")
+                + (BulkSwap ? " Bulk swap is on: a student's old device is checked off them without asking, and marked not returned." : "")
                 + (_st.People.Count == 0 ? " There is no student list yet: import the station's records again." : ""), BulkSwap ? "warn" : _st.People.Count == 0 ? "info" : "idle");
         else if (Mode == ScanMode.CheckIn && BulkReturn)
             Say("BULK RETURN", "Scan each device coming back. The student isn't scanned, so nobody checks that it is the right one. Turn it off for normal check-in.", "warn");
@@ -342,6 +342,13 @@ public sealed partial class Desk
         catch (RefusedException e) { _undo.RemoveAll(u => u.Id == id); Say("CAN'T UNDO", e.Message, "error"); }
     }
 
+    /// <summary>One of the last steps on the desk's Just done list. Refused when something since changed the same device or person.</summary>
+    public void UndoStep(string id)
+    {
+        if (Busy || SignInNeeded()) return;
+        UndoAction(id);
+    }
+
     /// <summary>The newest thing done since the program started that isn't undone yet.</summary>
     public void UndoLast()
     {
@@ -392,6 +399,7 @@ public sealed partial class Desk
         if (found.Device is { } d)
         {
             Select = "d" + d.Id;
+            if (d.Held) d = _st.SettleHold(d);
             if (d.Gone) { ShowStolen(d); return; }
             if (Mode == ScanMode.Desk) { DeskDevice(d); return; }
             // The tech's desk: a missing device is held for a decision, not marked found.
@@ -400,7 +408,10 @@ public sealed partial class Desk
             if (before != "") d = _st.GetDevice(d.Id);
             if (Mode == ScanMode.Look) { Say(d.Asset == "" ? d.Serial : $"ASSET {d.Asset}", $"{before}{d.Type}{(d.Holder is { } h ? $", with {h.Name}" : "")}. It is open over the list.{(before == "" ? " Nothing was changed." : "")}", before == "" ? "info" : "warn"); return; }
             // Tagging and Batch only show or list it, and so does a count.
-            if (_st.AtOther(d) && (Mode is ScanMode.HandOut or ScanMode.CheckIn or ScanMode.Auto || Mode == ScanMode.Cart && Cart != null && _counted == null || Mode == ScanMode.Collect && Collection != null)) ShowElsewhere(d, () => Scan(d.Asset, false));
+            if (_st.AtOther(d) && (Mode is ScanMode.HandOut or ScanMode.CheckIn or ScanMode.Auto || Mode == ScanMode.Cart && Cart != null && _counted == null || Mode == ScanMode.Collect && Collection != null)) {
+                if (Mode is ScanMode.HandOut or ScanMode.CheckIn or ScanMode.Auto && !d.Held) try { _st.HoldElsewhere(d); d = _st.GetDevice(d.Id); } catch (RefusedException) { }
+                ShowElsewhere(d, () => Scan(d.Asset, false));
+            }
             else if (Mode is not (ScanMode.Cart or ScanMode.Collect or ScanMode.Recycle or ScanMode.Batch) && (d.Loaner || d.Holder is { Loan: true })) LoanerScan(d);
             else if ((Mode is ScanMode.HandOut or ScanMode.CheckIn or ScanMode.Batch || Mode == ScanMode.Auto && HeldPerson != null || Mode == ScanMode.Cart && Cart != null && _counted == null) && d.Type != WorkingOn)
                 Say("WRONG DEVICE TYPE", $"{d.Asset} is recorded as {d.Type}, and the station is working on {WorkingOn}. Nothing was done.", "error", new BannerButton($"Work on {d.Type}", "main", () => SetWorkingOn(d.Type)));
@@ -459,6 +470,12 @@ public sealed partial class Desk
                 ShowOtherSchool(p, HeldDevice is { } w ? $" {w.Asset} is still waiting for its student." : HeldPerson is { } h ? $" Still holding {h}." : "");
                 return;
             }
+            // The desk: one student at a time. Another card is refused until Esc drops the one waiting.
+            if (Mode == ScanMode.Auto && HeldPerson is { } waiting && waiting.Id != p.Id)
+            {
+                Say("STUDENT WAITING", $"{waiting} is waiting for a device. {p.Name}'s card was not used. Press Esc to drop {waiting.Name}, then scan {p.Name}'s card again.", "warn");
+                return;
+            }
             // The device was picked with its Hand out button: this is who gets it.
             if (HeldDevice is { } picked) { Hold(p); GiveScanned(_st.GetDevice(picked.Id)); return; }
             var owned = _st.DevicesOf(p);
@@ -469,7 +486,7 @@ public sealed partial class Desk
             {
                 Select = "d" + owned[0].Id;
                 var names = Station.Names(owned);
-                if (BulkSwap) Say($"STUDENT: {p.Name}", $"{p.Key}{info} has {names}. Scan the new device - {names} is checked off them without asking and marked not collected (bulk swap is on). Esc cancels.", "info");
+                if (BulkSwap) Say($"STUDENT: {p.Name}", $"{p.Key}{info} has {names}. Scan the new device - {names} is checked off them without asking and marked not returned (bulk swap is on). Esc cancels.", "info");
                 else Say("ALREADY HAS A DEVICE", $"{p}{info} has {names}. To swap it for another device, scan the new one - you'll be asked to check {names} in first. To lend a loaner for the day, scan the loaner. Esc cancels.{loans}", "warn", DeviceButtons(owned[0]));
                 return;
             }
@@ -481,7 +498,7 @@ public sealed partial class Desk
         {
             if (_st.LooksLikeStudent(value)) Say("UNKNOWN STUDENT", $"'{value}' looks like a student ID, but that student is not on the list. Nothing was done.", "error");
             else if (_st.OldBySerial(value) != null) Say("NOT TAGGED YET", $"{value} is on the old list with no asset ID yet. Scan it in Tag new devices first.", "error");
-            else NotADevice(value, "Nothing was done. Tag new boxes in Tag new devices first.");
+            else HoldUnknown(value);
             return;
         }
         if (HeldPerson == null)
@@ -504,7 +521,11 @@ public sealed partial class Desk
     }
 
     /// <summary>The held person gets this device. Each question's answer comes back in here with one more thing settled.</summary>
-    void GiveScanned(Device d, bool allowRecent = false, bool swapOk = false, bool takeOk = false, string reason = "")
+    /// <summary>A barcode ATS doesn't know: checked in SolarWinds, held until ATS knows it.</summary>
+    void HoldUnknown(string value) => Try("NOT HELD", () => Say(_st.HoldBarcode(value), buttons: new BannerButton("Not a device: let it go", "plain", () => Try("NOT CHANGED", () => Say(_st.ReleaseBarcode(value))))));
+
+    /// <summary>OldBack: what they have now is back on the desk (a duplicate scan put right, or their old one handed back), so it is a spare, not Not returned.</summary>
+    void GiveScanned(Device d, bool allowRecent = false, bool swapOk = false, bool takeOk = false, string reason = "", bool oldBack = false)
     {
         if (HeldPerson is not { } p) return;
         d = _st.GetDevice(d.Id);
@@ -524,15 +545,15 @@ public sealed partial class Desk
             }
             if (!swapOk && back)
             {
-                AskYesNo("Hand back their old device", $"{d.Asset} is {p}'s old device, not collected yet.\n\nThey have {names} now. Check {names} in (it becomes a spare) and give {d.Asset} back to them?", "Yes, give it back",
-                    () => GiveScanned(d, true, true, takeOk, "Handed back their old device"),
-                    () => { Drop(); Say("NOT HANDED BACK", $"{p} keeps {names}. {d.Asset} is still Not collected.", "warn"); });
+                AskYesNo("Hand back their old device", $"{d.Asset} is {p}'s old device, not returned yet.\n\nThey have {names} now. Check {names} in (it becomes a spare) and give {d.Asset} back to them?", "Yes, give it back",
+                    () => GiveScanned(d, true, true, takeOk, "Handed back their old device", true),
+                    () => { Drop(); Say("NOT HANDED BACK", $"{p} keeps {names}. {d.Asset} is still Not returned.", "warn"); });
                 return;
             }
             if (!swapOk && !BulkSwap)
             {
-                AskYesNo("Student already has a device", $"{p} already has {names}.\n\nCheck {names} in (returned and unassigned from them) and hand out {d.Asset} instead?", "Yes, swap it",
-                    () => GiveScanned(d, true, true, takeOk, reason),
+                AskYesNo("Student already has a device", $"{p} already has {names}.\n\nHanding out {d.Asset} takes {names} off them and marks {(owned.Count == 1 ? "it" : "them")} Not returned, until {(owned.Count == 1 ? "it is" : "they are")} handed in. Hand out {d.Asset} to {p.Name}?", $"Yes, hand out {d.Asset}",
+                    () => GiveScanned(d, true, true, takeOk, reason, oldBack),
                     () => { Drop(); Say("NOT HANDED OUT", $"{p} keeps {names}. {d.Asset} was not handed out.", "warn"); });
                 return;
             }
@@ -540,24 +561,26 @@ public sealed partial class Desk
         if (d.Holder is { } h && !takeOk)
         {
             AskYesNo("Device is checked out", $"{d.Asset} is checked out to {h} since {Words.LocalTime(h.Since).Split(' ')[0]}.\n\nCheck it in from {h.Name} and hand it out to {p}?", "Yes, hand it out",
-                () => GiveScanned(d, true, true, true, reason),
+                () => GiveScanned(d, true, true, true, reason, oldBack),
                 () => Say("NOT HANDED OUT", $"{d.Asset} stays with {h}{(owned.Count > 0 ? $", and {p} keeps {names}: nothing was checked in" : "")}. Still holding {p} for their device.", "warn"));
             return;
         }
         if (owned.Count > 0 && !BulkSwap && reason == "")
         {
-            AskFor("reason", "Why is it being swapped?", $"{names} is coming back from {p} and {d.Asset} goes out in its place.\n\nWhy is {names} being swapped out?", "Swap", "Cancel", why =>
+            AskFor("reason", "Why another device?", oldBack ? $"{names} is coming back from {p} and {d.Asset} goes out in its place.\n\nWhy is it being swapped?" : $"{names} will be marked Not returned and {d.Asset} goes to {p}.\n\nWhy is {p.Name} getting another device? Pick one, or type another reason.", "Hand out", "Cancel", why =>
             {
-                if (why == null) Say("NOT HANDED OUT", $"No reason was given, so nothing was swapped: {p} keeps {names}. Still holding {p} for their device.", "warn");
-                else GiveScanned(d, true, true, takeOk, why);
-            }, true, _st.Settings.CheckInReasons);
+                if (why == null) Say("NOT HANDED OUT", $"No reason was given, so nothing was handed out: {p} keeps {names}. Still holding {p} for their device.", "warn");
+                else GiveScanned(d, true, true, takeOk, why, oldBack);
+            }, true, Station.ReplacementReasons);
             return;
         }
         Try("NOT HANDED OUT", () =>
         {
-            var r = _st.HandOut(p, d, owned.Count > 0, takeOk, reason, BulkSwap && !back, Batch);
+            var r = _st.HandOut(p, d, owned.Count > 0, takeOk, reason, BulkSwap && !back, Batch, oldBack || back);
             Drop();
-            Say(r, after: NextFreeText());
+            // Not returned, but it is here after all: one click takes it in.
+            BannerButton[] handedIn = owned is [var old] && !oldBack && !back ? new[] { new BannerButton($"{old.Asset} handed in now", "plain", () => Try("NOT CHANGED", () => Say(_st.SetCondition(_st.GetDevice(old.Id), "InService", "handed in at the swap")))) } : [];
+            Say(r, after: NextFreeText(), buttons: handedIn);
             if (_st.NextFree() is { } next) Select = "d" + next.Id;
         }, still);
     }
@@ -571,7 +594,7 @@ public sealed partial class Desk
         if (Lock is not { } l) return;
         var ago = l.Ago.TotalMinutes < 1 ? "less than a minute ago" : $"{(int)l.Ago.TotalMinutes} min ago";
         Say("DUPLICATE ASSIGNMENT", $"{l.Person} was just given {l.Old.Asset}, {ago}, and now {l.New.Asset} was scanned for them. Usually a mistake: their card scanned twice, or another student's card scanned by accident.{extra} Scans are locked until you choose. Reassign: {l.Person} gets {l.New.Asset}, and {l.Old.Asset} is checked in from them. Keep current: they keep {l.Old.Asset}, and {l.New.Asset} is not handed out.", "error",
-            new BannerButton($"Reassign to {l.New.Asset}", "plain", () => { Lock = null; Hold(l.Person); GiveScanned(l.New, allowRecent: true, swapOk: true, reason: "Reassigned after a duplicate scan"); }),
+            new BannerButton($"Reassign to {l.New.Asset}", "plain", () => { Lock = null; Hold(l.Person); GiveScanned(l.New, allowRecent: true, swapOk: true, reason: "Reassigned after a duplicate scan", oldBack: true); }),
             new BannerButton($"Keep current ({l.Old.Asset})", "main", () => { Lock = null; Say("NOT HANDED OUT", $"{l.Person} keeps {l.Old.Asset}. {l.New.Asset} was not handed out. Scan the next {(Mode == ScanMode.Auto ? "card or device" : "student")}.", "warn"); }));
     }
 
@@ -593,7 +616,7 @@ public sealed partial class Desk
         }
         if (found.Device is not { } d)
         {
-            if (held == null) { NotADevice(value, "Nothing was checked in."); return; }
+            if (held == null) { if (_st.LooksLikeStudent(value)) NotADevice(value, "Nothing was checked in."); else HoldUnknown(value); return; }
             var what = _st.LooksLikeStudent(value) ? $"'{value}' looks like a student ID, but that student is not on the list." : $"'{value}' is not somebody on the list or a tagged device.";
             Say("STUDENT NOT FOUND", $"{what} {held.Asset} was not checked in. Scan the student's card, or use Exception to check it in anyway (it will be flagged red).", "error", ExceptionButtons($"'{value}' (not on the list)"));
             return;
@@ -602,7 +625,7 @@ public sealed partial class Desk
         if (d.Holder == null)
         {
             Drop();
-            if (d.Condition == "NotCollected") Try("NOT CHANGED", () => Say(_st.SetCondition(d, "InService", "collected at check-in"), after: dropped, buttons: ConditionButtons(d)));
+            if (d.Condition == "NotCollected") Try("NOT CHANGED", () => Say(_st.SetCondition(d, "InService", "handed in at check-in"), after: dropped, buttons: ConditionButtons(d)));
             else Say("NOT CHECKED OUT", $"{d.Tagged} was not handed out to anyone.{_st.LastHolderText(d)} Nothing changed.{dropped}", "warn", d.InService ? ConditionButtons(d) : DeviceButtons(d));
             return;
         }
@@ -665,7 +688,7 @@ public sealed partial class Desk
             Try("NOT CHECKED IN", () => { var r = _st.CheckIn(d, "bulk return: student not scanned"); BulkReturnCount++; Say(r, after: $" The student was not scanned (bulk return). Checked in this session: {BulkReturnCount}.", buttons: ConditionButtons(d)); });
         }
         else if (d.Condition == "NotCollected")
-            Try("NOT CHANGED", () => { var r = _st.SetCondition(d, "InService", "collected in bulk return"); BulkReturnCount++; Say(r, after: $" Checked in this session: {BulkReturnCount}.", buttons: ConditionButtons(d)); });
+            Try("NOT CHANGED", () => { var r = _st.SetCondition(d, "InService", "handed in at a bulk return"); BulkReturnCount++; Say(r, after: $" Checked in this session: {BulkReturnCount}.", buttons: ConditionButtons(d)); });
         else if (!d.InService) Say("NOTHING TO CHECK IN", $"{d.Tagged} is {d.ConditionText}. Nothing changed.", "warn", DeviceButtons(d));
         else Say("ALREADY IN", $"{d.Tagged} {(d.Returned ? "is already a spare" : "was not handed out to anyone")}.{_st.LastHolderText(d)} Nothing changed.", "warn", ConditionButtons(d));
     }
@@ -905,18 +928,19 @@ public sealed partial class Desk
         if (d.Asset == "") return list;
         if (_st.Office) return OfficeActions(d);
         // Another school's: to look at, or to move here.
-        if (_st.AtOther(d)) return [new("movehere", $"Move to {_st.Here}", true)];
+        if (_st.AtOther(d)) return [new("movehere", d.Held ? $"Fixed in SolarWinds: move to {_st.Here}" : $"Move to {_st.Here}", true)];
         var free = d.Holder == null;
         if (d.Holder is { Loan: true }) { list.Add(new("loanback", "Check loaner in", true)); list.Add(new("due", "Due date...")); }
         else if (d.Holder != null) list.Add(new("checkin", "Check in...", true));
         if (_st.OpenRepair(d) is { } r)
         {
             if (r.State == "Ready" && r.PersonId != null && free) list.Add(new("swapback", r.LoanerOut ? "Swap back" : $"Give back to {r.PersonName}", true));
+            if (r.State != "Ready" && r.PersonId != null && free) list.Add(new("repairready", "Ready for pickup"));
             if (free) list.Add(new("repairdone", "Back from repair...", r.State != "Ready"));
             if (r.PersonId != null && !r.LoanerOut) list.Add(new("repairloaner", "Hand out a loaner..."));
             list.Add(new("repairticket", "Repair ticket #..."));
         }
-        else if (d.Condition == "NotCollected") list.Add(new("service", "Collected...", true));
+        else if (d.Condition == "NotCollected") list.Add(new("service", "Handed in...", true));
         else if (d.Gone) list.Add(new("service", "Recovered...", true));
         else if (d.Condition == "InRepair") { list.Add(new("repair", "Add the repair...", true)); list.Add(new("service", "Back in service...")); }
         else if (!d.InService) list.Add(new("service", "Back in service...", true));
@@ -993,6 +1017,7 @@ public sealed partial class Desk
                     [new("email", "text", "Email", "", true), new("name", "text", "Name", "", true), .. _st.Buildings() is { Count: > 0 } at ? new Field[] { new("school", "choice", "School", "", false, [new("", "None"), .. at.Select(b => new Option(b, b))]) } : [], new("role", "text", "Role, for example Teacher")],
                     f => { Say(_st.AddStaff(f["email"], f["name"], f["school"], f["role"])); Reload = true; });
                 break;
+            case 'k' when action == "letgo": Try("NOT CHANGED", () => Say(_st.ReleaseBarcode(_st.HeldBarcodes().Find(b => b.Id == id)?.Barcode ?? ""))); break;
             case 'o' when action == "remove":
                 Try("NOT CHANGED", () =>
                 {
@@ -1038,6 +1063,9 @@ public sealed partial class Desk
             case "repair": AskRepair(d.Id, null, d.Condition is "Broken" or "InRepair" ? d.ConditionNote.Trim() : ""); break;
             case "repairdone": AskRepairDone(d); break;
             case "swapback": FinishRepair(d.RepairId!.Value, "back"); break;
+            case "repairready": FinishRepair(d.RepairId!.Value, "hold"); break;
+            case "cancelrepair": AskYesNo("Cancel the repair", $"Cancel the repair of {d.Asset}? Use this when it was sent for repair by mistake. Everything goes back as it was before, the loaner too.", "Yes, cancel it",
+                () => Try("NOT CANCELLED", () => Say(_st.CancelRepair(d.RepairId!.Value))), () => Say("NOT CANCELLED", $"{d.Asset} is still in repair.", "info")); break;
             case "repairloaner": AskRepairLoaner(d); break;
             case "repairticket":
                 AskForm("Helpdesk ticket", $"The helpdesk ticket number for the repair of {d.Asset}. Empty clears it.", "Save", [new("ticket", "digits", "Ticket #", _st.OpenRepair(d)!.Ticket)], f => Say(_st.SetRepairTicket(d.RepairId!.Value, f["ticket"])));
@@ -1102,7 +1130,7 @@ public sealed partial class Desk
         if (r.PersonId != null)
         {
             next.Add(new("back", $"Repaired: give it back to {r.PersonName} now{(r.LoanerOut ? $" (they are here with loaner {r.Loaner})" : "")}"));
-            if (r.State != "Ready") next.Add(new("hold", $"Repaired: keep it for {r.PersonName} until they come in"));
+            if (r.State != "Ready") next.Add(new("hold", $"Repaired: ready for pickup, kept for {r.PersonName} until they come in"));
         }
         next.Add(new("spare", "Repaired: make it a spare"));
         next.Add(new("dead", "Can't be repaired: decommission it"));
@@ -1111,7 +1139,7 @@ public sealed partial class Desk
             f => Say(_st.FinishRepair(r.Id, f["next"], f["note"])));
     }
 
-    void FinishRepair(long id, string next) => Try("NOT SWAPPED BACK", () => Say(_st.FinishRepair(id, next)));
+    void FinishRepair(long id, string next) => Try(next == "hold" ? "NOT CHANGED" : "NOT SWAPPED BACK", () => Say(_st.FinishRepair(id, next)));
 
     void AskMaintenance(long id, string note)
     {
@@ -1146,7 +1174,7 @@ public sealed partial class Desk
             "Broken" => ("Mark as broken", $"Mark {d.Tagged} as broken?\n\nIt stays in the list but can't be handed out until you put it back in service.", "Mark broken", Station.RepairProblems),
             "Decommissioned" => ("Decommission", $"Decommission {d.Tagged}?\n\nIt will never be handed out again. Its records are kept.", "Decommission",
                 ["Beyond repair", "End of life", "Kept for parts", "Sent for recycling"]),
-            _ when d.Condition == "NotCollected" => ("Collected", $"Mark {d.Tagged} as collected? It becomes a spare.\n\nIt is marked {d.ConditionText}.\n\nTo collect many at once, use Bulk return and scan them.", "Collected", ["Collected", "Found", "Returned to the office"]),
+            _ when d.Condition == "NotCollected" => ("Handed in", $"Mark {d.Tagged} as handed in? It becomes a spare.\n\nIt is marked {d.ConditionText}.\n\nTo take many in at once, use Bulk return and scan them.", "Handed in", ["Handed in", "Found", "Returned to the office"]),
             _ when d.Gone => ("Recovered", $"Put {d.Tagged} back in service as a spare?\n\nIt is marked {d.ConditionText}.", "Recovered", ["Returned by police", "Found at school", "Returned by the family", "Turned in by someone", "Marked by mistake"]),
             _ => ("Back in service", $"Put {d.Tagged} back in service as a spare?\n\nIt is marked {d.ConditionText}.", "Back in service", ["Repaired", "Marked by mistake", "Found"]),
         };

@@ -66,8 +66,56 @@ public sealed class AutoDeskTests : IDisposable
         _r.Do("31004", "missing");
         Unchanged(() => _r.Scan("31004"));
         Assert.Equal("MISSING 31004", _r.Main); Assert.NotEqual("", _r.Device("31004").MissingSince);
-        _r.Press("Hold it aside"); Assert.Equal("HELD ASIDE", _r.Main); Assert.NotEqual("", _r.Device("31004").MissingSince);
-        _r.Scan("31004"); _r.Press("Found"); Assert.Equal("", _r.Device("31004").MissingSince);
+        _r.Press("Keep missing, hold it aside"); Assert.Equal("HELD ASIDE", _r.Main); Assert.NotEqual("", _r.Device("31004").MissingSince);
+        _r.Scan("31004"); _r.Press("Found, back in service"); Assert.Equal("", _r.Device("31004").MissingSince);
+    }
+
+    IEnumerable<string> Buttons => _r.Desk.Banner.Buttons.Select(b => b.Text);
+
+    [Fact]
+    public void A_second_card_is_refused_until_esc()
+    {
+        _r.Scan("1000002"); Assert.Equal("1000002", _r.Desk.HeldPerson!.Key);
+        Unchanged(() => _r.Scan("1000006")); Assert.Equal("STUDENT WAITING", _r.Main); Assert.Equal("1000002", _r.Desk.HeldPerson!.Key);
+        _r.Desk.Cancel(); _r.Scan("1000006", "31003"); Assert.Equal("1000006", _r.Holder("31003"));
+    }
+
+    [Fact]
+    public void An_unknown_barcode_is_held_until_ats_knows_it()
+    {
+        _r.Scan("5CND7777Q"); Assert.Equal("UNKNOWN: HELD", _r.Main); Assert.Contains("SolarWinds", _r.Sub);
+        Assert.Equal("5CND7777Q", Assert.Single(_r.Station.HeldBarcodes()).Barcode);
+        _r.Scan("5CND7777Q"); Assert.Single(_r.Station.HeldBarcodes());
+        _r.Press("Not a device: let it go"); Assert.Empty(_r.Station.HeldBarcodes());
+        // Once ATS knows it (tagged here), the hold clears by itself.
+        _r.Scan("5CND7777Q"); _r.Mode(ScanMode.Tag).Scan("31015", "5CND7777Q");
+        Assert.Equal(1, _r.Station.SettleHolds()); Assert.Empty(_r.Station.HeldBarcodes());
+    }
+
+    [Fact]
+    public void A_device_in_repair_shows_where_it_stands_and_is_never_handed_out()
+    {
+        _r.Station.StartRepair(_r.Device("31001"), "Cracked screen");
+        Unchanged(() => _r.Scan("31001")); Assert.Equal("IN REPAIR 31001", _r.Main); Assert.Contains("Cracked screen", _r.Sub); Assert.Equal("Ready for pickup", Buttons.First());
+        _r.Press("Ready for pickup"); Assert.Equal("READY FOR PICKUP 31001", _r.Main);
+        _r.Scan("31001"); Assert.Equal("READY FOR PICKUP 31001", _r.Main); Assert.Contains("Give back to Ada Lark", Buttons);
+        Unchanged(() => _r.Scan("1000002", "31001")); Assert.Equal("", _r.Holder("31001"));
+    }
+
+    [Fact]
+    public void A_missing_device_can_go_to_repair()
+    {
+        _r.Do("31003", "missing"); _r.Desk.Cancel();
+        _r.Scan("31003"); Assert.Equal(["Found, back in service", "Found, to repair", "Keep missing, hold it aside", "Cancel"], Buttons);
+        _r.Press("Found, to repair"); Assert.Equal("", _r.Device("31003").MissingSince); Assert.NotNull(_r.Desk.Ask);
+    }
+
+    [Fact]
+    public void Each_of_the_last_steps_can_be_undone()
+    {
+        _r.Scan("1000006", "31003"); var first = _r.Station.AdminLog("", count: 5).First(l => l.CanUndo);
+        _r.Scan("1000002"); _r.Desk.Cancel(); _r.Desk.UndoStep(first.Id); Assert.Equal("", _r.Holder("31003"));
+        Assert.False(_r.Station.AdminLog("", count: 5).First(l => l.Id == first.Id).CanUndo);
     }
 
     [Fact]

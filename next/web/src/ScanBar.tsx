@@ -26,7 +26,7 @@ export interface Matches { text: string; n: number; only?: string; exact: boolea
 /** Check out and Check in: the scan box is the list's search box too. */
 export interface OneBox { set: (text: string) => void; slot: (el: HTMLDivElement | null) => void; matches: RefObject<Matches | null>; clear: number }
 
-export function ScanBar({ state, all, box, send, blocked, onCancel, find }: { state: State; all: Everything; box: RefObject<HTMLInputElement | null>; send: Send; blocked: boolean; onCancel?: () => void; find?: OneBox }) {
+export function ScanBar({ state, all, box, send, blocked, onCancel, find, onOptions }: { state: State; all: Everything; box: RefObject<HTMLInputElement | null>; send: Send; blocked: boolean; onCancel?: () => void; find?: OneBox; onOptions?: () => void }) {
   const [text, setText] = useState('');
   const [hint, setHint] = useState('');
   const [focused, setFocused] = useState(true);
@@ -100,7 +100,7 @@ export function ScanBar({ state, all, box, send, blocked, onCancel, find }: { st
       </div>
       {find && <div className="scan-filter" ref={find.slot} />}
       {state.hold && <Hold key={`${state.banner.id}`} hold={state.hold} cancel={() => void send('cancel')} />}
-      {!state.office && <Options state={state} all={all} send={send} />}
+      {!state.office && <Options state={state} send={send} onOptions={onOptions} />}
     </section>
   );
 }
@@ -119,34 +119,42 @@ function Hold({ hold, cancel }: { hold: NonNullable<State['hold']>; cancel: () =
 }
 
 /**
- * Settings for a stretch of work sit behind one Options button, out of the way of the scan box. Whatever is on, and
- * so changes what every scan does, shows as a chip beside it: the chip turns it off.
+ * The switches for a stretch of work (Bulk swap, Bulk return, Tag's fields...) are in Settings (PLANS.md, one scan desk).
+ * Whatever is on, and so changes what every scan does, shows as a chip beside the scan box: the chip turns it off, and
+ * Options opens Settings.
  */
-function Options({ state, all, send }: { state: State; all: Everything; send: Send }) {
+export function WorkOptions({ state, all, send }: { state: State; all: Everything; send: Send }) {
+  const o = state.options;
+  const set = (name: string, value: string) => void send('option', { name, value });
+  return (
+    <section className="work-options" aria-label="For this stretch of work">
+      <h2>For this stretch of work</h2>
+      <p>These change what scans do until you turn them off or the program closes. Whatever is on shows as a chip beside the scan box; the chip turns it off.</p>
+      <h3>Hand out</h3>
+      <div className="options-menu">
+        <Switch text="Bulk swap" hint="A student's old device comes off them without asking, and is marked Not returned" on={o.bulkSwap} set={(v) => set('bulkSwap', v)} />
+        <Switch text="Loans due today" hint="A loaner lent now is due back at the end of the day. Off: no due date" on={o.loansDue} set={(v) => set('loansDue', v)} />
+      </div>
+      <h3>Check in</h3>
+      <div className="options-menu"><Switch text="Bulk return" hint="Check devices in without scanning the student" on={o.bulkReturn} set={(v) => set('bulkReturn', v)} /></div>
+      <h3>Tag new devices</h3>
+      <div className="options-menu">
+        <Field text="Serial must contain" value={o.serialMustContain} set={(v) => set('serialMustContain', v)} />
+        <Choice text="Type" value={o.tagType} from={all.types} set={(v) => set('tagType', v)} />
+        {all.buildings.length > 0 && <Choice text="School" value={o.tagBuilding} from={['', ...all.buildings]} set={(v) => set('tagBuilding', v)} />}
+      </div>
+      <h3>Audit</h3>
+      <div className="options-menu"><Switch text="Check labels" hint="Two scans a device: its asset tag, then the serial on the maker's sticker, to see that the tag is on the right one" on={o.checkLabels} set={(v) => set('checkLabels', v)} /></div>
+      <h3>Hand out, check in and tagging</h3>
+      <div className="options-menu"><Field text="Batch / PO" value={o.batch} set={(v) => set('batch', v)} /></div>
+    </section>
+  );
+}
+
+function Options({ state, send, onOptions }: { state: State; send: Send; onOptions?: () => void }) {
   const o = state.options, m = state.mode;
   const set = (name: string, value: string) => void send('option', { name, value });
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
-    document.addEventListener('mousedown', away);
-    return () => document.removeEventListener('mousedown', away);
-  }, [open]);
-  // A scan, or anything else that brings news, closes it: the banner's buttons are under it.
-  useEffect(() => setOpen(false), [state.banner.id]);
   const batch = !['Cart', 'Collect', 'Audit', 'Recycle', 'Batch', 'Look'].includes(m);
-  const items = [
-    m === 'HandOut' && <Switch key="swap" text="Bulk swap" hint="Check a student's old device off without asking, and mark it not collected" on={o.bulkSwap} set={(v) => set('bulkSwap', v)} />,
-    (m === 'HandOut' || m === 'Auto') && <Switch key="due" text="Loans due today" hint="A loaner lent now is due back at the end of the day. Off: no due date" on={o.loansDue} set={(v) => set('loansDue', v)} />,
-    m === 'CheckIn' && <Switch key="bulk" text="Bulk return" hint="Check devices in without scanning the student" on={o.bulkReturn} set={(v) => set('bulkReturn', v)} />,
-    m === 'Tag' && <Field key="must" text="Serial must contain" value={o.serialMustContain} set={(v) => set('serialMustContain', v)} />,
-    m === 'Tag' && <Choice key="type" text="Type" value={o.tagType} from={all.types} set={(v) => set('tagType', v)} />,
-    m === 'Tag' && all.buildings.length > 0 && <Choice key="school" text="School" value={o.tagBuilding} from={['', ...all.buildings]} set={(v) => set('tagBuilding', v)} />,
-    m === 'Audit' && <Switch key="labels" text="Check labels" hint="Two scans a device: its asset tag, then the serial on the maker's sticker, to see that the tag is on the right one" on={o.checkLabels} set={(v) => set('checkLabels', v)} />,
-    batch && <Field key="batch" text="Batch / PO" value={o.batch} set={(v) => set('batch', v)} />,
-  ].filter(Boolean);
-  if (!items.length) return null;
   const chips: [string, (() => void) | null][] = [];
   if (m === 'HandOut' && o.bulkSwap) chips.push(['Bulk swap on', () => set('bulkSwap', 'false')]);
   if ((m === 'HandOut' || m === 'Auto') && o.loansDue) chips.push(['Loans due today', () => set('loansDue', 'false')]);
@@ -157,12 +165,11 @@ function Options({ state, all, send }: { state: State; all: Everything; send: Se
   if (m === 'Tag' && o.serialMustContain) chips.push([`Serial has ${o.serialMustContain}`, () => set('serialMustContain', '')]);
   if (batch && o.batch) chips.push([`Batch / PO: ${o.batch}`, () => set('batch', '')]);
   return (
-    <div className="options" ref={box} onKeyDown={(e) => { if (open && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setOpen(false); document.getElementById('scan')?.focus(); } }}>
+    <div className="options">
       {chips.map(([text, off]) => off
         ? <button key={text} className="chip-on" title={`Turn off: ${text}`} onClick={() => { off(); document.getElementById('scan')?.focus(); }}>{text}<span aria-hidden="true">✕</span></button>
-        : <button key={text} className="chip-on fixed" title="Change it in Options" onClick={() => setOpen(true)}>{text}</button>)}
-      <button className="options-button" aria-haspopup="true" aria-expanded={open} onClick={() => setOpen(!open)}>Options<span aria-hidden="true" className="caret">▾</span></button>
-      {open && <div className="options-menu" role="group" aria-label="Options">{items}</div>}
+        : <button key={text} className="chip-on fixed" title="Change it in Settings" onClick={onOptions}>{text}</button>)}
+      {onOptions && <button className="options-button" title="The switches for a stretch of work are in Settings" onClick={onOptions}>Options</button>}
     </div>
   );
 }

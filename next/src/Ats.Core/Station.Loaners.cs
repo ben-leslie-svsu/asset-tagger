@@ -26,6 +26,7 @@ public sealed partial class Station
         if (!d.Loaner) throw new RefusedException($"{d.Asset} is not a loaner.");
         if (d.Holder is { } h) throw new RefusedException(h.Loan ? $"{d.Asset} is already on loan to {h}, {Words.Due(h.Due, Now)}. Check it in first." : $"{d.Asset} is with {h}. Check it in first.");
         if (!d.InService) throw new RefusedException($"{d.Asset} is {d.ConditionText}: it can't be lent.");
+        if (d.Held) throw new RefusedException(HeldText(d));
         if (DevicesOf(p, loans: true) is [var has, ..]) throw new RefusedException($"{p} already has loaner {has.Asset}, {Words.Due(has.Holder!.Due, Now)}. Check it in first.");
         NeedHere(p);
         return d;

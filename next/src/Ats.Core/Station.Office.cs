@@ -17,7 +17,7 @@ public sealed partial class Station
     public bool Office => Settings.Office;
 
     /// <summary>What a front office may do, by the main line of its history.</summary>
-    static bool OfficeMay(string action) => action is "loan.out" or "loan.back" or "loan.due" or "repair.opened" or "undo" or "station-mode" or "share" or "it.update";
+    static bool OfficeMay(string action) => action is "loan.out" or "loan.back" or "loan.due" or "repair.opened" or "repair.closed" or "undo" or "station-mode" or "share" or "it.update";
 
     /// <summary>What the front office has in hand isn't missing, whatever IT marked: lending it, taking it back or sending it for repair says so.</summary>
     void InHand(Change c, Device d) { if (Office && d.MissingSince != "") MarkFoundStep(c, d, "brought to the front office"); }

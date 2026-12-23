@@ -27,7 +27,7 @@ test('no device with them: skip; and what IT marked missing is only shown', asyn
 });
 
 test('a repaired device is for IT, only a loaner is lent, and the panel', async () => {
-  await tab('Repairs'); await shows(row('DEMO1011'), /Ready/); await scan('DEMO1011'); await banner('REPAIRED DEMO1011'); await shows(row('DEMO1011'), /Ready/);
+  await tab('Repairs'); await shows(row('DEMO1011'), /Ready/); await scan('DEMO1011'); await banner('READY FOR PICKUP DEMO1011'); await shows(row('DEMO1011'), /Ready/);
   await scan('9100005'); await scan('DEMO1018'); await banner('DEMO1018 IS NOT A LOANER'); await many(page.getByText('Lend once...'), 0); await page.keyboard.press('Escape');
   await tab('Loaners'); await many(row('DEMO1018'), 0); await row('DEMO1024').click(); const panel = page.locator('.panel'); await panel.getByRole('button', { name: 'Lend...' }).click(); await banner('LOANER DEMO1024'); assert.deepEqual(await panel.locator('.buttons button').allInnerTexts(), ['Lend...', 'Send for repair...']); await page.keyboard.press('Escape'); await banner('FRONT OFFICE');
 });

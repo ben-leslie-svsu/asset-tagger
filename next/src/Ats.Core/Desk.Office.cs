@@ -119,7 +119,7 @@ public sealed partial class Desk
         if (waiting != null) { PickLoaner(p, waiting); return; }
         Hold(p);
         var repair = _st.WaitingFor(p);
-        var theirs = repair is { State: "Ready" } ? $" {repair.Asset} is repaired and kept for them: IT gives it back." : repair != null ? $" {repair.Asset} is in repair." : own.Count > 0 ? $" They have {Station.Names(own)}." : " They have no device on record.";
+        var theirs = repair is { State: "Ready" } ? $" {repair.Asset} is repaired and kept for them: scan it to give it back." : repair != null ? $" {repair.Asset} is in repair." : own.Count > 0 ? $" They have {Station.Names(own)}." : " They have no device on record.";
         Say($"STUDENT: {p.Name}", $"{before}{p.Key}{info}.{theirs} Scan a loaner to lend it. Esc cancels.", "info");
 
         string l0() => _loan is { } was ? $"{was.Loaner.Asset} was not lent to {was.Person.Name}. " : "";
@@ -237,7 +237,8 @@ public sealed partial class Desk
     }, Waiting);
 
     /// <summary>Its repair is IT's to finish.</summary>
-    void Repaired(Repair r) => Say($"REPAIRED {r.Asset}", $"{r.Asset} is repaired{(r.PersonId == null ? "" : $" and kept for {r.Who}")}. IT gives it back. Nothing was done.{Waiting}", "info", LoanButtons());
+    void Repaired(Repair r) => Say($"READY FOR PICKUP {r.Asset}", r.PersonId == null ? $"IT repaired {r.Asset}. Give it to IT: they decide where it goes. Nothing was done.{Waiting}" : $"IT repaired {r.Asset} for {r.Who}. Give it back when they are here.{(r.LoanerOut ? $" Take loaner {r.Loaner} back from them too." : "")} Nothing was done yet.{Waiting}", "info",
+        r.PersonId == null ? LoanButtons() : [new BannerButton($"Give back to {r.PersonName}", "main", () => FinishRepair(r.Id, "back")), .. LoanButtons()]);
 
     /// <summary>What the front office can do with a device, on its panel.</summary>
     List<DeskAction> OfficeActions(Device d)
@@ -248,6 +249,9 @@ public sealed partial class Desk
         if (d.Holder is { Loan: true }) { list.Add(new("loanback", "Check loaner in", true)); list.Add(new("due", "Due date...")); }
         else if (d is { Loaner: true, Holder: null, InService: true }) list.Add(new("lend", "Lend...", true));
         if (repair == null && d.Holder is not { Loan: true } && d.Condition is "InService" or "Broken" or "NotCollected" or "InRepair" && d.Type == WorkingOn) list.Add(new("repair", "Send for repair..."));
+        // Only IT closes a repair; once it is Ready for pickup the office gives it back, and one started by mistake can be cancelled.
+        if (repair is { State: "Ready", PersonId: not null } && d.Holder == null) list.Add(new("swapback", $"Give back to {repair.PersonName}", true));
+        else if (repair is { State: "In repair" } && _st.StartedHere(repair)) list.Add(new("cancelrepair", "Cancel the repair..."));
         return list;
     }
 }

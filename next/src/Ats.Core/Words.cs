@@ -38,7 +38,7 @@ public static partial class Words
     public static DateTimeOffset? Parse(string utc) =>
         DateTimeOffset.TryParse(utc, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var d) ? d : null;
 
-    public static string Condition(string condition) => condition switch { "NotCollected" => "Not collected", "InRepair" => "In repair", _ => condition };
+    public static string Condition(string condition) => condition switch { "NotCollected" => "Not returned", "InRepair" => "In repair", _ => condition };
 
     /// <summary>To sort by: Room 2 comes before Room 10.</summary>
     public static string Natural(string text) => Digits().Replace(text, m => m.Value.PadLeft(12, '0'));

@@ -249,10 +249,10 @@ Small changes to the new version's screens, gathered here and built together lat
       line and a heading ("Danger area"), the buttons in red outline. Other actions
       that are hard to take back (Untag, Wrong serial) may belong there too: decide
       when building. Works with the item above: everything else stays in the bar.
-- [ ] **Repairs start at the front office; techs log maintenance and say when it's ready.**
+- [x] **Repairs start at the front office; techs log maintenance and say when it's ready.** Built 2026-12-22 as decided below (either place starts; only IT closes; the office gives back once Ready and can cancel its own).
       **Decided 2026-12-22 (replaces the first two points below): a repair can be started at
       either place, the tech desk or the front office, but only a tech closes it.** So the
-      tech keeps **Send for repair...**. Still on hold with the front office trial.
+      tech keeps **Send for repair...**. Built; the front office trial itself is still paused.
       **Answered 2026-12-22:**
       - **Closed = Ready.** A tech marking it **Ready for pickup** means it's repaired and the
         student can pick it up. The front office (or a tech) then hands it back.
@@ -404,7 +404,7 @@ some techs never leave their building; the front office should only ever see its
   nobody signed in keeps one school per computer.
 - [ ] Still open: reports that compare schools side by side.
 
-## New version: one scan desk (decided 2026-12-22, built 2026-12-22 except the open questions)
+## New version: one scan desk (decided 2026-12-22, built 2026-12-22)
 
 The user picked layout B of the three mockups (`next/docs/mockups/layouts.html`): one desk
 for a tech with a scanner, no modes to switch. Built only when the user says "build".
@@ -460,7 +460,7 @@ for a tech with a scanner, no modes to switch. Built only when the user says "bu
 - **An unknown barcode, scanned:** asks the tech to verify it in SolarWinds, and puts the
   device on hold (the same ATS-only held status as another school's device). *(Decided
   2026-12-22.)* How it's kept and cleared: see the answers below.
-- **Answered 2026-12-22 (not built):**
+- **Answered 2026-12-22, built 2026-12-22** (the held status, the second-device rule and the unknown barcode above too):
   - **A missing device, scanned:** the choices are **Found, back in service**, **Found, to
     repair**, **Keep missing, hold it aside**, and **Cancel**.
   - **A device in repair, scanned:** shows the repair's details and state, with **Ready for
@@ -481,17 +481,13 @@ for a tech with a scanner, no modes to switch. Built only when the user says "bu
     Esc to drop the waiting student.
   - **An unknown barcode on hold:** a placeholder record with only the barcode, listed under
     Held, merged into the real device when the SolarWinds sync brings it in.
-- Every one scan desk question is now answered.
+- Every one scan desk question is answered and built. Not built: holds aren't shared through the front office Sheet (the office refuses another school's devices already).
 - **Built 2026-12-22 as a screen layout** (see Screen layouts below): the Desk layout has the
   step strip, the big next-scan line, Just done, Waiting on the desk and Keys. It still uses
   F2 hand out / F3 check in.
-- **Built 2026-12-22: the rules above** (`ScanMode.Auto`, Desk.Auto.cs, AutoDeskTests), and the
-  duplicate lock's Reassign / Keep current banner (on every layout). Where nothing is decided
-  yet the desk does what Hand out does today: a second card, a device in repair. (Another school's device and a student who already has one are decided above,
-  not built.) Bulk swap and Tag
-  fields stay in Options; Undo stays Ctrl+Z for the last step.
-- **Not built:** the choices of "hold for further action" for a missing device (for now:
-  Found, or Hold it aside), and per-step Undo in Just done.
+- **Built 2026-12-22: the rules above** (`ScanMode.Auto`, Desk.Auto.cs, Station.Hold.cs, AutoDeskTests),
+  the duplicate lock's Reassign / Keep current banner, the answers above, per-step Undo in Just
+  done, and the Options switches moved to Settings.
 - Suggested order: the desk's rules and step strip first (core, with tests), then Just done
   with per-step Undo, then Waiting on the desk, then removing Check out / Check in.
 

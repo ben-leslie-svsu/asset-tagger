@@ -124,12 +124,34 @@ public sealed partial class Station
         if (d.Id == r.DeviceId) throw new RefusedException($"{d.Asset} is the device in repair. Scan another one as the loaner.");
         if (!p.Staff && DevicesOf(p) is { Count: > 0 } owned) throw new RefusedException($"{p} already has {Names(owned)}. Check it in first.");
         if (d.Holder is { } h) throw new RefusedException($"{d.Asset} is {(h.Loan ? "on loan to" : "with")} {h}. Pick another loaner.");
+        if (d.Held) throw new RefusedException(HeldText(d));
         if (!d.InService) throw new RefusedException(OutOfServiceText(d));
         HandOutStep(c, p, d, $"loaner while {r.Asset} is in repair");
         c.Set("repair", r.Id, ("loaner_device_id", d.Id), ("loaner_back", 0));
         c.Log("repair.loaner", GetDevice(r.DeviceId), p.Id, "", d.Asset);
         return $"{d.Tagged} is handed out to {p}. It is a loaner while {r.Asset} is in repair.";
     }
+
+    /// <summary>
+    /// The front office started this repair by mistake: it isn't an official ticket, so the office can take it back
+    /// (PLANS.md), as long as IT hasn't done anything with it since. It is the repair's own undo.
+    /// </summary>
+    public Result CancelRepair(long repairId)
+    {
+        var r = OpenRepairNow(repairId);
+        if (r.State == "Ready") throw new RefusedException($"IT has repaired {r.Asset} already, so the repair can't be cancelled.");
+        var opened = Opened(r) ?? throw new RefusedException($"The repair of {r.Asset} wasn't started here, so it can't be cancelled here.");
+        if (Office && !opened.Station.Equals(Name, StringComparison.OrdinalIgnoreCase)) throw new RefusedException($"IT started the repair of {r.Asset}, so only IT can close it.");
+        var u = Undo(opened.Id, "repair cancelled: started by mistake");
+        return new($"REPAIR CANCELLED {r.Asset}", u.Sub, "ok", u.Undo);
+    }
+
+    /// <summary>The save that started this repair, and the station that made it.</summary>
+    (string Id, string Station)? Opened(Repair r) => _cn.Rows("SELECT id, station FROM event WHERE action = 'repair.opened' AND device_id = ?1 AND at >= ?2 AND json_extract(data, '$.steps') IS NOT NULL ORDER BY seq DESC LIMIT 1", r.DeviceId, r.Opened)
+        .Select(x => ((string, string)?)(x[0], x[1])).FirstOrDefault();
+
+    /// <summary>Started at this station: the front office may cancel only what it started itself.</summary>
+    public bool StartedHere(Repair r) => Opened(r) is { } o && o.Station.Equals(Name, StringComparison.OrdinalIgnoreCase);
 
     public Result SetRepairTicket(long repairId, string ticket)
     {
@@ -151,6 +173,8 @@ public sealed partial class Station
         var r = OpenRepairNow(repairId); note = OneLine(note);
         var d = GetDevice(r.DeviceId);
         if (next is not ("back" or "hold" or "spare" or "dead")) throw new RefusedException("Pick what happens to it now.");
+        // Only a tech closes a repair (PLANS.md): once IT marks it Ready for pickup, the front office can give it back.
+        if (Office && !(next == "back" && r.State == "Ready")) throw new RefusedException($"Only IT closes a repair. When IT marks {r.Asset} Ready for pickup, the front office can give it back.");
         if (next is "back" or "hold" && r.PersonId == null) throw new RefusedException($"No student is on the repair of {r.Asset}. Make it a spare instead.");
         if (next == "hold" && r.State == "Ready") throw new RefusedException($"{r.Asset} is already kept for {r.Who}.");
         if (d.Holder != null) throw new RefusedException($"{r.Asset} is with {d.Holder} now. Check it in first.");
@@ -185,7 +209,7 @@ public sealed partial class Station
             c.Set("repair", r.Id, ("ready_at", c.At));
             c.Log("repair.ready", d, r.PersonId, note, main: true);
             c.Commit();
-            return new($"REPAIR {r.Asset}", $"{r.Asset} is repaired and kept for {r.Who}.{(r.LoanerOut ? $" When they bring {r.Loaner} back, check it in: Swap back is on the banner." : " Give it back, on its panel, hands it to them.")}", "ok", c.Id);
+            return new($"READY FOR PICKUP {r.Asset}", $"{r.Asset} is repaired and kept for {r.Who}.{(r.LoanerOut ? $" When they bring {r.Loaner} back, check it in: Swap back is on the banner." : " Give it back, on its panel, hands it to them.")}", "ok", c.Id);
         }
         if (next == "dead")
         {

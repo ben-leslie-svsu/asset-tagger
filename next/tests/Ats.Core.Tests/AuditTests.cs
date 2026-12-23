@@ -23,7 +23,7 @@ public sealed class AuditTests : IDisposable
         _r.Desk.UndoLast(); Assert.Equal(all, _r.Everything()); Assert.Empty(Rows);
     }
 
-    [Theory] [InlineData("31010", "REPORTED")] [InlineData("31011", "Was marked missing")] [InlineData("31006", "Marked not collected")] [InlineData("31014", "Marked")] [InlineData("ZZ99999", "Not tagged here")]
+    [Theory] [InlineData("31010", "REPORTED")] [InlineData("31011", "Was marked missing")] [InlineData("31006", "Marked not returned")] [InlineData("31014", "Marked")] [InlineData("ZZ99999", "Not tagged here")]
     public void What_does_not_add_up_is_flagged(string scan, string flag)
     {
         Start(); var was = Devices(); _r.Scan(scan); Assert.Equal("warn", _r.Desk.Banner.Kind);

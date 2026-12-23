@@ -4,7 +4,7 @@ using Ats.Data;
 
 namespace Ats.Core;
 
-/// <summary>A device a list expects. Out: "Handed out" or "Not collected" on a collection day, or what an audit knew of it.</summary>
+/// <summary>A device a list expects. Out: "Handed out" or "Not returned" on a collection day, or what an audit knew of it.</summary>
 public sealed record Expected(string AssetId, string Serial, string StudentId, string Name, string Group, string Out);
 
 /// <summary>
@@ -33,7 +33,7 @@ public sealed partial class Station
 {
     public static readonly (string Key, string Text)[] CollectionKinds =
     [
-        ("Grade", "Grades"), ("Homeroom", "Homerooms"), ("Old", "Old devices still out: students with two, and Not collected"), ("All", "Everyone with a device"),
+        ("Grade", "Grades"), ("Homeroom", "Homerooms"), ("Old", "Old devices still out: students with two, and Not returned"), ("All", "Everyone with a device"),
     ];
 
     /// <summary>The homerooms there are, in order.</summary>
@@ -107,7 +107,7 @@ public sealed partial class Station
         {
             var p = last.TryGetValue(d.Id, out var id) ? people.GetValueOrDefault(id) : null;
             if (kind is "Grade" or "Homeroom" && !In(p) || Other(d.Building)) continue;
-            list.Add(new(d.Asset, d.Serial, p?.Key ?? "", p?.Name ?? "", p == null ? "No student" : GroupOf(p), "Not collected"));
+            list.Add(new(d.Asset, d.Serial, p?.Key ?? "", p?.Name ?? "", p == null ? "No student" : GroupOf(p), "Not returned"));
         }
         return [.. list.OrderBy(x => GroupOrder(x.Group), StringComparer.OrdinalIgnoreCase).ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase).ThenBy(x => x.AssetId, StringComparer.OrdinalIgnoreCase)];
     }
@@ -132,10 +132,10 @@ public sealed partial class Station
 
     public ListProgress Progress(ScanList list)
     {
-        // Back: no longer with that student, or no longer Not collected.
+        // Back: no longer with that student, or no longer Not returned.
         var now = _cn.Rows("SELECT t.asset_id, p.external_id, d.condition FROM tag t JOIN device d ON d.id = t.device_id LEFT JOIN checkout c ON c.device_id = d.id AND c.ended_at IS NULL AND c.kind = 'assigned' LEFT JOIN person p ON p.id = c.person_id WHERE t.ended_at IS NULL")
             .ToDictionary(r => r[0], r => (Who: r[1].StartsWith("no-id:", StringComparison.Ordinal) ? "no ID" : r[1], Condition: r[2]), StringComparer.OrdinalIgnoreCase);
-        bool Back(Expected e) => !now.TryGetValue(e.AssetId, out var d) || (e.Out == "Not collected" ? d.Condition != "NotCollected" : !d.Who.Equals(e.StudentId, StringComparison.OrdinalIgnoreCase) || d.Who == "");
+        bool Back(Expected e) => !now.TryGetValue(e.AssetId, out var d) || (e.Out is "Not returned" or "Not collected" ? d.Condition != "NotCollected" : !d.Who.Equals(e.StudentId, StringComparison.OrdinalIgnoreCase) || d.Who == "");
         var items = list.Info.Expected.Select(e => (Item: e, Back: Back(e))).ToList();
         return new(items.Count, items.Count(i => i.Back), [.. items.GroupBy(i => i.Item.Group).OrderBy(g => GroupOrder(g.Key), StringComparer.OrdinalIgnoreCase).Select(g => (g.Key, g.Count(), g.Count(i => i.Back)))], items);
     }
@@ -146,7 +146,7 @@ public sealed partial class Station
 
     /// <summary>
     /// One device on collection day (Invoke-CollectionScan): checked in if somebody has it, with the collection's reason,
-    /// or made a spare if it was Not collected. The check-in, its reason and the scan are one action, undone as one.
+    /// or made a spare if it was Not returned. The check-in, its reason and the scan are one action, undone as one.
     /// </summary>
     public Result Collect(ScanList list, Device device)
     {
@@ -169,7 +169,7 @@ public sealed partial class Station
             c.Set("device", d.Id, ("returned", 1));
             Row(on?.StudentId ?? "", "Collected");
             c.Commit();
-            return new($"BACK {d.Asset}", $"{d.Tagged} was not collected; now it's a spare.{note}", on == null ? "warn" : "ok", c.Id);
+            return new($"BACK {d.Asset}", $"{d.Tagged} was not returned; now it's a spare.{note}", on == null ? "warn" : "ok", c.Id);
         }
         var what = d.Holder is { } l ? $"is a loaner, on loan to {l}. It is still on loan" : !d.InService ? $"is {d.ConditionText}" : d.Returned ? "is already a spare" : "was not handed out to anyone";
         Row("", "Already in");

@@ -19,7 +19,7 @@ public sealed class CollectionTests : IDisposable
         Assert.Equal(["31001"], Assets("Homeroom", "Room 1"));
         Assert.Equal(["31006"], Assets("Old"));                                             // a new one was handed out, and this one never came back
         Assert.Equal(["31001", "31002", "31006", "31007", "31011", "31012"], Assets("All").Order());
-        var e = _r.Station.CollectionExpected("Grade", ["6"]).Single(x => x.AssetId == "31006"); Assert.Equal(("Not collected", "1000003", "Grade 6"), (e.Out, e.StudentId, e.Group));
+        var e = _r.Station.CollectionExpected("Grade", ["6"]).Single(x => x.AssetId == "31006"); Assert.Equal(("Not returned", "1000003", "Grade 6"), (e.Out, e.StudentId, e.Group));
         Assert.Equal("Staff", _r.Station.CollectionExpected("All", []).Single(x => x.AssetId == "31012").Group);
     }
 

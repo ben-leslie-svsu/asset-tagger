@@ -81,21 +81,37 @@ public sealed class HereTests : IDisposable
     }
 
     [Theory] [InlineData(ScanMode.HandOut, "31004")] [InlineData(ScanMode.HandOut, "31009")] [InlineData(ScanMode.CheckIn, "31002")] [InlineData(ScanMode.CheckIn, "31009")]
-    public void One_from_another_school_does_nothing_and_offers_to_move(ScanMode mode, string asset)
+    public void One_from_another_school_is_held_until_it_is_fixed(ScanMode mode, string asset)
     {
-        At("North School"); _r.Mode(mode); var was = _r.Everything();
-        _r.Scan(asset); Assert.Equal("BELONGS TO South School", _r.Main); Assert.Equal(["Move to North School", "Keep in South School"], Buttons); Assert.Equal("d" + _r.Device(asset).Id, _r.Desk.Select);
+        At("North School"); _r.Mode(mode);
+        _r.Scan(asset); Assert.Equal("HELD: BELONGS TO South School", _r.Main); Assert.Equal(["Fixed in SolarWinds: move to North School", "Keep in South School"], Buttons); Assert.Equal("d" + _r.Device(asset).Id, _r.Desk.Select);
+        Assert.Equal("Held", _r.Device(asset).Status); Assert.Equal("South School", School(asset)); var was = _r.Everything();
         _r.Press("Keep in South School"); Assert.Equal("KEPT IN South School", _r.Main); Assert.Equal(was, _r.Everything());
+        // Scanned again: still held, and held only once.
+        _r.Scan(asset); Assert.Equal("HELD: BELONGS TO South School", _r.Main); Assert.Equal(1L, _r.Sql("SELECT count(*) FROM event WHERE action = 'device.held'")); _r.Desk.Cancel();
         Assert.Equal(["movehere"], _r.Desk.DeviceActions(_r.Device(asset)).Select(a => a.Name)); _r.Desk.Do("d" + _r.Device(asset).Id, "checkin"); _r.Desk.Do("d" + _r.Device(asset).Id, "untag"); Assert.Null(_r.Desk.Ask); Assert.Equal(was, _r.Everything());
-        _r.Do(asset, "movehere"); Assert.Equal($"MOVED {asset}", _r.Main); Assert.Equal("North School", School(asset)); Assert.True(_r.Desk.DeviceActions(_r.Device(asset)).Count > 2);
+        if (!_r.Device(asset).Loaner) Assert.Contains("is held", Assert.Throws<RefusedException>(() => St.HandOut(St.FindPerson("1000003")!, _r.Device(asset))).Message);
+        _r.Do(asset, "movehere"); Assert.Equal($"MOVED {asset}", _r.Main); Assert.Equal("North School", School(asset)); Assert.False(_r.Device(asset).Held); Assert.True(_r.Desk.DeviceActions(_r.Device(asset)).Count > 2);
         _r.Desk.UndoLast(); Assert.Equal(was, _r.Everything());
+    }
+
+    [Fact]
+    public void A_held_device_clears_when_solarwinds_has_it_here_or_it_is_covered()
+    {
+        At("North School"); _r.Scan("31004"); Assert.True(_r.Device("31004").Held);
+        Assert.Null(St.SchoolFromSolarWinds(_r.Device("31004").Id, "South School"));
+        Assert.Equal("NOT HELD 31004", St.SchoolFromSolarWinds(_r.Device("31004").Id, "North School")!.Main); Assert.Equal(("North School", false), (School("31004"), _r.Device("31004").Held));
+        // Held again, then the school is covered: the hold settles by itself.
+        St.SetBuilding(_r.Device("31004"), "South School"); _r.Mode(ScanMode.HandOut).Scan("31004"); Assert.True(_r.Device("31004").Held);
+        At("South School"); Assert.Equal(1, St.SettleHolds()); Assert.False(_r.Device("31004").Held);
+        Assert.Equal("No longer held", St.Timeline(_r.Device("31004").Id).First().Text);
     }
 
     [Fact]
     public void Moved_in_the_middle_of_a_hand_out_it_goes_on()
     {
-        At("North School"); var was = _r.Everything(); _r.Scan("1000007", "31004"); Assert.Equal("BELONGS TO South School", _r.Main); Assert.NotNull(_r.Desk.HeldPerson);
-        _r.Press("Move to North School"); Assert.Equal("HANDED OUT 31004", _r.Main); Assert.StartsWith("31004 belongs to North School now.", _r.Sub); Assert.Equal(("1000007", "North School"), (_r.Holder("31004"), School("31004")));
+        At("North School"); _r.Scan("1000007", "31004"); Assert.Equal("HELD: BELONGS TO South School", _r.Main); Assert.NotNull(_r.Desk.HeldPerson); var was = _r.Everything();
+        _r.Press("Fixed in SolarWinds: move to North School"); Assert.Equal("HANDED OUT 31004", _r.Main); Assert.StartsWith("31004 belongs to North School now.", _r.Sub); Assert.Equal(("1000007", "North School"), (_r.Holder("31004"), School("31004")));
         _r.Press("Undo"); Assert.Equal("", _r.Holder("31004")); _r.Desk.UndoLast(); Assert.Equal(was, _r.Everything());
     }
 

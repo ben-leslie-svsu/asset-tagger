@@ -5,7 +5,7 @@ import type { Matches } from './ScanBar';
 import { School, within, type Scope } from './school';
 import { FilterMenu, Find, Nothing, Table, type Column } from './Table';
 
-const statuses = ['Assigned', 'Available', 'In cart', 'On loan', 'Loaner', 'Not collected', 'Broken', 'In repair', 'Missing', 'Stolen', 'Lost', 'Check import', 'On old list', 'Decommissioned'];
+const statuses = ['Assigned', 'Available', 'In cart', 'On loan', 'Loaner', 'Not returned', 'Broken', 'In repair', 'Missing', 'Stolen', 'Lost', 'Held', 'Check import', 'On old list', 'Decommissioned'];
 const free = (r: Row) => r.key[0] === 'a';
 const byOrder = (a: Row, b: Row) => (a.order ?? Infinity) - (b.order ?? Infinity) || (a.asset || a.serial).localeCompare(b.asset || b.serial, 'en', { numeric: true });
 
@@ -85,15 +85,15 @@ export function DeviceList({ scope, rows, state, defaultType, open, onOpen, focu
   );
 }
 
-/** ATS's marks: green with somebody, yellow ready, red not collected, black out of service. */
+/** ATS's marks: green with somebody, yellow ready, red not returned, black out of service. */
 export function dot(status: string): string {
   return `dot ${({
-    Assigned: 'green', 'On loan': 'green', Available: 'yellow', Loaner: 'yellow', In: 'yellow', 'In cart': 'violet', 'Check import': 'violet', 'On old list': 'violet', 'Not collected': 'red', Missing: 'red', Stolen: 'red', Lost: 'red', Overdue: 'red',
+    Assigned: 'green', 'On loan': 'green', Available: 'yellow', Loaner: 'yellow', In: 'yellow', 'In cart': 'violet', 'Check import': 'violet', 'On old list': 'violet', 'Not returned': 'red', Held: 'red', Missing: 'red', Stolen: 'red', Lost: 'red', Overdue: 'red',
     Broken: 'black', 'In repair': 'black', Decommissioned: 'black', 'Status only': 'black', Ready: 'green', 'Has a device': 'green', 'Needs a device': 'red', 'Left with a device': 'red',
   } as Record<string, string>)[status] ?? 'grey'}`;
 }
 
 function tint(r: Row): string {
   if (r.flag) return 'flag';
-  return ({ Broken: 'amber', 'In repair': 'amber', Stolen: 'amber', Lost: 'amber', Missing: 'amber', 'Not collected': 'teal', 'Check import': 'lavender', 'On old list': 'lavender', Decommissioned: 'retired' } as Record<string, string>)[r.status] ?? '';
+  return ({ Broken: 'amber', 'In repair': 'amber', Stolen: 'amber', Lost: 'amber', Missing: 'amber', Held: 'amber', 'Not returned': 'teal', 'Check import': 'lavender', 'On old list': 'lavender', Decommissioned: 'retired' } as Record<string, string>)[r.status] ?? '';
 }

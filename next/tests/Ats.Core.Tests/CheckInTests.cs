@@ -41,14 +41,14 @@ public sealed class CheckInTests : IDisposable
     }
 
     [Theory]
-    [InlineData("1000001", "SCAN THE DEVICE FIRST")] [InlineData("31003", "NOT CHECKED OUT")] [InlineData("31005", "NOT CHECKED OUT")] [InlineData("5CND7777Q", "NOT A TAGGED DEVICE")] [InlineData("31010", "REPORTED LOST 31010")]
+    [InlineData("1000001", "SCAN THE DEVICE FIRST")] [InlineData("31003", "NOT CHECKED OUT")] [InlineData("31005", "NOT CHECKED OUT")] [InlineData("5CND7777Q", "UNKNOWN: HELD")] [InlineData("31010", "REPORTED LOST 31010")]
     public void Nothing_to_check_in(string scan, string says) => Unchanged(() => { _r.Scan(scan); Assert.Equal(says, _r.Main); });
 
     [Fact]
     public void Another_device_takes_its_place() { _r.Scan("31001", "31002"); Assert.Contains("31001 was not checked in.", _r.Sub); _r.Scan("1000002"); Assert.Equal("", _r.Holder("31002")); Assert.Equal("1000001", _r.Holder("31001")); }
 
     [Fact]
-    public void An_uncollected_device_is_collected() { _r.Scan("31006"); Assert.Equal("COLLECTED 31006", _r.Main); Assert.Contains("from Cy Reed (1000003)", _r.Sub); Assert.Equal("Available", _r.Device("31006").Status); }
+    public void An_uncollected_device_is_collected() { _r.Scan("31006"); Assert.Equal("HANDED IN 31006", _r.Main); Assert.Contains("from Cy Reed (1000003)", _r.Sub); Assert.Equal("Available", _r.Device("31006").Status); }
 
     [Fact]
     public void It_waits_two_minutes_for_the_student() => Unchanged(() => { _r.Scan("31001"); _r.Clock.Pass(121); _r.Scan("1000001"); Assert.Equal("CHECK-IN EXPIRED", _r.Main); });

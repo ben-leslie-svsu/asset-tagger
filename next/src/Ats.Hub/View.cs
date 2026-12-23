@@ -18,10 +18,11 @@ sealed class View(Station st, Desk desk, bool demo)
     public object Everything(string session)
     {
         st.Touched.Clear(); st.TouchedIds.Clear();
-        var old = st.OldList(); _old = [.. old.Select(o => "o" + o.Id)];
+        st.SettleHolds();
+        var old = st.OldList(); _old = [.. old.Select(o => "o" + o.Id)]; _held = [.. st.HeldBarcodes().Select(b => "k" + b.Id)];
         return new
         {
-            session, state = State(), rows = st.TaggedDevices().Select(Row).Concat(Free(old).Select(Row)).Concat(old.Select(Row)),
+            session, state = State(), rows = st.TaggedDevices().Select(Row).Concat(Free(old).Select(Row)).Concat(old.Select(Row)).Concat(Held()),
             types = st.Settings.DeviceTypes, defaultType = st.Settings.DefaultDeviceType, buildings = st.Buildings(), typedGapMs = st.Settings.TypedKeyGapMs, alarmVolume = st.Settings.DupAlarmVolume,
             reports = Station.ReportList.Where(_ => !st.Office).Select(r => new { key = r.Key, group = r.Group, title = r.Title, about = r.About, asks = r.Asks }), grades = st.Grades(), ticketUrl = st.Settings.HelpdeskTicketUrl,
         };
@@ -46,6 +47,9 @@ sealed class View(Station st, Desk desk, bool demo)
             var free = Free(old).ToDictionary(f => f.Asset, StringComparer.OrdinalIgnoreCase);
             foreach (var a in st.TouchedIds) if (free.TryGetValue(a, out var f)) rows.Add(Row(f)); else gone.Add("a" + a);
         }
+        // Barcodes held as unknown: a few at most, sent each time, so one let go or known now leaves the list.
+        var held = Held().ToList(); var heldKeys = st.HeldBarcodes().Select(b => "k" + b.Id).ToHashSet();
+        gone.AddRange(_held.Except(heldKeys)); rows.AddRange(held); _held = heldKeys;
         st.Touched.Clear(); st.TouchedIds.Clear();
         var reload = desk.Reload; desk.Reload = false;
         // Just tagged, and labels are printed then: the screen asks for it, so the print goes outside the lock.
@@ -86,6 +90,10 @@ sealed class View(Station st, Desk desk, bool demo)
 
     static object Row(FreeId f) => new { key = "a" + f.Asset, asset = f.Asset, serial = "", status = f.Hold == "" ? "Not tagged" : "On hold", who = f.Hold, type = "", building = "", tagged = "", order = (long?)f.PoolOrder, flag = false, label = false };
 
+    HashSet<string> _held = [];
+    /// <summary>A barcode held as unknown (Station.Hold.cs): in the list as Held, until ATS knows it.</summary>
+    IEnumerable<object> Held() => st.HeldBarcodes().Select(b => (object)new { key = "k" + b.Id, asset = b.Barcode, serial = "", status = "Held", who = $"Unknown barcode, held {Words.LocalTime(b.At)}: check it in SolarWinds", type = "", building = "", tagged = "", order = (long?)null, flag = false, label = false });
+
     static object Row(OldEntry o) => new { key = "o" + o.Id, asset = o.Asset, serial = o.Serial, status = "On old list", who = o.For == "" ? "" : o.For[5..], type = "", building = "", tagged = "", order = (long?)null, flag = false, label = false };
 
     object Row(Device d) => new
@@ -119,8 +127,9 @@ sealed class View(Station st, Desk desk, bool demo)
             holder = d.Holder is { } h ? new { key = "p" + h.PersonId, name = h.Name, id = h.PersonKey, loan = h.Loan, since = h.Since, due = h.Loan ? Words.Due(h.Due, st.Now) : "" } : null,
             actions = Actions(desk.DeviceActions(d)),
             repair = st.OpenRepair(d) is { } r ? Row(r) : null,
-            maintenance = st.Maintenance(id).Select(m => new { key = "m" + m.Id, at = m.At, by = m.Operator, type = m.Type, note = m.Note, ticket = m.Ticket }),
-            timeline = st.Timeline(id).Select(t => new { at = t.At, by = t.Operator, text = t.Text, note = t.Note, undone = t.Undone }),
+            // The front office sees where a repair stands, not IT's notes (PLANS.md).
+            maintenance = st.Maintenance(id).Where(_ => !st.Office).Select(m => new { key = "m" + m.Id, at = m.At, by = m.Operator, type = m.Type, note = m.Note, ticket = m.Ticket }),
+            timeline = st.Timeline(id).Select(t => new { at = t.At, by = t.Operator, text = t.Text, note = st.Office ? "" : t.Note, undone = t.Undone }),
         };
     }
 
@@ -128,7 +137,7 @@ sealed class View(Station st, Desk desk, bool demo)
 
     object Row(Repair r) => new
     {
-        id = r.Id, key = "d" + r.DeviceId, asset = r.Asset, serial = r.Serial, who = r.Who, problem = r.Problem, ticket = r.Ticket, warranty = r.Warranty, opened = r.Opened, by = r.OpenedBy,
+        id = r.Id, key = "d" + r.DeviceId, asset = r.Asset, serial = r.Serial, who = r.Who, problem = st.Office ? "" : r.Problem, ticket = st.Office ? "" : r.Ticket, warranty = r.Warranty, opened = r.Opened, by = r.OpenedBy,
         building = r.Building, days = (int?)r.Days(st.Now), loaner = r.Loaner == "" ? "" : r.LoanerOut ? r.Loaner : $"{r.Loaner} (back)", state = r.State, open = r.Open, closed = r.Closed,
     };
 
@@ -187,7 +196,7 @@ sealed class View(Station st, Desk desk, bool demo)
         {
             list = Row(l, l.Info.Name == "" ? l.Key : l.Info.Name), reason = l.Info.Reason, progress = p.ToString(), total = p.Total, back = p.Back,
             groups = p.Groups.Select(g => new { key = g.Group, expected = g.Expected, back = g.Back }),
-            items = p.Items.Select((x, i) => new { key = $"{i}", device = ids.GetValueOrDefault(x.Item.AssetId, ""), asset = x.Item.AssetId, serial = x.Item.Serial, id = x.Item.StudentId, name = x.Item.Name, group = x.Item.Group, old = x.Item.Out == "Not collected", back = x.Back }),
+            items = p.Items.Select((x, i) => new { key = $"{i}", device = ids.GetValueOrDefault(x.Item.AssetId, ""), asset = x.Item.AssetId, serial = x.Item.Serial, id = x.Item.StudentId, name = x.Item.Name, group = x.Item.Group, old = x.Item.Out == "Not returned", back = x.Back }),
             scans = st.CollectionScans(id).Select(s => new { key = "s" + s.Id, device = s.DeviceId is { } d ? "d" + d : "", at = s.At, asset = s.Asset, serial = s.Serial, who = Named(s.StudentId), result = s.Result, by = s.By }),
         };
     }

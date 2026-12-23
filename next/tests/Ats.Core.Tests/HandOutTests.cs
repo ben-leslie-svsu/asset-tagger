@@ -41,12 +41,12 @@ public sealed class HandOutTests : IDisposable
     }
 
     [Theory]
-    [InlineData("31003", "SCAN THE STUDENT FIRST")] [InlineData("31015", "NOT TAGGED YET")] [InlineData("31016", "NOT TAGGED YET")] [InlineData("5CND7777Q", "NOT A TAGGED DEVICE")]
+    [InlineData("31003", "SCAN THE STUDENT FIRST")] [InlineData("31015", "NOT TAGGED YET")] [InlineData("31016", "NOT TAGGED YET")] [InlineData("5CND7777Q", "UNKNOWN: HELD")]
     [InlineData("1999999", "UNKNOWN STUDENT")] [InlineData("31010", "REPORTED LOST 31010")] [InlineData("31008", "LOANER 31008")] [InlineData("31009", "OVERDUE LOANER 31009")]
     public void A_scan_that_cant_hand_out_changes_nothing(string scan, string says) => Unchanged(() => { _r.Scan(scan); Assert.Equal(says, _r.Main); });
 
     [Theory]
-    [InlineData("31005", "marked broken (cracked screen)")] [InlineData("31006", "not collected yet")] [InlineData("31014", "in repair")]
+    [InlineData("31005", "marked broken (cracked screen)")] [InlineData("31006", "not returned yet")] [InlineData("31014", "in repair")]
     public void An_out_of_service_device_is_refused_and_the_student_kept(string device, string why) => Unchanged(() =>
     {
         _r.Scan("1000006", device);
@@ -54,16 +54,16 @@ public sealed class HandOutTests : IDisposable
     });
 
     [Fact]
-    public void Swap_checks_the_old_one_in_with_its_reason_in_one_save()
+    public void A_second_device_marks_the_first_not_returned_with_its_reason_in_one_save()
     {
         _r.Scan("1000001"); Assert.Equal("ALREADY HAS A DEVICE", _r.Main);
-        _r.Scan("31003"); Assert.Equal("yesno", _r.Desk.Ask?.Kind);
-        _r.Answer("yes"); Assert.Equal("reason", _r.Desk.Ask?.Kind); Assert.Equal("1000001", _r.Holder("31001"));
-        _r.Answer("Damaged (screen, keyboard, case)");
-        Assert.Equal("HANDED OUT 31003", _r.Main); Assert.Contains("Checked in 31001 from Ada Lark.", _r.Sub);
-        Assert.Equal("", _r.Holder("31001")); Assert.Equal("1000001", _r.Holder("31003")); Assert.Equal("Available", _r.Device("31001").Status);
-        Assert.Equal("Damaged (screen, keyboard, case)", _r.Sql("SELECT return_reason FROM checkout c JOIN tag t ON t.device_id = c.device_id WHERE t.asset_id = '31001'"));
-        Assert.Equal(3L, _r.Sql("SELECT count(*) FROM event WHERE station = 'test-pc'"));
+        _r.Scan("31003"); Assert.Equal("yesno", _r.Desk.Ask?.Kind); Assert.Contains("Not returned", _r.Desk.Ask!.Text);
+        _r.Answer("yes"); Assert.Equal("reason", _r.Desk.Ask?.Kind); Assert.Equal(Station.ReplacementReasons, _r.Desk.Ask!.Suggestions); Assert.Equal("1000001", _r.Holder("31001"));
+        _r.Answer("Broken");
+        Assert.Equal("HANDED OUT 31003", _r.Main); Assert.Contains("31001 is taken off Ada Lark and marked Not returned.", _r.Sub); Assert.Contains("31001 handed in now", _r.Desk.Banner.Buttons.Select(b => b.Text));
+        Assert.Equal("", _r.Holder("31001")); Assert.Equal("1000001", _r.Holder("31003")); Assert.Equal("Not returned", _r.Device("31001").Status);
+        Assert.Equal("Broken", _r.Sql("SELECT return_reason FROM checkout c JOIN tag t ON t.device_id = c.device_id WHERE t.asset_id = '31001'"));
+        Assert.Equal(4L, _r.Sql("SELECT count(*) FROM event WHERE station = 'test-pc'"));
         Assert.Equal(1L, _r.Sql("SELECT count(DISTINCT json_extract(data, '$.action')) FROM event WHERE station = 'test-pc'"));
     }
 
@@ -108,7 +108,7 @@ public sealed class HandOutTests : IDisposable
 
     /// <summary>The records refuse these by themselves, whatever a screen forgets to ask.</summary>
     [Theory]
-    [InlineData("1000001", "31003", "One device per student")] [InlineData("1000006", "31002", "Check it in first")] [InlineData("1000006", "31005", "marked broken")] [InlineData("1000006", "31006", "not collected")]
+    [InlineData("1000001", "31003", "One device per student")] [InlineData("1000006", "31002", "Check it in first")] [InlineData("1000006", "31005", "marked broken")] [InlineData("1000006", "31006", "not returned")]
     [InlineData("1000006", "31008", "is a loaner")] [InlineData("1000001", "31001", "Nothing to change")]
     public void The_records_refuse_it_too(string who, string device, string why) => Unchanged(() =>
         Assert.Contains(why, Assert.Throws<RefusedException>(() => _r.Station.HandOut(_r.Station.FindPerson(who)!, _r.Device(device))).Message));
@@ -122,10 +122,10 @@ public sealed class HandOutTests : IDisposable
     }
 
     [Fact]
-    public void Bulk_swap_doesnt_ask_and_marks_the_old_one_not_collected()
+    public void Bulk_swap_doesnt_ask_and_marks_the_old_one_not_returned()
     {
         _r.Desk.SetBulkSwap(true); _r.Scan("1000001", "31003");
-        Assert.Null(_r.Desk.Ask); Assert.Equal("1000001", _r.Holder("31003")); Assert.Equal("Not collected", _r.Device("31001").Status);
+        Assert.Null(_r.Desk.Ask); Assert.Equal("1000001", _r.Holder("31003")); Assert.Equal("Not returned", _r.Device("31001").Status);
         Assert.Contains("from Ada Lark (1000001), replaced by 31003", _r.Device("31001").ConditionNote);
     }
 

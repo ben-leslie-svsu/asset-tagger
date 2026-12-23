@@ -6,20 +6,24 @@ namespace Ats.Core;
 /// <summary>Everything that can be done to the records. Each is one save, checked again as it is made.</summary>
 public sealed partial class Station
 {
-    const string BulkNote = "returned on the record: replaced by {0} in a bulk hand-out (old device not collected yet)";
+    const string NotReturnedNote = "taken off them: replaced by {0} (not returned yet)";
+    /// <summary>Why a student gets another device while they have one (PLANS.md): pick one, or type another.</summary>
+    public static readonly string[] ReplacementReasons = ["Broken", "Lost", "Stolen", "Left at home", "Upgrade"];
 
     static Device NeedTag(Device d) => d.Asset != "" ? d : throw new RefusedException($"{d.Serial} has no asset tag.");
 
     // ------------------------------------------------------------ handing out
 
     /// <summary>
-    /// Gives a device to somebody. Swap: what they have now is checked in first, or in a bulk swap marked not collected.
-    /// TakeOver: whoever has it is checked in first. Without those, the same case is refused.
+    /// Gives a device to somebody. Swap: what they have now comes off them and is marked Not returned until it is handed in
+    /// (PLANS.md), unless OldBack: it is on the desk (a duplicate scan put right), so it is checked in as a spare.
+    /// TakeOver: whoever has it is checked in first. Without those, the same case is refused. Bulk: a bulk swap.
     /// </summary>
-    public Result HandOut(Person p, Device device, bool swap = false, bool takeOver = false, string reason = "", bool bulk = false, string note = "")
+    public Result HandOut(Person p, Device device, bool swap = false, bool takeOver = false, string reason = "", bool bulk = false, string note = "", bool oldBack = false)
     {
         var d = NeedTag(GetDevice(device.Id));
         if (d.Loaner || d.Holder is { Loan: true }) throw new RefusedException($"{d.Asset} is a loaner: lend it instead.");
+        if (d.Held) throw new RefusedException(HeldText(d));
         if (d.Holder?.PersonId == p.Id) throw new RefusedException($"{p} already has {d.Asset}. Nothing to change.");
         var handBack = CanHandBack(p, d);
         if (d.Holder == null && !d.InService && !handBack) throw new RefusedException(OutOfServiceText(d));
@@ -29,22 +33,23 @@ public sealed partial class Station
         if (d.Holder is { } h && !takeOver) throw new RefusedException($"{d.Tagged} is with {h}. Check it in first, then hand it out to {p}.");
 
         using var c = new Change(this, _cn);
+        oldBack |= handBack;
         foreach (var o in owned)
         {
-            CheckInStep(c, o, bulk ? string.Format(BulkNote, d.Asset) : $"returned: swapped for {d.Asset}");
+            CheckInStep(c, o, oldBack ? $"returned: swapped for {d.Asset}" : string.Format(NotReturnedNote, d.Asset));
             if (reason != "") ReasonStep(c, o, o.Holder!, reason);
-            if (bulk) ConditionStep(c, o, "NotCollected", $"from {p}, replaced by {d.Asset}");
+            if (!oldBack) ConditionStep(c, o, "NotCollected", $"from {p}, replaced by {d.Asset}{(reason == "" ? "" : $": {reason}")}");
         }
         if (d.Holder != null) CheckInStep(c, d, $"handed to {p}");
         if (handBack) ConditionStep(c, d, "InService", $"handed back to {p}");
         HandOutStep(c, p, d, note, main: true);
         c.Commit();
 
-        var before = owned.Count == 0 ? "" : bulk ? $"{Names(owned)} {(owned.Count == 1 ? "is" : "are")} checked off {p.Name} and marked not collected. " : $"Checked in {Names(owned)} from {p.Name}. ";
+        var before = owned.Count == 0 ? "" : !oldBack ? $"{Names(owned)} {(owned.Count == 1 ? "is" : "are")} taken off {p.Name} and marked Not returned{(bulk ? " (bulk swap)" : "")}. " : $"Checked in {Names(owned)} from {p.Name}. ";
         if (d.Holder != null) before += $"Checked in {d.Asset} from {d.Holder}. ";
         var also = p.Staff && DevicesOf(p).Where(x => x.Id != d.Id).ToList() is { Count: > 0 } more ? $" They also have {Names(more)}." : "";
         var again = RepeatText(d.Id, p.Id);
-        return new($"HANDED OUT {d.Asset}", $"{before}{d.Tagged} is handed out to {p}.{also}{(handBack ? " It was Not collected from them; it no longer is." : "")}{again}", again == "" ? "ok" : "warn", c.Id);
+        return new($"HANDED OUT {d.Asset}", $"{before}{d.Tagged} is handed out to {p}.{also}{(handBack ? " It was Not returned by them; it no longer is." : "")}{again}", again == "" ? "ok" : "warn", c.Id);
     }
 
     void HandOutStep(Change c, Person p, Device d, string note, bool main = false)
@@ -56,7 +61,7 @@ public sealed partial class Station
         c.Log("handout.issued", d, p.Id, note, d.Asset, main);
     }
 
-    /// <summary>Their own old device, not collected yet after a bulk swap: they are keeping it after all.</summary>
+    /// <summary>Their own old device, not returned yet after a bulk swap: they are keeping it after all.</summary>
     public bool CanHandBack(Person p, Device d) => d is { Condition: "NotCollected", Holder: null } && LastHandOut(d)?.Key is { } key && key.Equals(p.Key, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>One of these handed to them within DupWindowMinutes: likely the same card scanned twice.</summary>
@@ -77,7 +82,7 @@ public sealed partial class Station
             "InRepair" when OpenRepair(d) is { State: "Ready", PersonId: not null } r => $"{d.Asset} is back from repair and kept for {r.Who}. Give it back (on its panel) hands it to them.",
             "InRepair" => $"{d.Asset} is in repair{why}. It can't be handed out until it comes back.",
             "Stolen" or "Lost" => $"{d.Asset} was reported {d.LostOrStolen}{why}. It can't be handed out.",
-            "NotCollected" => $"{d.Asset} is not collected yet{why}. Scan it in Check in when it comes back, then it can be handed out.",
+            "NotCollected" => $"{d.Asset} is not returned yet{why}. Scan it in Check in when it comes back, then it can be handed out.",
             _ => $"{d.Asset} is marked broken{why}. It can't be handed out until it is put back in service.",
         };
     }
@@ -162,7 +167,7 @@ public sealed partial class Station
             "Broken" => new($"BROKEN {d.Asset}", $"{d.Tagged} is marked broken{why}. It won't be handed out until it is put back in service.", "warn", c.Id),
             "Decommissioned" => new($"DECOMMISSIONED {d.Asset}", $"{d.Tagged} is decommissioned{why}. It won't be handed out again. Its records are kept.", "warn", c.Id),
             _ when d.Gone => new($"RECOVERED {d.Asset}", $"{d.Tagged} is back in service as a spare{why}. Check it over before handing it out.", "ok", c.Id),
-            _ when d.Condition == "NotCollected" => new($"COLLECTED {d.Asset}", $"{d.Tagged} is collected{(LastHandOut(d) is { } h ? $" from {h.Name} ({h.Key})" : "")} and is a spare now, ready to hand out{why}.", "ok", c.Id),
+            _ when d.Condition == "NotCollected" => new($"HANDED IN {d.Asset}", $"{d.Tagged} is handed in{(LastHandOut(d) is { } h ? $" from {h.Name} ({h.Key})" : "")} and is a spare now, ready to hand out{why}.", "ok", c.Id),
             _ => new($"BACK IN SERVICE {d.Asset}", $"{d.Tagged} is a spare again and can be handed out{why}.", "ok", c.Id),
         };
     }
