@@ -160,9 +160,11 @@ Fixed 2026-12-23:
 - The office's Repairs list has no Ticket column, and shows the problem for repairs it started.
 - "Issued to" for a device that is only missing reads "Missing since ...", without a leading dash.
 
+Decided 2026-12-23:
+- No reports at the front office. It only needs to see what is on loan, what is missing and what
+  is in repair: its Loaners, Missing and Repairs tabs.
+
 Still to decide:
-- Office reports (the current version has Daily activity and Loaners; ATS-Next's office has none,
-  only CSV save/print of the lists).
 - Skip (no device) lends for 3 days; the tech desk's day loans are due at 15:30 the same day.
 
 ## Tech station menus
