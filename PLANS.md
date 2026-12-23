@@ -400,9 +400,16 @@ The user picked layout B of the three mockups (`next/docs/mockups/layouts.html`)
 for a tech with a scanner, no modes to switch. Built only when the user says "build".
 
 - **One desk in place of Check out and Check in.** Scan a card or a device and ATS works out
-  the job: a student with no device is a hand-out, an assigned device is a check-in, a
-  broken one is a repair, a loaner that is out comes back. The front office desk already
-  works like this (Desk.Office.cs), so its rules are the starting point.
+  the job. The front office desk already works like this (Desk.Office.cs), so its rules are
+  the starting point. **The user's rules (2026-12-22):**
+  - **A student with no device, then a device tag:** the device is assigned to them.
+  - **A device assigned to someone, scanned on its own:** shows the device's details. It is
+    **not** checked in (and never set Available) just by the scan; check-in is a choice
+    from the details, or F3.
+  - **Check-in always asks why**, except in bulk check-in mode.
+  - **A loaner that is out** checks back in, unless it is marked missing or misplaced.
+  - **A device already marked broken, scanned again:** left as it is for now (no automatic
+    repair). Audits keep their own rules.
 - **F2 and F3 stay, as overrides:** F2 makes every scan a hand-out and F3 a check-in, for
   bulk runs (bulk swap, bulk return). Esc goes back to the desk.
 - **A step strip says what the next scan is for:** for example "Device: DEMO1007, broken" ✓,
@@ -414,8 +421,8 @@ for a tech with a scanner, no modes to switch. Built only when the user says "bu
   already knows. A click opens the list.
 - **Manage (F4) stays** for lists, reports, jobs and settings.
 - To settle when building: what a scan of an available device alone does (hold it for the
-  next card, as the front office desk does, or look it up); whether a check-in always asks
-  why, or only with Shift / a button; where the Options switches go (Bulk swap, Tag fields);
+  next card, as the front office desk does, or look it up); what a missing or misplaced
+  loaner shows when scanned; where the Options switches go (Bulk swap, Tag fields);
   the duplicate lock and its alarm in the new layout.
 - **Built 2026-12-22 as a screen layout** (see Screen layouts below): the Desk layout has the
   step strip, the big next-scan line, Just done, Waiting on the desk and Keys. It still uses
