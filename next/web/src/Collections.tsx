@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { audit, audits, collection, collections, localTime, type AuditDetail, type AuditItem, type CollectionDetail, type CollectionItem, type ListRow } from './api';
 import type { Send } from './App';
 import { useLatest, type ListProps } from './Lists';
-import { Chips, Find, Nothing, Table, type Column } from './Table';
+import { Chips, FilterMenu, Find, Nothing, Table, type Column } from './Table';
 
 type Props = ListProps & { at: number; send: Send };
 export const fits = (find: string, texts: string[]) => { const q = find.trim().toLowerCase(); return !q || texts.join('\n').toLowerCase().includes(q); };
@@ -142,7 +142,7 @@ function AuditView({ id, send, stamp, select, open, onOpen, focusScan }: ListPro
       </div>
       <div className="tools">
         <Find value={find} set={setFind} focusScan={focusScan} hint="Find a device, student or flag" />
-        <Chips from={views} counts={Object.fromEntries(views.map((v) => [v, count(v)]))} value={views.includes(view) ? view : 'All'} set={(v) => { setView(v); focusScan(); }} />
+        <FilterMenu from={views} counts={Object.fromEntries(views.map((v) => [v, count(v)]))} value={views.includes(view) ? view : 'All'} set={(v) => { setView(v); focusScan(); }} />
       </div>
       <Table title={`${it.list.name}${view === 'All' ? '' : `, ${view.toLowerCase()}`}`} about={text} rows={shown} columns={columns} tint={(r) => (r.missing ? 'retired' : r.flags ? 'amber' : '')} select={chosen(select)} stamp={stamp} open={chosen(open) || null} onOpen={(r) => { if (r.device) onOpen(r.device); }} focusScan={focusScan}
         none={find ? <Nothing find={find} where="this audit" clear={() => setFind('')} /> : it.rows.length ? 'Nothing here.' : 'Nothing has been scanned yet.'} />

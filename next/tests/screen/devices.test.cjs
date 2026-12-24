@@ -6,7 +6,7 @@ const { banner, scan, type, click, row, tab, shows, many } = t;
 let page; beforeEach(() => { page = t.page; });
 const dialog = () => page.getByRole('dialog');
 const chip = (name) => page.locator('.chips button', { hasText: name });
-const count = (name) => chip(name).locator('b').innerText();
+const count = (name) => t.countOf(name);
 const list = (name, text) => page.locator('input[type=file]').setInputFiles({ name, mimeType: 'text/csv', buffer: Buffer.from(text) });
 
 test('recycling: scan and paste a pile, tick what is ready, mark it, undo', async () => {
@@ -14,18 +14,18 @@ test('recycling: scan and paste a pile, tick what is ready, mark it, undo', asyn
   await scan('DEMO1007'); await banner('ON THE LIST DEMO1007'); await scan('DEMO1001'); await banner('ON THE LIST DEMO1001'); await shows(row('DEMO1001'), /With Avery Brooks/);
   await click('Paste a list...'); const box = dialog().locator('textarea'); assert.ok(await box.evaluate((e) => e === document.activeElement));
   await scan('DEMO1008'); await scan('DEMO1009'); assert.equal(await box.inputValue(), 'DEMO1008\nDEMO1009\n');                 // scanned in, one to a line: nothing is sent yet
-  await dialog().getByRole('button', { name: 'Add these' }).click(); await banner('2 ON THE LIST'); await shows(chip('All').locator('b'), '4');
+  await dialog().getByRole('button', { name: 'Add these' }).click(); await banner('2 ON THE LIST'); await t.counted('All', '4');
   const ready = Number(await count('Ready')); assert.ok(ready >= 2);
 
   await click('Tick all that are ready'); assert.equal(await page.getByLabel('Tick DEMO1001').isChecked(), false); assert.equal(await page.getByLabel('Tick DEMO1007').isChecked(), true);
   await page.getByLabel('Tick DEMO1001').check(); await many(page.locator('.panel'), 0);                         // a tick doesn't open the device
   await click(`Recycle ${ready + 1}...`); await dialog().getByText(/DEMO1001 is with Avery Brooks/).waitFor(); assert.ok(await dialog().getByRole('button', { name: 'Mark them' }).isDisabled());
   await dialog().getByRole('button', { name: 'Too old to repair' }).click(); await dialog().getByRole('button', { name: 'Mark them' }).click(); await banner(`${ready} DECOMMISSIONED`);
-  await shows(row('DEMO1007'), /Decommissioned[\s\S]*Too old to repair/); await shows(chip('Recycled').locator('b'), String(ready)); assert.ok(await page.getByLabel('Tick DEMO1007').isDisabled());
-  await page.keyboard.press('Control+z'); await banner('UNDONE'); await shows(chip('Recycled').locator('b'), '0'); await shows(chip('Ready').locator('b'), String(ready));
+  await shows(row('DEMO1007'), /Decommissioned[\s\S]*Too old to repair/); await t.counted('Recycled', String(ready)); assert.ok(await page.getByLabel('Tick DEMO1007').isDisabled());
+  await page.keyboard.press('Control+z'); await banner('UNDONE'); await t.counted('Recycled', '0'); await t.counted('Ready', String(ready));
 
   await page.getByLabel('Tick DEMO1008').check(); await page.getByRole('button', { name: 'Take 1 off the list' }).click(); await banner('OFF THE LIST'); await row('DEMO1008').waitFor({ state: 'detached' });
-  await click('All recycling lists'); await row('Summer pile').click(); await banner('Summer pile'); await shows(chip('All').locator('b'), '3');
+  await click('All recycling lists'); await row('Summer pile').click(); await banner('Summer pile'); await t.counted('All', '3');
 });
 
 test('an older list of devices: look, import, and take it back', async () => {

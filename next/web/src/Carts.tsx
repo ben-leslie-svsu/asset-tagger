@@ -4,6 +4,7 @@ import type { Send } from './App';
 import { dot } from './DeviceList';
 import { useLatest, type ListProps } from './Lists';
 import { Bars, usePaper } from './paper';
+import { openRowMenu } from './RowMenu';
 import { within } from './school';
 import { Find, Nothing, Table, type Column } from './Table';
 
@@ -44,7 +45,9 @@ function CartView({ id, state, send, stamp, select, open, onOpen, focusScan }: L
       <div className="slots">{Array.from({ length: l.slots }, (_, i) => <div key={i}><b>{i + 1}</b><small>{l.name}</small></div>)}</div>
     </div>)).catch(problem); };
   const tile = (d: (typeof it.devices)[number], n: string) => (
-    <button key={d.key} className={['slot', d.key === select ? 'selected' : '', d.key === open ? 'open' : '', at.counting ? (d.seen ? 'seen' : 'unseen') : ''].join(' ')} onClick={() => onOpen(d.key)}>
+    <button key={d.key} className={['slot', d.key === select ? 'selected' : '', d.key === open ? 'open' : '', at.counting ? (d.seen ? 'seen' : 'unseen') : ''].join(' ')} onClick={() => onOpen(d.key)}
+      onContextMenu={(e) => { if (!/^d\d+$/.test(d.key)) return; e.preventDefault(); openRowMenu(d.key, e.clientX, e.clientY); }}
+      onKeyDown={(e) => { if (/^d\d+$/.test(d.key) && (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) { e.preventDefault(); const b = e.currentTarget.getBoundingClientRect(); openRowMenu(d.key, b.left + 12, b.bottom - 4); } }}>
       <small>{n}</small><b className="tag">{d.asset}</b><span>{at.counting ? (d.seen ? 'Here' : 'Not scanned yet') : <><i className={dot(d.status)} />{d.who || d.status}</>}</span>
     </button>
   );

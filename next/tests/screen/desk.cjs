@@ -39,6 +39,13 @@ module.exports = function desk(offset, schools = false, more = []) {
   t.row = (text) => t.page.locator('tbody tr', { hasText: text });
   // The device list's Filter button: pick a choice from its menu. Its count shows on the button once picked.
   t.filter = async (name) => { await t.page.locator('.filter-button').click(); await t.page.getByRole('menuitemradio', { name: new RegExp(`^${name}\\s*[\\d,]+$`) }).click(); };
+  // The count beside a choice in the Filter menu; the menu is closed again and the scan box has the focus.
+  t.countOf = async (name) => {
+    await t.page.locator('.filter-button').click();
+    const n = await t.page.getByRole('menuitemradio', { name: new RegExp(`^${name}\\s*[\\d,]+$`) }).locator('b').innerText();
+    await t.page.keyboard.press('Escape'); await t.page.locator('#scan').focus(); return n.replace(/,/g, '');
+  };
+  t.counted = (name, want) => until(() => t.countOf(name), (v) => v === String(want), want);
   t.filtered = async () => Number((await t.page.locator('.filter-button b').innerText()).replace(/,/g, ''));
   // The lists are read again just after the banner changes, so what they show is waited for, never read at once.
   const until = async (read, ok, want) => { let v; for (const end = Date.now() + 4000; ;) { v = await read(); if (ok(v)) return; if (Date.now() > end) assert.fail(`Expected ${want}, still ${JSON.stringify(v)}`); await new Promise((r) => setTimeout(r, 40)); } };

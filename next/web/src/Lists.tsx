@@ -6,7 +6,7 @@ import { NameLabels } from './NameLabels';
 import { Bars, usePaper } from './paper';
 import { Ticket } from './Ticket';
 import { School, elsewhere, within, type Scope } from './school';
-import { Chips, Find, Nothing, Table, type Column } from './Table';
+import { FilterMenu, Find, Nothing, Table, type Column } from './Table';
 
 export interface ListProps { stamp: number; select: string; open: string | null; onOpen: (key: string) => void; focusScan: () => void; scope: Scope; office?: boolean }
 
@@ -86,7 +86,7 @@ export function LoanerList({ scope, stamp, select, open, onOpen, focusScan, offi
       <div className="tools">
         <Find value={find} set={setFind} focusScan={focusScan} hint="Find a loaner or a name" />
         {(counts.Overdue ?? 0) > 0 && <p className="overdue-note" role="status"><b>{counts.Overdue} {counts.Overdue === 1 ? 'loaner is' : 'loaners are'} overdue.</b> {counts.Overdue === 1 ? 'It is' : 'They are'} in red below. Ask the student to bring it back.</p>}
-        <Chips from={['All', 'Overdue', 'On loan', 'In', 'Other'].filter((v) => v === 'All' || v === view || counts[v])} counts={counts} value={view} set={(v) => { setView(v); focusScan(); }} mark={(v) => (v === 'All' || v === 'Other' ? undefined : dot(v))} />
+        <FilterMenu from={['All', 'Overdue', 'On loan', 'In', 'Other'].filter((v) => v === 'All' || v === view || counts[v])} counts={counts} value={view} set={(v) => { setView(v); focusScan(); }} mark={(v) => (v === 'All' || v === 'Other' ? undefined : dot(v))} />
       </div>
       <Table
         title="Loaners" rows={shown} columns={shown.some((r) => (office ? elsewhere(scope, r.building) : r.building)) ? [...loanerColumns, schoolColumn(scope, '12%')] : loanerColumns} tint={(r) => (r.state === 'Overdue' ? 'flag late' : ['On loan', 'In'].includes(r.state) ? '' : 'amber')} select={select} stamp={stamp} open={open} onOpen={(r) => onOpen(r.key)} focusScan={focusScan}
@@ -146,7 +146,7 @@ export function PeopleList({ scope, stamp, open, onOpen, focusScan, send }: List
       <div className="tools">
         <Find value={find} set={setFind} focusScan={focusScan} hint="Find a name, ID or device" />
         {grades.length > 1 && <label className="field side">Grade<select value={grade} onChange={(e) => { setGrade(e.target.value); focusScan(); }}><option value="">All</option>{grades.map((g) => <option key={g}>{g}</option>)}</select></label>}
-        <Chips from={Object.keys(peopleViews).filter((v) => v === 'Everyone' || v === view || counts[v])} counts={counts} value={view} set={(v) => { setView(v); focusScan(); }} />
+        <FilterMenu from={Object.keys(peopleViews).filter((v) => v === 'Everyone' || v === view || counts[v])} counts={counts} value={view} set={(v) => { setView(v); focusScan(); }} />
         <span className="right"><button onClick={() => void send('do', { key: 's0', action: 'add' })}>Add staff</button><button title="Students' IDs as barcodes, by homeroom. For the grade picked, and only those without a device when that is what is listed" onClick={() => void cards(grade, view === 'Needs a device').then((c) => show(<Cards cards={c} />)).catch(problem)}>Print ID barcodes</button><button title="A label with any name and ID you type, a preferred name say" onClick={() => show(<NameLabels />)}>Print name labels...</button></span>
       </div>
       <Table

@@ -28,9 +28,9 @@ test('a collection day: start it, scan devices in, see who is left', async () =>
 test('an audit: what is expected, flagged, and missing', async () => {
   await tab('Audit'); await click('Start an audit...'); await dialog().getByRole('radio', { name: 'Devices handed out to homerooms' }).check(); await dialog().getByRole('checkbox', { name: 'Rivera, Ana' }).check();
   await dialog().getByLabel(/^Name/).fill('Room 9'); await dialog().getByRole('button', { name: 'Start' }).click(); await banner('AUDIT: Room 9');
-  const missing = Number(await chip('Missing').locator('b').innerText()); assert.ok(missing > 0);
-  await scan('DEMO1001'); await banner('DEMO1001 IS FINE'); await shows(chip('Missing').locator('b'), String(missing - 1));
-  await scan('DEMO1020'); await banner('CHECK DEMO1020'); await chip('Flagged').click(); await shows(row('DEMO1020'), /decommissioned/i); await many(page.locator('tbody tr'), 1);
+  const missing = Number(await t.countOf('Missing')); assert.ok(missing > 0);
+  await scan('DEMO1001'); await banner('DEMO1001 IS FINE'); await t.counted('Missing', String(missing - 1));
+  await scan('DEMO1020'); await banner('CHECK DEMO1020'); await t.filter('Flagged'); await shows(row('DEMO1020'), /decommissioned/i); await many(page.locator('tbody tr'), 1);
   await scan('DEMO1001'); await banner('ALREADY SCANNED');
 
   await click('Options'); await page.getByRole('switch', { name: 'Check labels' }).click(); await scan('DEMO1002'); await page.locator('.hold b', { hasText: 'DEMO1002' }).waitFor();

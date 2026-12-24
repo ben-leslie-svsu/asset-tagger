@@ -3,7 +3,7 @@ import { recycle, recycles, type RecycleItem } from './api';
 import type { Send } from './App';
 import { fits, listColumns, when } from './Collections';
 import { useLatest, type ListProps } from './Lists';
-import { Chips, Find, Nothing, Table, type Column } from './Table';
+import { FilterMenu, Find, Nothing, Table, type Column } from './Table';
 
 type Props = ListProps & { at: number; send: Send };
 type Listed = Awaited<ReturnType<typeof recycles>>[number];
@@ -60,7 +60,7 @@ function RecycleView({ id, send, stamp, select, open, onOpen, focusScan }: ListP
       </div>
       <div className="tools">
         <Find value={find} set={setFind} focusScan={focusScan} hint="Find a device" />
-        <Chips from={Object.keys(keep)} counts={Object.fromEntries(Object.keys(keep).map((v) => [v, count(v)]))} value={view} set={(v) => { setView(v); focusScan(); }} />
+        <FilterMenu from={Object.keys(keep)} counts={Object.fromEntries(Object.keys(keep).map((v) => [v, count(v)]))} value={view} set={(v) => { setView(v); focusScan(); }} />
         <div className="right">
           {ticks.size > 0 ? <button onClick={() => { setTicks(new Set()); focusScan(); }}>Untick all</button> : <button disabled={!ready.length} onClick={() => { setTicks(new Set(ready.map((r) => r.id))); focusScan(); }}>Tick all that are ready</button>}
           <button disabled={!ticks.size} onClick={() => act('remove')}>{ticks.size ? `Take ${ticks.size.toLocaleString('en')} off the list` : 'Take off the list'}</button>

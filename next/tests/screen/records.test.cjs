@@ -17,6 +17,8 @@ test('a new cart: add it, fill it, count it, print its labels', async () => {
   await scan('DEMO1007'); await banner('SLOT 1: DEMO1007');
   await page.locator('.slot.empty', { hasText: '3' }).click(); await page.getByText('Scan the device for slot 3', { exact: true }).waitFor();
   await scan('DEMO1008'); await banner('SLOT 3: DEMO1008');
+  await page.locator('.slotgrid .slot', { hasText: 'DEMO1007' }).click({ button: 'right' });   // a slot has the right-click menu too
+  await page.getByRole('menu', { name: /^DEMO1007/ }).getByRole('menuitem', { name: 'Copy serial', exact: true }).waitFor(); await page.keyboard.press('Escape');
   await page.locator('.slotgrid').getByText('DEMO1008').waitFor(); await shows(page.locator('.slotgrid'), /1\s+DEMO1007[\s\S]*3\s+DEMO1008/);
 
   await click('Count'); await banner('COUNTING T1'); await scan('DEMO1007'); await banner('SLOT 1: DEMO1007'); await many(page.locator('.slot.seen'), 1); await many(page.locator('.slot.unseen'), 1);

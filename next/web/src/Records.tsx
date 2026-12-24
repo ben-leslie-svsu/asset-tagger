@@ -3,6 +3,7 @@ import { backups, jamfAct, jamfDevices, jamfRefresh, type JamfAct, type JamfList
 import type { Send } from './App';
 import { useLatest } from './Lists';
 import { saveCsv } from './paper';
+import { openRowMenu } from './RowMenu';
 
 const kinds = [
   { kind: 'students', text: 'Students', about: 'An export from the student system. It has to be the whole list: a student who is not in it comes off the list.' },
@@ -128,7 +129,7 @@ function JamfDevices({ stamp, send }: { stamp: number; send: Send }) {
             <table className="sends">
               <thead><tr><th aria-label="Checked"></th><th>Type</th><th>Serial</th><th>Name</th><th>Jamf tag</th><th>ATS</th><th>Status</th><th>Building / room</th><th>Last seen</th></tr></thead>
               <tbody>{shown.map((r) => (
-                <tr key={`${r.serial}${r.key}`}>
+                <tr key={`${r.serial}${r.key}`} onContextMenu={(e) => { if (r.device == null) return; e.preventDefault(); openRowMenu(`d${r.device}`, e.clientX, e.clientY); }}>
                   <td><input type="checkbox" aria-label={`Check ${r.serial}`} checked={picked.has(r.serial)} onChange={(e) => pick(r.serial, e.target.checked)} /></td>
                   <td>{r.type}</td><td>{r.serial}</td><td>{r.name}</td><td>{r.jamfTag}</td>
                   <td>{r.device ? <button className="link" onClick={() => void send('do', { key: `d${r.device}`, action: 'open' })}>{r.asset}</button> : r.asset}{r.key === 'WrongType' && <small> ({r.atsType})</small>}</td>

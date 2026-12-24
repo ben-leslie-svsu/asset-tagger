@@ -392,7 +392,7 @@ The first ones were fixed in commit "Bug check..."; these, left at first, are fi
 ## New version: its own app window and right-click menus (asked 2026-12-23)
 
 - [x] **Right-click menus** on list rows (built 2026-12-23): devices and people, the same actions
-      as their panel, plus copying the asset ID or serial. Not yet on cart slots or the Jamf list.
+      as their panel, plus copying the asset ID or serial. Cart slots and the Jamf list's rows (those in ATS) too, 2026-12-24.
 - [ ] **Its own window** instead of a browser tab. Quick: shortcuts that open Edge in app mode
       (`msedge --app=http://127.0.0.1:5280`). Full: ATS opens a WebView2 window of its own and
       stops when it closes; it could also turn off the browser's own menu (Back, Reload, Inspect).
@@ -420,7 +420,7 @@ Small changes to the new version's screens, gathered here and built together lat
       words, show which check-in reasons they catch ("Catches: Cracked screen, Not charging"), so
       a missing word is seen. Maintenance kinds: drop "Sent for repair" and "Back from repair"
       from the usual list, since repairs record those themselves, and keep "Other" last.
-- [x] **Device list filters in one button.** Built 2026-12-22 for the device list (Check out, Check in and Manage, Devices); People, Loaners, collection days, audits and Recycling still have chips. The row of filter chips (All devices,
+- [x] **Device list filters in one button.** Built 2026-12-22 for the device list (Check out, Check in and Manage, Devices); People, Loaners, audits and Recycling got the same button 2026-12-24; a collection day's Still out / Back / Groups / Scans and Batch's two stay chips (they switch views). The row of filter chips (All devices,
       Assigned, Available, Loaner, Not collected, In repair, Check import, On old
       list, Decommissioned, Asset IDs left) takes a whole line. Make it one Filter
       button next to the search box, with those as choices in a drop-down, each

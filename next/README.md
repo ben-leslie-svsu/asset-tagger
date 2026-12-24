@@ -111,7 +111,7 @@ What works:
 | **School** | Asks which school you're at each time it starts, with the last one picked. Changes are for that school's devices. Search and details cover every school |
 | **Check out, Check in, New asset setup** | Swaps, bulk swap, bulk return, exceptions, the duplicate lock, "Working on" one type, devices waiting on an old list, undo |
 | **Devices** | Broken, lost, stolen, missing, reassign or untag, type and school, maintenance, tickets, history |
-| **Right-click** | On a device or person in any list: **Open**, then what its panel offers (the same list, so a front office sees only its own), **Copy asset ID** and **Copy serial**, and the danger area last, in red. The menu key or Shift+F10 opens it on the row in focus; the arrow keys move, Esc closes. A scan while it is open closes it and goes to the scan box. |
+| **Right-click** | On a device or person in any list, a cart's slot, or a Jamf list row that is in ATS: **Open**, then what its panel offers (the same list, so a front office sees only its own), **Copy asset ID** and **Copy serial**, and the danger area last, in red. The menu key or Shift+F10 opens it on the row in focus; the arrow keys move, Esc closes. A scan while it is open closes it and goes to the scan box. |
 | **Repairs, Loaners** | Send for repair with or without a loaner, ready, back or beyond repair. Loans with a due date, and what's overdue |
 | **People** | Who has what, who needs a device, who left with one. Add staff. Student IDs as barcodes, a homeroom to a page. Name labels with any name and ID, a preferred name say, on paper or straight to the Brother: nothing is checked or recorded |
 | **Carts** | Add, fill by scanning, count, print the cart's label and slot numbers |
