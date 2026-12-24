@@ -4,6 +4,7 @@ import type { Send } from './App';
 import { useLatest } from './Lists';
 import { saveCsv } from './paper';
 import { openRowMenu } from './RowMenu';
+import { Hint } from './Hint';
 
 const kinds = [
   { kind: 'students', text: 'Students', about: 'An export from the student system. It has to be the whole list: a student who is not in it comes off the list.' },
@@ -30,8 +31,7 @@ export function Records({ stamp, problem, types, send }: { stamp: number; proble
         <Import key={`${kind}${round}`} kind={kind} types={types} send={send} done={() => setRound((n) => n + 1)} />
       </section>
       <section>
-        <h2>Backups</h2>
-        <p>All the records are copied when ATS starts and stops, every few minutes when something has changed, and before a list is brought in.</p>
+        <h2>Backups<Hint>All the records are copied when ATS starts and stops, every few minutes when something has changed, and before a list is brought in.</Hint></h2>
         {problem && <p className="refused" role="alert">The last backup could not be made: {problem}</p>}
         <div><button onClick={() => void send('backup')}>Back up now</button></div>
         {copies && copies.length === 0 && <p>There are none yet.</p>}
@@ -89,9 +89,9 @@ function JamfDevices({ stamp, send }: { stamp: number; send: Send }) {
   };
   return (
     <section aria-label="iPads and Macs in Jamf">
-      <h2>iPads and Macs in Jamf</h2>
-      <p>A copy of what Jamf has, matched to ATS by serial. It is read from Jamf only when you ask (read-only), and keeps no user names or emails.
-        {all.at ? ` Read ${localTime(all.at)}.` : ' Not read yet.'}{!all.linked && " ATS-Next isn't signed in to Jamf on this computer (Settings, Connections)."}</p>
+      <h2>iPads and Macs in Jamf<Hint>A copy of what Jamf has, matched to ATS by serial. It is read from Jamf only when you ask (read-only), and keeps no user names or emails.</Hint></h2>
+      <p>
+        {all.at ? `Read ${localTime(all.at)}.` : 'Not read yet.'}{!all.linked && ' Not signed in to Jamf here (Settings, Connections).'}</p>
       <div className="pick">
         <button disabled={busy || !all.linked} onClick={refresh}>{busy ? 'Reading Jamf...' : 'Refresh from Jamf'}</button>
         {all.rows.length > 0 && <button onClick={csv}>Save as CSV</button>}
@@ -123,7 +123,7 @@ function JamfDevices({ stamp, send }: { stamp: number; send: Send }) {
                 <input aria-label="PO number" placeholder="PO number" value={edit.po} onChange={(e) => setEdit({ ...edit, po: e.target.value })} /></p>}
               {act.what === 'retire' && <p><label>Jamf building for retired devices <input aria-label="Retired building" value={retired} onChange={(e) => setRetired(e.target.value)} /></label></p>}
               {(act.what === 'edit' || act.what === 'tags' || act.what === 'retire') && <p><small>Changes to Jamf go through the station's write lock: while it is locked, nothing is sent and the Jamf list shows what would have been.</small></p>}
-              <div className="pick"><button className="primary" disabled={busy || (act.what === 'edit' && !edit.building.trim() && !edit.room.trim() && !edit.po.trim()) || (act.what === 'retire' && !retired.trim())} onClick={go}>{busy ? 'Working...' : act.text.replace('...', '')}</button><button onClick={() => setDoing('')}>Cancel</button></div>
+              <div className="pick"><button className="main" disabled={busy || (act.what === 'edit' && !edit.building.trim() && !edit.room.trim() && !edit.po.trim()) || (act.what === 'retire' && !retired.trim())} onClick={go}>{busy ? 'Working...' : act.text.replace('...', '')}</button><button onClick={() => setDoing('')}>Cancel</button></div>
             </div>)}
           {rows.length === 0 ? <p>None.</p> : (
             <table className="sends">
@@ -159,11 +159,10 @@ function Outward({ to, stamp }: { to: 'Google' | 'SolarWinds' | 'Jamf'; stamp: n
   if (!all) return null;
   return (
     <section aria-label={`Updates to ${to}`}>
-      <h2>Updates to {to}</h2>
+      <h2>Updates to {to}<Hint>{about[to]} Only what differs is sent.{!all.unlocked && ` In a practice copy nothing is sent: this list shows what would have been.`}</Hint></h2>
       <p>
-        {about[to]} Only what differs is sent.{' '}
-        {all.unlocked ? 'Sending is on.' : `Sending is locked in a practice copy: nothing is sent, and this list shows what would have been. The current ATS still updates ${to}.`}
-        {!all.linked && ` ATS-Next isn't signed in to ${to} on this computer (Settings, Connections), so nothing is looked up yet.`}
+        {all.unlocked ? 'Sending is on.' : 'Locked (practice): shows what would be sent.'}
+        {!all.linked && ` Not signed in to ${to} here (Settings, Connections).`}
       </p>
       {all.rows.length === 0 ? <p>Nothing yet.</p> : (
         <table className="sends">

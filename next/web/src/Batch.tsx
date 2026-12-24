@@ -5,6 +5,7 @@ import { fits } from './Collections';
 import { dot } from './DeviceList';
 import { useLatest, type ListProps } from './Lists';
 import { Chips, Find, Nothing, Table, type Column } from './Table';
+import { Hint } from './Hint';
 
 const left = 'Left as they were';
 
@@ -31,19 +32,18 @@ export function BatchList({ state, schools, types, send, stamp, select, open, on
   return (
     <>
       <div className="tools">
-        <h2>Batch</h2>
         {state.mode !== 'Batch' && <button className="main" onClick={() => { void send('mode', { mode: 'Batch' }); focusScan(); }}>Scan onto this list</button>}
         <button onClick={() => act('paste')}>Paste a list...</button><button disabled={!rows.length} onClick={() => act('clear')}>Clear the list</button>
-        <div className="right">
+        {rows.length > 0 && <div className="right">
           <span>For all {rows.length ? rows.length.toLocaleString('en') : ''} on the list:</span>
           <button disabled={!rows.length} onClick={() => act('cartin')}>Put in a cart...</button><button disabled={!rows.some((r) => r.cart)} onClick={() => act('cartout')}>Take out of carts...</button>
           {schools && <button disabled={!rows.length} onClick={() => act('school')}>School...</button>}{types > 1 && <button disabled={!rows.length} onClick={() => act('type')}>Type...</button>}
-        </div>
+        </div>}
       </div>
       {rows.length > 0 && <div className="tools"><Find value={find} set={setFind} focusScan={focusScan} hint="Find a device" />
         {skipped > 0 && <Chips from={['All', left]} counts={{ All: rows.length, [left]: skipped }} value={showing} set={(v) => { setView(v); focusScan(); }} />}</div>}
       <Table title="Batch" about={text} rows={shown} columns={columns} tint={(r) => (r.left ? 'amber' : '')} select={select} stamp={stamp} open={open} onOpen={(r) => onOpen(r.key)} focusScan={focusScan}
-        none={all && (find ? <Nothing find={find} where="this list" clear={() => setFind('')} /> : 'Nothing is on the list. Scan devices, paste a list, or choose "Put these in Batch" under any list of devices or report.')} />
+        none={all && (find ? <Nothing find={find} where="this list" clear={() => setFind('')} /> : <>Nothing on the list yet.<Hint>Scan devices, paste a list, or choose "Put these in Batch" under any list of devices or report.</Hint></>)} />
     </>
   );
 }

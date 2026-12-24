@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useId } from 'react';
 import { bringOver, outsideStatus, connectGoogle, connectJamf, connectSolarWinds, connectionDo, connections, labelPrinters, localTime, schools, type Link, settings, type Everything, type LabelPrinters, type Setting, type State } from './api';
 import { WorkOptions } from './ScanBar';
 import type { Send } from './App';
@@ -6,6 +6,7 @@ import { useLatest } from './Lists';
 import { SharingSettings } from './Sharing';
 import { LayoutSettings, type Layout } from './Layouts';
 import { Window } from './Panels';
+import { Hint } from './Hint';
 
 interface Props { stamp: number; state: State; all: Everything; send: Send; allow: () => void; layout: Layout; setLayout: (l: Layout) => void }
 
@@ -77,12 +78,11 @@ function AllSettings(props: Props) {
   const part = parts.find((p) => p.id === open);
   return (
     <div className="settings"><div className="settings-menu">
-      <h2>Settings</h2>
       <input className="settings-find" aria-label="Find a setting" placeholder="Find a setting: backup, alarm, Jamf..." value={find} onChange={(e) => setFind(e.target.value)} />
       <ul aria-label="Settings">{shown.map((p) => (
         <li key={p.id}>
-          <button className={now[p.id]?.attention ? 'attention' : ''} onClick={() => setOpen(p.id)}>
-            <b>{p.title}</b><span>{p.about}</span>{now[p.id]?.text && <small>{now[p.id].text}</small>}
+          <button className={now[p.id]?.attention ? 'attention' : ''} title={p.about} onClick={() => setOpen(p.id)}>
+            <b>{p.title}</b>{now[p.id]?.text && <small>{now[p.id].text}</small>}
           </button>
         </li>))}
         {shown.length === 0 && <li><p>No setting has "{find.trim()}".</p></li>}
@@ -213,13 +213,13 @@ function Linked() {
         <label>Update client ID (optional) <input value={jamf.writeClientId} onChange={(e) => setJamf({ ...jamf, writeClientId: e.target.value })} /></label>
         <label>Its secret <input type="password" autoComplete="off" value={jamf.writeSecret} onChange={(e) => setJamf({ ...jamf, writeSecret: e.target.value })} /></label>
         <small>Jamf Pro, API roles and clients. The read-only client needs Read on mobile devices, computers, buildings and groups; the update client, Update on them. The secrets are kept encrypted for this Windows user on this PC and never shown again.</small>
-        <span className="pick"><button className="primary" disabled={busy}>Save and test</button><button type="button" onClick={() => setOpen('')}>Cancel</button></span>
+        <span className="pick"><button className="main" disabled={busy}>Save and test</button><button type="button" onClick={() => setOpen('')}>Cancel</button></span>
       </form>}
       {open === 'solarwinds' && <form className="connect" aria-label="SolarWinds sign-in" onSubmit={(e) => { e.preventDefault(); run(connectSolarWinds(sw), () => { setOpen(''); setSw({ ...sw, token: '' }); }); }}>
         <label>API address <input value={sw.api} onChange={(e) => setSw({ ...sw, api: e.target.value })} /></label>
         <label>API token <input type="password" autoComplete="off" value={sw.token} onChange={(e) => setSw({ ...sw, token: e.target.value })} /></label>
         <small>SolarWinds Service Desk, Setup, Users, your user, Generate JSON Web Token. Kept encrypted for this Windows user on this PC and never shown again.</small>
-        <span className="pick"><button className="primary" disabled={busy}>Save and test</button><button type="button" onClick={() => setOpen('')}>Cancel</button></span>
+        <span className="pick"><button className="main" disabled={busy}>Save and test</button><button type="button" onClick={() => setOpen('')}>Cancel</button></span>
       </form>}
       {!o.practice && none && o.old && <p><button disabled={busy} onClick={() => run(bringOver())}>Bring over the old station's sign-ins</button> <small>Copies them once, so nothing is typed again.</small></p>}
       {said && <p role="status" className={said.bad ? 'refused' : ''}>{said.text}</p>}
@@ -248,17 +248,19 @@ function Schools({ stamp, send }: { stamp: number; send: Send }) {
 
 function One({ setting: s, value, set, lit, reasons }: { setting: Setting; value: string; set: (v: string) => void; lit?: boolean; reasons?: string }) {
   const usual = s.usual === value ? '' : s.kind === 'check' ? `Usual: ${s.usual === 'true' ? 'on' : 'off'}.` : s.kind === 'lines' ? '' : `Usual: ${s.usual || 'empty'}${s.unit && s.usual ? ` ${s.unit}` : ''}.`;
-  const about = [s.about, s.kind === 'number' ? `${s.min} to ${s.max.toLocaleString('en')}.` : '', usual].filter(Boolean).join(' ');
+  const about = [s.about, s.kind === 'number' ? `${s.min} to ${s.max.toLocaleString('en')}.` : ''].filter(Boolean).join(' ');
+  const hint = about && <Hint>{about}</Hint>;
+  const id = useId();   // the label's own control: the hint's button inside it is not it
   const cls = `setting${lit ? ' lit' : ''}`;
-  if (s.kind === 'check') return <div className={cls}><label className="tick"><input type="checkbox" name={s.key} checked={value === 'true'} onChange={(e) => set(String(e.target.checked))} />{s.text}</label>{about && <small>{about}</small>}</div>;
+  if (s.kind === 'check') return <div className={cls}><label className="tick"><input type="checkbox" name={s.key} checked={value === 'true'} onChange={(e) => set(String(e.target.checked))} />{s.text}{hint}</label>{usual && <small>{usual}</small>}</div>;
   if (s.kind === 'lines') return <div className={cls}><ListEdit setting={s} value={value} set={set} />{reasons !== undefined && <Catches words={value} />}</div>;
   return (
-    <label className={`${cls} field ${s.kind}`}><span>{s.text}</span>
+    <label className={`${cls} field ${s.kind}`} htmlFor={id}><span>{s.text}{hint}</span>
       <span className="with-unit">
-        <input name={s.key} value={value} inputMode={s.kind === 'number' ? 'numeric' : undefined} maxLength={400} autoComplete="off" spellCheck={false} onChange={(e) => set(e.target.value)} />
+        <input id={id} name={s.key} value={value} inputMode={s.kind === 'number' ? 'numeric' : undefined} maxLength={400} autoComplete="off" spellCheck={false} onChange={(e) => set(e.target.value)} />
         {s.unit && <em>{s.unit}</em>}
       </span>
-      {about && <small>{about}</small>}
+      {usual && <small>{usual}</small>}
     </label>
   );
 }
@@ -274,8 +276,7 @@ function ListEdit({ setting: s, value, set }: { setting: Setting; value: string;
   const doAdd = () => { if (add.trim() && !adding) { put([...items, add.trim()]); setAdd(''); } };
   return (
     <fieldset className="list-edit" aria-label={s.text}>
-      <legend>{s.text} <small>({items.filter((x) => x.trim()).length})</small></legend>
-      {s.about && <small>{s.about}</small>}
+      <legend>{s.text} <small>({items.filter((x) => x.trim()).length})</small>{s.about && <Hint>{s.about}</Hint>}</legend>
       <ol>{items.map((x, i) => (
         <li key={i} className={twice(x, i) ? 'twice' : ''}>
           <input aria-label={`${s.text} ${i + 1}`} value={x} spellCheck={false} maxLength={200} onChange={(e) => put(items.map((y, k) => (k === i ? e.target.value : y)))} />

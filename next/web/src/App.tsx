@@ -16,6 +16,7 @@ import { Reports } from './Reports';
 import type { Scope } from './school';
 import { Choice, ScanBar, type Matches } from './ScanBar';
 import { TilesContext, useMedia } from './Table';
+import { Hint } from './Hint';
 import { SettingsPage, unsavedSettings } from './SettingsPage';
 import { AdminLog } from './AdminLog';
 import { DeskView, JobsHome, jobs, useLayout, useTiles, type Job } from './Layouts';
@@ -249,7 +250,7 @@ export function App() {
       {state.practice && (
         <div className="practice" role="note">
           <strong>PRACTICE</strong>
-          <span>{state.demo ? 'Made-up records. ' : ''}{state.shares.length ? 'Nothing done here counts. It goes to the test Sheet, and to nothing else in Google, Jamf or SolarWinds.' : 'Nothing done here counts, and nothing is sent to Google, Jamf or SolarWinds.'} Use the current ATS for real devices.</span>
+          <span>{state.demo ? 'Made-up records. ' : ''}Nothing here counts or is sent anywhere.<Hint label="About practice">{state.shares.length ? 'Changes go to the test Sheet only, never to Google, Jamf or SolarWinds.' : 'Nothing is sent to Google, Jamf or SolarWinds.'} Use the live copy for real devices.</Hint></span>
         </div>
       )}
       <header>

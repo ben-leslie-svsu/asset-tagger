@@ -27,9 +27,9 @@ button.main:hover:not(:disabled) { background: color-mix(in srgb, var(--mode) 86
 .mode-Tag { --mode: var(--green); }
 
 .practice { display: flex; gap: 14px; align-items: center; justify-content: center; padding: 2px 16px; font-size: 13px; color: #3b2a00;
-  background: repeating-linear-gradient(-45deg, #ffd257 0 14px, #ffc933 14px 28px); font-size: 13px; }
+  background: repeating-linear-gradient(-45deg, #ffd257 0 14px, #ffc933 14px 28px); }
 .practice strong { letter-spacing: .12em; }
-.practice span, .practice strong { background: #ffdf85; padding: 1px 8px; border-radius: 4px; }
+.practice { position: relative; z-index: 45; } .practice > span, .practice > strong { background: #ffdf85; padding: 1px 8px; border-radius: 4px; }
 
 header { display: flex; align-items: center; gap: 12px; padding: 8px 16px; background: var(--paper); }
 nav { display: flex; gap: 6px; }
@@ -143,7 +143,7 @@ tr.selected td { border-block: 2px solid var(--mode); } tr.selected td:first-chi
 /* Apart from the everyday buttons: what is hard to take back. */
 .panel .buttons .danger { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--line, #d5dbe1); }
 .panel .buttons .danger h4 { flex: 1 0 100%; margin: 0; font-size: 13px; color: var(--red); } .panel .buttons .danger small { margin-left: 6px; color: var(--slate); font-size: 13px; font-weight: 400; }
-.panel button.risky { color: var(--red); border-color: var(--red); background: #fff; }
+button.risky, .panel button.risky { color: var(--red); border-color: var(--red); background: #fff; }
 dl { display: grid; grid-template-columns: 72px 1fr; gap: 3px 10px; } dt { color: var(--slate); }
 .outside dl > div { display: contents; } .outside .differs dt, .outside .differs dd { color: var(--amber); font-weight: 600; } .outside .differs small { font-weight: 400; }
 .panel h3 { font-size: 15px; margin-top: 4px; } .panel ol { list-style: none; padding: 0; }
@@ -177,11 +177,11 @@ header > .field, .field.side { display: flex; align-items: center; gap: 8px; whi
 .strays { margin: 4px 16px 8px; padding: 8px 12px; border-radius: 6px; background: #fadedc; }
 
 .reports { flex: 1; min-height: 0; display: flex; } .reports > nav { flex: 0 0 236px; display: block; overflow: auto; padding: 10px 10px 20px; border-right: 1px solid var(--rule); }
-.reports nav h3 { margin: 10px 8px 4px; font-size: 13px; color: var(--slate); font-weight: 600; } .reports nav button { width: 100%; text-align: left; white-space: normal; border-color: transparent; } .reports nav button[aria-pressed=true] { background: #deeafa; font-weight: 600; }
+.reports nav h3 { margin: 10px 8px 4px; font-size: 13px; color: var(--slate); font-weight: 600; } .reports nav button { width: 100%; padding-inline: 8px; text-align: left; white-space: normal; border-color: transparent; } .reports nav button[aria-pressed=true] { background: #deeafa; font-weight: 600; }
 .report { flex: 1; min-width: 0; display: flex; flex-direction: column; } .report .tools p { margin: 0; white-space: normal; color: var(--slate); }
 .totals { display: flex; flex-wrap: wrap; gap: 6px 26px; padding: 2px 16px 10px; } .totals dd { font-size: 24px; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; } .totals dt { font-size: 13px; }
 
-.records { flex: 1; min-height: 0; overflow: auto; display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(280px, 1fr); gap: 34px; padding: 16px 20px 28px; align-items: start; }
+.records { flex: 1; min-height: 0; overflow: auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); max-width: 1400px; gap: 34px; padding: 16px 16px 28px; align-items: start; }
 .records section { display: grid; gap: 12px; } .records h2 { font-size: 18px; } .records section > p { color: var(--slate); max-width: 75ch; }
 .records section > ul { list-style: none; margin: 0; padding: 0; } .records section > ul li { display: flex; align-items: center; gap: 14px; padding: 6px 0; border-top: 1px solid var(--rule); font-variant-numeric: tabular-nums; } .records li button { margin-left: auto; min-height: 28px; padding: 2px 11px; font-size: 13px; }
 .import { display: grid; gap: 14px; } .pick { display: flex; align-items: center; gap: 12px; } .columns { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; } .columns .field { min-width: 0; align-content: start; } .columns small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -192,7 +192,7 @@ td.ticked { padding: 0; } td.ticked label { display: grid; place-items: center; 
 progress { width: 70px; height: 9px; accent-color: var(--green); vertical-align: middle; } progress.long { width: 180px; } td.how progress { width: 100%; }
 .choices.many { display: block; } .choices.many > div { display: flex; flex-wrap: wrap; gap: 7px; max-height: 230px; overflow: auto; } .choices.many label { padding: 5px 11px; } .choices.many legend .link { margin-left: 8px; font-size: 13px; }
 a { color: var(--cobalt); } .operator .link { font-weight: 400; margin-left: 8px; font-size: 13px; }
-.settings { flex: 1; min-height: 0; overflow: auto; } .settings > div { columns: 2 400px; column-gap: 40px; max-width: 1200px; padding: 16px 20px 28px; }
+.settings { flex: 1; min-height: 0; overflow: auto; } .settings > div { columns: 2 400px; column-gap: 40px; max-width: 1200px; padding: 16px 16px 28px; }
 .settings section { break-inside: avoid; display: grid; gap: 12px; padding-bottom: 26px; } .settings h2 { font-size: 18px; } .settings p { color: var(--slate); }
 .settings .field.number, .settings .field.time { grid-template-columns: 1fr 96px; align-items: center; } .settings .number small { grid-column: 1 / -1; margin-top: -3px; }
 .schools ul { display: grid; margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--rule); }
@@ -213,7 +213,7 @@ a { color: var(--cobalt); } .operator .link { font-weight: 400; margin-left: 8px
 .form textarea { font: 15px/1.5 var(--mono, monospace); padding: 8px 10px; border: 1px solid #b2bbc5; border-radius: 6px; resize: vertical; }
 .name-labels .make { margin: 0 0 20px; padding-bottom: 14px; border-bottom: 1px solid #bbb; font-size: 13px; } .name-labels .fields button { height: 34px; } .name-labels .fields { display: grid; grid-template-columns: 1fr 1fr 80px auto; gap: 10px; align-items: end; } .name-labels input { width: 100%; min-width: 0; } .name-labels ul { margin: 12px 0 0; padding: 0; list-style: none; } .name-labels li { padding: 3px 0; }
 @media print { .name-labels .make { display: none; } }
-.tabs .tick { margin-left: auto; padding-left: 12px; white-space: nowrap; font-size: 13px; } .away { color: #8a4b00; }
+.tabs .tick { margin-left: auto; padding-left: 12px; white-space: nowrap; font-size: 13px; } b.away { color: #8a4b00; }
 header > .field select { max-width: 150px; }
 /* What is picked says what it is. The name is still there for a screen reader. */
 @media (max-width: 1500px) { header { gap: 9px; } header > .field { display: grid; gap: 1px; font-size: 12px; color: var(--slate); } }   /* the label goes above, never away */
@@ -233,7 +233,7 @@ header .desk small { font-size: 18px; font-weight: 500; color: #fff; opacity: .9
 .mode.Manage, .mode-Look { --mode: #3d4f66; }
 .mode b { margin-left: 8px; padding: 1px 8px; border-radius: 9px; font-size: 13px; background: var(--red); color: #fff; }
 .tabs.manage .g2 { margin-left: auto; } .tabs.manage .g2 ~ .tick { margin-left: 12px; }
-.tabs.manage .gap { margin-left: 14px; position: relative; } .tabs.manage .gap::before { content: ''; position: absolute; left: -9px; top: 9px; bottom: 9px; border-left: 1px solid var(--rule); }
+.tabs.manage .gap { margin-left: 14px; position: relative; } .tabs.manage .gap.g2 { margin-left: auto; } .tabs.manage .gap::before { content: ''; position: absolute; left: -9px; top: 9px; bottom: 9px; border-left: 1px solid var(--rule); }
 /* Which device or person this is stays in sight while the rest scrolls. */
 .panel .head { position: sticky; top: -14px; z-index: 2; margin: -14px -18px 0; padding: 14px 18px 8px; background: #fafbfc; border-bottom: 1px solid var(--rule); }
 .tabs.manage { background: var(--paper); } .tabs.manage button { padding-inline: 8px; } .tabs.manage button[aria-selected=true] { background: var(--ground); }
@@ -266,10 +266,10 @@ main { position: relative; }
 /* A wide screen keeps the list in view: an ordinary device or person window sits at the right. */
 @media (min-width: 1600px) { .popout:not(:has(.panel.wide)) { justify-content: flex-end; } }
 /* The admin log: a plain table of every step. */
-.adminlog { padding: 12px 16px; overflow: auto; }
-.adminlog .tools { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; } .adminlog .tools input { width: 360px; } .adminlog .tools small { color: var(--slate); }
-.adminlog table { width: 100%; border-collapse: collapse; font-size: 13px; } .adminlog th { text-align: left; background: var(--paper); position: sticky; top: 0; }
-.adminlog th, .adminlog td { padding: 5px 8px; border-bottom: 1px solid #e3e7eb; vertical-align: top; } .adminlog td small { display: block; color: var(--slate); }
+.adminlog { padding: 0 0 12px; overflow: auto; } .adminlog th:first-child, .adminlog td:first-child { padding-left: 16px; }
+.adminlog .tools { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; } .adminlog .tools small { color: var(--slate); }
+.adminlog table { width: 100%; border-collapse: collapse; font-size: 13px; } .adminlog th { text-align: left; background: var(--mist); font-weight: 600; position: sticky; top: 0; }
+.adminlog th, .adminlog td { padding: 5px 8px; border-bottom: 1px solid #e3e7eb; vertical-align: top; } .adminlog td small { color: var(--slate); }
 .adminlog tr.undone td { text-decoration: line-through; color: var(--slate); } .adminlog .mono { font-family: var(--mono); }
 .adminlog > button { margin: 10px 0; }
 /* The schools a tech covers: a button in the header, and the boxes under it. */
@@ -336,16 +336,16 @@ main { position: relative; }
 .list-window.wide { width: min(920px, calc(100vw - 48px)); }
 .window-foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 12px 22px; border-top: 1px solid var(--rule); background: var(--ground); }
 .window-foot span { margin-right: auto; color: var(--slate); font-size: 13px; }
-.settings > .settings-menu { columns: auto; max-width: 860px; display: grid; gap: 12px; }
+.settings > .settings-menu { columns: auto; max-width: 1200px; display: grid; gap: 12px; }
 .settings-find { height: 38px; padding: 0 12px; border: 1px solid #b2bbc5; border-radius: 6px; font: inherit; }
-.settings-menu ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.settings-menu li button { width: 100%; display: grid; gap: 2px; text-align: left; white-space: normal; padding: 12px 16px; border-color: var(--rule); border-left: 4px solid var(--cobalt); }
+.settings-menu ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 8px; }
+.settings-menu li button { width: 100%; display: grid; gap: 2px; text-align: left; white-space: normal; padding: 12px 16px; border-color: var(--rule); }
 .settings-menu li button:hover { background: #f1f5fa; }
 .settings-menu li button b { font-size: 16px; } .settings-menu li button span { color: var(--slate); font-size: 14px; } .settings-menu li button small { color: var(--ink); }
 .list-window .schools li { display: flex; padding: 8px 0; border-top: 0; }   /* the window's list style made its buttons full width */
 .list-window ul.linked li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 8px 0; } .list-window ul.linked li small { flex-basis: 100%; color: var(--slate); }
 .pill { display: inline-block; padding: 1px 9px; border-radius: 10px; font-size: 13px; background: #dcf1e3; } .pill.off { background: #fadedc; }
-.settings-menu li button.attention { border-left-color: var(--red); } .settings-menu li button.attention small { color: var(--red); font-weight: 600; }
+.settings-menu li button.attention { border-left: 4px solid var(--red); } .settings-menu li button.attention small { color: var(--red); font-weight: 600; }
 .part { display: grid; gap: 18px; padding-top: 12px; }
 .part > div, .part fieldset, .part details[open] { display: grid; gap: 14px; }
 .part fieldset { margin: 0; border: 1px solid var(--rule); border-radius: 8px; padding: 10px 14px 14px; } .part legend { padding: 0 6px; font-weight: 600; }
@@ -391,3 +391,17 @@ ul.linked li .pick { display: inline-flex; gap: 6px; }
 .adhoc-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 10px; border: 1px solid var(--rule); border-radius: 14px; background: #f4f7fb; }
 .adhoc-chip button { padding: 0 6px; min-height: 0; border-color: transparent; background: none; }
 .adhoc-filters .tools { gap: 8px; }
+
+/* Hint: a "?" whose longer text pops out on hover or focus (Hint.tsx). */
+.hint { position: relative; display: inline-flex; vertical-align: middle; margin-left: 6px; font-weight: 400; }
+.hint-mark { display: grid; place-items: center; width: 18px; height: 18px; min-height: 0; padding: 0; border: 1px solid #b2bbc5; border-radius: 50%; background: var(--paper); color: var(--slate); font-size: 11px; font-weight: 700; line-height: 1; cursor: help; }
+.hint-mark:hover, .hint-mark:focus-visible { border-color: var(--cobalt); color: var(--cobalt); }
+.hint-pop { display: none; position: absolute; z-index: 40; top: calc(100% + 6px); left: -8px; width: max-content; max-width: min(360px, 80vw); padding: 8px 11px; border-radius: 6px; background: var(--ink); color: #fff; font-size: 13px; font-weight: 400; line-height: 1.45; text-align: left; white-space: normal; text-transform: none; letter-spacing: normal; box-shadow: 0 6px 18px rgba(20, 30, 45, .22); }
+.hint.hint-right .hint-pop { left: auto; right: -8px; }
+.hint:hover .hint-pop, .hint:focus-within .hint-pop { display: block; }
+
+/* Small fixes from the screen review, 2026-12-24. */
+.sends th { padding: 0 10px; font-size: 13px; } .sends td { height: auto; padding: 5px 10px; white-space: normal; vertical-align: top; }
+.label-tools > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.tools > p.overdue-note { white-space: normal; }
+.panel .quick .buttons button { padding-inline: 11px; }

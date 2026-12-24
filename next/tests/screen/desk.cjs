@@ -22,7 +22,7 @@ module.exports = function desk(offset, schools = false, more = []) {
     await t.startHub();
     t.page = await t.browser.newPage({ viewport: { width: 1366, height: 768 } });
     t.page.setDefaultTimeout(8000); errors = []; t.page.on('pageerror', (e) => errors.push(e.message));
-    await t.page.goto(at); await t.page.waitForSelector('.banner');
+    await t.page.goto(at); await t.page.waitForSelector('section.scan');
     // A tech desk opens on Manage > Devices. These tests start where a tech checking devices out would: F2.
     if (await t.page.locator('.app.mode-Look').count() && !(await t.page.locator('[role=dialog]').count())) { await t.page.keyboard.press('F2'); await t.page.waitForSelector('.app.mode-HandOut'); }
   });

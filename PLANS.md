@@ -548,6 +548,18 @@ Small changes to the new version's screens, gathered here and built together lat
       tabs; Check out and Check in become one smaller "Check in/out" button (F2/F3 still work)
       that opens the one-box desk, where a card then a device hands out and a device alone checks
       in. Alternative: make Jobs the default layout, where they are two tiles among many.
+- [x] **Declutter pass** (asked and built 2026-12-24). A "?" hint (Hint.tsx) now holds the long
+      help text that sat on screen: the practice strip, the idle banner line, empty lists, Admin
+      log, Records (Backups, Jamf, Updates to ...), each setting's explanation, Repairs' Show
+      finished, the panel's Danger area. Look up has no extra banner line (the bar says it).
+      Settings is a grid of cards. Fixed style clashes: Reports/Records/Admin log/Settings tabs now
+      sit on the right; "Not ready" readable on amber; main buttons and red Delete styled; Send
+      tables, label tools, Admin log and Records padding lined up.
+- [ ] **Left from the declutter review** (not built): one "Print" menu for People's two print
+      buttons; hide Devices' Type column when it is always the Working-on type; WORKING AT and an
+      empty Batch as quiet lines (C# banner kinds); a compact scan bar while no audit, collection
+      or recycling list is open; the selected tab's bold shifting its neighbours; the panel's
+      "Last:" line repeating "With ... since"; the Jamf window's long paragraphs as hints.
 - [x] **Desk layout lined up** (asked and built 2026-12-24). The Desk column borrowed the device
       panel's "now" style, which centred everything at different widths. Now one left-aligned
       column: the mode switch, what to scan next (large), a numbered step strip, then the banner.

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { adminLog, localTime, type LogRow } from './api';
+import { Hint } from './Hint';
 
 const steps: Record<string, string> = {
   'handout.issued': 'Handed out',
@@ -71,13 +72,13 @@ export function AdminLog({ stamp }: { stamp: number }) {
   return (
     <div className="adminlog">
       <div className="tools"><input type="search" aria-label="Find in the admin log" placeholder="Find a device, person or step" value={q} onChange={(e) => setQ(e.target.value)} spellCheck={false} autoComplete="off" />
-        <small>Every step, newest first, with who did it and at which computer. Struck through: undone later.</small></div>
+        <Hint>Every step, newest first, with who did it and at which computer. Struck through: undone later.</Hint></div>
       {fault && <p className="refused" role="alert">{fault}</p>}
       <table>
         <thead><tr><th>When</th><th>Who</th><th>Step</th><th>Device</th><th>Person</th><th>Note</th></tr></thead>
         <tbody>{(rows ?? []).map((r) => (
           <tr key={r.seq} className={r.undone ? 'undone' : ''}>
-            <td>{localTime(r.at)}</td><td>{r.operator}<small>{r.station}</small></td><td>{r.undo ? `Undo: ${step(r.action)}` : step(r.action)}</td>
+            <td>{localTime(r.at)}</td><td>{r.operator} <small>{r.station}</small></td><td>{r.undo ? `Undo: ${step(r.action)}` : step(r.action)}</td>
             <td className="mono">{r.asset || r.serial}</td><td>{r.person}</td><td title={r.note}>{r.note}</td>
           </tr>
         ))}</tbody>

@@ -23,7 +23,7 @@ test('it asks at the start; Enter takes the last one; the lists are this school\
   await tab('Reports'); await click('Every tagged device'); await row('DEMO1012').waitFor(); await all().uncheck(); await many(row('DEMO1012'), 0); await row('DEMO1001').waitFor();
   await tab('Settings'); await many(all(), 0);
   // Another window isn't asked again. The program started again is, with the last one picked: a scan doesn't answer, and Enter does.
-  await page.reload(); await page.waitForSelector('.banner'); await many(dialog(), 0);
+  await page.reload(); await page.waitForSelector('section.scan'); await many(dialog(), 0);
   await t.stopHub(); await t.startHub(['--db', t.folder()]); await page.reload(); await dialog().waitFor(); assert.ok(await dialog().getByLabel('North High').isChecked());
   await scan('DEMO1012'); await dialog().getByText(/A scan was ignored/).waitFor(); await page.keyboard.press('Enter'); await banner('WORKING AT: North High');
 });

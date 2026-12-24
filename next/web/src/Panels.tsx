@@ -4,6 +4,7 @@ import { Ticket } from './Ticket';
 import { detail, jamfGroup, jamfSetup, localTime, outside, outsideLinked, person, problem, type Action, type Detail, type JamfSetup, type OutsideAnswer, type PersonDetail, type Repair, type Row } from './api';
 import type { Send } from './App';
 import { dot } from './DeviceList';
+import { Hint } from './Hint';
 
 interface Props { id: string; stamp: number; locked: boolean; send: Send; onOpen: (key: string) => void; onClose: () => void }
 
@@ -77,7 +78,7 @@ function Actions({ of, actions, locked, send }: { of: string; actions: Action[];
       {first.map(button)}
       {more && rest.map(button)}
       {rest.length > 0 && <button aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'Less' : 'More'}</button>}
-      {danger.length > 0 && <div className="danger" role="group" aria-label="Danger area"><h4>Danger area <small>Hard to take back. Check the device first.</small></h4>{danger.map(button)}</div>}
+      {danger.length > 0 && <div className="danger" role="group" aria-label="Danger area"><h4>Danger area <Hint>Hard to take back. Check the device first.</Hint></h4>{danger.map(button)}</div>}
     </div>
   );
 }

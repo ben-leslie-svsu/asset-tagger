@@ -4,6 +4,7 @@ import type { Send } from './App';
 import { fits, listColumns, when } from './Collections';
 import { useLatest, type ListProps } from './Lists';
 import { FilterMenu, Find, Nothing, Table, type Column } from './Table';
+import { Hint } from './Hint';
 
 type Props = ListProps & { at: number; send: Send };
 type Listed = Awaited<ReturnType<typeof recycles>>[number];
@@ -20,7 +21,7 @@ export function RecycleList({ at, send, ...list }: Props) {
     <>
       <div className="tools"><button className="main" onClick={() => void send('do', { key: 'r0', action: 'start' })}>Start a recycling list...</button></div>
       <Table title="Recycling lists" rows={all ?? []} columns={columns} tint={() => ''} select="" stamp={list.stamp} open={null} onOpen={(r) => { void send('do', { key: r.key, action: 'open' }); list.focusScan(); }} focusScan={list.focusScan}
-        none={all && 'No recycling lists yet. Start one, then scan the pile of devices that are going.'} />
+        none={all && <>No recycling lists yet.<Hint>Start one, then scan the pile of devices that are going.</Hint></>} />
     </>
   );
 }

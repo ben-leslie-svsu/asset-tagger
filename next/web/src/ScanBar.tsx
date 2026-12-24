@@ -16,7 +16,7 @@ function prompt(s: State): string {
   if (s.mode === 'Recycle') return s.recycle ? 'Scan each device in the pile' : 'Start or pick a recycling list below';
   if (s.mode === 'Audit') return s.hold ? `Now scan the serial on the maker's sticker of ${s.hold.name}` : !s.audit ? 'Start or pick an audit below' : s.options.checkLabels ? 'Scan the asset tag on the device' : 'Scan each device';
   if (s.mode === 'Tag') return 'Scan the serial number on the box';
-  if (s.mode === 'Look') return 'Scan or type an asset tag, serial, card or name to look it up';
+  if (s.mode === 'Look') return 'Look up';
   if (s.mode === 'CheckIn') return s.options.bulkReturn ? 'Bulk return: scan each device coming back' : s.hold ? `Now scan the student returning ${s.hold.name}` : 'Scan the device, then the student';
   return s.hold?.kind === 'person' ? `Now scan the device for ${s.hold.name}` : s.hold ? `Now scan the student for ${s.hold.name}` : 'Scan the student card, then the device';
 }
@@ -81,7 +81,7 @@ export function ScanBar({ state, all, box, send, blocked, onCancel, find, onOpti
       <div className="entry">
         <label htmlFor="scan">{resting ? 'A window is open. A scan still works' : !(focused || blocked) ? 'Not ready: click the box to scan' : hint || prompt(state)}</label>
         <input
-          id="scan" ref={box} value={text} autoComplete="off" spellCheck={false} disabled={blocked} placeholder={find ? 'Scan, or type to find in the list' : undefined}
+          id="scan" ref={box} value={text} autoComplete="off" spellCheck={false} disabled={blocked} placeholder={find ? 'Scan, or type to find in the list' : state.mode === 'Look' ? 'Scan or type an asset tag, serial, card or name' : undefined}
           role="combobox" aria-expanded={found.length > 0} aria-controls="people" aria-activedescendant={pick >= 0 ? `person-${pick}` : undefined}
           onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onPaste={() => typing.mark()}
           onChange={(e) => { const v = e.target.value; setText(v); setHint(''); if (v === '') typing.reset(); find?.set(v.trim() && typing.typed() ? v : ''); }}

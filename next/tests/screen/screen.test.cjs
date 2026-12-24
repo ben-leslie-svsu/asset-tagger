@@ -74,7 +74,7 @@ test('the duplicate lock', async () => {
 });
 
 test('one window at a time', async () => {
-  const other = await t.browser.newPage(); await other.goto(at); await other.waitForSelector('.banner');
+  const other = await t.browser.newPage(); await other.goto(at); await other.waitForSelector('section.scan');
   await page.getByText('ATS is open in another window').waitFor();
   await scan('9100009'); await other.waitForTimeout(300); assert.match(await other.locator('.banner h1').innerText(), /HAND OUT/i);
   await click('Use ATS here'); await other.getByText('ATS is open in another window').waitFor(); await other.close();
@@ -137,7 +137,7 @@ test('lost or stolen asks which first, and scanning it says so', async () => {
 });
 
 test('Manage looks a device or person up, and a scan there changes nothing', async () => {
-  await t.page.keyboard.press('F4'); await t.page.getByRole('tablist', { name: 'Manage' }).waitFor(); await banner('LOOK UP');
+  await t.page.keyboard.press('F4'); await t.page.getByRole('tablist', { name: 'Manage' }).waitFor(); await t.page.locator('.app.mode-Look').waitFor(); assert.equal(await t.page.locator('.banner').count(), 0);   // nothing new: the scan bar says Look up
   await scan('DEMO1007'); await banner('ASSET DEMO1007'); await t.page.locator('.panel h2', { hasText: 'DEMO1007' }).waitFor();
   assert.equal(await t.page.locator('.undo').isDisabled(), true);
   await scan('NOPE-123'); await banner('NOT FOUND');

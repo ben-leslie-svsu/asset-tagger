@@ -42,7 +42,7 @@ export function Reports({ scope, all, grades, stamp, open, onOpen, focusScan, to
         <div><h3>Your own</h3><button aria-pressed={key === '~new'} onClick={() => { setKey('~new'); focusScan(); }}>New ad hoc report</button>
           {own?.saved.map((r) => <button key={r.id} aria-pressed={key === `~${r.id}`} onClick={() => { setKey(`~${r.id}`); focusScan(); }}>{r.name}</button>)}</div></nav>
       {key.startsWith('~') ? own && (key === '~new' || mine) && <Adhoc key={key} info={own} saved={mine ?? null} everywhere={scope.all} onSaved={(id) => { setRound((n) => n + 1); setKey(id ? `~${id}` : ''); }} {...{ stamp, open, onOpen, focusScan, toBatch }} />
-      : !info ? <p className="none">Pick a report. Any of them can be printed, or saved as a CSV for a spreadsheet.</p> : (
+      : !info ? <p className="none">Pick a report.</p> : (
         <div className="report">
           <div className="tools"><div><h2>{info.title}</h2><p>{info.about}</p></div></div>
           {(dates || byGrade || two) && (

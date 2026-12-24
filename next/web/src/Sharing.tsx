@@ -48,7 +48,7 @@ export function SharingSettings({ stamp, state, send, allow }: { stamp: number; 
               <small>ATS makes a folder with limited access in the ATS-Next shared drive, and an empty Sheet "ATS-Next {making.folder || '...'}" in it. One that is there already is used. Then it connects them, and the setup card follows.</small>
               <label>Folder name <input value={making.folder} onChange={(e) => setMaking({ ...making, folder: e.target.value })} /></label>
               <label>Front office's Google account (optional) <input value={making.share} placeholder="Shared the folder, to edit" onChange={(e) => setMaking({ ...making, share: e.target.value })} /></label>
-              <span className="pick"><button className="primary" disabled={busy || !making.folder.trim()}>{busy ? 'Making...' : 'Make them'}</button><button type="button" onClick={() => setMaking(null)}>Cancel</button></span>
+              <span className="pick"><button className="main" disabled={busy || !making.folder.trim()}>{busy ? 'Making...' : 'Make them'}</button><button type="button" onClick={() => setMaking(null)}>Cancel</button></span>
             </form>}
           </li>
         );

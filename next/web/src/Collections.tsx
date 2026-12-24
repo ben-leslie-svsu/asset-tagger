@@ -3,6 +3,7 @@ import { audit, audits, collection, collections, localTime, type AuditDetail, ty
 import type { Send } from './App';
 import { useLatest, type ListProps } from './Lists';
 import { Chips, FilterMenu, Find, Nothing, Table, type Column } from './Table';
+import { Hint } from './Hint';
 
 type Props = ListProps & { at: number; send: Send };
 export const fits = (find: string, texts: string[]) => { const q = find.trim().toLowerCase(); return !q || texts.join('\n').toLowerCase().includes(q); };
@@ -30,7 +31,7 @@ export function CollectionList({ at, send, ...list }: Props) {
     <>
       <div className="tools"><button className="main" onClick={() => void send('do', { key: 'l0', action: 'start' })}>Start a collection day...</button></div>
       <Table title="Collection days" rows={all ?? []} columns={collectionColumns} tint={() => ''} select="" stamp={list.stamp} open={null} onOpen={(r) => { void send('do', { key: r.key, action: 'open' }); list.focusScan(); }} focusScan={list.focusScan}
-        none={all && 'No collection days yet. Start one when devices are due back from a grade, a homeroom or everyone.'} />
+        none={all && <>No collection days yet.<Hint>Start one when devices are due back from a grade, a homeroom or everyone.</Hint></>} />
     </>
   );
 }
@@ -104,9 +105,9 @@ export function AuditList({ at, send, ...list }: Props) {
   if (at) return <AuditView key={at} id={at} send={send} {...list} />;
   return (
     <>
-      <div className="tools"><button className="main" onClick={() => void send('do', { key: 'u0', action: 'start' })}>Start an audit...</button><p>To see what changed between two, use Compare two audits in Reports.</p></div>
+      <div className="tools"><button className="main" onClick={() => void send('do', { key: 'u0', action: 'start' })}>Start an audit...</button><Hint>To see what changed between two audits, use Reports, Compare two audits.</Hint></div>
       <Table title="Audits" rows={all ?? []} columns={auditColumns} tint={() => ''} select="" stamp={list.stamp} open={null} onOpen={(r) => { void send('do', { key: r.key, action: 'open' }); list.focusScan(); }} focusScan={list.focusScan}
-        none={all && 'No audits yet. Start one, then scan a room or a pile of devices: what doesn\'t add up is flagged.'} />
+        none={all && <>No audits yet.<Hint>Start one, then scan a room or a pile of devices: what doesn't add up is flagged.</Hint></>} />
     </>
   );
 }

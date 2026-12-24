@@ -20,7 +20,7 @@ beforeEach(async () => {
 });
 afterEach(() => g.close());
 
-async function allow(t) { await g.join(t.folder()); await t.page.reload(); await t.page.waitForSelector('.banner'); await sharing(t); await t.click('Allow Google Sheets...'); await t.banner('GOOGLE SHEETS ALLOWED'); await sharing(t); }
+async function allow(t) { await g.join(t.folder()); await t.page.reload(); await t.page.waitForSelector('section.scan'); await sharing(t); await t.click('Allow Google Sheets...'); await t.banner('GOOGLE SHEETS ALLOWED'); await sharing(t); }
 const link = `https://docs.google.com/spreadsheets/d/${sheet}/edit?gid=0#gid=0`;
 /** IT connects: ATS makes the passphrase and shows the setup card. It goes on the "USB stick"; the code is returned. */
 async function connectIt(name = 'Connect the front office of North High...', to = link) {
@@ -64,7 +64,7 @@ test('a wrong code, a wrong link, and the box left empty on Google\'s page', asy
   await it.click('Connect the front office of North High...'); await dialog(it).getByLabel('Link of the Google Sheet').fill('https://docs.google.com/spreadsheets/d/another-sheet-that-is-not-there/edit'); await dialog(it).getByRole('button', { name: 'Connect', exact: true }).click();
   await it.banner('NOT CONNECTED'); await it.page.getByText('There is no Sheet at that link').waitFor();
   const code = await connectIt();
-  g.untick = true; await g.join(of.folder()); await of.page.reload(); await of.page.waitForSelector('.banner'); await sharing(of); await of.click('Allow Google Sheets...'); await of.page.getByText('tick the box for Google Sheets').waitFor(); g.untick = false;
+  g.untick = true; await g.join(of.folder()); await of.page.reload(); await of.page.waitForSelector('section.scan'); await sharing(of); await of.click('Allow Google Sheets...'); await of.page.getByText('tick the box for Google Sheets').waitFor(); g.untick = false;
   await allow(of); await connectOffice(code === '000000' ? '111111' : '000000'); await dialog(of).getByText("That code doesn't open this setup card").waitFor(); await of.page.keyboard.press('Escape'); await many(state(), 0);
   await connectOffice(code); await of.banner('CONNECTED TO IT'); assert.deepEqual(await fs.readdir(usb), []);   // the card is gone from the stick
   // Google takes the permission away: it says so, and what to do.

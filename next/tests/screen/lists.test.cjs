@@ -70,7 +70,7 @@ test('settings: a window saves all of its part or none of it, and its lists are 
   await click('Close without saving'); await many(w, 0);
   await t.part('Check out and check in'); await many(w.getByRole('button', { name: 'Take Moved off' }), 0);
   await add.fill('Moved'); await page.keyboard.press('Enter'); await w.getByRole('button', { name: 'Save', exact: true }).click(); await banner('SETTINGS SAVED'); await many(w, 0);
-  await page.reload(); await page.waitForSelector('.banner'); await t.part('Backups'); assert.equal(await every.inputValue(), '20');
+  await page.reload(); await page.waitForSelector('section.scan'); await t.part('Backups'); assert.equal(await every.inputValue(), '20');
   await t.part('Check out and check in'); await w.getByRole('button', { name: 'Take Moved off' }).waitFor();
 });
 
@@ -80,7 +80,7 @@ test('signing in, by way of Google and back', async () => {
   try {
     await many(page.getByRole('button', { name: 'Sign in with Google' }), 0);
     await g.join(t.folder());
-    await page.reload(); await page.waitForSelector('.banner'); await scan('9100009'); await banner('SIGN IN FIRST');
+    await page.reload(); await page.waitForSelector('section.scan'); await scan('9100009'); await banner('SIGN IN FIRST');
     await click('Sign in with Google'); await banner('SIGNED IN'); await page.locator('.operator', { hasText: 'kim@example.org' }).waitFor(); assert.equal(page.url(), at);
     await scan('9100009'); await scan('DEMO1007'); await banner('HANDED OUT DEMO1007');
     await click('Sign out'); await banner('SIGNED OUT'); await scan('9100001'); await banner('SIGN IN FIRST');

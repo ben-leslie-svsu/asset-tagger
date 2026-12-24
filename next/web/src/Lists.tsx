@@ -7,6 +7,7 @@ import { Bars, usePaper } from './paper';
 import { Ticket } from './Ticket';
 import { School, elsewhere, within, type Scope } from './school';
 import { FilterMenu, Find, Nothing, Table, type Column } from './Table';
+import { Hint } from './Hint';
 
 export interface ListProps { stamp: number; select: string; open: string | null; onOpen: (key: string) => void; focusScan: () => void; scope: Scope; office?: boolean }
 
@@ -49,7 +50,7 @@ export function RepairList({ scope, stamp, select, open, onOpen, focusScan, offi
     <>
       <div className="tools">
         <Find value={find} set={setFind} focusScan={focusScan} hint="Find a device, student or ticket" />
-        <label className="tick"><input type="checkbox" checked={finished} onChange={(e) => { setFinished(e.target.checked); focusScan(); }} />Show finished ones too (last 12 months)</label>
+        <label className="tick"><input type="checkbox" checked={finished} onChange={(e) => { setFinished(e.target.checked); focusScan(); }} />Show finished</label><Hint>Repairs finished in the last 12 months.</Hint>
         <p>{away.length - ready} in repair, {ready} ready to go back, {out} {out === 1 ? 'loaner' : 'loaners'} out</p>
       </div>
       <Table

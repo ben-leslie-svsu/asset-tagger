@@ -46,7 +46,7 @@ test('Lists: back to the list screen everyone knows', async () => {
 });
 
 test('Lists opens on Manage > Devices, and Check in/out is one box', async () => {
-  await pick('Lists'); await t.stopHub(); await t.startHub(); await page.reload(); await page.waitForSelector('.banner'); await page.locator('.app.mode-Look').waitFor(); await page.getByRole('tablist', { name: 'Manage' }).waitFor();
+  await pick('Lists'); await t.stopHub(); await t.startHub(); await page.reload(); await page.waitForSelector('section.scan'); await page.locator('.app.mode-Look').waitFor(); await page.getByRole('tablist', { name: 'Manage' }).waitFor();
   assert.equal(await page.getByRole('tab', { name: 'Devices', exact: true }).getAttribute('aria-selected'), 'true');
   await page.getByRole('button', { name: /^Check in\/out/ }).click(); await page.locator('.app.mode-Auto').waitFor(); await many(page.getByRole('tablist', { name: 'Manage' }), 0);
   await scan('9100009'); await scan('DEMO1007'); await banner('HANDED OUT DEMO1007'); await page.keyboard.press('Escape'); await scan('DEMO1001'); await banner('ASSET DEMO1001'); await page.locator('.banner').getByRole('button', { name: 'Check in...', exact: true }).click(); await banner('RETURNING DEMO1001'); await scan('9100001'); await banner('CHECKED IN DEMO1001'); await page.getByRole('dialog').waitFor(); await page.keyboard.press('Escape'); await many(page.getByRole('dialog'), 0);

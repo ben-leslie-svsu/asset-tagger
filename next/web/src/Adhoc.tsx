@@ -75,7 +75,7 @@ export function Adhoc({ info, saved, everywhere, onSaved, stamp, open, onOpen, f
       <div className="tools">
         <label className="field side">Name<input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} /></label>
         <button disabled={!name.trim()} onClick={save}>{saved && name.trim().toLowerCase() === saved.name.toLowerCase() ? 'Save changes' : 'Save as a report'}</button>
-        {saved && <button className="danger" onClick={remove}>Delete saved report</button>}
+        {saved && <button className="risky" onClick={remove}>Delete saved report</button>}
         {said && <p role="status">{said}</p>}
       </div>
       {table && <ReportResult table={table} about="" {...{ stamp, open, onOpen, focusScan, toBatch }} />}

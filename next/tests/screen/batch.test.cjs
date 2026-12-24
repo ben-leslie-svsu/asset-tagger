@@ -21,7 +21,7 @@ test('a list goes in a cart, in the order scanned; what is left says why; undo',
   await answer('Yes, do it'); await banner('IN CART Z9: 2 DEVICES'); await shows(row('DEMO1009'), /Z9 slot 1/); await shows(row('DEMO1007'), /Z9 slot 2/); await shows(row('DEMO1001'), /doesn't fit/);
   await chip('Left as they were').click(); await many(page.locator('tbody tr'), 1); await page.getByRole('button', { name: 'Take DEMO1001 off the list' }).click(); await banner('OFF THE LIST'); await many(page.locator('tbody tr'), 2); await many(page.locator('.panel'), 0);
   await page.keyboard.press('Control+z'); await banner('UNDONE'); await many(page.locator('tbody tr', { hasText: 'Z9 slot' }), 0); assert.ok(await page.getByRole('button', { name: 'Take out of carts...' }).isDisabled());
-  await click('Clear the list'); await page.getByText(/Nothing is on the list/).waitFor();
+  await click('Clear the list'); await page.getByText(/Nothing on the list yet/).waitFor();
 });
 
 test('a list from Devices, a report and a paste; school and type', async () => {
