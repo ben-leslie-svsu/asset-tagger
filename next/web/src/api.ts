@@ -133,6 +133,19 @@ export type JamfListed = { type: string; serial: string; name: string; jamfTag: 
 export const jamfDevices = () => call<{ at: string; linked: boolean; rows: JamfListed[] }>('GET', 'jamf/devices');
 export const jamfRefresh = () => call<{ text?: string; error?: string }>('POST', 'jamf/refresh');
 export type JamfAct = { what: 'add' | 'type' | 'edit' | 'tags' | 'retire'; serials: string[]; building?: string | null; room?: string | null; po?: string | null };
+export interface AdhocFilter { field: string; op: string; value: string }
+export interface AdhocSpec { from: string; columns: string[]; filters: AdhocFilter[] }
+export interface AdhocInfo {
+  sources: { key: string; text: string; at: string; linked: boolean }[];
+  fields: { key: string; source: string; text: string; kind: string }[];
+  ops: string[];
+  saved: { id: number; name: string; spec: AdhocSpec; at: string }[];
+}
+export const adhocInfo = () => call<AdhocInfo>('GET', 'adhoc');
+export const adhocRun = (spec: AdhocSpec, everywhere: boolean, name = '') => call<ReportTable & { error?: string }>('POST', 'adhoc/run', { spec, everywhere, name });
+export const adhocSave = (name: string, spec: AdhocSpec) => call<{ id?: number; text?: string; error?: string }>('POST', 'adhoc/save', { spec, everywhere: false, name });
+export const adhocDelete = (id: number) => call<{ text: string }>('POST', 'adhoc/delete', { id });
+export const copyRefresh = (source: string) => (source === 'jamf' ? jamfRefresh() : call<{ text?: string; error?: string }>('POST', `copies/${source}/refresh`));
 export const jamfAct = (b: JamfAct) => call<{ text?: string; error?: string }>('POST', 'jamf/act', b);
 /** Which outside systems the station's sign-ins link, and where they were read from. */
 export type Link = { linked: boolean; who: string; at: string; locked: boolean };

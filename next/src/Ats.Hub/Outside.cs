@@ -489,6 +489,38 @@ public sealed class Outside
         finally { _one.Release(); }
     }
 
+    /// <summary>
+    /// Every Chromebook Google has, for the saved copy, through the read-only client. Only the fields asked for come back:
+    /// no user, no recent sign-ins, no notes. All of it or nothing.
+    /// </summary>
+    public async Task<List<GoogleRow>> ReadAllChromebooks()
+    {
+        if (_google == null) throw new OutsideException("ATS-Next isn't signed in to Google on this PC (Settings, Connections).");
+        await _one.WaitAsync();
+        try
+        {
+            var token = await GoogleToken();
+            var rows = new List<GoogleRow>(); var next = "";
+            const string fields = "nextPageToken,chromeosdevices(deviceId,serialNumber,annotatedAssetId,annotatedLocation,model,osVersion,status,orgUnitPath,lastSync,autoUpdateThrough,autoUpdateExpiration)";
+            for (var page = 0; page < 1000; page++)
+            {
+                using var doc = await Get($"{ChromeOs}?projection=FULL&maxResults=300&fields={Uri.EscapeDataString(fields)}{(next == "" ? "" : "&pageToken=" + Uri.EscapeDataString(next))}", q => q.Headers.Authorization = new("Bearer", token))
+                    ?? throw new OutsideException("Google didn't give its list of Chromebooks. The saved copy is kept as it was.");
+                foreach (var x in Items(doc.RootElement, "chromeosdevices"))
+                    rows.Add(new(S(x, "deviceId"), S(x, "serialNumber").Trim(), S(x, "annotatedAssetId").Trim(), S(x, "annotatedLocation").Trim(), S(x, "model"), S(x, "osVersion"),
+                        S(x, "status"), S(x, "orgUnitPath"), Iso(S(x, "lastSync")), UpdateUntil(S(x, "autoUpdateThrough"), S(x, "autoUpdateExpiration"))));
+                if ((next = S(doc.RootElement, "nextPageToken")) == "") return rows;
+            }
+            throw new OutsideException("Google's list went on too long. The saved copy is kept as it was.");
+        }
+        finally { _one.Release(); }
+    }
+
+    /// <summary>The last day of updates: a date, or the older milliseconds since 1970.</summary>
+    static string UpdateUntil(string through, string ms) =>
+        through != "" ? through[..Math.Min(10, through.Length)]
+        : long.TryParse(ms, out var n) && n > 0 ? DateTimeOffset.FromUnixTimeMilliseconds(n).UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : "";
+
     /// <summary>One Chromebook by its Google ID, to check a change: Google's search can lag behind it.</summary>
     public async Task<Chromebook?> ReadChromebook(string id)
     {
@@ -868,6 +900,37 @@ public sealed class Outside
         }
         finally { _one.Release(); }
     }
+
+    /// <summary>Every asset SolarWinds has, for the saved copy, through the read-only client. All of it or nothing.</summary>
+    public async Task<List<SolarWindsRow>> ReadAllSolarWinds()
+    {
+        if (_sw == null) throw new OutsideException("ATS-Next isn't signed in to SolarWinds on this PC (Settings, Connections).");
+        await _one.WaitAsync();
+        try
+        {
+            var root = _sw.Api.GetLeftPart(UriPartial.Authority);
+            var rows = new List<SolarWindsRow>();
+            const int size = 100;
+            for (var page = 1; page <= 2000; page++)
+            {
+                using var doc = await Get($"{root}/other_assets.json?per_page={size}&page={page}", SignSolarWinds);
+                if (doc?.RootElement is not { ValueKind: JsonValueKind.Array } list) throw new OutsideException("SolarWinds didn't give its list of assets. The saved copy is kept as it was.");
+                var got = 0;
+                foreach (var a in list.EnumerateArray())
+                {
+                    got++;
+                    var x = Asset(a);
+                    rows.Add(new(x.Id, S(a, "serial_number").Trim(), S(a, "asset_id").Trim(), S(a, "name"), S(a, "asset_type", "name"), x.Status, x.Site, DayOf(x.ServiceDate)));
+                }
+                if (got < size) return rows;
+            }
+            throw new OutsideException("SolarWinds' list went on too long. The saved copy is kept as it was.");
+        }
+        finally { _one.Release(); }
+    }
+
+    /// <summary>A Service Date as yyyy-MM-dd, so it sorts; as it was when it isn't a date.</summary>
+    static string DayOf(string s) => s == "" ? "" : DateTime.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : s;
 
     /// <summary>Sets an asset's status, site and Service Date, through the write lock; SolarWinds sends the asset back. Locked, it throws and nothing leaves.</summary>
     public async Task<SolarWindsAsset> PutAsset(string id, IReadOnlyList<PlanField> plan)

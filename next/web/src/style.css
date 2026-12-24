@@ -368,3 +368,7 @@ ul.linked li .pick { display: inline-flex; gap: 6px; }
 .row-menu button.main { font-weight: 600; color: inherit; background: none; }
 .row-menu button.risky { color: #a4262c; background: none; }
 .row-menu button:disabled { color: #9aa3ab; cursor: default; }
+.adhoc { overflow: auto; } .adhoc-columns { flex-wrap: wrap; gap: 6px; }
+.adhoc-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 10px; border: 1px solid var(--rule); border-radius: 14px; background: #f4f7fb; }
+.adhoc-chip button { padding: 0 6px; min-height: 0; border-color: transparent; background: none; }
+.adhoc-filters .tools { gap: 8px; }

@@ -19,6 +19,8 @@ public static class Web
     sealed record UndoBody(string Id);
     sealed record PlanBody(string Kind, Dictionary<string, string> Values, bool Replace, string Shown = "");
     sealed record NameBody(string Name);
+    sealed record AdhocBody(AdhocSpec Spec, bool Everywhere, string? Name);
+    sealed record IdBody(long Id);
     sealed record NameLabelBody(string Name, string Id, int Copies);
     sealed record JamfGroupBody(string Group, bool Add);
     sealed record JamfKeyBody(string Url, string ClientId, string Secret, string? WriteClientId, string? WriteSecret);
@@ -222,6 +224,46 @@ public static class Web
             try { rows = await outside.ReadAllJamf(); }
             catch (Exception e) when (e is not OperationCanceledException) { return Results.Json(new { error = $"Jamf couldn't be read: {e.Message}" }); }
             lock (gate) return Results.Json(new { text = station.SaveJamfCopy(rows) });
+        });
+        // Ad hoc reports: ATS's devices beside saved copies of Jamf, Google and SolarWinds. Read-only.
+        object Adhocs() => new
+        {
+            sources = Station.AdhocSources.Select(x => new { key = x.Key, text = x.Text, at = station.CopiesAt().GetValueOrDefault(x.Key, ""), linked = x.Key switch { "jamf" => outside?.JamfLinked == true, "google" => outside?.GoogleLinked == true, "solarwinds" => outside?.SolarWindsLinked == true, _ => true } }),
+            fields = Station.AdhocFields.Select(f => new { key = f.Key, source = f.Source, text = f.Text, kind = f.Kind }),
+            ops = Station.AdhocOps,
+            saved = station.SavedReports().Select(r => new { id = r.Id, name = r.Name, spec = r.Spec, at = r.SavedAt }),
+        };
+        app.MapGet("/api/adhoc", () => { lock (gate) return Results.Json(Adhocs()); });
+        app.MapPost("/api/adhoc/run", (AdhocBody b) =>
+        {
+            lock (gate)
+                try
+                {
+                    var t = station.Adhoc(b.Spec, b.Everywhere, (b.Name ?? "").Trim() is { Length: > 0 } n ? n : "Ad hoc report");
+                    return Results.Json(new { title = t.Title, totals = t.Totals.Select(x => new { text = x.Text, value = x.Value }), columns = t.Columns.Select(c => new { text = c.Text, kind = c.Kind }), rows = t.Rows, keys = t.Keys });
+                }
+                catch (RefusedException e) { return Results.Json(new { error = e.Message }); }
+        });
+        app.MapPost("/api/adhoc/save", (AdhocBody b) =>
+        {
+            lock (gate)
+                try { var r = station.SaveReport(b.Name ?? "", b.Spec); return Results.Json(new { id = r.Id, text = $"Saved as \"{r.Name}\"." }); }
+                catch (RefusedException e) { return Results.Json(new { error = e.Message }); }
+        });
+        app.MapPost("/api/adhoc/delete", (IdBody b) => { lock (gate) station.DeleteSavedReport(b.Id); return Results.Json(new { text = "Deleted." }); });
+        app.MapPost("/api/copies/{source}/refresh", async (string source) =>
+        {
+            if (source is not ("google" or "solarwinds")) return Results.NotFound();
+            var linked = source == "google" ? outside?.GoogleLinked == true : outside?.SolarWindsLinked == true;
+            var name = source == "google" ? "Google" : "SolarWinds";
+            if (!linked) return Results.Json(new { error = $"ATS-Next isn't signed in to {name} on this PC (Settings, Connections)." });
+            lock (gate) if (station.Office) return Results.Json(new { error = $"A front office doesn't read {name}." });
+            try
+            {
+                if (source == "google") { var rows = await outside!.ReadAllChromebooks(); lock (gate) return Results.Json(new { text = station.SaveGoogleCopy(rows) }); }
+                var assets = await outside!.ReadAllSolarWinds(); lock (gate) return Results.Json(new { text = station.SaveSolarWindsCopy(assets) });
+            }
+            catch (Exception e) when (e is not OperationCanceledException) { return Results.Json(new { error = $"{name} couldn't be read: {e.Message}" }); }
         });
         // Connections: ATS-Next's own sign-ins (StationSignIns, beside the database). A secret goes in once and is never sent back.
         IResult? NoConnect() { lock (gate) try { station.MayConnect(); return outside == null ? Results.Json(new { error = "This copy (made-up records, or started without links) keeps no sign-ins." }) : null; } catch (RefusedException e) { return Results.Json(new { error = e.Message }); } }

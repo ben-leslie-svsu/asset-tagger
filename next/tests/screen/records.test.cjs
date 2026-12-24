@@ -134,3 +134,16 @@ test('right-click on a row: the panel\'s actions, copying, Esc, and the menu key
   await tab('People'); await page.locator('tbody tr').first().click({ button: 'right' });
   await page.getByRole('menu').getByRole('menuitem', { name: 'Open', exact: true }).waitFor(); await page.keyboard.press('Escape');
 });
+
+test('an ad hoc report: start from the Jamf copy, filter, save, delete', async () => {
+  await tab('Reports'); await click('New ad hoc report'); const r = page.locator('.adhoc');
+  await r.getByLabel('Start from').selectOption('jamf'); await r.getByLabel('Add a column').selectOption({ label: 'Jamf serial' });
+  await r.getByText(/Jamf copy: read/).waitFor();
+  await click('Add a filter'); await r.getByLabel('Filter 1 column').selectOption({ label: 'In ATS' }); await r.getByLabel('Filter 1 test').selectOption('is'); await r.getByLabel('Filter 1 value').fill('No');
+  await r.getByRole('cell', { name: 'DMX29002B', exact: true }).waitFor();
+  await r.getByRole('textbox', { name: 'Name' }).fill('Jamf, not in ATS'); await r.getByRole('button', { name: 'Save as a report' }).click();
+  await page.locator('.reports nav').getByRole('button', { name: 'Jamf, not in ATS' }).waitFor();
+  await page.locator('.adhoc h2', { hasText: 'Jamf, not in ATS' }).waitFor(); await r.getByRole('cell', { name: 'DMX29002B', exact: true }).waitFor();
+  page.once('dialog', (d) => d.accept()); await r.getByRole('button', { name: 'Delete saved report' }).click();
+  await page.locator('.reports nav').getByRole('button', { name: 'Jamf, not in ATS' }).waitFor({ state: 'detached' });
+});

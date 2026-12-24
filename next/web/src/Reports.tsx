@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { audits, localTime, problem, report, type ReportInfo, type ReportTable } from './api';
+import { adhocInfo, audits, localTime, problem, report, type ReportInfo, type ReportTable } from './api';
+import { Adhoc } from './Adhoc';
 import { useLatest, type ListProps } from './Lists';
 import { Table, type Column } from './Table';
 
@@ -25,22 +26,23 @@ export function Reports({ scope, all, grades, stamp, open, onOpen, focusScan, to
   // To start with, the last two.
   useEffect(() => { if (two && lists.length > 1 && !before && !after) { setAfter(lists[0].list.id); setBefore(lists[1].list.id); } }, [two, lists]);
   useEffect(() => {
-    if (!key || (dates && (!from || !to))) return;
+    if (!info || (dates && (!from || !to))) return;
     let current = true;
     report(key, from || day(), to || day(), byGrade ? grade : '', before, after, scope.all).then((table) => { if (current) setGot({ key, table }); }).catch(problem);
     return () => { current = false; };
   }, [key, from, to, grade, before, after, stamp, scope]);
   const table = got && got.key === key ? got.table : null;
-  const rows = useMemo<Line[]>(() => (table?.rows ?? []).map((cells, i) => ({ key: `${i}`, about: table!.keys[i], cells })), [table]);
-  const columns = useMemo<Column<Line>[]>(() => (table?.columns ?? []).map((c, i) => ({
-    id: `r${i}`, text: c.text, width: widths[c.kind], mono: c.kind === 'mono', empty: table!.rows.length > 0 && table!.rows.every((r) => !r[i]), value: (r) => (c.kind === 'number' && r.cells[i] && !Number.isNaN(Number(r.cells[i])) ? Number(r.cells[i]) : r.cells[i]),
-    ...(c.kind === 'time' ? { plain: (r: Line) => r.cells[i] && localTime(r.cells[i]), cell: (r: Line) => r.cells[i] && localTime(r.cells[i]) } : {}),
-  })), [table]);
   const groups = [...new Set(all.map((r) => r.group))];
+  const [round, setRound] = useState(0);
+  const own = useLatest(() => adhocInfo(), [stamp, round]);
+  const mine = own?.saved.find((r) => `~${r.id}` === key);
   return (
     <div className="reports">
-      <nav aria-label="Reports">{groups.map((g) => <div key={g}><h3>{g}</h3>{all.filter((r) => r.group === g).map((r) => <button key={r.key} aria-pressed={r.key === key} onClick={() => { setKey(r.key); focusScan(); }}>{r.title}</button>)}</div>)}</nav>
-      {!info ? <p className="none">Pick a report. Any of them can be printed, or saved as a CSV for a spreadsheet.</p> : (
+      <nav aria-label="Reports">{groups.map((g) => <div key={g}><h3>{g}</h3>{all.filter((r) => r.group === g).map((r) => <button key={r.key} aria-pressed={r.key === key} onClick={() => { setKey(r.key); focusScan(); }}>{r.title}</button>)}</div>)}
+        <div><h3>Your own</h3><button aria-pressed={key === '~new'} onClick={() => { setKey('~new'); focusScan(); }}>New ad hoc report</button>
+          {own?.saved.map((r) => <button key={r.id} aria-pressed={key === `~${r.id}`} onClick={() => { setKey(`~${r.id}`); focusScan(); }}>{r.name}</button>)}</div></nav>
+      {key.startsWith('~') ? own && (key === '~new' || mine) && <Adhoc key={key} info={own} saved={mine ?? null} everywhere={scope.all} onSaved={(id) => { setRound((n) => n + 1); setKey(id ? `~${id}` : ''); }} {...{ stamp, open, onOpen, focusScan, toBatch }} />
+      : !info ? <p className="none">Pick a report. Any of them can be printed, or saved as a CSV for a spreadsheet.</p> : (
         <div className="report">
           <div className="tools"><div><h2>{info.title}</h2><p>{info.about}</p></div></div>
           {(dates || byGrade || two) && (
@@ -52,14 +54,28 @@ export function Reports({ scope, all, grades, stamp, open, onOpen, focusScan, to
               {byGrade && <label className="field side">Grade<select value={grade} onChange={(e) => { setGrade(e.target.value); focusScan(); }}><option value="">All</option>{grades.map((g) => <option key={g}>{g}</option>)}</select></label>}
             </div>
           )}
-          {table && table.totals.length > 0 && <dl className="totals">{table.totals.map((t) => <div key={t.text}><dt>{t.text}</dt><dd>{t.value}</dd></div>)}</dl>}
-          {table && <Table
-            key={key} title={table.title} about={[dates ? (from === to ? from : `${from} to ${to}`) : '', byGrade && grade ? `Grade ${grade}` : '', two ? [before, after].map((id) => lists.find((a) => a.list.id === id)?.list.name).filter(Boolean).join(', then ') : '', ...table.totals.map((t) => `${t.text}: ${t.value}`)].filter(Boolean).join('. ')} rows={rows} columns={columns} tint={() => ''} select="" stamp={stamp}
-            open={rows.find((r) => r.about && r.about === open)?.key ?? null} onOpen={(r) => { if (r.about) onOpen(r.about); }} focusScan={focusScan} none="Nothing to list."
-            toBatch={rows.some((r) => r.about[0] === 'd') ? (list) => toBatch(list.map((r) => r.about)) : undefined}
-          />}
+          {table && <ReportResult key={key} table={table} about={[dates ? (from === to ? from : `${from} to ${to}`) : '', byGrade && grade ? `Grade ${grade}` : '', two ? [before, after].map((id) => lists.find((a) => a.list.id === id)?.list.name).filter(Boolean).join(', then ') : ''].filter(Boolean).join('. ')} {...{ stamp, open, onOpen, focusScan, toBatch }} />}
         </div>
       )}
     </div>
+  );
+}
+
+/** A report's totals and table: printed or saved as a CSV from the table's own buttons. */
+export function ReportResult({ table, about, stamp, open, onOpen, focusScan, toBatch }: { table: ReportTable; about: string; stamp: number; open: string | null; onOpen: (key: string) => void; focusScan: () => void; toBatch: (keys: string[]) => void }) {
+  const rows = useMemo<Line[]>(() => (table?.rows ?? []).map((cells, i) => ({ key: `${i}`, about: table!.keys[i], cells })), [table]);
+  const columns = useMemo<Column<Line>[]>(() => (table?.columns ?? []).map((c, i) => ({
+    id: `r${i}`, text: c.text, width: widths[c.kind], mono: c.kind === 'mono', empty: table!.rows.length > 0 && table!.rows.every((r) => !r[i]), value: (r) => (c.kind === 'number' && r.cells[i] && !Number.isNaN(Number(r.cells[i])) ? Number(r.cells[i]) : r.cells[i]),
+    ...(c.kind === 'time' ? { plain: (r: Line) => r.cells[i] && localTime(r.cells[i]), cell: (r: Line) => r.cells[i] && localTime(r.cells[i]) } : {}),
+  })), [table]);
+  return (
+    <>
+      {table.totals.length > 0 && <dl className="totals">{table.totals.map((t) => <div key={t.text}><dt>{t.text}</dt><dd>{t.value}</dd></div>)}</dl>}
+      <Table
+        title={table.title} about={[about, ...table.totals.map((t) => `${t.text}: ${t.value}`)].filter(Boolean).join('. ')} rows={rows} columns={columns} tint={() => ''} select="" stamp={stamp}
+        open={rows.find((r) => r.about && r.about === open)?.key ?? null} onOpen={(r) => { if (r.about) onOpen(r.about); }} focusScan={focusScan} none="Nothing to list."
+        toBatch={rows.some((r) => r.about[0] === 'd') ? (list) => toBatch(list.map((r) => r.about)) : undefined}
+      />
+    </>
   );
 }

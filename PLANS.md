@@ -383,7 +383,7 @@ The first ones were fixed in commit "Bug check..."; these, left at first, are fi
       student ID, name, grade, school and homeroom, read every day. Read-only; it stays in
       ATS (nothing goes back to Clever). To check with Clever: whether a district can make
       its own app for its own data, and what it costs.
-- [ ] **Ad hoc reports.** Pick the columns and filters, joined by serial or asset ID, from
+- [x] **Ad hoc reports** (built 2026-12-23: Reports, New ad hoc report; device rows only, people reports stay the listed ones). Pick the columns and filters, joined by serial or asset ID, from
       ATS's records (devices, people, repairs, loans, missing) and saved copies of Jamf (there
       already), Google's Chrome devices and SolarWinds' assets (new saved copies, refreshed
       on request, like Jamf's). Save a report to run again; CSV and print. Read-only. Per
