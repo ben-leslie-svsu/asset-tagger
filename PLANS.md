@@ -548,6 +548,19 @@ Small changes to the new version's screens, gathered here and built together lat
       tabs; Check out and Check in become one smaller "Check in/out" button (F2/F3 still work)
       that opens the one-box desk, where a card then a device hands out and a device alone checks
       in. Alternative: make Jobs the default layout, where they are two tiles among many.
+- [ ] **Tiles instead of rows, in the Jobs layout only** (idea, 2026-12-24, not built). Jobs'
+      home screen is tiles; inside a job (Devices, People, Loaners, Repairs, Carts, Recycle...)
+      it's still the long list with columns. Idea: each item becomes a tile there too. The
+      search box and filter chips stay on top, so typing cuts it down fast. Lists and Desk
+      layouts keep rows. To decide before building:
+      - What a tile shows: asset ID large, status as a colour band, who has it, school; for a
+        person, name, grade and their devices; for a repair, asset, student, days open.
+      - Clicking a tile opens the same panel; right-click gives the same menu; Recycling and
+        Batch need a tick box on each tile.
+      - Column sorting goes: a small "Sort by" menu instead.
+      - Thousands of devices: show the first ~200 tiles with "Show more" (or only draw what is
+        on screen), so the page stays quick.
+      - A Tiles / Rows switch per job, remembered per tech, so rows are one click away.
 
 ## New version: where the front office Sheets live (decided 2026-12-22)
 
