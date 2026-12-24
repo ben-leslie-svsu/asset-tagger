@@ -96,6 +96,16 @@ public sealed class HubTests : IAsyncLifetime
     public async Task Opening_needs_the_header_another_site_cant_send() => Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Post, "api/open")).StatusCode);
 
     [Fact]
+    public void An_import_keeps_the_database_it_replaces()
+    {
+        var output = Path.GetDirectoryName(_r.Db)!; var data = Path.Combine(output, "../data");
+        _r.Station.Dispose();
+        Ats.Data.Import.ImportRun.Run(data, output);
+        Assert.Single(Directory.GetFiles(Path.Combine(output, "backups"), "ats-before-import-*.db"));
+        _r.Restart();
+    }
+
+    [Fact]
     public void An_import_waits_until_ats_is_closed()
     {
         var output = Path.GetDirectoryName(_r.Db)!; var data = Path.Combine(output, "../data");

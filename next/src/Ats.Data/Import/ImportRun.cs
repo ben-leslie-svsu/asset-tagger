@@ -44,6 +44,13 @@ public sealed class ImportRun
             if (cn.Scalar("PRAGMA integrity_check") as string != "ok" || cn.Rows("PRAGMA foreign_key_check").Any())
                 throw new InvalidOperationException("The new database failed its own check.");
         }
+        // The one it replaces is kept first, in backups beside it: an import can't be undone otherwise.
+        if (File.Exists(db))
+        {
+            var keep = Path.Combine(output, "backups");
+            Directory.CreateDirectory(keep);
+            File.Copy(db, Path.Combine(keep, $"ats-before-import-{DateTime.Now:yyyyMMdd-HHmmss}.db"), true);
+        }
         File.Move(building, db, true);
 
         var outcome = problems.Exists(p => p.Severity == Severity.Unknown) ? Outcome.Stopped : cmp.Matches ? Outcome.Match : Outcome.Different;
