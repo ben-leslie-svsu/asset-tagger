@@ -400,12 +400,18 @@ import reads a live database's mode without opening it for writing; a repair loa
 out no longer holds its repair open; an old check-in isn't undone once the device has been
 out again.
 
-- [ ] **A front office loaner when a repair ends as dead or spare.** The office lends a loaner
+- [x] **A front office loaner when a repair ends as dead or spare.** Decided and built 2026-12-24:
+      can't be repaired while the student has a loaner, the device is decommissioned and the repair
+      stays open as "Needs a new device"; handing the student a new device closes it, and a front
+      office loaner comes due then (an IT loaner goes through the usual swap). Spare is unchanged.
+      Was: the office lends a loaner
       "until their own is back" (no due date). If IT closes the repair as can't-be-repaired or
       spare, the loan stays open with no due date and is never flagged. To decide: dead, the
       student keeps the loaner as their own (it leaves the pool) or the loan gets a due date;
       spare, a due date (how many days?).
-- [ ] **Two front office PCs on one Sheet at once** (an office PC replaced while the old one
+- [x] **Two front office PCs on one Sheet at once** Built 2026-12-24: a new office PC (set up
+      with the setup card or code) refuses to connect while the old one has work IT hasn't read
+      yet, and says to start both and wait. Was: (an office PC replaced while the old one
       still runs): both number their rows the same way, so for a while one's actions can be
       lost. Fix: IT refuses a second office PC while the first was heard from lately, or each
       office PC gets its own tab.

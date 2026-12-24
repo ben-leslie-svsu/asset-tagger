@@ -302,6 +302,7 @@ public sealed partial class Station : IDisposable
         "repair.ticket" => "Repair ticket number",
         "repair.warranty" => "Warranty repair",
         "repair.ready" => $"Ready for pickup, for {(who == "" ? "its student" : who)}",
+        "repair.dead" => "Can't be repaired: the repair closes when its student is given a new device",
         "repair.closed" => detail == "" ? "Repair finished" : $"Repair finished: {detail}",
         "undo" => detail == "" ? "Undone" : detail,
         "it.update" => "IT's records",

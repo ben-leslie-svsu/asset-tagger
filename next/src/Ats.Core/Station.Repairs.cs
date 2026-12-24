@@ -171,11 +171,15 @@ public sealed partial class Station
     /// It came back. Next: back (to its student now, swapping their loaner), hold (kept for them), spare, or dead
     /// (it can't be repaired, and is decommissioned; a loaner stays with the student).
     /// </summary>
+    /// <summary>The outcome of an open repair that can't be repaired, waiting for its student's new device.</summary>
+    public const string NeedsNewDevice = "Needs a new device";
+
     public Result FinishRepair(long repairId, string next, string note = "")
     {
         var r = OpenRepairNow(repairId); note = OneLine(note);
         var d = GetDevice(r.DeviceId);
         if (next is not ("back" or "hold" or "spare" or "dead")) throw new RefusedException("Pick what happens to it now.");
+        if (r.Outcome == NeedsNewDevice) throw new RefusedException($"{r.Asset} can't be repaired. Its repair closes when {r.Who} is given a new device.");
         // Only a tech closes a repair (PLANS.md): once IT marks it Ready for pickup, the front office can give it back.
         if (Office && !(next == "back" && r.State == "Ready")) throw new RefusedException($"Only IT closes a repair. When IT marks {r.Asset} Ready for pickup, the front office can give it back.");
         // The front office takes the loaner back by scanning it, so nothing is checked in that isn't in their hands.
@@ -218,6 +222,15 @@ public sealed partial class Station
         }
         if (next == "dead")
         {
+            // With a loaner out: the student keeps it until they are given a new device. Then the repair closes and the loaner is due.
+            if (r.LoanerOut && r.PersonId != null)
+            {
+                if (d.Condition != "Decommissioned") ConditionStep(c, d, "Decommissioned", note == "" ? "Can't be repaired" : $"Can't be repaired: {note}", log: false);
+                c.Set("repair", r.Id, ("outcome", NeedsNewDevice));
+                c.Log("repair.dead", d, r.PersonId, note, main: true);
+                c.Commit();
+                return new($"REPAIR {r.Asset}", $"{r.Asset} can't be repaired and is decommissioned. {r.Who} keeps loaner {r.Loaner} until they are given a new device: then this repair closes, and the loaner is due back.", "warn", c.Id);
+            }
             if (d.Condition != "Decommissioned") ConditionStep(c, d, "Decommissioned", note == "" ? "Can't be repaired" : $"Can't be repaired: {note}", log: false);
             Close("Decommissioned");
             c.Commit();

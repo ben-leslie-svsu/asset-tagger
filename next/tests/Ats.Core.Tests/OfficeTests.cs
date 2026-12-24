@@ -36,6 +36,24 @@ public sealed class OfficeTests : IDisposable
     }
 
     [Fact]
+    public void Cant_be_repaired_keeps_the_loaner_out_until_a_new_device_then_it_is_due()
+    {
+        Office(); St.OfficeLend(St.FindPerson(Ada)!, _r.Device("31008"), _r.Device("31001"), "Cracked");
+        AsIt(() =>
+        {
+            var id = Repair("31001").Id;
+            Assert.Contains("until they are given a new device", St.FinishRepair(id, "dead").Sub);
+            var r = Repair("31001"); Assert.Equal((true, Station.NeedsNewDevice, true), (r.Open, r.State, r.LoanerOut));
+            Assert.Equal("Decommissioned", _r.Device("31001").Status); Assert.Null(_r.Device("31008").Holder!.Due);
+            Assert.Throws<RefusedException>(() => St.FinishRepair(id, "spare"));
+            // The new device: the repair closes and the loaner is due now.
+            _r.Clock.Pass(3600); Assert.Contains("Loaner 31008 is due back now", St.HandOut(St.FindPerson(Ada)!, _r.Device("31004")).Sub);
+            var done = Assert.Single(St.Repairs(true), x => x.Asset == "31001"); Assert.Equal((false, "Replaced by 31004"), (done.Open, done.State));
+            Assert.Equal(_r.Clock.Time.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ"), _r.Device("31008").Holder!.Due);
+        });
+    }
+
+    [Fact]
     public void Loaner_first_then_the_card_and_a_name_will_do()
     {
         Office(); _r.Scan("31008"); Assert.Equal("LOANER 31008", _r.Main); Assert.Equal("31008", _r.Desk.HeldDevice!.Asset);

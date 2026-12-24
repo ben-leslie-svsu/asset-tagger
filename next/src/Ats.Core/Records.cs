@@ -48,7 +48,8 @@ public sealed record Repair(long Id, long DeviceId, string Asset, string Serial,
     long? LoanerId, string Loaner, bool LoanerOut, bool Warranty, string Opened, string OpenedBy, string Ready, string Closed, string Outcome, string Building = "")
 {
     public bool Open => Closed == "";
-    public string State => !Open ? Outcome : Ready != "" ? "Ready" : "In repair";
+    /// <summary>Open with an outcome: it can't be repaired, and waits for its student to be given a new device.</summary>
+    public string State => !Open || Outcome != "" ? Outcome : Ready != "" ? "Ready" : "In repair";
     public string Who => PersonId == null ? "" : PersonName == "" ? $"({PersonKey})" : $"{PersonName} ({PersonKey})";
     public int Days(DateTimeOffset now) => Words.Parse(Opened) is { } from ? (int)Math.Floor(((Words.Parse(Closed) ?? now) - from).TotalDays) : 0;
 }

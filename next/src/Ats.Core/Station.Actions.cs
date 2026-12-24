@@ -45,13 +45,26 @@ public sealed partial class Station
         if (d.Holder != null) { CheckInStep(c, d, $"handed to {p}"); LoanerBack(c, d); }
         if (handBack) ConditionStep(c, d, "InService", $"handed back to {p}");
         HandOutStep(c, p, d, note, main: true);
+        // Their own couldn't be repaired: this is the new one. The repair closes, and a front office loaner is due now.
+        var replaced = "";
+        foreach (var w in ReadRepairs("WHERE r.person_id = ?1 AND r.closed_at IS NULL AND r.outcome = ?2", p.Id, NeedsNewDevice))
+        {
+            c.Set("repair", w.Id, ("closed_at", c.At), ("outcome", $"Replaced by {d.Asset}"));
+            c.Log("repair.closed", GetDevice(w.DeviceId), w.PersonId, "", "replaced");
+            replaced += $" The repair of {w.Asset} is closed.";
+            if (w.LoanerOut && w.LoanerId is { } lid && lid != d.Id && GetDevice(lid).Holder is { Loan: true } lh)
+            {
+                c.Set("checkout", lh.CheckoutId, ("due_at", c.At));
+                replaced += $" Loaner {w.Loaner} is due back now.";
+            }
+        }
         c.Commit();
 
         var before = owned.Count == 0 ? "" : !oldBack ? $"{Names(owned)} {(owned.Count == 1 ? "is" : "are")} taken off {p.Name} and marked Not returned{(bulk ? " (bulk swap)" : "")}. " : $"Checked in {Names(owned)} from {p.Name}. ";
         if (d.Holder != null) before += $"Checked in {d.Asset} from {d.Holder}. ";
         var also = p.Staff && DevicesOf(p).Where(x => x.Id != d.Id).ToList() is { Count: > 0 } more ? $" They also have {Names(more)}." : "";
         var again = RepeatText(d.Id, p.Id);
-        return new($"HANDED OUT {d.Asset}", $"{before}{d.Tagged} is handed out to {p}.{also}{(handBack ? " It was Not returned by them; it no longer is." : "")}{again}", again == "" ? "ok" : "warn", c.Id);
+        return new($"HANDED OUT {d.Asset}", $"{before}{d.Tagged} is handed out to {p}.{also}{(handBack ? " It was Not returned by them; it no longer is." : "")}{replaced}{again}", again == "" ? "ok" : "warn", c.Id);
     }
 
     void HandOutStep(Change c, Person p, Device d, string note, bool main = false)

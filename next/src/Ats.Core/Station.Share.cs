@@ -105,6 +105,17 @@ public sealed partial class Station
             var read = mine.Select(r => r.Body == null ? null : Read(r.Body)).Where(m => m?.To == hello.From).Select(m => m!.Ack).DefaultIfEmpty(0).Max();
             (inTail, them, fresh) = read >= first.Seq ? (read, hello.From, 1) : (first.Seq - 1, "", 0);
         }
+        // Another front office computer on this Sheet with work IT hasn't read yet: that work would be lost (the two would
+        // number their rows the same way). It goes up first; then this one can be set up.
+        if (Office)
+        {
+            var done = mine.Select(r => (r.Seq, Message: r.Body == null ? null : Read(r.Body))).Where(r => r.Message?.Type == "done").ToList();
+            var acks = theirs.Select(r => r.Body == null ? null : Read(r.Body)).Where(m => m != null).GroupBy(m => m!.To).ToDictionary(g => g.Key, g => g.Max(m => m!.Ack));
+            var waiting = done.Count(r => r.Seq > acks.GetValueOrDefault(r.Message!.From));
+            if (waiting > 0)
+                throw new RefusedException($"Another front office computer used this Sheet, and {waiting} thing{(waiting == 1 ? "" : "s")} it did {(waiting == 1 ? "hasn't" : "haven't")} reached IT yet. " +
+                    "Start ATS on that computer and on IT's, and wait a minute for them to go up. Then close ATS on the old computer and set this one up again.");
+        }
         using (var c = new Change(this, _cn, always: Office))
         {
             var place = Office ? null : _cn.Scalar("SELECT id FROM building WHERE name = ?1 AND listed = 1", school);

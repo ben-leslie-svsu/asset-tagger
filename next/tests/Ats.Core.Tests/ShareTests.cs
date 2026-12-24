@@ -412,6 +412,17 @@ public sealed class ShareTests : IDisposable
     }
 
     [Fact]
+    public async Task A_new_front_office_computer_waits_until_the_old_ones_work_has_reached_IT()
+    {
+        await Linked(); using var second = new Room() { NothingHandedIn = true }; second.Station.WorkAt("North School"); second.Station.UseOffice(""); var s = Sync(second);
+        _office.Scan(Fay, "31008"); await _oa.Once(S(Of).Id);   // in the Sheet, not read by IT yet
+        Assert.Contains("hasn't reached IT yet", (await Assert.ThrowsAsync<RefusedException>(() => s.Connect("", "sheet1", Words))).Message);
+        Assert.Empty(second.Station.Shares());
+        await _ia.Once(S(It).Id);   // IT reads it, and says so
+        await s.Connect("", "sheet1", Words); Assert.Single(second.Station.Shares()); Assert.Equal(Fay, _it.Holder("31008"));
+    }
+
+    [Fact]
     public async Task A_new_front_office_computer_takes_over_from_the_old_one()
     {
         await Linked(); using var second = new Room() { NothingHandedIn = true }; second.Station.WorkAt("North School"); second.Station.UseOffice(""); var s = Sync(second);
