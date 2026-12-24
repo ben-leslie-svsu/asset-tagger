@@ -893,7 +893,9 @@ public sealed class Outside
             foreach (var (by, value) in new[] { ("serial_number", serial), ("asset_id", asset) }.Where(x => x.Item2 != ""))
             {
                 using var doc = await Get($"{root}/other_assets.json?{by}={Uri.EscapeDataString(value)}", SignSolarWinds);
-                var hits = doc?.RootElement is { ValueKind: JsonValueKind.Array } list ? list.EnumerateArray().Where(x => S(x, by).Trim().Equals(value, StringComparison.OrdinalIgnoreCase)).Select(Asset).ToList() : [];
+                // By asset ID only when that asset has no serial or the same one: an asset ID can move to a new device.
+                var hits = doc?.RootElement is { ValueKind: JsonValueKind.Array } list ? list.EnumerateArray().Where(x => S(x, by).Trim().Equals(value, StringComparison.OrdinalIgnoreCase)
+                    && (by == "serial_number" || S(x, "serial_number").Trim() is var sn && (sn == "" || sn.Equals(serial.Trim(), StringComparison.OrdinalIgnoreCase)))).Select(Asset).ToList() : [];
                 if (hits.Count > 0) return hits;
             }
             return [];

@@ -118,8 +118,9 @@ sealed class Change : IDisposable
         {
             var handled = _entries.Where(e => e.Device != null && e.Action is "handout.issued" or "handout.returned" or "undo").Select(e => e.Device!.Value).Concat(CheckoutDevices()).Distinct().ToList();
             foreach (var d in handled) Ask("google_send", d);
-            // SolarWinds also hears of a device tagged here: a spare, at its school, handled today.
-            foreach (var d in handled.Concat(_entries.Where(e => e.Device != null && e.Action == "tag.assigned").Select(e => e.Device!.Value)).Distinct()) Ask("solarwinds_send", d);
+            // SolarWinds also hears of a device tagged here (a spare, at its school, handled today) and of a status change
+            // (decommissioned, lost, stolen, back in service).
+            foreach (var d in handled.Concat(_entries.Where(e => e.Device != null && (e.Action == "tag.assigned" || e.Action.StartsWith("condition.", StringComparison.Ordinal))).Select(e => e.Device!.Value)).Distinct()) Ask("solarwinds_send", d);
             // Jamf hears of an iPad's or Mac's hand-out, check-in or cart move (its building and slot), as the current ATS does.
             foreach (var d in handled.Concat(_entries.Where(e => e.Device != null && e.Action is "cart.in" or "cart.out").Select(e => e.Device!.Value)).Distinct()) AskJamf(d);
         }

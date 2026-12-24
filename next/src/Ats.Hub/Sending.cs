@@ -186,19 +186,25 @@ public abstract class Sender(Station st, Lock gate, Outward to)
     {
         while (!stop.IsCancellationRequested)
         {
-            try { await Once(); } catch (Exception e) when (e is not OperationCanceledException) { Console.Error.WriteLine($"{DateTime.Now:HH:mm:ss} {to}: {e.Message}"); }
+            // A timeout is an OperationCanceledException too: only stopping ends the loop.
+            try { await Once(stop); } catch (Exception e) when (!stop.IsCancellationRequested) { Console.Error.WriteLine($"{DateTime.Now:HH:mm:ss} {to}: {e.Message}"); }
             try { await _poke.WaitAsync(TimeSpan.FromMinutes(1), stop); } catch (OperationCanceledException) { return; }
         }
     }
 
-    public async Task Once()
+    /// <summary>Tries after which a change that was sent but doesn't show there stops being sent again.</summary>
+    public const int MostResends = 5;
+
+    public async Task Once(CancellationToken stop = default)
     {
         List<SendAsk> asks; DateOnly today; lock (gate) { asks = st.Waiting(to, RetryAfter); today = st.Today; }
         foreach (var a in asks)
         {
             (string State, string Plan, string Note) r;
             try { r = await One(a, today); }
-            catch (Exception e) when (e is not OperationCanceledException) { r = ("waiting", "", e.Message); }
+            catch (Exception e) when (!stop.IsCancellationRequested) { r = ("waiting", "", e is OperationCanceledException ? "It didn't answer in time." : e.Message); }
+            // Sent, but it still shows something else: not sent again and again.
+            if (r.State == "waiting" && r.Plan != "" && a.Tries + 1 >= MostResends) r = ("skipped", r.Plan, $"{r.Note} Sent {MostResends} times: check it there.");
             lock (gate) { if (r.State == "waiting") st.Retry(to, a, r.Note); else st.Settle(to, a, r.State, r.Plan, r.Note); }
         }
     }
@@ -267,7 +273,10 @@ public sealed class JamfSender(Station st, Lock gate, Outside outside) : Sender(
         if (!outside.JamfLinked) return ("waiting", "", "ATS-Next isn't signed in to Jamf on this PC (Settings, Connections).");
         var j = await outside.FindJamf(d.Serial, kind);
         if (j == null) return ("waiting", "", $"Jamf has no {(kind == "computers" ? "Mac" : "iPad")} with serial {d.Serial} (not enrolled yet?).");
-        var (plan, notes) = JamfPlan.For(a.Kind, d.Asset, a.User, a.Jamf!, j.Fields, await outside.JamfBuildings());
+        var buildings = await outside.JamfBuildings();
+        // Jamf's buildings unread: wait a few tries rather than settle without the building.
+        if (buildings == null && a.Tries < 3) return ("waiting", "", "Jamf's list of buildings couldn't be read: trying again.");
+        var (plan, notes) = JamfPlan.For(a.Kind, d.Asset, a.User, a.Jamf!, j.Fields, buildings);
         var left = string.Join(" ", notes);
         if (plan.Count == 0) return ("matched", "", $"Jamf already matched. {left}".Trim());
         var text = Plans.Text(plan);

@@ -181,14 +181,71 @@ public sealed class SendingTests : IDisposable
         Assert.Equal("skipped", _r.Station.Sends(Outward.SolarWinds)[0].State);
     }
 
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    SolarWindsSender SwSender(SwWire w, bool unlocked = false)
+    {
+        File.WriteAllText(Path.Combine(_dir, "solarwinds-signin.dat"), $$"""{"Api":"https://api.example.test","Token":"{{StationSignIns.Close("tok")}}"}""", Encoding.UTF8);
+        return new SolarWindsSender(_r.Station, new Lock(), new Outside(new StationSignIns(_dir), w, sendToSolarWinds: unlocked));
+    }
+
+    [Fact]
+    public void Lost_or_stolen_asks_SolarWinds()
+    {
+        _r.Do("31014", "gone"); _r.Fill(("kind", "lost"), ("what", "Left on a bus"));
+        Assert.Contains(_r.Station.Sends(Outward.SolarWinds), s => s.Asset == "31014");
+    }
+
+    [Fact]
+    public async Task A_timeout_leaves_it_waiting_and_the_sender_going()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        _r.Station.CheckIn(_r.Device("31001"));
+        var sender = SwSender(new SwWire { Slow = true });
+        await sender.Once();   // a timeout no longer escapes and ends the loop
+        var g = _r.Station.Sends(Outward.SolarWinds)[0];
+        Assert.Equal(("waiting", 1), (g.State, g.Tries)); Assert.Contains("didn't answer in time", g.Note);
+    }
+
+    [Fact]
+    public async Task An_asset_ID_on_another_serial_in_SolarWinds_is_not_changed()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        _r.Station.CheckIn(_r.Device("31001"));
+        var w = new SwWire { ById = """[{"id":12,"serial_number":"OLDSERIAL1","asset_id":"31001","status":{"name":"Operational"},"site":{"name":""}}]""" };
+        await SwSender(w).Once();
+        var g = _r.Station.Sends(Outward.SolarWinds)[0];
+        Assert.Equal("waiting", g.State); Assert.Contains("has no asset with serial", g.Note);
+        // With no serial there, the asset ID is enough.
+        w.ById = w.ById.Replace("OLDSERIAL1", ""); _r.Clock.Pass(400); await SwSender(w).Once();
+        Assert.Equal("locked", _r.Station.Sends(Outward.SolarWinds)[0].State);
+    }
+
+    [Fact]
+    public async Task Sent_but_not_shown_is_sent_a_few_times_then_left()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        _r.Station.CheckIn(_r.Device("31001")); var serial = _r.Device("31001").Serial;
+        var asset = $$"""{"id":12,"serial_number":"{{serial}}","asset_id":"31001","status":{"name":"Operational"},"site":{"name":""},"custom_fields_values":[{"name":"Service Date","value":"{{_r.Station.Today.ToString("MMM dd, yyyy", System.Globalization.CultureInfo.InvariantCulture)}}"}]}""";
+        var w = new SwWire { Asset = $"[{asset}]", Back = asset };   // SolarWinds takes the change but still shows Operational
+        var sender = SwSender(w, unlocked: true);
+        for (var i = 1; i < Sender.MostResends; i++) { await sender.Once(); _r.Clock.Pass(400); Assert.Equal("waiting", _r.Station.Sends(Outward.SolarWinds)[0].State); }
+        await sender.Once();
+        var g = _r.Station.Sends(Outward.SolarWinds)[0];
+        Assert.Equal("skipped", g.State); Assert.Contains("check it there", g.Note);
+        Assert.Equal(Sender.MostResends, w.Sent.Count(s => s.StartsWith("PUT", StringComparison.Ordinal)));
+    }
+
     sealed class SwWire : HttpMessageHandler
     {
         public readonly List<string> Sent = [];
-        public string Asset = "[]";
+        public string Asset = "[]", ById = "[]", Back = "{}";
+        public bool Slow;
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage q, CancellationToken ct)
         {
             Sent.Add($"{q.Method} {q.RequestUri}");
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(q.RequestUri!.Query.StartsWith("?serial_number") ? Asset : "[]") });
+            if (Slow) throw new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout of 20 seconds elapsing.");
+            if (q.Method == HttpMethod.Put) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Back) });
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(q.RequestUri!.Query.StartsWith("?serial_number") ? Asset : q.RequestUri!.Query.StartsWith("?asset_id") ? ById : "[]") });
         }
     }
 }
