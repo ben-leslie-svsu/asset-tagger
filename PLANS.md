@@ -548,6 +548,11 @@ Small changes to the new version's screens, gathered here and built together lat
       tabs; Check out and Check in become one smaller "Check in/out" button (F2/F3 still work)
       that opens the one-box desk, where a card then a device hands out and a device alone checks
       in. Alternative: make Jobs the default layout, where they are two tiles among many.
+- [x] **Desk layout lined up** (asked and built 2026-12-24). The Desk column borrowed the device
+      panel's "now" style, which centred everything at different widths. Now one left-aligned
+      column: the mode switch, what to scan next (large), a numbered step strip, then the banner.
+      Just done uses words ("Checked in", "Location recorded") instead of step codes; Keys is a
+      plain list.
 - [x] **Tiles instead of rows, in the Jobs layout only** (idea 2026-12-24, built 2026-12-24 as
       below; Reports stay rows). Jobs'
       home screen is tiles; inside a job (Devices, People, Loaners, Repairs, Carts, Recycle...)

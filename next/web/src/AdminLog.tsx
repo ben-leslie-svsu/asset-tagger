@@ -53,9 +53,12 @@ const steps: Record<string, string> = {
   'school.removed': 'School removed',
   'share.kept': 'Front office decision',
   'it.update': 'From IT',
+  'place': 'Location recorded',
+  'google.waiting': 'Google update waiting',
+  'repair.dead': "Can't be repaired",
 };
 /** In words; a step not named here still reads: "repair.ticket" is "Repair: ticket". */
-const step = (a: string) => steps[a] ?? (a.charAt(0).toUpperCase() + a.slice(1)).replace('.', ': ');
+export const step = (a: string) => steps[a] ?? (a.charAt(0).toUpperCase() + a.slice(1)).replace('.', ': ');
 
 /** Every step that was recorded, newest first: who, where, and what was undone. For looking into what happened. */
 export function AdminLog({ stamp }: { stamp: number }) {

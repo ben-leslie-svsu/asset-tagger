@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { step } from './AdminLog';
 import { adminLog, localTime, type LogRow, type Mode, type State } from './api';
 
 /**
@@ -86,20 +87,20 @@ export function DeskView({ state, stamp, banner, setMode, manage, undo }: { stat
   const clashes = state.shares.reduce((n, s) => n + s.clashes, 0);
   return (
     <div className="deskview">
-      <div className="now">
+      <div className="desknow">
         <div className="what" role="group" aria-label="What scans do">
           <button aria-pressed={state.mode === 'Auto'} onClick={() => setMode('Auto')} title="ATS works out the job from each scan">Desk <kbd>Esc</kbd></button>
           <button aria-pressed={state.mode === 'HandOut'} onClick={() => setMode('HandOut')} title="Every scan is a hand-out: for bulk runs">Hand out only <kbd>F2</kbd></button>
           <button aria-pressed={state.mode === 'CheckIn'} onClick={() => setMode('CheckIn')} title="Every scan is a check-in: for bulk runs (Bulk return is in Options)">Check in only <kbd>F3</kbd></button>
         </div>
-        <ol className="strip">{steps(state).map((s, i) => <li key={i} className={s.at}>{s.at === 'done' && '✓ '}{s.text}</li>)}</ol>
-        {banner}
         <p className="next" role="status">{nextScan(state)}</p>
+        <ol className="strip" aria-label="Steps">{steps(state).map((s, i) => <li key={i} className={s.at === 'now' ? 'here' : s.at}><span>{s.at === 'done' ? '✓' : i + 1}</span>{s.text}</li>)}</ol>
+        {banner}
       </div>
       <aside className="side">
         <h3>Just done</h3>
         <ul className="feed">
-          {done.map((r, i) => <li key={r.seq} className={r.undone ? 'undone' : ''}><time>{localTime(r.at).slice(-8).trim()}</time><span>{r.asset && <b className="tag">{r.asset}</b>} {r.note || r.action}{r.person && `, ${r.person}`}</span>{i < 5 && r.canUndo && <button className="u" disabled={!!state.lock || !!state.ask} title="Undo this step. Refused if something since changed the same device or person." onClick={() => undo(r.id)}>Undo</button>}</li>)}
+          {done.map((r, i) => <li key={r.seq} className={r.undone ? 'undone' : ''}><time>{localTime(r.at).slice(-8).trim()}</time><span>{r.asset && <b className="tag">{r.asset}</b>} {r.note || step(r.action)}{r.person && `, ${r.person}`}</span>{i < 5 && r.canUndo && <button className="u" disabled={!!state.lock || !!state.ask} title="Undo this step. Refused if something since changed the same device or person." onClick={() => undo(r.id)}>Undo</button>}</li>)}
           {done.length === 0 && <li>Nothing yet today.</li>}
         </ul>
         <h3>Waiting on the desk</h3>

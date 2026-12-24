@@ -285,19 +285,22 @@ main { position: relative; }
 
 /* Desk: the scan in the middle, what it waits for, and what was just done. */
 .deskview { flex: 1; display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(300px, 1fr); min-height: 0; overflow: auto; }
-.deskview .now { padding: 16px 20px; border-right: 1px solid #e3e7eb; display: flex; flex-direction: column; gap: 14px; }
-.deskview .what { display: flex; gap: 0; } .deskview .what button { border-radius: 0; } .deskview .what button:first-child { border-radius: 6px 0 0 6px; } .deskview .what button:last-child { border-radius: 0 6px 6px 0; border-left: 0; }
+.deskview .desknow { display: flex; flex-direction: column; align-items: stretch; gap: 16px; min-width: 0; padding: 20px 24px; border-right: 1px solid #e3e7eb; }
+.deskview .desknow > * { width: 100%; max-width: 1100px; }
+.deskview .what { display: flex; width: auto; align-self: flex-start; } .deskview .what button { border-radius: 0; } .deskview .what button:first-child { border-radius: 6px 0 0 6px; } .deskview .what button:last-child { border-radius: 0 6px 6px 0; border-left: 0; } .deskview .what button + button { border-left: 0; }
 .deskview .what button[aria-pressed=true] { background: var(--mode); color: #fff; border-color: var(--mode); }
-.deskview .strip { display: flex; margin: 0; padding: 0; list-style: none; } .deskview .strip li { flex: 1; padding: 10px 12px; border: 1px solid #d5dbe1; background: var(--paper); font-size: 15px; } .deskview .strip li + li { border-left: 0; }
-.deskview .strip li.done { background: #e6f4ec; color: var(--green); } .deskview .strip li.now { background: var(--mode); color: #fff; font-weight: 600; }
+.deskview .next { margin: 0; padding: 18px 22px; border: 1px solid #d5dbe1; border-left: 8px solid var(--mode); border-radius: 8px; background: #fff; font-size: 26px; font-weight: 600; color: var(--mode); }
+.deskview .strip { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin: 0; padding: 0; list-style: none; border: 1px solid #d5dbe1; border-radius: 8px; overflow: hidden; background: var(--paper); }
+.deskview .strip li { display: flex; align-items: center; gap: 10px; padding: 10px 14px; font-size: 15px; color: var(--slate); } .deskview .strip li + li { border-left: 1px solid #d5dbe1; }
+.deskview .strip li span { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; border: 1px solid currentColor; font-size: 13px; font-weight: 600; }
+.deskview .strip li.done { background: #e6f4ec; color: var(--green); } .deskview .strip li.here { background: var(--mode); color: #fff; font-weight: 600; }
 .deskview .banner { border-radius: 8px; border: 1px solid #d5dbe1; }
-.deskview .next { margin: 0; padding: 18px; border: 2px dashed var(--mode); border-radius: 8px; text-align: center; font-size: 22px; font-weight: 600; color: var(--mode); }
 .deskview .side { padding: 14px 18px; background: #fafbfc; display: flex; flex-direction: column; gap: 8px; } .deskview .side h3 { margin: 6px 0 0; font-size: 13px; color: var(--slate); }
 .deskview .feed { list-style: none; margin: 0; padding: 0; } .deskview .feed li { display: flex; gap: 10px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid #e6eaee; font-size: 14px; }
 .deskview .feed time { width: 64px; flex: none; color: var(--slate); font-size: 12px; } .deskview .feed .u { margin-left: auto; flex: none; font-size: 12px; padding: 2px 8px; white-space: nowrap; } .deskview .feed li.undone span { text-decoration: line-through; color: var(--slate); }
 .deskview .card { display: grid; text-align: left; gap: 2px; padding: 10px 12px; border: 1px solid #d5dbe1; border-radius: 8px; background: #fff; } .deskview .card.late b { color: var(--red); } .deskview .card span { color: var(--slate); font-size: 13px; }
-.deskview .keys { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-size: 13px; } .deskview .keys span { background: #fff; border: 1px solid #d5dbe1; border-radius: 6px; padding: 5px 8px; }
-.deskview .none { margin: 0; color: var(--slate); }
+.deskview .keys { display: grid; gap: 6px; font-size: 13px; } .deskview .keys span { display: flex; align-items: baseline; gap: 10px; } .deskview .keys kbd { flex: none; min-width: 52px; margin: 0; text-align: center; }
+.deskview .none { margin: 0; padding: 4px 0; color: var(--slate); }
 
 /* Jobs: a home screen of jobs, and one job at a time. */
 .jobsnav { display: flex; align-items: center; gap: 12px; } .jobsnav .crumb { margin: 0; font-size: 22px; }
