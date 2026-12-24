@@ -548,7 +548,8 @@ Small changes to the new version's screens, gathered here and built together lat
       tabs; Check out and Check in become one smaller "Check in/out" button (F2/F3 still work)
       that opens the one-box desk, where a card then a device hands out and a device alone checks
       in. Alternative: make Jobs the default layout, where they are two tiles among many.
-- [ ] **Tiles instead of rows, in the Jobs layout only** (idea, 2026-12-24, not built). Jobs'
+- [x] **Tiles instead of rows, in the Jobs layout only** (idea 2026-12-24, built 2026-12-24 as
+      below; Reports stay rows). Jobs'
       home screen is tiles; inside a job (Devices, People, Loaners, Repairs, Carts, Recycle...)
       it's still the long list with columns. Idea: each item becomes a tile there too. The
       search box and filter chips stay on top, so typing cuts it down fast. Lists and Desk

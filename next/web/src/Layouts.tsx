@@ -22,6 +22,13 @@ export function useLayout(who: string): [Layout, (l: Layout) => void] {
   return [layout, (l) => { localStorage.setItem(key(who), l); set(l); }];
 }
 
+const tilesKey = (who: string, list: string) => `ats.tiles.${who || 'this computer'}.${list}`;
+/** In Jobs, whether a job's list is tiles (the default) or rows: each tech's own, per list, on this computer. */
+export function useTiles(who: string, list: string): { on: boolean; set: (on: boolean) => void } {
+  const [, redraw] = useState(0);
+  return { on: localStorage.getItem(tilesKey(who, list)) !== 'rows', set: (on) => { localStorage.setItem(tilesKey(who, list), on ? 'tiles' : 'rows'); redraw((n) => n + 1); } };
+}
+
 export function LayoutSettings({ layout, set }: { layout: Layout; set: (l: Layout) => void }) {
   return (
     <section className="layouts" aria-label="Screen layout">

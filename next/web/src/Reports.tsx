@@ -74,7 +74,7 @@ export function ReportResult({ table, about, stamp, open, onOpen, focusScan, toB
       <Table
         title={table.title} about={[about, ...table.totals.map((t) => `${t.text}: ${t.value}`)].filter(Boolean).join('. ')} rows={rows} columns={columns} tint={() => ''} select="" stamp={stamp}
         open={rows.find((r) => r.about && r.about === open)?.key ?? null} onOpen={(r) => { if (r.about) onOpen(r.about); }} focusScan={focusScan} none="Nothing to list."
-        toBatch={rows.some((r) => r.about[0] === 'd') ? (list) => toBatch(list.map((r) => r.about)) : undefined}
+        toBatch={rows.some((r) => r.about[0] === 'd') ? (list) => toBatch(list.map((r) => r.about)) : undefined} rowsOnly
       />
     </>
   );

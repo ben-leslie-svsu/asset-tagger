@@ -191,6 +191,11 @@ this computer:
   so far, what was just done and what is waiting. **F4 Manage** has the lists.
 - **Jobs**: a home screen of jobs (Hand out, Check in, Repairs, Loaners, Collection day,
   Audit…), each opening on a screen of its own. **F4** goes back to Jobs.
+  Inside a job the list is **tiles**, one card per device, person, repair or cart: the asset ID
+  or name large, the status with its colour band, and the main details. The search box and
+  filter cut it down as before; a click opens the panel and right-click gives the same menu.
+  **Sort by** sits above the tiles; long lists show 200 at a time with **Show more**. **Show as
+  rows** (and **Show as tiles** back) is kept per job for each tech. Reports stay rows.
 
 The front office always has its own screen.
 

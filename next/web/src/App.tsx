@@ -15,10 +15,10 @@ import { RecycleList } from './Recycling';
 import { Reports } from './Reports';
 import type { Scope } from './school';
 import { Choice, ScanBar, type Matches } from './ScanBar';
-import { useMedia } from './Table';
+import { TilesContext, useMedia } from './Table';
 import { SettingsPage, unsavedSettings } from './SettingsPage';
 import { AdminLog } from './AdminLog';
-import { DeskView, JobsHome, jobs, useLayout, type Job } from './Layouts';
+import { DeskView, JobsHome, jobs, useLayout, useTiles, type Job } from './Layouts';
 import { FrontOffice, howItGoes } from './Sharing';
 import { TicketUrl } from './Ticket';
 import { useCutScans, useScansElsewhere } from './typing';
@@ -83,6 +83,7 @@ export function App() {
 
   const office = !!state?.office, managing = !!state && !office && !checking(state.mode);
   const tab = office ? (officeTabs.includes(picked) ? picked : 'Loaners') : !managing || picked === 'Missing' || (picked === 'Front office' && !state?.shares.length) ? 'Devices' : picked;
+  const tiles = useTiles(state?.signIn.email ?? '', tab);
   const lost = useRef(false);
   const cuts = useCutScans(all?.typedGapMs ?? 0, state?.ask?.id ?? 0);
 
@@ -285,7 +286,7 @@ export function App() {
       <main>
         {deskNow ? <DeskView state={state} stamp={stamp} banner={banner} setMode={setMode} manage={(t) => toManage(t)} undo={(id) => void send('undo-step', { id })} />
         : atHome ? <JobsHome state={state} start={startJob} link={(t) => { toManage(t as Tab); setJob({ id: t, name: t, mode: 'Look', tab: t, colour: '', about: () => '' }); }} />
-        : <section className="list" aria-label={tab}>
+        : <TilesContext.Provider value={lay === 'jobs' ? tiles : null}><section className="list" aria-label={tab}>
           {office ? (
             <div className="tabs" role="tablist" aria-label="Lists">
               {officeTabs.map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => { setTab(t); setPanel(null); focusScan(); }}>{t}{badge(t)}</button>)}
@@ -297,7 +298,7 @@ export function App() {
             : tab === 'Recycling' ? <RecycleList {...shared} at={state.mode === 'Recycle' ? state.recycle : 0} send={send} />
             : tab === 'Batch' ? <BatchList {...shared} state={state} schools={all.buildings.length > 0} types={all.types.length} send={send} />
             : tab === 'Settings' ? <SettingsPage stamp={stamp} state={state} all={all} send={send} allow={() => void toGoogle(true)} layout={layout} setLayout={(l) => { setLayout(l); if (l === 'jobs') setJob({ id: 'Settings', name: 'Settings', mode: 'Look', tab: 'Settings', colour: '', about: () => '' }); }} /> : tab === 'Front office' ? <FrontOffice stamp={stamp} state={state} send={send} /> : tab === 'Reports' ? <Reports {...shared} toBatch={toBatch} all={all.reports} grades={all.grades} /> : tab === 'Admin log' ? <AdminLog stamp={stamp} /> : <Records stamp={stamp} problem={state.backupProblem} types={all.types} send={send} />}
-        </section>}
+        </section></TilesContext.Provider>}
         <RowMenu send={send} locked={!!state.lock} onOpen={openPanel} />
         {shownPanel?.[0] === 'd' && <DevicePanel key={shownPanel} id={shownPanel} stamp={stamp} locked={!!state.lock} send={send} onOpen={openPanel} onClose={closePanel} />}
         {shownPanel?.[0] === 'p' && <PersonPanel key={shownPanel} id={shownPanel} stamp={stamp} locked={!!state.lock} send={send} onOpen={openPanel} onClose={closePanel} />}

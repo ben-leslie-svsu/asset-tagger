@@ -2,7 +2,7 @@
 const { test, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const t = require('./desk.cjs')(9);
-const { banner, scan, tab, many } = t;
+const { banner, scan, tab, many, shows } = t;
 let page; beforeEach(() => { page = t.page; });
 const station = () => page.locator('.settings-menu button', { hasText: 'This station' }).first().click();   // Settings, This station: the layout is in its window
 const pick = async (name) => { await page.keyboard.press('F4'); await tab('Settings'); await station(); await page.getByRole('radio', { name: new RegExp(`^${name}`) }).check(); };
@@ -14,6 +14,19 @@ test('Jobs: a home of jobs, one job at a time, and F4 goes back', async () => {
   await scan('DEMO1007'); await banner('SCAN THE STUDENT FIRST');
   await page.keyboard.press('Escape'); await page.keyboard.press('F4'); await page.locator('.jobshome .tile').first().waitFor(); await page.locator('.mode-Look').waitFor();
   await page.reload(); await page.locator('.jobshome .tile').first().waitFor();   // the choice is kept
+});
+
+test('Jobs: a job\'s list is tiles, a search cuts it down, and Rows is one click away (kept)', async () => {
+  await pick('Jobs'); await page.keyboard.press('F4'); await page.locator('.jobshome .tile', { hasText: 'People' }).click(); await page.locator('.jobsnav .crumb', { hasText: 'People' }).waitFor();
+  const tiles = page.locator('.rowtile'); await tiles.first().waitFor(); assert.ok(await tiles.count() > 5); await many(page.locator('main tbody tr'), 0);
+  await page.getByLabel('Find in the list').fill('Grace'); await many(tiles, 1);
+  await shows(tiles.first(), /Grace Okonkwo[\s\S]*Needs a device[\s\S]*Grade/);
+  await tiles.first().click(); await page.locator('.panel h2', { hasText: 'Grace Okonkwo' }).waitFor();   // the same panel as a row
+  await page.getByLabel('Find in the list').fill(''); await page.getByLabel('Sort by').selectOption({ label: 'Name' });
+  await page.getByRole('button', { name: /sort high to low/ }).click(); await shows(tiles.first(), /^Zara Haddad/);
+  await page.getByRole('button', { name: 'Show as rows' }).click(); await page.locator('main tbody tr').first().waitFor(); await many(tiles, 0);
+  await page.reload(); await page.locator('.jobshome .tile', { hasText: 'People' }).click(); await page.locator('main tbody tr').first().waitFor();   // kept, for this job
+  await page.getByRole('button', { name: 'Show as tiles' }).click(); await tiles.first().waitFor();
 });
 
 test('Desk: the scan fills the screen, and Manage has the lists', async () => {

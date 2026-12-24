@@ -122,8 +122,8 @@ th button { width: 100%; min-height: 32px; padding: 0 10px; text-align: left; bo
 th[aria-sort=ascending] button::after { content: " ▲"; } th[aria-sort=descending] button::after { content: " ▼"; }
 th:first-child button, td:first-child { padding-left: 16px; }
 td { height: 34px; padding: 0 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-bottom: 1px solid #eaedf1; }
-td button { min-height: 0; padding: 0; border: 0; background: none; font: inherit; } td button:hover:not(:disabled) { background: none; text-decoration: underline; }
-td .dot { margin-right: 8px; } td .nolabel { color: var(--slate); } td em.next { background: var(--mode); color: #fff; font-weight: 600; } td em { margin-left: 8px; padding: 1px 7px; border-radius: 9px; font: 12px "Segoe UI", system-ui, sans-serif; background: #dee9fa; color: #174a96; }
+td button, .rowtile button:not(.more) { min-height: 0; padding: 0; border: 0; background: none; font: inherit; } :is(td, .rowtile) button:hover:not(:disabled):not(.more) { background: none; text-decoration: underline; }
+:is(td, .rowtile) .dot { margin-right: 8px; } :is(td, .rowtile) .nolabel { color: var(--slate); } :is(td, .rowtile) em.next { background: var(--mode); color: #fff; font-weight: 600; } :is(td, .rowtile) em { margin-left: 8px; padding: 1px 7px; border-radius: 9px; font: 12px "Segoe UI", system-ui, sans-serif; background: #dee9fa; color: #174a96; }
 td.tagged, td.opened, td.since, td.due, td.days { font-variant-numeric: tabular-nums; font-size: 13px; color: var(--slate); }
 tbody tr[class]:hover { background: #f3f6fa; cursor: pointer; }
 .tabs { display: flex; flex-wrap: wrap; gap: 2px; padding: 6px 16px 0; border-bottom: 1px solid var(--rule); background: var(--ground); }
@@ -306,6 +306,22 @@ main { position: relative; }
 .jobshome .tile { display: grid; gap: 6px; text-align: left; min-height: 116px; padding: 14px 16px; border: 1px solid #d5dbe1; border-top: 6px solid var(--t); border-radius: 10px; background: #fff; align-content: start; position: relative; }
 .jobshome .tile b { font-size: 19px; } .jobshome .tile span { color: var(--slate); } .jobshome .tile span b { font-size: inherit; color: var(--t); } .jobshome .tile kbd { position: absolute; right: 12px; top: 12px; }
 .jobshome .tile:hover { border-color: var(--t); } .jobshome .links { margin: 18px 2px 0; color: var(--slate); }
+/* Jobs: a job's list as tiles (Tiles or Rows, each tech's own). The tint's colour is the band along the top. */
+.tilebar { display: flex; align-items: center; gap: 10px; padding: 6px 16px; border-bottom: 1px solid var(--rule); background: var(--ground); font-size: 13px; }
+.tilebar label { display: flex; align-items: center; gap: 6px; } .tilebar button { min-height: 28px; font-size: 13px; } .tilebar .asrows { margin-left: auto; }
+.tilegrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(232px, 1fr)); gap: 12px; padding: 14px 16px 20px; align-items: start; }
+.rowtile { display: grid; gap: 6px; min-width: 0; padding: 10px 12px 12px; border: 1px solid #d5dbe1; border-top: 5px solid #c5ccd4; border-radius: 8px; background: #fff; cursor: pointer; }
+.rowtile:hover { border-color: #9fb1c6; } .rowtile:focus-visible { outline: 2px solid var(--mode); outline-offset: 2px; }
+.rowtile .head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; min-width: 0; }
+.rowtile .head b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 18px; } .rowtile .head b.tag { font-family: var(--mono); }
+.rowtile .state { display: flex; align-items: center; font-weight: 600; min-width: 0; }
+.rowtile dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 10px; margin: 0; font-size: 13px; }
+.rowtile dt { color: var(--slate); } .rowtile dd { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .rowtile dd.tag { font-family: var(--mono); }
+.rowtile.green { border-top-color: #1f9254; background: #f1faf4; } .rowtile.next { border-top-color: var(--cobalt); } .rowtile.amber { border-top-color: #c99400; background: #fffaf0; }
+.rowtile.flag { border-top-color: #cf352b; background: #fdf1f0; } .rowtile.late { border-top-color: var(--red); } .rowtile.teal { border-top-color: #2b8a93; }
+.rowtile.lavender { border-top-color: var(--violet); } .rowtile.retired { background: #f4f6f8; color: #5f666d; }
+.rowtile.selected { box-shadow: 0 0 0 2px var(--mode); } .rowtile.open { border-color: var(--cobalt); background: #eaf1fb; }
+.tilegrid .more { grid-column: 1 / -1; justify-self: start; }
 .deskview .banner.slim { align-items: baseline; } .deskview .banner.slim p { white-space: normal; }
 .mode-Auto { --mode: var(--teal); }
 .work-options h3 { margin: 12px 0 4px; font-size: 14px; } .work-options .options-menu { position: static; display: flex; flex-wrap: wrap; gap: 8px; box-shadow: none; border: 0; padding: 0; background: none; }
