@@ -26,6 +26,17 @@ public sealed class RepairTests : IDisposable
     }
 
     [Fact]
+    public void A_loaner_swapped_out_no_longer_holds_its_repair()
+    {
+        Send("31001", "31003"); Assert.True(Repair("31001").LoanerOut);
+        // The loaner breaks: the student is given 31004 in its place, and 31003 isn't handed in.
+        _r.Clock.Pass(3600); _r.Mode(ScanMode.HandOut).Scan("1000001", "31004"); if (_r.Desk.Ask != null) _r.Answer("yes"); if (_r.Desk.Ask != null) _r.Answer("Broken");
+        Assert.Equal("1000001", _r.Holder("31004")); Assert.False(Repair("31001").LoanerOut);
+        // So 31003 can go for repair itself, once it is back.
+        _r.Station.StartRepair(_r.Device("31003"), "Broken hinge"); Assert.Equal("In repair", _r.Device("31003").Status);
+    }
+
+    [Fact]
     public void Kept_until_they_bring_the_loaner_back()
     {
         Send("31001", "31003"); Finish("31001", "hold");

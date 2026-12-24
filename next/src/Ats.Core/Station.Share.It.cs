@@ -26,8 +26,8 @@ public sealed partial class Station
     (List<PersonCard> People, List<DeviceCard> Devices) CardsFor(string school)
     {
         var ous = SchoolOus();
-        // With no OUs in the list of schools it isn't known who is where: then everybody is here.
-        bool Ours(string ou) => ous.Count == 0 || SchoolByOu(ous, ou).Equals(school, StringComparison.OrdinalIgnoreCase);
+        // With no OUs in the list of schools it isn't known who is where: then nobody is sent, never the whole district.
+        bool Ours(string ou) => ous.Count > 0 && SchoolByOu(ous, ou).Equals(school, StringComparison.OrdinalIgnoreCase);
         var people = _cn.Rows("SELECT external_id, name, grade, homeroom, email, ou FROM person WHERE active = 1 AND kind = 'student' ORDER BY external_id").Where(r => Ours(r[5])).Select(r => new PersonCard(r[0], r[1], "student", r[2], r[3], r[4], r[5])).ToList();
         var ids = people.Select(p => p.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
         return (people, [.. Cards("ORDER BY d.serial").Where(d => d.School.Equals(school, StringComparison.OrdinalIgnoreCase) || (d.Holder is { } h && ids.Contains(h.Person)) || (d is { School: "", Holder: null } && (ids.Contains(d.Repair?.Person ?? "") || ids.Contains(d.Missing?.Person ?? ""))) || (d is { School: "", Loaner: true } && (d.Holder == null || ids.Contains(d.Holder.Person))))]);
@@ -157,11 +157,30 @@ public sealed partial class Station
     string? NotTheirDevice(ActionCard a, long share)
     {
         if (_cn.Scalar("SELECT b.name FROM share s JOIN building b ON b.id = s.building_id WHERE s.id = ?1", share) is not string school) return "The school this front office is for isn't in the records here any more. Nothing was changed here.";
-        var named = a.Lines.Select(l => l.Device).Concat(a.Steps.Where(x => x.Table == "device").Select(x => x.Key)).Where(x => x != "").Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var named = a.Lines.Select(l => l.Device).Concat(a.Steps.SelectMany(DevicesOfStep)).Where(x => x != "").Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (named.Count == 0) return null;
         var theirs = CardsFor(school).Devices.Select(d => d.Serial).ToHashSet(StringComparer.OrdinalIgnoreCase);
         return named.FirstOrDefault(x => !theirs.Contains(x)) is { } serial
             ? $"The front office sent something it can't do: {serial} isn't one of {school}'s devices here. Nothing was changed here. Keep what is here." : null;
+    }
+
+    /// <summary>
+    /// Every device a step touches, by serial: the device row itself, a device named in a column (a checkout's or a
+    /// repair's device, a repair's loaner), and the device of a checkout, repair, missing or maintenance row it changes.
+    /// </summary>
+    IEnumerable<string> DevicesOfStep(StepCard x)
+    {
+        if (x.Table == "device") yield return x.Key;
+        if (x.Col is "device_id" or "loaner_device_id")
+            foreach (var v in new[] { x.Was, x.Now }) if (v.ValueKind == JsonValueKind.String) yield return v.GetString()!;
+        // A new row: its columns are in one object.
+        foreach (var o in new[] { x.Was, x.Now }.Where(v => v.ValueKind == JsonValueKind.Object))
+            foreach (var col in new[] { "device_id", "loaner_device_id" })
+                if (o.TryGetProperty(col, out var v) && v.ValueKind == JsonValueKind.String) yield return v.GetString()!;
+        if (x.Table is "missing" or "maintenance") yield return x.Key.Split('|')[0];
+        if (x.Table is "checkout" or "repair")
+            foreach (var r in _cn.Rows($"SELECT d.serial FROM {x.Table} t JOIN device d ON d.id = t.device_id WHERE t.key = ?1" +
+                (x.Table == "repair" ? " UNION SELECT d.serial FROM repair t JOIN device d ON d.id = t.loaner_device_id WHERE t.key = ?1" : ""), x.Key)) yield return r[0];
     }
 
     /// <summary>Why this isn't front office work, or null when it is.</summary>

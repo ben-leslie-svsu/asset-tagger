@@ -174,6 +174,9 @@ public sealed partial class Station
     {
         var (d, person, who) = Side(checkout);
         if (d.Holder != null) throw new RefusedException($"{d.Asset} is with {d.Holder} now, so it can't go back to {who}.");
+        // Out to someone and back since (lent, handed out): then nobody has it now, but it has moved on.
+        if (_cn.Scalar("SELECT 1 FROM checkout x, checkout c WHERE c.id = ?1 AND x.device_id = c.device_id AND x.id <> c.id AND x.started_at > c.ended_at", checkout) != null)
+            throw new RefusedException($"{d.Asset} has been out again since, so it can't go back to {who}.");
         var others = ReadDevices("WHERE c.person_id = ?1 AND c.one_per_person = 1 AND c.kind = (SELECT kind FROM checkout WHERE id = ?2 AND one_per_person = 1)", person, checkout);
         if (others.Count > 0) throw new RefusedException($"{who} has {Names(others)} now, so {d.Asset} can't go back to them.");
     }

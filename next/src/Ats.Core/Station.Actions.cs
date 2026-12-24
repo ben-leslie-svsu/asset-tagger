@@ -37,6 +37,8 @@ public sealed partial class Station
         foreach (var o in owned)
         {
             CheckInStep(c, o, oldBack ? $"returned: swapped for {d.Asset}" : string.Format(NotReturnedNote, d.Asset));
+            // A repair's loaner swapped out no longer holds its repair open (Not returned, when it wasn't handed in).
+            LoanerBack(c, o);
             if (reason != "") ReasonStep(c, o, o.Holder!, reason);
             if (!oldBack) ConditionStep(c, o, "NotCollected", $"from {p}, replaced by {d.Asset}{(reason == "" ? "" : $": {reason}")}");
         }

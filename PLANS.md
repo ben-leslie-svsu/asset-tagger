@@ -389,6 +389,27 @@ The first ones were fixed in commit "Bug check..."; these, left at first, are fi
       on request, like Jamf's). Save a report to run again; CSV and print. Read-only. Per
       the 2026-12-23 decision, not for comparing schools.
 
+## Code review, 2026-12-24 (fixed, apart from two left open)
+
+Fixed with tests: a timeout no longer stops a sender; SolarWinds hears of decommission, lost,
+stolen and back in service; a SolarWinds asset found by asset ID alone is used only when its
+serial matches or is empty; Jamf's buildings unread waits a few tries; a change sent but not
+shown is sent at most five times; a front office's action is checked for every device it
+touches; no school OUs means no students go to an office (never the whole district); the
+import reads a live database's mode without opening it for writing; a repair loaner swapped
+out no longer holds its repair open; an old check-in isn't undone once the device has been
+out again.
+
+- [ ] **A front office loaner when a repair ends as dead or spare.** The office lends a loaner
+      "until their own is back" (no due date). If IT closes the repair as can't-be-repaired or
+      spare, the loan stays open with no due date and is never flagged. To decide: dead, the
+      student keeps the loaner as their own (it leaves the pool) or the loan gets a due date;
+      spare, a due date (how many days?).
+- [ ] **Two front office PCs on one Sheet at once** (an office PC replaced while the old one
+      still runs): both number their rows the same way, so for a while one's actions can be
+      lost. Fix: IT refuses a second office PC while the first was heard from lately, or each
+      office PC gets its own tab.
+
 ## New version: its own app window and right-click menus (asked 2026-12-23)
 
 - [x] **Right-click menus** on list rows (built 2026-12-23): devices and people, the same actions

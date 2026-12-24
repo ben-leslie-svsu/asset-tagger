@@ -80,9 +80,13 @@ public sealed class ImportRun
         var db = Path.Combine(output, DatabaseName);
         if (!File.Exists(db)) return;
         string? mode;
-        try { using var cn = Database.Open(db); mode = cn.Scalar("SELECT value FROM setting WHERE key = 'mode'") as string; }
+        // Read only, with no migrations: a live database isn't changed even to be turned down.
+        try { using var cn = new SqliteConnection($"Data Source={db};Mode=ReadOnly;Pooling=False"); cn.Open(); mode = cn.Scalar("SELECT value FROM setting WHERE key = 'mode'") as string; }
         catch (SqliteException) { throw new ImportException($"{db} is not an ATS database, or another program has it open. Move or close it first."); }
         if (mode != "practice") throw new ImportException($"{db} is not a practice database, so it is not replaced.");
+        // A practice one: opened as ATS opens it, which also folds in what its -wal file holds before it is backed up.
+        try { using var cn = Database.Open(db); }
+        catch (Exception e) when (e is SqliteException or InvalidOperationException) { throw new ImportException($"{db} couldn't be opened ({e.Message}). Move or close it first."); }
     }
 
     static ImportRun Finish(string output, ImportRun run, string? details)

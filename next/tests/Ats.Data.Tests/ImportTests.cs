@@ -167,7 +167,10 @@ public class ImportTests
         Assert.Throws<ImportException>(() => ImportRun.Run(data, tmp.Path));
         Assert.Throws<ImportException>(() => ImportRun.Run(data, Path.Combine(Repo.Root, "somewhere")));
         using (var cn = Database.Open(Path.Combine(output, ImportRun.DatabaseName))) cn.Run("UPDATE setting SET value = 'live' WHERE key = 'mode'");
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        var live = Path.Combine(output, ImportRun.DatabaseName); var bytes = File.ReadAllBytes(live);
         Assert.Throws<ImportException>(() => ImportRun.Run(data, output));
+        Assert.Equal(bytes, File.ReadAllBytes(live));   // turned down without being opened for writing
         Assert.Throws<ImportException>(() => ImportRun.Run(tmp.Sub("empty"), Path.Combine(tmp.Path, "o2")));
     }
 }

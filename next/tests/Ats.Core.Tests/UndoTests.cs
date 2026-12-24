@@ -14,6 +14,16 @@ public sealed class UndoTests : IDisposable
         _r.Desk.UndoLast(); Assert.StartsWith("UNDONE", _r.Main); Assert.Equal(was, _r.Everything());
     }
 
+    [Fact]
+    public void An_old_check_in_is_not_undone_once_the_device_has_been_out_again()
+    {
+        var back = _r.Station.CheckIn(_r.Device("31001")).Undo;
+        _r.Clock.Pass(3600); _r.Scan("1000006", "31001"); _r.Clock.Pass(3600); _r.Station.CheckIn(_r.Device("31001"));
+        var was = _r.Everything();
+        Assert.Contains("out again since", Assert.Throws<RefusedException>(() => _r.Station.Undo(back)).Message);
+        Assert.Equal(was, _r.Everything());
+    }
+
     [Fact] public void Hand_out() => PutsBack(() => _r.Scan("1000006", "31003"));
     [Fact] public void Swap() => PutsBack(() => { _r.Scan("1000001", "31003"); _r.Answer("yes"); _r.Answer("Damaged"); });
     [Fact] public void Bulk_swap() => PutsBack(() => { _r.Desk.SetBulkSwap(true); _r.Scan("1000001", "31003"); });
