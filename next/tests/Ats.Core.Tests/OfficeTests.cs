@@ -44,11 +44,11 @@ public sealed class OfficeTests : IDisposable
             var id = Repair("31001").Id;
             Assert.Contains("until they are given a new device", St.FinishRepair(id, "dead").Sub);
             var r = Repair("31001"); Assert.Equal((true, Station.NeedsNewDevice, true), (r.Open, r.State, r.LoanerOut));
-            Assert.Equal("Decommissioned", _r.Device("31001").Status); Assert.Null(_r.Device("31008").Holder!.Due);
+            Assert.Equal("Broken", _r.Device("31001").Status); Assert.Null(_r.Device("31008").Holder!.Due);
             Assert.Throws<RefusedException>(() => St.FinishRepair(id, "spare"));
             // The new device: the repair closes and the loaner is due now.
             _r.Clock.Pass(3600); Assert.Contains("Loaner 31008 is due back now", St.HandOut(St.FindPerson(Ada)!, _r.Device("31004")).Sub);
-            var done = Assert.Single(St.Repairs(true), x => x.Asset == "31001"); Assert.Equal((false, "Replaced by 31004"), (done.Open, done.State));
+            var done = Assert.Single(St.Repairs(true), x => x.Asset == "31001"); Assert.Equal((false, "Replaced by 31004"), (done.Open, done.State)); Assert.Equal("Broken", _r.Device("31001").Status);
             Assert.Equal(_r.Clock.Time.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ"), _r.Device("31008").Holder!.Due);
         });
     }

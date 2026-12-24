@@ -403,7 +403,7 @@ out again.
 - [x] **An IT repair loaner gets no user in Google or Jamf** (decided 2026-12-24), like a front office
       loaner: only a student's own device carries their ID. Google is never deprovisioned by ATS.
 - [x] **A front office loaner when a repair ends as dead or spare.** Decided and built 2026-12-24:
-      can't be repaired while the student has a loaner, the device is decommissioned and the repair
+      can't be repaired while the student has a loaner, the device is marked broken and the repair
       stays open as "Needs a new device"; handing the student a new device closes it, and a front
       office loaner comes due then (an IT loaner goes through the usual swap). Spare is unchanged.
       Was: the office lends a loaner
@@ -411,6 +411,12 @@ out again.
       spare, the loan stays open with no due date and is never flagged. To decide: dead, the
       student keeps the loaner as their own (it leaves the pool) or the loan gets a due date;
       spare, a due date (how many days?).
+- [x] **Can't be repaired marks the device Broken** (decided and built 2026-12-24), not
+      Decommissioned; a repair without a loaner closes as "Can't be repaired". Decommissioning is
+      its own step: one at a time from the device panel, or in bulk from the Recycling list.
+- [ ] **Decommission during an audit** (note 2026-12-24, not built). Audits only flag devices
+      today; there is no decommission action there, and Batch has none either. To decide: a
+      Decommission button on audit results (and/or a Batch action), for Broken devices only?
 - [x] **Two front office PCs on one Sheet at once** Built 2026-12-24: a new office PC (set up
       with the setup card or code) refuses to connect while the old one has work IT hasn't read
       yet, and says to start both and wait. Was: (an office PC replaced while the old one

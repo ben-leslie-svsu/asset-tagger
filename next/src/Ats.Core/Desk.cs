@@ -1144,7 +1144,7 @@ public sealed partial class Desk
             if (r.State != "Ready") next.Add(new("hold", $"Repaired: ready for pickup, kept for {r.PersonName} until they come in"));
         }
         next.Add(new("spare", "Repaired: make it a spare"));
-        next.Add(new("dead", "Can't be repaired: decommission it"));
+        next.Add(new("dead", "Can't be repaired: mark it broken"));
         AskForm("Back from repair", $"{d.Tagged} is back: {r.Problem}.{(r.PersonId == null ? "" : $" It is {r.Who}'s{(r.LoanerOut ? $"; they have loaner {r.Loaner}" : "")}.")}", "Done",
             [new("next", "choice", "What happens to it now", r.PersonId == null ? "spare" : r.State == "Ready" || r.LoanerOut ? "back" : "hold", true, next), new("note", "text", "Note (optional): what was done, parts")],
             f => Say(_st.FinishRepair(r.Id, f["next"], f["note"])));

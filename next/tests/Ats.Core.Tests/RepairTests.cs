@@ -50,10 +50,12 @@ public sealed class RepairTests : IDisposable
     {
         Send("31001", "31003"); Finish("31001", "spare"); Assert.Contains("still has loaner 31003", _r.Sub); Assert.Equal("Available", _r.Device("31001").Status);
         // Can't be repaired, with a loaner out: the repair stays open until the student is given a new device.
-        Send("31002", "31004"); Finish("31002", "dead", "board"); Assert.Contains("keeps loaner 31004 until they are given a new device", _r.Sub); Assert.Equal(("Decommissioned", "Can't be repaired: board"), (_r.Device("31002").Status, _r.Device("31002").ConditionNote));
+        Send("31002", "31004"); Finish("31002", "dead", "board"); Assert.Contains("keeps loaner 31004 until they are given a new device", _r.Sub); Assert.Equal(("Broken", "Can't be repaired: board"), (_r.Device("31002").Status, _r.Device("31002").ConditionNote));
         Assert.Equal(("Repaired", Station.NeedsNewDevice), (Repair("31001").State, Repair("31002").State)); Assert.Equal("1000002", _r.Holder("31004"));
         // Without a loaner it closes at once.
-        Send("31005"); Finish("31005", "dead"); Assert.Equal("Decommissioned", Repair("31005").State);
+        Send("31005"); Finish("31005", "dead"); Assert.Equal(("Can't be repaired", "Broken"), (Repair("31005").State, _r.Device("31005").Status));
+        // Decommissioning is its own step: from the panel, or the recycling list.
+        Assert.True(_r.Station.RecycleReady(_r.Device("31005"))); Assert.Contains(_r.Desk.DeviceActions(_r.Device("31005")), x => x.Text == "Decommission...");
     }
 
     [Fact]
