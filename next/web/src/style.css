@@ -358,3 +358,13 @@ tr.late { background: #f7cfcb; } tr.late td:first-child { box-shadow: inset 5px 
 form.connect { display: grid; gap: 6px; max-width: 520px; margin: 8px 0; padding: 10px 12px; border: 1px solid #b9c3cc; border-left: 4px solid #2b6cb0; background: #f6f9fc; }
 form.connect label { display: grid; gap: 2px; } form.connect small { color: var(--slate); }
 ul.linked li .pick { display: inline-flex; gap: 6px; }
+
+/* The right-click menu on a list row. */
+.row-menu { position: fixed; z-index: 60; min-width: 220px; max-width: 340px; padding: 4px 0; background: #fff; border: 1px solid #b9c3cc; border-radius: 6px; box-shadow: 0 6px 20px rgba(20, 30, 40, .22); }
+.row-menu-title { padding: 4px 12px 6px; font-size: 12px; color: var(--slate); border-bottom: 1px solid #e3e8ec; }
+.row-menu [role=group] + [role=group] { border-top: 1px solid #e3e8ec; margin-top: 4px; padding-top: 4px; }
+.row-menu button { display: block; width: 100%; text-align: left; border: 0; border-radius: 0; background: none; padding: 6px 12px; font: inherit; cursor: pointer; }
+.row-menu button:hover:not(:disabled), .row-menu button:focus-visible { background: #e8f0f8; outline: none; }
+.row-menu button.main { font-weight: 600; color: inherit; background: none; }
+.row-menu button.risky { color: #a4262c; background: none; }
+.row-menu button:disabled { color: #9aa3ab; cursor: default; }

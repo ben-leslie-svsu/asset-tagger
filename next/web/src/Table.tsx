@@ -1,4 +1,5 @@
 import { GridSheet, saveCsv, usePaper, type Grid } from './paper';
+import { openRowMenu, rowMenuKey } from './RowMenu';
 
 // Made once: localeCompare with options builds a collator on every call, which is slow over long lists.
 const collator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
@@ -83,7 +84,14 @@ export function Table<T extends { key: string }>({ rows, columns: given, tint, s
         <tbody>
           {from > 0 && <tr style={{ height: from * height }} aria-hidden="true"><td colSpan={columns.length} /></tr>}
           {shown.slice(from, to).map((r) => (
-            <tr key={r.key} className={[tint(r), r.key === select ? 'selected' : '', r.key === open ? 'open' : ''].join(' ')} tabIndex={0} onClick={() => onOpen(r)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); onOpen(r); } }}>
+            <tr key={r.key} className={[tint(r), r.key === select ? 'selected' : '', r.key === open ? 'open' : ''].join(' ')} tabIndex={0} onClick={() => onOpen(r)}
+              onContextMenu={(e) => { const k = rowMenuKey(r); if (!k) return; e.preventDefault(); openRowMenu(k, e.clientX, e.clientY); }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') { e.preventDefault(); onOpen(r); return; }
+                // The menu key, or Shift+F10: the same menu, under the row.
+                const k = (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) && rowMenuKey(r);
+                if (k) { e.preventDefault(); const b = e.currentTarget.getBoundingClientRect(); openRowMenu(k, b.left + 24, b.bottom); }
+              }}>
               {columns.map((c) => <td key={c.id} className={`${c.id} ${c.mono ? 'tag' : ''}`} title={c.cell ? undefined : String(c.value(r))}>{c.cell ? c.cell(r) : c.value(r)}</td>)}
             </tr>
           ))}

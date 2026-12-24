@@ -35,6 +35,8 @@ let windows = 0;
 export const windowOpen = () => windows > 0;
 /** Sent on the page when a window opens or closes (the scan bar rests while one is open). */
 export const windowsChanged = 'ats-windows';
+/** Something else over the lists that the scan bar rests for, like the right-click menu. */
+export const windowUp = (up: boolean) => { windows += up ? 1 : -1; window.dispatchEvent(new Event(windowsChanged)); };
 
 /** A list of a device's in a window of its own, over everything: its history, or who signed in to it. */
 export function Window({ title, onClose, children, foot, wide }: { title: string; onClose: () => void; children: ReactNode; foot?: ReactNode; wide?: boolean }) {

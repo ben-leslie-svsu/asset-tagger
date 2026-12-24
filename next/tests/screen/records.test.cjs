@@ -116,3 +116,21 @@ test('the Jamf list: check an iPad Jamf has and add it to ATS', async () => {
   await s.getByRole('cell', { name: 'DMX29001A', exact: true }).waitFor({ state: 'detached' });   // in ATS now: no longer needs a look
   await s.getByRole('cell', { name: 'DMX29002B', exact: true }).waitFor(); await s.getByText('0 checked').waitFor();
 });
+
+test('right-click on a row: the panel\'s actions, copying, Esc, and the menu key', async () => {
+  await tab('Devices'); await row('DEMO1001').click({ button: 'right' });
+  const menu = page.getByRole('menu', { name: /^DEMO1001/ }); await menu.waitFor();
+  for (const item of ['Open', 'Copy asset ID', 'Copy serial', 'Mark missing']) await menu.getByRole('menuitem', { name: item, exact: true }).waitFor();
+  assert.equal(await menu.getByRole('menuitem').first().evaluate((b) => b === document.activeElement), true);   // keys work at once
+  await page.locator('.scan.resting').waitFor();   // the scan bar rests, as for a window
+  await page.keyboard.press('Escape'); await menu.waitFor({ state: 'detached' });
+  await row('DEMO1001').click({ button: 'right' }); await menu.waitFor(); await scan('DEMO1002'); await menu.waitFor({ state: 'detached' });   // a scan closes it and goes to the scan box
+  await page.locator('.panel').getByText('DEMO1002').first().waitFor(); await page.keyboard.press('Escape');
+  await row('DEMO1001').click({ button: 'right' }); await menu.getByRole('menuitem', { name: 'Open', exact: true }).click();
+  await page.locator('.panel').getByText('DEMO1001').first().waitFor();
+  await page.keyboard.press('Escape');
+  await row('DEMO1001').focus(); await page.keyboard.press('Shift+F10'); await menu.waitFor();
+  await menu.getByRole('menuitem', { name: 'Mark missing', exact: true }).click(); await banner('DEMO1001'); await menu.waitFor({ state: 'detached' });
+  await tab('People'); await page.locator('tbody tr').first().click({ button: 'right' });
+  await page.getByRole('menu').getByRole('menuitem', { name: 'Open', exact: true }).waitFor(); await page.keyboard.press('Escape');
+});

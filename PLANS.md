@@ -374,6 +374,14 @@ The first ones were fixed in commit "Bug check..."; these, left at first, are fi
       email as the Chromebook's user in Google and the username in Jamf, as built. Students still
       send only their ID.
 
+## New version: its own app window and right-click menus (asked 2026-12-23)
+
+- [x] **Right-click menus** on list rows (built 2026-12-23): devices and people, the same actions
+      as their panel, plus copying the asset ID or serial. Not yet on cart slots or the Jamf list.
+- [ ] **Its own window** instead of a browser tab. Quick: shortcuts that open Edge in app mode
+      (`msedge --app=http://127.0.0.1:5280`). Full: ATS opens a WebView2 window of its own and
+      stops when it closes; it could also turn off the browser's own menu (Back, Reload, Inspect).
+
 ## New version: GUI tweak list (started 2026-12-22)
 
 Small changes to the new version's screens, gathered here and built together later.

@@ -8,6 +8,7 @@ import { AuditList, CollectionList } from './Collections';
 import { DeviceList } from './DeviceList';
 import { LoanerList, MissingList, PeopleList, RepairList } from './Lists';
 import { DevicePanel, HeldPanel, OldPanel, PersonPanel, windowOpen } from './Panels';
+import { RowMenu } from './RowMenu';
 import { Paper, Sheet } from './paper';
 import { Records } from './Records';
 import { RecycleList } from './Recycling';
@@ -296,6 +297,7 @@ export function App() {
             : tab === 'Batch' ? <BatchList {...shared} state={state} schools={all.buildings.length > 0} types={all.types.length} send={send} />
             : tab === 'Settings' ? <SettingsPage stamp={stamp} state={state} all={all} send={send} allow={() => void toGoogle(true)} layout={layout} setLayout={(l) => { setLayout(l); if (l === 'jobs') setJob({ id: 'Settings', name: 'Settings', mode: 'Look', tab: 'Settings', colour: '', about: () => '' }); }} /> : tab === 'Front office' ? <FrontOffice stamp={stamp} state={state} send={send} /> : tab === 'Reports' ? <Reports {...shared} toBatch={toBatch} all={all.reports} grades={all.grades} /> : tab === 'Admin log' ? <AdminLog stamp={stamp} /> : <Records stamp={stamp} problem={state.backupProblem} types={all.types} send={send} />}
         </section>}
+        <RowMenu send={send} locked={!!state.lock} onOpen={openPanel} />
         {shownPanel?.[0] === 'd' && <DevicePanel key={shownPanel} id={shownPanel} stamp={stamp} locked={!!state.lock} send={send} onOpen={openPanel} onClose={closePanel} />}
         {shownPanel?.[0] === 'p' && <PersonPanel key={shownPanel} id={shownPanel} stamp={stamp} locked={!!state.lock} send={send} onOpen={openPanel} onClose={closePanel} />}
         {shownPanel?.[0] === 'k' && rows.has(shownPanel) && <HeldPanel row={rows.get(shownPanel)!} locked={!!state.lock} send={send} onClose={closePanel} />}
