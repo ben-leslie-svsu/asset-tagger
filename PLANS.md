@@ -179,6 +179,18 @@ Asked 2026-12-23, built 2026-12-23: a loaner without a repair.
   back first (Give back is refused at the office while the loaner is out), then Give back.
 - Overdue loaners at the office: red note above the list, red rows, "Overdue: date" in red.
 
+## Live, 2026-12-23
+
+- IT's copy (C:\ATS-next) went live on 2026-12-23: the user said nothing in ATS-Next was real
+  data, so it was a fresh import (MATCH) from a copy of the old station's records (last
+  change 2026-12-22 14:12), then `ats --go-live`. A live database sends to Google, Jamf and
+  SolarWinds once ATS-Next is signed in on Connections. The old version is not to be used.
+- [ ] The user: sign in on Connections (or Bring over the old station's sign-ins).
+- [ ] The user: connect the front offices again (setup card); the fresh import has none.
+- [ ] One Google change the old station never sent: 34025, hand-out of 2026-12-18. Check it in
+      Google Admin (ATS-Next doesn't send the old station's leftovers).
+- [ ] Desktop: the old "ATS" and "Front Office ATS" shortcuts still open the old version.
+
 ## Decisions, 2026-12-23 (ATS-Next only; the old version is dropped)
 
 - **No, just the loaner** stays due in 3 days at the loaner due time ("sounds good").
