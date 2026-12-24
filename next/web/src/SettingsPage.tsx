@@ -188,7 +188,7 @@ function Linked() {
   const box = (name: string, system: 'google' | 'jamf' | 'solarwinds', l: Link | undefined, what: string, signIn: () => void) => (
     <li key={name}>
       <b>{name}</b> <span className={l?.linked ? 'pill' : 'pill off'}>{l?.linked ? 'linked' : 'not linked'}</span>
-      <small>{l?.linked ? `${l.who}${l.at ? `, since ${localTime(l.at)}` : ''}. ` : ''}{what} {l?.locked ? 'Sending is locked in this version: ATS only reads.' : 'Sending is on.'}</small>
+      <small>{l?.linked ? `${l.who}${l.at ? `, since ${localTime(l.at)}` : ''}. ` : ''}{what} {l?.locked ? 'Sending is locked in a practice copy: ATS only reads.' : 'Sending is on.'}</small>
       {!o.practice && <span className="pick">
         <button disabled={busy} onClick={signIn}>{l?.linked ? 'Sign in again...' : 'Sign in...'}</button>
         {l?.linked && <button disabled={busy} onClick={() => run(connectionDo(system, 'test'))}>Test</button>}

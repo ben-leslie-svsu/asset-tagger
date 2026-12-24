@@ -184,7 +184,7 @@ public static class Web
             }
             catch (Exception e) when (e is not OperationCanceledException) { return Results.Json(new { error = e.Message }, statusCode: 502); }
         });
-        // Adds an iPad or Mac to an existing static group in Jamf, or takes it off one (locked in this version: what would be done is kept).
+        // Adds an iPad or Mac to an existing static group in Jamf, or takes it off one (locked in a practice copy: what would be done is kept).
         app.MapPost("/api/outside/{id:long}/jamf/group", async (long id, JamfGroupBody b) =>
         {
             if (outside == null || Ours(id) is not { } ours) return Results.NotFound();

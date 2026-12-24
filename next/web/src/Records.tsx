@@ -161,7 +161,7 @@ function Outward({ to, stamp }: { to: 'Google' | 'SolarWinds' | 'Jamf'; stamp: n
       <h2>Updates to {to}</h2>
       <p>
         {about[to]} Only what differs is sent.{' '}
-        {all.unlocked ? 'Sending is on.' : `Sending is locked in this version: nothing is sent, and this list shows what would have been. The current ATS still updates ${to}.`}
+        {all.unlocked ? 'Sending is on.' : `Sending is locked in a practice copy: nothing is sent, and this list shows what would have been. The current ATS still updates ${to}.`}
         {!all.linked && ` ATS-Next isn't signed in to ${to} on this computer (Settings, Connections), so nothing is looked up yet.`}
       </p>
       {all.rows.length === 0 ? <p>Nothing yet.</p> : (

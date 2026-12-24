@@ -182,7 +182,7 @@ function Outside({ id, name, send }: { id: number; name: string; send: Send }) {
             <>
               <h3>Static groups</h3>
               <p><small>Adding it to one of Jamf's static groups gives it the profiles and policies Jamf has set for that group; taking it off takes them away. ATS never makes or changes a group itself, or touches smart groups.
-                {setup.locked && ' Changing groups is locked in this version: nothing is sent, and Records, Updates to Jamf shows what would have been.'}</small></p>
+                {setup.locked && ' Changing groups is locked in a practice copy: nothing is sent, and Records, Updates to Jamf shows what would have been.'}</small></p>
               <ul className="groups">{setup.groups.filter((g) => g.member).map((g) => (
                 <li key={g.id}>{g.name} <button className="link" disabled={busy} onClick={() => group(g.id, false)}>Take off</button></li>))}
               </ul>

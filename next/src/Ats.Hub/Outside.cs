@@ -504,7 +504,7 @@ public sealed class Outside
         try
         {
             // Locked, not even a token is asked for.
-            if (!Writes.Unlocked) throw new SendLockedException("Sending to Google is locked in this version: nothing was sent.");
+            if (!Writes.Unlocked) throw new SendLockedException("Sending to Google is locked in a practice copy: nothing was sent.");
             var token = await GoogleToken();
             using var q = new HttpRequestMessage(HttpMethod.Patch, $"{ChromeOs}/{Uri.EscapeDataString(id)}?projection=BASIC") { Content = new StringContent(JsonSerializer.Serialize(fields), System.Text.Encoding.UTF8, "application/json") };
             q.Headers.Authorization = new("Bearer", token);
@@ -720,7 +720,7 @@ public sealed class Outside
                 return doc != null && doc.RootElement.TryGetProperty($"{one}_group", out var x) && Items(x, j.Kind == "computers" ? "computers" : "mobile_devices").Any(m => S(m, "id") == j.Id);
             }
             if (await In() == add) return ("matched", plan, add ? "It's in that group already." : "It isn't in that group.");
-            if (!JamfWrites.Unlocked || _jamfWriteKey is not { } k) return ("locked", plan, "Sending to Jamf is locked in this version: nothing was sent.");
+            if (!JamfWrites.Unlocked || _jamfWriteKey is not { } k) return ("locked", plan, "Sending to Jamf is locked in a practice copy: nothing was sent.");
             var write = await Token(new Uri(k.Url, "/api/oauth/token"), new() { ["grant_type"] = "client_credentials", ["client_id"] = k.ClientId, ["client_secret"] = k.Secret }, () => _jamfWriteAccess, t => _jamfWriteAccess = t);
             var one = j.Kind == "computers" ? "computer" : "mobile_device";
             var xml = $"<?xml version=\"1.0\" encoding=\"UTF-8\"?><{one}_group><{one}_{(add ? "additions" : "deletions")}><{one}><id>{long.Parse(j.Id, CultureInfo.InvariantCulture)}</id></{one}></{one}_{(add ? "additions" : "deletions")}></{one}_group>";
@@ -830,7 +830,7 @@ public sealed class Outside
     /// <summary>Sets the fields through the write lock with the update client, then reads them back. Locked, it throws and nothing leaves.</summary>
     public async Task<JamfDevice?> PutJamf(JamfDevice j, IReadOnlyList<PlanField> plan)
     {
-        if (!JamfWrites.Unlocked || _jamfWriteKey is not { } k) throw new SendLockedException("Sending to Jamf is locked in this version: nothing was sent.");
+        if (!JamfWrites.Unlocked || _jamfWriteKey is not { } k) throw new SendLockedException("Sending to Jamf is locked in a practice copy: nothing was sent.");
         await _one.WaitAsync();
         try
         {
@@ -875,7 +875,7 @@ public sealed class Outside
         await _one.WaitAsync();
         try
         {
-            if (!SolarWindsWrites.Unlocked) throw new SendLockedException("Sending to SolarWinds is locked in this version: nothing was sent.");
+            if (!SolarWindsWrites.Unlocked) throw new SendLockedException("Sending to SolarWinds is locked in a practice copy: nothing was sent.");
             var o = new Dictionary<string, object>();
             foreach (var f in plan)
                 if (f.Name == SolarWindsPlan.ServiceDate) o["custom_fields_values"] = new { custom_fields_value = new[] { new { name = SolarWindsPlan.ServiceDate, value = f.Now } } };

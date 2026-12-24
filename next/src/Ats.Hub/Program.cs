@@ -6,7 +6,7 @@ using Microsoft.Data.Sqlite;
 
 // ats [--db <ats.db>] [--port <n>] [--demo] [--office] [--leave-office] [--no-browser] [--station-data <folder> | --no-outside]. For the tests: --no-schools leaves them out of the made-up records.
 string? db = null; var port = 5280; var demo = false; var schools = true; var browser = true; var office = false; var leave = false;
-string? stationData = null; var outsideLinks = true;
+string? stationData = null; var outsideLinks = true; var goLive = false;
 for (var i = 0; i < args.Length; i++)
     switch (args[i])
     {
@@ -19,7 +19,8 @@ for (var i = 0; i < args.Length; i++)
         case "--leave-office": leave = true; break;    // the front office's PIN is lost
         case "--station-data" when i + 1 < args.Length: stationData = args[++i]; break;   // where the station keeps its sign-ins
         case "--no-outside": outsideLinks = false; break;
-        default: Console.WriteLine("ats [--db <the database>] [--port <number>] [--demo [--office]] [--leave-office] [--no-browser] [--station-data <folder> | --no-outside]"); return 2;
+        case "--go-live": goLive = true; break;        // once, at the cut-over: this database's records count, and are sent out
+        default: Console.WriteLine("ats [--db <the database>] [--port <number>] [--demo [--office]] [--leave-office] [--no-browser] [--station-data <folder> | --no-outside] [--go-live]"); return 2;
     }
 // Not "localhost": a browser tries [::1] for that first, where another program could be listening.
 var address = $"http://127.0.0.1:{port}/";
@@ -47,7 +48,15 @@ try
     // Two programs on one database would each think they were the only one scanning.
     using var only = ImportRun.Claim(db);
     using var station = new Station(db, Environment.MachineName, Environment.UserName);
-    if (!station.Settings.Practice) { Console.WriteLine($"{db} is not a practice database. This version only opens practice ones."); Wait(); return 2; }
+    if (goLive && station.Settings.Practice)
+    {
+        if (demo) { Console.WriteLine("Made-up records never go live."); Wait(); return 2; }
+        Console.Write($"{db} goes live: from now on what is done here counts, and changes are sent to Google, Jamf and SolarWinds.\nThe old ATS must not be used any more. Type LIVE to go on: ");
+        if (Console.ReadLine()?.Trim() != "LIVE") { Console.WriteLine("Nothing was changed."); Wait(); return 2; }
+        station.Settings.GoLive();
+        Console.WriteLine("Live.");
+    }
+    var live = !station.Settings.Practice;
 
     if (demo && office) Demo.OpenOffice(station);
     if (demo && !office) Demo.Jamf(station);
@@ -58,9 +67,8 @@ try
     if (!demo && outsideLinks)
     {
         stationData ??= Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Documents", "asset-tagger", "data");
-        // Sending to Google, SolarWinds and Jamf is locked: what would be sent is recorded instead (Sending.cs). Unlocking
-        // one is a change to its line here, for go-live, and not a setting.
-        const bool sendToGoogle = false, sendToSolarWinds = false, sendToJamf = false;
+        // Only a live database sends to Google, SolarWinds and Jamf. A practice one records what would be sent (Sending.cs).
+        bool sendToGoogle = live, sendToSolarWinds = live, sendToJamf = live;
         // ATS-Next's own sign-ins, beside the database (Settings > Connections). The old station's are brought over only when a
         // tech presses Bring over there: never by itself, so a copy started for a test never gets them.
         var keys = new StationSignIns(Path.Combine(station.Folder, "sign-ins"), station.Folder) { OldFolder = Path.GetFullPath(stationData) };
@@ -73,8 +81,8 @@ try
     var labels = new Labels(demo, [station.Folder, stationFolder, usual]);
     var app = Web.Build(station, port, demo, outside, labels);
     await app.StartAsync();
-    Console.WriteLine($"ATS (practice{(demo ? ", made-up records" : "")}) is running at {address}\nKeep this window open. Close it to stop ATS.");
-    if (outside?.Status is { } s) Console.WriteLine($"Links (ATS-Next's own sign-ins, in {outside.Keys.Folder}): {Linked(s)}. Sending to change them is locked.");
+    Console.WriteLine($"ATS ({(live ? "live" : demo ? "practice, made-up records" : "practice")}) is running at {address}\nKeep this window open. Close it to stop ATS.");
+    if (outside?.Status is { } s) Console.WriteLine($"Links (ATS-Next's own sign-ins, in {outside.Keys.Folder}): {Linked(s)}. {(live ? "Changes are sent to them." : "Sending to change them is locked (practice).")}");
     if (browser) Open(address);
     await app.WaitForShutdownAsync();
     return 0;

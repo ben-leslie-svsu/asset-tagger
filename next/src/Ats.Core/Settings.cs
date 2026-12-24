@@ -96,6 +96,13 @@ public sealed class Settings(SqliteConnection? cn)
     }
     public string[] SerialQualifiers => SerialMustContain.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
+    /// <summary>Going live, once (ats --go-live): the records count from now on, and Google, Jamf and SolarWinds are sent to.</summary>
+    public void GoLive()
+    {
+        _all["mode"] = "live";
+        (cn ?? throw new InvalidOperationException("The usual settings can't be changed.")).Run("INSERT INTO setting(key, value) VALUES('mode', 'live') ON CONFLICT(key) DO UPDATE SET value = 'live'");
+    }
+
     void Save(string key, string value)
     {
         _all["station." + key] = value;

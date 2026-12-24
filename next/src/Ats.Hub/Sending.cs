@@ -40,7 +40,7 @@ public sealed partial class GoogleWriteGate(bool unlocked, HttpMessageHandler? i
     {
         var body = q.Content == null ? "" : await q.Content.ReadAsStringAsync(ct);
         if (!Allowed(q.Method, q.RequestUri!, body)) { Interlocked.Increment(ref _stopped); throw new ReadOnlyException($"ATS didn't send {q.Method} {q.RequestUri!.Host}{q.RequestUri.AbsolutePath}: only a Chromebook's asset ID and user may be changed."); }
-        if (!unlocked) throw new SendLockedException("Sending to Google is locked in this version: nothing was sent.");
+        if (!unlocked) throw new SendLockedException("Sending to Google is locked in a practice copy: nothing was sent.");
         return await base.SendAsync(q, ct);
     }
 
@@ -90,7 +90,7 @@ public sealed partial class SolarWindsWriteGate(bool unlocked, string host, Http
     {
         var body = q.Content == null ? "" : await q.Content.ReadAsStringAsync(ct);
         if (!Allowed(q.Method, q.RequestUri!, host, body)) throw new ReadOnlyException($"ATS didn't send {q.Method} {q.RequestUri!.Host}{q.RequestUri.AbsolutePath}: only an asset's status, site and Service Date may be changed.");
-        if (!unlocked) throw new SendLockedException("Sending to SolarWinds is locked in this version: nothing was sent.");
+        if (!unlocked) throw new SendLockedException("Sending to SolarWinds is locked in a practice copy: nothing was sent.");
         return await base.SendAsync(q, ct);
     }
 
@@ -163,7 +163,7 @@ public sealed partial class JamfWriteGate(bool unlocked, string host, HttpMessag
     {
         var body = q.Content == null ? "" : await q.Content.ReadAsStringAsync(ct);
         if (!Allowed(q.Method, q.RequestUri!, host, body)) throw new ReadOnlyException($"ATS didn't send {q.Method} {q.RequestUri!.Host}{q.RequestUri.AbsolutePath}: only a device added to or taken off a static group, or an iPad's or Mac's asset tag, username, building, room and PO number may be changed.");
-        if (!unlocked) throw new SendLockedException("Sending to Jamf is locked in this version: nothing was sent.");
+        if (!unlocked) throw new SendLockedException("Sending to Jamf is locked in a practice copy: nothing was sent.");
         return await base.SendAsync(q, ct);
     }
 
