@@ -400,6 +400,8 @@ import reads a live database's mode without opening it for writing; a repair loa
 out no longer holds its repair open; an old check-in isn't undone once the device has been
 out again.
 
+- [x] **An IT repair loaner gets no user in Google or Jamf** (decided 2026-12-24), like a front office
+      loaner: only a student's own device carries their ID. Google is never deprovisioned by ATS.
 - [x] **A front office loaner when a repair ends as dead or spare.** Decided and built 2026-12-24:
       can't be repaired while the student has a loaner, the device is decommissioned and the repair
       stays open as "Needs a new device"; handing the student a new device closes it, and a front

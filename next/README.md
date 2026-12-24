@@ -310,12 +310,14 @@ asset ID and the user (a student's ID, nothing else about them; for staff, their
 doesn't have. Only what differs is sent, from what ATS has now, so an undo is sent as things stand. Google's own
 data is never copied into ATS. **Records, Updates to Google** lists each one.
 
-- **Sending is locked in this version.** ATS looks the Chromebook up (a read, through the read-only lock) and records
-  what it would have sent, as "Would send (locked)". Nothing is changed in Google; the current ATS still does that.
+- **Sending is live only in IT's live copy** (`ats --go-live`). A practice copy looks the Chromebook up (a read, through
+  the read-only lock) and records what it would have sent, as "Would send (locked)".
+- **A loaner gets no user in Google or Jamf**, whether the front office lent it or IT gave it for a repair: only a
+  device that is the student's own carries their ID. ATS never disables, deprovisions or moves a device in Google.
 - **The write lock is a second one** (`GoogleWriteGate` in `Sending.cs`). Even unlocked, it lets out one kind of
   request only: a PATCH of one Chromebook's `annotatedAssetId` and `annotatedUser`, to Google's Admin API, with
-  nothing else in it. Unlocking it is a one-line change in `Program.cs` for go-live, not a setting, and needs the
-  station's Google sign-in to allow changes to Chrome devices.
+  nothing else in it. It is unlocked only for a live database, and needs the station's Google sign-in to allow
+  changes to Chrome devices.
 - An iPad, Mac or Windows device is not for Google. A Chromebook Google doesn't know yet (not enrolled) is tried again every 5 minutes.
 - Made-up records (`--demo`) are never linked, so their list only shows what is waiting.
 

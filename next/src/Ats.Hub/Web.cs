@@ -154,7 +154,7 @@ public static class Web
         {
             lock (gate)
             {
-                try { var d = station.GetDevice(id); return new(d.Serial, d.Asset, d.Type, d.Holder?.PersonKey ?? "", d.Building, d.Condition); }
+                try { var d = station.GetDevice(id); return new(d.Serial, d.Asset, d.Type, station.OutsideUser(d), d.Building, d.Condition); }
                 catch (RefusedException) { return null; }
             }
         }

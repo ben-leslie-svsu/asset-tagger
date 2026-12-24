@@ -133,6 +133,19 @@ public sealed class SendingTests : IDisposable
     }
 
     [Fact]
+    public void An_IT_repair_loaner_gets_no_user_in_Google_like_any_loaner()
+    {
+        _r.Do("31001", "repair"); _r.Fill(("problem", "Cracked screen"), ("loaner", "31003"));
+        Assert.Equal("1000001", _r.Holder("31003"));   // theirs in ATS while the repair lasts
+        var a = Assert.Single(_r.Station.Waiting(Outward.Google, TimeSpan.Zero), x => x.Device.Asset == "31003");
+        Assert.Equal(("", "CheckIn"), (a.User, a.Kind));
+        Assert.Equal("", _r.Station.OutsideUser(_r.Device("31003")));
+        // Its own device, once back with them, is theirs in Google again.
+        _r.Do("31001", "repairdone"); _r.Fill(("next", "back"), ("note", ""));
+        Assert.Equal("1000001", _r.Station.OutsideUser(_r.Device("31001")));
+    }
+
+    [Fact]
     public void Tagging_a_hand_out_and_a_check_in_ask_SolarWinds()
     {
         _r.Mode(ScanMode.Tag).Scan("5CND2001A");

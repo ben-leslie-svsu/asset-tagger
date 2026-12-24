@@ -189,6 +189,12 @@ public sealed partial class Station
         return new(building, room, JamfPlan.PoFrom(note), Settings.CheckInMovesToSchool);
     }
 
+    /// <summary>
+    /// The user Google and Jamf are given for a device: the student ID of whoever has it as their own. None for a loaner
+    /// (the front office's, or IT's for a repair), and none for a holder the old records had no ID for.
+    /// </summary>
+    public string OutsideUser(Device d) => d.Holder is { Loan: false } h && h.PersonKey != Holder.NoId && RepairOfLoaner(d) == null ? h.PersonKey : "";
+
     /// <summary>The devices waiting to be told about, oldest first; one tried lately waits its turn.</summary>
     public List<SendAsk> Waiting(Outward to, TimeSpan retryAfter, int max = 20)
     {
@@ -203,7 +209,7 @@ public sealed partial class Station
             // A loaner's Google user isn't set (the current ATS gives loaners none): it is told as checked in.
             // Jamf: the same, and a device in a cart is told as a cart move (its building and slot).
             // A holder the old records had no ID for ("no ID") has no user to send: it is told as checked in.
-            var user = to != Outward.SolarWinds && d.Holder is { Loan: false } h && h.PersonKey != Holder.NoId ? h.PersonKey : "";
+            var user = to != Outward.SolarWinds ? OutsideUser(d) : "";
             var kind = to == Outward.SolarWinds ? SolarWindsPlan.Status(d).Status : user != "" ? "HandOut" : to == Outward.Jamf && d.Cart != "" ? "Cart" : "CheckIn";
             list.Add(new(id, int.Parse(r[3], CultureInfo.InvariantCulture), d, kind, user, int.Parse(r[2], CultureInfo.InvariantCulture), to == Outward.Jamf ? JamfFactsFor(d) : null));
         }
