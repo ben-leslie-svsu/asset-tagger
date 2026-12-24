@@ -209,7 +209,7 @@ public sealed partial class Desk
             AskForm(go.Count == 1 ? $"Mark {go[0].Asset} decommissioned?" : $"Mark {go.Count:N0} devices decommissioned?",
                 $"They won't be handed out again. Their records are kept, and nothing is wiped.{(carts == 0 ? "" : $" {carts:N0} {(carts == 1 ? "comes" : "come")} out of {(carts == 1 ? "its cart" : "their carts")}.")}"
                 + (left.Count == 0 ? "" : $"\n\n{left.Count:N0} of the ticked ones will be left as {(left.Count == 1 ? "it is" : "they are")}: {string.Join("; ", left.Take(5))}{(left.Count > 5 ? "; ..." : ".")}")
-                + "\n\nThis marks them here only. ATS isn't connected to Google or SolarWinds yet: disable or deprovision them there, or with the current ATS.", "Mark them",
+                + "\n\nSolarWinds is set to Disposed when it is connected. ATS never disables or deprovisions in Google: do that in the Admin console. Jamf is left as it is: use Mark retired on the Jamf list for iPads and Macs.", "Mark them",
                 [new("comment", "text", "Why they are being recycled", "", true, Ideas(["Too old to repair", "No longer gets updates", "Replaced by new devices"]))], f => Say(_st.MarkRecycled(listId, rows, f["comment"])));
         });
     }

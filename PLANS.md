@@ -3,44 +3,48 @@
 Ideas and plans that have **not been built yet**. When something here is
 built, move it out of this file and into README.md and Help.html.
 
-Last updated: 2026-12-22.
+Last updated: 2026-12-24.
 
-## Next build: one building per station
+## One building per station (the old version's plan, replaced in ATS-Next)
+
+Nothing here is open. ATS-Next built "schools I cover" instead (2026-12-22): one database,
+the wide read from Google and Jamf, and every list narrowed to the schools a tech covers.
+Kept for the reasoning; raise any piece again if it is still wanted.
 
 **Why:** speed (most of all on the front office PC), and fewer mistakes from
 techs seeing and picking devices that aren't in their building.
 
 ### Picking the building
-- [ ] Every time ATS opens, it asks for the building (school), with the last
+- Every time ATS opens, it asks for the building (school), with the last
       one already picked, so a tech at one building just presses Enter.
-- [ ] Techs who cover several buildings pick a different one when they open ATS.
+- Techs who cover several buildings pick a different one when they open ATS.
 - **Decided 2026-12-22:** a student from another building is refused a device or
   a loaner, at the tech desk and the front office. They have to be moved in
   Google and the student list first. *(The new version does this.)*
-- [ ] The front office is locked to its building (set once by IT). *(Done in the
+- The front office is locked to its building (set once by IT). *(Done in the
       new version.)*
-- [ ] If no building is picked, ATS pulls no lists. It never falls back to the
+- If no building is picked, ATS pulls no lists. It never falls back to the
       whole district.
 
 ### One Sheet and one records folder per building
-- [ ] schools.csv gets each building's Sheet ID (entered once in Setup).
-- [ ] Each building's records go in their own folder (`data\AMHS\`,
+- schools.csv gets each building's Sheet ID (entered once in Setup).
+- Each building's records go in their own folder (`data\AMHS\`,
       `data\Fisher\`): loans, repairs, hand-outs, missing devices, and the
       saved Google and Jamf copies.
-- [ ] Shared by the whole station: settings, Google sign-in, printer, templates.
-- [ ] Switching buildings sends any changes still waiting to the old Sheet,
+- Shared by the whole station: settings, Google sign-in, printer, templates.
+- Switching buildings sends any changes still waiting to the old Sheet,
       then switches to the new building's folder and Sheet and pulls the
       latest from it.
-- [ ] First start after the update: the current `data\` records move into
+- First start after the update: the current `data\` records move into
       `data\AMHS\` (they are all AMHS). Nothing is deleted.
-- [ ] **Move to building:** move selected records (for example the newly
+- **Move to building:** move selected records (for example the newly
       tagged assets for Fisher that aren't enrolled in Workspace yet) into
       another building's folder.
 
 ### Pull only the selected building
-- [ ] Sync students from Google: only the building's student OUs.
+- Sync students from Google: only the building's student OUs.
       (Today it reads every school in schools.csv.)
-- [ ] Refresh from Google (the Chromebook list, also the daily automatic
+- Refresh from Google (the Chromebook list, also the daily automatic
       refresh): only the building's OUs; cart OUs outside it are skipped.
       Open question (2026-12-21): does a building-only copy hide misplaced
       devices? Today the refresh reads every school's top OU in schools.csv
@@ -55,35 +59,35 @@ techs seeing and picking devices that aren't in their building.
       **Decided 2026-12-22:** search and details cover every building. Keep
       the wide read and narrow what is shown, as above. Built in the new
       version (`next/`); its Google and Jamf half comes with step 4.
-- [ ] Loaner pool: only loaner OUs under the building.
-- [ ] Jamf device copy: only the building's Jamf building (each building in
+- Loaner pool: only loaner OUs under the building.
+- Jamf device copy: only the building's Jamf building (each building in
       schools.csv gets its Jamf building, chosen once). Today it reads
       every iPad and Mac.
-- [ ] Shared Sheet: the front office gets only its building's students.
-- [ ] Finding a student's recent Chromebooks: limit the search to the
+- Shared Sheet: the front office gets only its building's students.
+- Finding a student's recent Chromebooks: limit the search to the
       building's OUs.
-- [ ] Staff list: only the building's staff OUs (matched by name, "close
+- Staff list: only the building's staff OUs (matched by name, "close
       enough", confirmed by IT once per building).
 
 ### What the building limits
-- [ ] **Students:** looked up and handed devices only in the selected building.
+- **Students:** looked up and handed devices only in the selected building.
       A student not in the building's list is refused (SIS and Google moves
       happen before a transfer student asks for a device).
       *Changed 2026-12-22:* a student of another building can be found, with
       their details, but not handed or lent a device there.
-- [ ] **Staff outside the building:** "Find staff" looks up one person at
+- **Staff outside the building:** "Find staff" looks up one person at
       a time by name or email in the Google directory (staff accounts only).
-- [ ] **A device in hand from another building:** a status message flashes
+- **A device in hand from another building:** a status message flashes
       ("Assigned to Fisher"), with **Keep in Fisher** (view only) or
       **Move to AMHS** (moves its OU or Jamf building; then it can be edited).
-- [ ] **Limited to the building:** check out, check in, loaning, and editing
+- **Limited to the building:** check out, check in, loaning, and editing
       (disable, deprovision, attributes).
-- [ ] **Not limited:** looking up a scanned device, and audits. An audit records
+- **Not limited:** looking up a scanned device, and audits. An audit records
       every device scanned and marks ones from another building, with the
       option to move them in.
 
 ### Office OU matching (built on top of the building setting)
-- [ ] When IT sets up a front office PC, ATS reads the office user's Google
+- When IT sets up a front office PC, ATS reads the office user's Google
       OU (staff OU "AMHS" -> AMHS) and fills in the building and the office
       OUs. IT confirms before it is saved. The office account is a standard
       user, so IT's station reads it.
@@ -148,7 +152,7 @@ techs seeing and picking devices that aren't in their building.
 - [x] **Missing list for the front office:** *(Done 2026-12-21.)* a list of devices marked
       missing/misplaced (the ATS-only status), not lost/stolen (those change
       Workspace and SolarWinds).
-- [ ] **Hide more menu items in Office mode.** Go through every menu and hide
+- [x] **Hide more menu items in Office mode.** Go through every menu and hide
       what the front office doesn't need. *(Done in the new version. Decided
       2026-12-22: the front office doesn't print labels.)*
 
@@ -227,7 +231,8 @@ Asked 2026-12-23, built 2026-12-23: a loaner without a repair.
       in the tech view, and what techs can do from it).
 
 ## Bulk hand-out safety
-- [ ] **Same student scanned twice in a bulk hand-out.** With Bulk swap on,
+- [x] **Same student scanned twice in a bulk hand-out.** *(Built in ATS-Next: the DUPLICATE
+      ASSIGNMENT lock; setting DupWindowMinutes, 0 turns it off.)* With Bulk swap on,
       Joey + 3434 then Joey + 3435 asks nothing: 3434 is checked off Joey,
       marked Not collected, and Joey gets 3435. Check: if the student's
       current device was handed out in the last ~30 minutes (or this bulk
@@ -236,7 +241,8 @@ Asked 2026-12-23, built 2026-12-23: a loaner without a repair.
       handed out until then). Also refuse the same student card twice in a
       row. Bulk swap on or off; a real swap of an older device works as today.
       Optional: a short "last 5 hand-outs" strip so a repeat is easy to spot.
-- [ ] **An alarm you hear without looking.** Every banner already plays a
+- [x] **An alarm you hear without looking.** *(Built in ATS-Next: the lock sounds again on every
+      refused scan; settings DupLockSeconds and DupAlarmVolume.)* Every banner already plays a
       Windows sound (ok, warn, error), so an error beep is easy to miss in a
       bulk run. For a repeated student: a distinct alarm (a loud two-tone
       siren made by ATS itself, not a Windows sound, so it plays the same on
@@ -389,7 +395,7 @@ The first ones were fixed in commit "Bug check..."; these, left at first, are fi
       on request, like Jamf's). Save a report to run again; CSV and print. Read-only. Per
       the 2026-12-23 decision, not for comparing schools.
 
-## Code review, 2026-12-24 (fixed, apart from two left open)
+## Code review, 2026-12-24 (all fixed)
 
 Fixed with tests: a timeout no longer stops a sender; SolarWinds hears of decommission, lost,
 stolen and back in service; a SolarWinds asset found by asset ID alone is used only when its
@@ -711,7 +717,7 @@ some techs never leave their building; the front office should only ever see its
 - [x] **The start question** ("Which school are you at?") only comes up for a tech who hasn't
       picked yet. Signed in, the header's **At** button opens the picker: tick the
       schools, and pick where new devices and carts go. Not signed in, **At** works as before.
-- [ ] **Where one school is still needed:** tagging a new device and making a cart. It
+- [x] **Where one school is still needed:** tagging a new device and making a cart. It
       defaults to the last one used, and the Tag fields' School chip changes it.
 - **Front office: unchanged.** Locked to its one school by IT, and it only ever has that
   school's students, loaners and devices.
