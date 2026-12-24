@@ -548,6 +548,10 @@ Small changes to the new version's screens, gathered here and built together lat
       tabs; Check out and Check in become one smaller "Check in/out" button (F2/F3 still work)
       that opens the one-box desk, where a card then a device hands out and a device alone checks
       in. Alternative: make Jobs the default layout, where they are two tiles among many.
+- [x] **Serial must contain only while tagging** (asked and built 2026-12-24). It only guards against
+      scanning a barcode that isn't the serial, so it is no longer in Settings' "For this stretch of
+      work": it shows in Options on New asset setup (tagging, and tagging again after Untag), with
+      a "?" that says what it's for. Its chip still shows while it is set.
 - [x] **Declutter pass** (asked and built 2026-12-24). A "?" hint (Hint.tsx) now holds the long
       help text that sat on screen: the practice strip, the idle banner line, empty lists, Admin
       log, Records (Backups, Jamf, Updates to ...), each setting's explanation, Repairs' Show

@@ -68,12 +68,14 @@ test('a lost scan stops the scanning, so no label is saved with the wrong serial
 
 test('a scan into the Batch / PO box is a scan, and typing there still works', async () => {
   await click('Options'); const po = page.locator('.work-options').getByLabel('Batch / PO');   // the switches for a stretch of work, also in Settings
+  assert.equal(await page.locator('.work-options').getByLabel(/^Serial must contain/).count(), 0);   // only while tagging
   await po.click(); await scan('DEMO1001');
   await page.waitForFunction(() => document.activeElement?.id === 'scan'); await many(po, 0);   // the scan closed Options
   await click('Options'); assert.equal(await po.inputValue(), '');
   await po.click(); await po.pressSequentially('PO-7', { delay: 150 }); await page.keyboard.press('Enter');
   await page.waitForFunction(() => document.activeElement?.id === 'scan'); assert.equal(await po.inputValue(), 'PO-7');
   await page.locator('.chip-on', { hasText: 'Batch / PO: PO-7' }).click(); await many(page.locator('.chip-on'), 0);   // its chip shows it, and clears it
+  await tab('New asset setup'); await page.locator('.app.mode-Tag').waitFor(); await click('Options'); await page.locator('.work-options').getByLabel(/^Serial must contain/).waitFor();
 });
 
 test('the device list filters through one Filter button, not a row of chips', async () => {

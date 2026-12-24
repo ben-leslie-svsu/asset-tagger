@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject, useId } from 'react';
 import { people, type Everything, type Person, type State } from './api';
 import type { Send } from './App';
 import { useTyping } from './typing';
 import { windowOpen, windowsChanged } from './Panels';
+import { Hint } from './Hint';
 
 function prompt(s: State): string {
   if (s.lock) return 'Scans are locked: choose a button below';
@@ -145,9 +146,10 @@ export function WorkOptions({ state, all, send }: { state: State; all: Everythin
       <div className="options-menu"><Switch text="Bulk return" hint="Check devices in without scanning the student" on={o.bulkReturn} set={(v) => set('bulkReturn', v)} /></div>
       <h3>Tag new devices</h3>
       <div className="options-menu">
-        <Field text="Serial must contain" value={o.serialMustContain} set={(v) => set('serialMustContain', v)} />
         <Choice text="Type" value={o.tagType} from={all.types} set={(v) => set('tagType', v)} />
         {all.buildings.length > 0 && <Choice text="School" value={o.tagBuilding} from={['', ...all.buildings]} set={(v) => set('tagBuilding', v)} />}
+        {state.mode === 'Tag' && <Field text="Serial must contain" value={o.serialMustContain} set={(v) => set('serialMustContain', v)}
+          hint="Optional, for this batch only: a scan without it is refused, so a UPC or part-number barcode isn't tagged by mistake. Several: separate with commas." />}
       </div>
       <h3>Audit</h3>
       <div className="options-menu"><Switch text="Check labels" hint="Two scans a device: its asset tag, then the serial on the maker's sticker, to see that the tag is on the right one" on={o.checkLabels} set={(v) => set('checkLabels', v)} /></div>
@@ -203,11 +205,12 @@ function Switch({ text, hint, on, set }: { text: string; hint: string; on: boole
 }
 
 /** Saved when you leave the box or press Enter. */
-function Field({ text, value, set }: { text: string; value: string; set: (v: string) => void }) {
+function Field({ text, value, set, hint }: { text: string; value: string; set: (v: string) => void; hint?: string }) {
   const [now, setNow] = useState(value);
+  const id = useId();
   useEffect(() => setNow(value), [value]);
   const save = () => { if (now !== value) set(now); };
-  return <label className="field">{text}<input value={now} spellCheck={false} autoComplete="off" onChange={(e) => setNow(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); save(); document.getElementById('scan')?.focus(); } else if (e.key === 'Escape') setNow(value); }} /></label>;
+  return <label className="field" htmlFor={id}><span>{text}{hint && <Hint>{hint}</Hint>}</span><input id={id} value={now} spellCheck={false} autoComplete="off" onChange={(e) => setNow(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); save(); document.getElementById('scan')?.focus(); } else if (e.key === 'Escape') setNow(value); }} /></label>;
 }
 
 export function Choice({ text, value, from, set }: { text: string; value: string; from: string[]; set: (v: string) => void }) {

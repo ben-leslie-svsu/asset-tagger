@@ -72,8 +72,10 @@ Under the scan bar, a banner shows what just happened, in green, amber or red. W
 nothing has happened yet it is one quiet line, so the list has the room.
 
 Settings for a stretch of work (Bulk swap, Loans due today, Bulk return, Batch / PO,
-New asset setup's Type, School and Serial must contain, and the audit's Check labels) are
-in **Settings, This station**, under "For this stretch of work". **Options** at the right of the scan bar
+New asset setup's Type and School, and the audit's Check labels) are
+in **Settings, This station**, under "For this stretch of work". **Serial must contain** shows only
+in Options while on New asset setup (tagging, or tagging again after Untag): it only guards against
+scanning a barcode that isn't the serial. **Options** at the right of the scan bar
 opens the same switches as a menu over the job, so a student waiting at the desk is kept;
 "All settings" goes to Settings. Bulk swap counts only in Hand out. Whatever is on shows as a chip beside the scan bar ("Bulk swap on ✕"), and
 clicking the chip turns it off.
