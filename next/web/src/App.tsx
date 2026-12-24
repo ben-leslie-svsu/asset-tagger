@@ -192,7 +192,8 @@ export function App() {
   const here = state?.here ?? '';
   useEffect(() => setEverywhere(false), [here]);
   // The browser's tab says it too.
-  useEffect(() => { const base = document.title.replace(/^Front office.*? - /, ''); document.title = office ? `Front office${here ? ` of ${here}` : ''} - ${base}` : base; }, [office, here]);
+  const practice = !!state?.practice;
+  useEffect(() => { const base = practice ? 'ATS practice' : 'ATS'; document.title = office ? `Front office${here ? ` of ${here}` : ''} - ${base}` : base; }, [office, here, practice]);
   const coversKey = state?.covers.join('\n') ?? '';
   const scope = useMemo<Scope>(() => ({ here, covers: coversKey ? coversKey.split('\n') : [], all: everywhere }), [here, coversKey, everywhere]);
   const openPanel = useCallback((k: string) => { setPanel(k); focusScan(); }, [focusScan]);

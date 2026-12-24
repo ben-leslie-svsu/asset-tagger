@@ -10,6 +10,7 @@ const count = (name) => t.countOf(name);
 const list = (name, text) => page.locator('input[type=file]').setInputFiles({ name, mimeType: 'text/csv', buffer: Buffer.from(text) });
 
 test('recycling: scan and paste a pile, tick what is ready, mark it, undo', async () => {
+  assert.equal(await page.title(), 'ATS practice');                                                     // made-up records: the window title says so (a live copy says ATS)
   await tab('Recycle'); await click('Start a recycling list...'); await dialog().getByLabel(/^Name/).fill('Summer pile'); await dialog().getByRole('button', { name: 'Start' }).click(); await banner('RECYCLING: Summer pile');
   await scan('DEMO1007'); await banner('ON THE LIST DEMO1007'); await scan('DEMO1001'); await banner('ON THE LIST DEMO1001'); await shows(row('DEMO1001'), /With Avery Brooks/);
   await click('Paste a list...'); const box = dialog().locator('textarea'); assert.ok(await box.evaluate((e) => e === document.activeElement));
