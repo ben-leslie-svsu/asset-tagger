@@ -370,7 +370,8 @@ a stand-in for Google Drive so far.**
 - **First to sync wins:** when two desks change the same thing (both hand out 31004), the
   change that reached the folder first is kept on every desk. The other desk's is taken back,
   and Settings, Tech desks lists it under "Not used", with why. The header says "1 not used"
-  until someone presses Got it.
+  until someone presses Got it. If that desk had already told Google, Jamf or SolarWinds, it
+  tells them again, as the records now stand.
 - **Offline:** keep working. What was done goes up when Drive can be reached again.
 - **Each desk keeps its own:** settings, sign-ins, the queues to Google, Jamf and SolarWinds,
   and the saved copies of them. Only the desk that did something tells Google, Jamf and
@@ -378,9 +379,16 @@ a stand-in for Google Drive so far.**
 - **Lists:** a list brought in at any desk (students, staff, devices, asset IDs) reaches every
   desk as it was brought in. If another desk changed one of its students first, the list isn't
   used on any desk: bring it in again.
-- **In the folder:** files are only ever added, never changed or deleted. Each file is
-  encrypted with the group's passphrase. A copy of all the records goes up once a day, for a
-  new desk to start from.
+- **In the folder:** files are only ever added, never changed. Each file is encrypted with the
+  group's passphrase. A copy of all the records goes up once a day, for a new desk to start
+  from. A shared drive holds at most 400,000 items, so each desk moves its own old files to the
+  drive's trash (where they can be put back for 30 days): change files after a week, once a
+  newer copy has them, and front office turn files after 3 days. A desk that was off longer
+  than a week starts again from the newest copy, with what it did meanwhile on top. For this
+  the techs need to be **content managers** of the ATS-Next drive; otherwise Settings, Tech
+  desks says the old files can't be moved to the trash.
+- **A file no desk can read** (changed, or locked with another passphrase) is tried once more,
+  then every desk goes on without it, and Settings, Tech desks lists it under "Not used".
 - **Leave:** Settings, Tech desks, Leave the group. That desk's records stay as they are.
 - **Front office Sheets:** connect each school's Sheet at any one desk, as in "Share with a
   front office" below. The other desks get its key through the folder. One desk at a time keeps

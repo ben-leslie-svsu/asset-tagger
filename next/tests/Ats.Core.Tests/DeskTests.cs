@@ -10,7 +10,8 @@ sealed class FakeFolder : IDeskFolder
 {
     public DateTimeOffset Time = new(2026, 12, 21, 17, 0, 0, TimeSpan.Zero);
     public readonly List<(string Kind, DeskFile File, byte[] Body)> Files = [];
-    public readonly HashSet<string> Hidden = [];
+    public readonly HashSet<string> Hidden = [], Trashed = [];
+    readonly Dictionary<string, string> _by = [];
     public bool Off, HideNext;
     static string Iso(DateTimeOffset t) => t.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture);
     Task Net() => Off ? throw new DeskException("no internet", true) : Task.CompletedTask;
@@ -18,13 +19,19 @@ sealed class FakeFolder : IDeskFolder
     public async Task<(List<DeskFile> Files, DateTimeOffset Now)> List(string kind, string from)
     {
         await Net();
-        return ([.. Files.Where(f => f.Kind == kind && !Hidden.Contains(f.File.Id) && string.CompareOrdinal(f.File.Created, from) >= 0).Select(f => f.File)], Time);
+        return ([.. Files.Where(f => f.Kind == kind && !Hidden.Contains(f.File.Id) && !Trashed.Contains(f.File.Id) && string.CompareOrdinal(f.File.Created, from) >= 0).Select(f => f.File)], Time);
     }
     public async Task<byte[]> Read(DeskFile file) { await Net(); return Files.Single(f => f.File.Id == file.Id).Body; }
-    public async Task<DeskFile> Write(string kind, string name, byte[] body)
+    public async Task<List<DeskFile>> Mine(string kind, string desk, string before, int max)
+    {
+        await Net();
+        return [.. Files.Where(f => f.Kind == kind && _by[f.File.Id] == desk && !Trashed.Contains(f.File.Id) && string.CompareOrdinal(f.File.Created, before) < 0).Select(f => f.File).Take(max)];
+    }
+    public async Task Trash(DeskFile file) { await Net(); Assert.True(Trashed.Add(file.Id)); }
+    public async Task<DeskFile> Write(string kind, string desk, string name, byte[] body)
     {
         await Net(); Time = Time.AddSeconds(1);
-        var f = new DeskFile(Guid.NewGuid().ToString("N"), name, Iso(Time)); Files.Add((kind, f, body));
+        var f = new DeskFile(Guid.NewGuid().ToString("N"), name, Iso(Time)); Files.Add((kind, f, body)); _by[f.Id] = desk;
         if (HideNext) { Hidden.Add(f.Id); HideNext = false; }
         return f;
     }
@@ -208,6 +215,63 @@ public sealed class DeskTests : IDisposable
         var b = Desk(); var was = b.Everything();
         var e = await Assert.ThrowsAsync<RefusedException>(() => _sync[b].Once());
         Assert.Contains("practice copy", e.Message); Assert.Equal(was, b.Everything());
+    }
+
+    [Fact]
+    public async Task The_desk_whose_change_wasnt_used_tells_Google_again()
+    {
+        var (a, b) = await Two();
+        a.Scan("1000006", "31004"); b.Scan("1000008", "31004");
+        // B told Google about its own before it heard of A's.
+        b.Sql("UPDATE google_send SET state = 'sent'");
+        await Sync(a, b); await Sync(a, b); Same(a, b);
+        Assert.Equal(1L, b.Sql("SELECT count(*) FROM google_send g JOIN device d ON d.id = g.device_id WHERE d.serial = '5CND1004X' AND g.state = 'waiting'"));
+        Assert.Equal(1L, a.Sql("SELECT count(*) FROM google_send g JOIN device d ON d.id = g.device_id WHERE d.serial = '5CND1004X'"));
+    }
+
+    [Fact]
+    public async Task Records_made_again_keep_the_old_stations_queue()
+    {
+        var a = Desk(true); await Sync(a);
+        a.Sql("INSERT INTO outbox(event_id, target, payload, state) VALUES((SELECT id FROM event ORDER BY seq LIMIT 1), 'google', '{}', 'held')");
+        a.Station.DeskLate(); await Sync(a);
+        Assert.Equal(1L, a.Sql("SELECT count(*) FROM outbox"));
+        // A desk joining with one of its own: what it pointed at isn't in the group's records, and it goes.
+        var b = new Room(); _rooms.Add(b);
+        b.Sql("INSERT INTO outbox(event_id, target, payload, state) VALUES((SELECT id FROM event ORDER BY seq LIMIT 1), 'google', '{}', 'held')");
+        b.Station.JoinDesks("folder1"); _sync[b] = new(_f, b.Station, new Lock(), _key) { Settle = TimeSpan.Zero };
+        await Sync(b); Same(a, b);
+    }
+
+    [Fact]
+    public async Task Old_files_go_to_the_trash_and_a_desk_away_longer_starts_from_the_newest_copy()
+    {
+        var (a, b) = await Two();
+        a.Scan("1000006", "31003"); await Sync(a, b); Same(a, b);
+        var old = _f.Files.Where(f => f.Kind is "log" or "copy").Select(f => f.File.Id).ToList();
+        Assert.Empty(_f.Trashed);
+        // Eight days on, with B turned off all that time.
+        _f.Time = _f.Time.AddDays(8);
+        a.Mode(ScanMode.CheckIn).Scan("31001", "1000001"); await Sync(a);
+        Assert.Contains(_f.Files, f => f.Kind == "copy" && _f.Trashed.Contains(f.File.Id));
+        Assert.Contains(_f.Files, f => f.Kind == "log" && _f.Trashed.Contains(f.File.Id));
+        Assert.All(_f.Trashed, t => Assert.Contains(t, old));
+        Assert.DoesNotContain(_f.Files.Where(f => f.Kind == "copy").OrderBy(f => f.File.Created, StringComparer.Ordinal).Last().File.Id, _f.Trashed);
+        await Sync(b); Same(a, b);
+        Assert.Equal("", b.Holder("31001"));
+    }
+
+    [Fact]
+    public async Task A_file_no_desk_can_read_is_gone_without_on_the_second_try()
+    {
+        var (a, b) = await Two();
+        a.Scan("1000006", "31003"); await Sync(a);
+        var i = _f.Files.FindLastIndex(f => f.Kind == "log"); _f.Files[i] = (_f.Files[i].Kind, _f.Files[i].File, new byte[64]);
+        await Assert.ThrowsAsync<DeskException>(() => _sync[b].Once());
+        await Sync(b);
+        Assert.Contains(b.Station.DeskNotUsedList(), n => n.What.StartsWith("A file in the group's folder", StringComparison.Ordinal));
+        b.Mode(ScanMode.CheckIn).Scan("31001", "1000001"); await Sync(b, a);
+        Assert.Equal("", a.Holder("31001"));
     }
 
     [Fact]

@@ -27,6 +27,9 @@ public sealed class DeskTurns(IDeskFolder folder, Station st, Lock gate, byte[] 
     public Func<bool> CanSheets { get; init; } = () => true;
     /// <summary>The key of a Sheet the group let go of isn't kept.</summary>
     public Action<string> Forget { get; init; } = _ => { };
+    /// <summary>How long this desk's turn files stay in the folder before they go to the trash.</summary>
+    public TimeSpan Keep { get; init; } = TimeSpan.FromDays(3);
+    DateTimeOffset _tidied = DateTimeOffset.MinValue;
 
     sealed record Mark(string Last = "", bool Retake = false, bool Leave = false);
 
@@ -80,14 +83,14 @@ public sealed class DeskTurns(IDeskFolder folder, Station st, Lock gate, byte[] 
     async Task Say(DeskSheet d, string me)
     {
         var name = $"{Tag(d.Sheet)}-{me}-{DateTime.UtcNow.Ticks}.ats";
-        var f = await folder.Write("sheet", name, _cipher.Lock("sheet/" + name, JsonSerializer.Serialize(d, Json)));
+        var f = await folder.Write("sheet", me, name, _cipher.Lock("sheet/" + name, JsonSerializer.Serialize(d, Json)));
         _read[f.Id] = d;
     }
 
     async Task Turn(string sheet, string me, bool hold)
     {
         var name = $"{Tag(sheet)}-{me}-{DateTime.UtcNow.Ticks}.ats";
-        var f = await folder.Write("turn", name, _cipher.Lock("turn/" + name, sheet));
+        var f = await folder.Write("turn", me, name, _cipher.Lock("turn/" + name, sheet));
         Save(sheet, m => m with { Last = f.Created });
         if (hold) lock (_mine) _held[sheet] = st.Now;
     }
@@ -158,14 +161,22 @@ public sealed class DeskTurns(IDeskFolder folder, Station st, Lock gate, byte[] 
                     lock (_mine) _held.Remove(d.Sheet);
                     if (sheetKey(d.Sheet) == null || !CanSheets() || !schools.Contains(d.School)) continue;
                     // Whose turn it was last: when another desk had it since, this desk's records of the Sheet are out of date.
+                    // Turn files go to the trash after a few days: a turn older than that can't be told apart.
                     var wasMine = newest != null ? Who(newest) == me
-                        : mark.Last != "" && (await folder.List("turn", mark.Last)).Files.Where(f => f.Name.StartsWith(tag, StringComparison.Ordinal)).All(f => Who(f) == me);
+                        : mark.Last != "" && Time(mark.Last) > now - Keep + TimeSpan.FromDays(1) && (await folder.List("turn", mark.Last)).Files.Where(f => f.Name.StartsWith(tag, StringComparison.Ordinal)).All(f => Who(f) == me);
                     if (!wasMine || !hasShare) Save(d.Sheet, m => m with { Retake = true });
                     await Turn(d.Sheet, me, hold: false);
                 }
                 lock (_mine) _problems.Remove(d.Sheet);
             }
-            catch (Exception e) when (e is SheetException or RefusedException) { lock (_mine) _problems[d.Sheet] = $"{d.School}: {e.Message}"; }
+            catch (Exception e) when (e is SheetException or RefusedException) { lock (_mine) _problems[d.Sheet] = $"Front office Sheet of {d.School}: {e.Message}"; }
+        }
+        // Once an hour, this desk's old turn files go to the trash: one every few minutes would fill the shared drive.
+        if (_tidied <= now - TimeSpan.FromHours(1))
+        {
+            _tidied = now;
+            try { foreach (var f in await folder.Mine("turn", me, Iso(now - Keep), 200)) await folder.Trash(f); lock (_mine) _problems.Remove("\0tidy"); }
+            catch (DeskException e) when (!e.Offline) { lock (_mine) _problems["\0tidy"] = $"Old turn files can't be moved to the trash ({e.Message})."; }
         }
     }
 }

@@ -101,9 +101,26 @@ public sealed partial class Outside
         using (r) return await r.Content.ReadAsByteArrayAsync();
     });
 
-    public Task<DeskFile> DeskWrite(string folder, string kind, string name, byte[] body) => OnDrive(async token =>
+    /// <summary>The oldest files of one kind this desk made before that time, a few at a time.</summary>
+    public Task<List<DeskFile>> DeskMine(string folder, string kind, string desk, string before, int max) => OnDrive(async token =>
     {
-        var meta = JsonSerializer.Serialize(new { name, parents = new[] { folder }, mimeType = "application/octet-stream", appProperties = new Dictionary<string, string> { ["atsKind"] = kind } });
+        var q = $"'{folder}' in parents and trashed = false and appProperties has {{ key='atsKind' and value='{kind}' }} and appProperties has {{ key='atsDesk' and value='{desk}' }} and createdTime < '{before}'";
+        using var m = new HttpRequestMessage(HttpMethod.Get, $"{DriveRoot}/files?corpora=allDrives&{AllDrives}&pageSize={max}&orderBy=createdTime&fields=files(id,name,createdTime)&q={Esc(q)}");
+        var (json, answer) = await DriveSend(m, token); answer.Dispose();
+        return Items(json, "files").Select(FileOf).ToList();
+    });
+
+    /// <summary>Into the shared drive's trash, where it can be put back for 30 days. Only ever a file this desk made, and no longer needed.</summary>
+    public Task DeskTrash(DeskFile file) => OnDrive(async token =>
+    {
+        using var m = new HttpRequestMessage(HttpMethod.Patch, $"{DriveRoot}/files/{Esc(file.Id)}?supportsAllDrives=true&fields=id") { Content = new StringContent("""{"trashed":true}""", Encoding.UTF8, "application/json") };
+        var (_, answer) = await DriveSend(m, token); answer.Dispose();
+        return 0;
+    });
+
+    public Task<DeskFile> DeskWrite(string folder, string kind, string desk, string name, byte[] body) => OnDrive(async token =>
+    {
+        var meta = JsonSerializer.Serialize(new { name, parents = new[] { folder }, mimeType = "application/octet-stream", appProperties = new Dictionary<string, string> { ["atsKind"] = kind, ["atsDesk"] = desk } });
         const string fields = "fields=id,name,createdTime";
         if (body.Length <= OneGo)
         {
@@ -129,5 +146,7 @@ public sealed class DriveDeskFolder(Outside outside, string folder) : IDeskFolde
 {
     public Task<(List<DeskFile> Files, DateTimeOffset Now)> List(string kind, string from) => outside.DeskList(folder, kind, from);
     public Task<byte[]> Read(DeskFile file) => outside.DeskRead(file);
-    public Task<DeskFile> Write(string kind, string name, byte[] body) => outside.DeskWrite(folder, kind, name, body);
+    public Task<DeskFile> Write(string kind, string desk, string name, byte[] body) => outside.DeskWrite(folder, kind, desk, name, body);
+    public Task<List<DeskFile>> Mine(string kind, string desk, string before, int max) => outside.DeskMine(folder, kind, desk, before, max);
+    public Task Trash(DeskFile file) => outside.DeskTrash(file);
 }

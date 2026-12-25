@@ -133,12 +133,15 @@ sealed class Change : IDisposable
         _tx.Commit();
     }
 
-    void Ask(string table, long device) =>
-        _cn.Run($"INSERT INTO {table}(device_id, asked_at) VALUES(?1, ?2) ON CONFLICT(device_id) WHERE state = 'waiting' DO UPDATE SET asked_at = excluded.asked_at, asks = asks + 1, tried_at = NULL", device, At);
+    void Ask(string table, long device) => Ask(_cn, table, device, At);
+    void AskJamf(long device) => AskJamf(_cn, device, At);
 
-    void AskJamf(long device) =>
-        _cn.Run("INSERT INTO jamf_send(device_id, asked_at) SELECT ?1, ?2 WHERE EXISTS (SELECT 1 FROM device WHERE id = ?1 AND (type LIKE '%ipad%' OR type LIKE '%iphone%' OR (type LIKE '%mac%' AND type NOT LIKE '%chromebook%'))) " +
-            "ON CONFLICT(device_id) WHERE state = 'waiting' DO UPDATE SET asked_at = excluded.asked_at, asks = asks + 1, tried_at = NULL", device, At);
+    internal static void Ask(SqliteConnection cn, string table, long device, string at) =>
+        cn.Run($"INSERT INTO {table}(device_id, asked_at) VALUES(?1, ?2) ON CONFLICT(device_id) WHERE state = 'waiting' DO UPDATE SET asked_at = excluded.asked_at, asks = asks + 1, tried_at = NULL", device, at);
+
+    internal static void AskJamf(SqliteConnection cn, long device, string at) =>
+        cn.Run("INSERT INTO jamf_send(device_id, asked_at) SELECT ?1, ?2 WHERE EXISTS (SELECT 1 FROM device WHERE id = ?1 AND (type LIKE '%ipad%' OR type LIKE '%iphone%' OR (type LIKE '%mac%' AND type NOT LIKE '%chromebook%'))) " +
+            "ON CONFLICT(device_id) WHERE state = 'waiting' DO UPDATE SET asked_at = excluded.asked_at, asks = asks + 1, tried_at = NULL", device, at);
 
     /// <summary>The devices whose hand-out this changed, undone ones too.</summary>
     IEnumerable<long> CheckoutDevices() => _steps.Where(s => s.Table == "checkout").Select(s =>

@@ -42,16 +42,19 @@ sealed class DeskLoop(Station st, Lock gate, Outside? outside, SheetKeys keys, I
         return (_sync, _turns);
     }
 
+    /// <summary>Not while a round is going: the two would be in the same files at once.</summary>
     public async Task Connected(string sheet, string school, byte[] key)
     {
-        DeskTurns? turns; lock (gate) turns = Ready()?.Turns;
-        if (turns != null) await turns.Connected(sheet, school, key);
+        await _one.WaitAsync();
+        try { DeskTurns? turns; lock (gate) turns = Ready()?.Turns; if (turns != null) await turns.Connected(sheet, school, key); }
+        finally { _one.Release(); }
     }
 
     public async Task Disconnected(string sheet)
     {
-        DeskTurns? turns; lock (gate) turns = Ready()?.Turns;
-        if (turns != null) await turns.Disconnected(sheet);
+        await _one.WaitAsync();
+        try { DeskTurns? turns; lock (gate) turns = Ready()?.Turns; if (turns != null) await turns.Disconnected(sheet); }
+        finally { _one.Release(); }
     }
 
     async Task Round()
@@ -65,7 +68,7 @@ sealed class DeskLoop(Station st, Lock gate, Outside? outside, SheetKeys keys, I
             if (ready is not var (sync, turns)) { Problem = "This desk doesn't have the group's passphrase any more. Leave the group and join it again."; return; }
             await sync.Once();
             await turns.Round();
-            (Problem, Offline) = (string.Join(" ", turns.Problems.Select(p => $"Front office Sheet of {p}")), false);
+            (Problem, Offline) = (string.Join(" ", turns.Problems.Append(sync.TidyProblem).Where(p => p != "")), false);
             lock (gate) if (st.LastEvent != before) News++;
         }
         catch (DeskException e) { (Problem, Offline) = (e.Message, e.Offline); }

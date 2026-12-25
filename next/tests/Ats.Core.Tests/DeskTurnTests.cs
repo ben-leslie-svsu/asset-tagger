@@ -143,6 +143,30 @@ public sealed class DeskTurnTests : IDisposable
     }
 
     [Fact]
+    public async Task Records_made_again_keep_what_goes_to_the_front_office()
+    {
+        await Linked();
+        _a.Mode(ScanMode.HandOut).Scan(Fay, "31005");
+        long Count(string table) => (long)_a.Sql($"SELECT count(*) FROM {table}")!;
+        var (seen, pending) = (Count("share_seen"), Count("share_out"));
+        Assert.True(seen > 0);
+        _a.Station.DeskLate(); await _d[_a].Sync.Once();
+        Assert.Equal((seen, pending), (Count("share_seen"), Count("share_out")));
+        await Go(); Assert.Empty(_a.Station.Clashes());
+    }
+
+    [Fact]
+    public async Task Old_turn_files_go_to_the_trash()
+    {
+        await Linked();
+        var old = _f.Files.Where(f => f.Kind == "turn").Select(f => f.File.Id).ToList();
+        _f.Time = _f.Time.AddDays(4); _a.Clock.Pass(4 * 86400); _b.Clock.Pass(4 * 86400);
+        await Round(_a);
+        Assert.All(old, id => Assert.Contains(id, _f.Trashed));
+        Assert.DoesNotContain(_f.Files.Where(f => f.Kind == "sheet").Select(f => f.File.Id), _f.Trashed.Contains);
+    }
+
+    [Fact]
     public async Task A_desk_without_Google_Sheets_leaves_the_turn_to_others()
     {
         await Linked();

@@ -23,6 +23,8 @@ sealed class Sharing(Station st, Desk desk, Lock gate, GoogleSheets google, Shee
     /// <summary>A Sheet was connected or disconnected here: the other tech desks of the group are told.</summary>
     public Func<string, string, byte[], Task> Connected { get; set; } = (_, _, _) => Task.CompletedTask;
     public Func<string, Task> Disconnected { get; set; } = _ => Task.CompletedTask;
+    /// <summary>What a front office did was done here: the other tech desks should have it soon, not in a minute.</summary>
+    public Action Changed { get; set; } = () => { };
 
     public void Start() => _timer = new(async _ => await Round(), null, Soon, Every);
     public void Dispose() => _timer?.Dispose();
@@ -61,7 +63,7 @@ sealed class Sharing(Station st, Desk desk, Lock gate, GoogleSheets google, Shee
         if (!await _one.WaitAsync(0)) return;
         try
         {
-            List<Share> all; lock (gate) all = [.. st.Shares().Where(s => !s.It || Turn(s.Sheet))];
+            List<Share> all; long before; lock (gate) (all, before) = ([.. st.Shares().Where(s => !s.It || Turn(s.Sheet))], st.LastEvent);
             foreach (var s in all.Where(s => !s.Replaced && _hold.GetValueOrDefault(s.Sheet) <= DateTime.UtcNow))
             {
                 Status how;
@@ -74,6 +76,8 @@ sealed class Sharing(Station st, Desk desk, Lock gate, GoogleSheets google, Shee
                     if (how.Problem != "") _hold[s.Sheet] = DateTime.UtcNow + Slow; else _hold.Remove(s.Sheet);
                 }
             }
+            bool changed; lock (gate) changed = st.LastEvent != before;
+            if (changed) Changed();
             lock (gate)
             {
                 // What is on the screen: the devices that are different, and how the sharing goes. The time of the last one alone is no news.

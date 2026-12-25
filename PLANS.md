@@ -404,8 +404,14 @@ desk; front office Sheets are handled by whichever desk is on.
       6 minutes. Disconnecting at one desk disconnects at all.
 - [ ] Practice run on two copies (never the live database), then the live turn-on, step by
       step with the user.
-- [ ] Old files in the folder are never deleted. When there are very many, a desk could start
-      from the newest copy and skip the rest; not needed yet.
+- [x] Review fixes (2026-12-25): each desk moves its own old files to the shared drive's
+      trash (change files after a week once a newer copy has them, turn files after 3 days;
+      the user chose trash over only making fewer files), and a desk away longer starts from
+      the newest copy. A rebuild keeps the front office bookkeeping and the old station's
+      queue rows. A desk whose change wasn't used tells Google, Jamf and SolarWinds again. A
+      file no desk can read is skipped on the second try. The daily copy and a rebuild are
+      done by SQLite in one statement per table. Fewer Drive calls. A front office action
+      goes to the other desks within seconds.
 
 ## Ideas, 2026-12-23 (notes, not built)
 

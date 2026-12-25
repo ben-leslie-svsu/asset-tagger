@@ -11,12 +11,14 @@ public sealed class DeskDriveTests : IDisposable
 {
     readonly List<Room> _rooms = [];
     readonly List<string> _dirs = [];
+    Outside? _outside;
     public void Dispose() { foreach (var r in _rooms) r.Dispose(); foreach (var d in _dirs) Directory.Delete(d, true); }
 
     /// <summary>The folder's files: what Drive keeps, and the requests it was sent.</summary>
     sealed class Drive : HttpMessageHandler
     {
         public readonly List<(string Id, string Name, string Kind, string Folder, string Created, byte[] Body)> Files = [];
+        public readonly HashSet<string> Trashed = [];
         public readonly List<string> Sent = [];
         DateTimeOffset _time = new(2026, 12, 21, 17, 0, 0, TimeSpan.Zero);
 
@@ -42,7 +44,15 @@ public sealed class DeskDriveTests : IDisposable
             {
                 var kind = query.Split("value='")[1].Split('\'')[0]; var folder = query.Split("q='")[1].Split('\'')[0];
                 var from = query.Contains("createdTime >= '") ? query.Split("createdTime >= '")[1].Split('\'')[0] : "";
-                return Json(new { files = Files.Where(f => f.Kind == kind && f.Folder == folder && string.CompareOrdinal(f.Created, from) >= 0).Select(f => new { id = f.Id, name = f.Name, createdTime = f.Created }) });
+                var before = query.Contains("createdTime < '") ? query.Split("createdTime < '")[1].Split('\'')[0] : "~";
+                var desk = query.Contains("key='atsDesk' and value='") ? query.Split("key='atsDesk' and value='")[1].Split('\'')[0] : null;
+                return Json(new { files = Files.Where(f => f.Kind == kind && f.Folder == folder && !Trashed.Contains(f.Id) && string.CompareOrdinal(f.Created, from) >= 0 && string.CompareOrdinal(f.Created, before) < 0
+                    && (desk == null || f.Name.StartsWith(desk, StringComparison.Ordinal))).Select(f => new { id = f.Id, name = f.Name, createdTime = f.Created }) });
+            }
+            if (q.Method == HttpMethod.Patch && u.AbsolutePath.StartsWith("/drive/v3/files/", StringComparison.Ordinal) && query.Contains("fields=id") && await q.Content!.ReadAsStringAsync(ct) == """{"trashed":true}""")
+            {
+                Trashed.Add(u.AbsolutePath["/drive/v3/files/".Length..]);
+                return Json(new { id = u.AbsolutePath["/drive/v3/files/".Length..] });
             }
             return new(HttpStatusCode.BadRequest);
         }
@@ -56,7 +66,8 @@ public sealed class DeskDriveTests : IDisposable
         var keys = new StationSignIns(dir); keys.SaveGoogle("tech@example.org", "refresh", DateTimeOffset.UtcNow, drive: true);
         var r = new Room(); _rooms.Add(r);
         if (start) r.Station.StartDesks("F1"); else r.Station.JoinDesks("F1");
-        return (r, new DeskSync(new DriveDeskFolder(new Outside(keys, drive), "F1"), r.Station, new Lock(), key) { Settle = TimeSpan.Zero });
+        _outside = new Outside(keys, drive);
+        return (r, new DeskSync(new DriveDeskFolder(_outside, "F1"), r.Station, new Lock(), key) { Settle = TimeSpan.Zero });
     }
 
     [Fact]
@@ -73,6 +84,13 @@ public sealed class DeskDriveTests : IDisposable
         Assert.Equal(a.Everything(), b.Everything());
         Assert.Equal("1000006", b.Holder("31003")); Assert.Equal("", a.Holder("31001"));
         Assert.All(drive.Sent, s => Assert.Matches("^(POST /token|POST /upload/drive/v3/files|GET /drive/v3/files.*)$", s));
+        // A desk's own old files go to the trash, and nothing else.
+        var folder = new DriveDeskFolder(_outside!, "F1");
+        var mine = await folder.Mine("log", a.Station.DeskStatus().Me, "9999", 10);
+        Assert.NotEmpty(mine); Assert.All(mine, f => Assert.StartsWith(a.Station.DeskStatus().Me, f.Name, StringComparison.Ordinal));
+        await folder.Trash(mine[0]);
+        Assert.Contains(mine[0].Id, drive.Trashed);
+        Assert.DoesNotContain(mine[0].Id, (await folder.List("log", "")).Files.Select(f => f.Id));
         Assert.Contains(drive.Files, f => f.Kind == "copy");
         // Encrypted: no student ID, name or serial can be read in the folder.
         Assert.All(drive.Files, f => Assert.DoesNotContain("1000006", System.Text.Encoding.Latin1.GetString(f.Body)));
@@ -84,5 +102,7 @@ public sealed class DeskDriveTests : IDisposable
     [InlineData("PUT", "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable", false)]
     [InlineData("PATCH", "https://www.googleapis.com/upload/drive/v3/files/f1?uploadType=media", false)]
     [InlineData("DELETE", "https://www.googleapis.com/drive/v3/files/f1", false)]
-    public void Files_are_only_ever_added(string method, string url, bool allowed) => Assert.Equal(allowed, DriveGate.Allows(new HttpMethod(method), new Uri(url)));
+    [InlineData("PATCH", "https://www.googleapis.com/drive/v3/files/f1?supportsAllDrives=true&fields=id", true)]   // to the trash
+    [InlineData("PATCH", "https://www.googleapis.com/drive/v3/files/f1?addParents=x&fields=id", false)]
+    public void Files_are_added_or_put_in_the_trash_never_deleted(string method, string url, bool allowed) => Assert.Equal(allowed, DriveGate.Allows(new HttpMethod(method), new Uri(url)));
 }

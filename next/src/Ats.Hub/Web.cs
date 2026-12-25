@@ -60,7 +60,7 @@ public static class Web
         foreach (var s in senders) app.Lifetime.ApplicationStarted.Register(() => _ = s.Run(app.Lifetime.ApplicationStopping));
         var desks = new DeskLoop(station, gate, outside, keys, sheets);
         view.Desks = desks;
-        (sharing.Turn, sharing.Connected, sharing.Disconnected) = (desks.Turn, desks.Connected, desks.Disconnected);
+        (sharing.Turn, sharing.Connected, sharing.Disconnected, sharing.Changed) = (desks.Turn, desks.Connected, desks.Disconnected, desks.Soon);
         app.Lifetime.ApplicationStarted.Register(desks.Start);
         app.Lifetime.ApplicationStopping.Register(desks.Dispose);
         object Send(Action<Desk> act) { view.Do(act); sharing.Look(); foreach (var s in senders) s.Poke(); view.SheetsAccount = keys.Account; return view.After(_ => { }); }

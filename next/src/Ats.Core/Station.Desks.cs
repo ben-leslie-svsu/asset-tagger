@@ -260,29 +260,53 @@ public sealed partial class Station
         finally { if (sql != null) _cn.Run(sql); }
     }
 
-    /// <summary>Rows of this desk's own (what is waiting to go to Google, say) that point at shared rows that may get another number.</summary>
-    List<(string Table, string Col, string Parent)> LocalRefs() => [.. _cn.Rows("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' AND name NOT LIKE 'desk\\_%' ESCAPE '\\'")
-        .Select(r => r[0]).Where(t => !DeskShared.Contains(t))
+    /// <summary>
+    /// Rows of this desk's own (what is waiting to go to Google, say) that point at shared rows that may get another number,
+    /// or be gone. To: the column pointed at, "" for the row number.
+    /// </summary>
+    List<(string Table, string Col, string Parent, string To)> LocalRefs() => [.. LocalTables()
         .SelectMany(t => _cn.Rows($"SELECT \"from\", \"table\", coalesce(\"to\", '') FROM pragma_foreign_key_list('{t}')").ToList()
-            .Where(f => DeskTables.TryGetValue(f[1], out var p) && (f[2] == "" || f[2] == p.Alias)).Select(f => (t, f[0], f[1])))];
+            .Where(f => DeskTables.TryGetValue(f[1], out var p) && (f[2] == "" || f[2] == p.Alias || KeyColsOf(f[1]) is [var k] && k == f[2]))
+            .Select(f => (t, f[0], f[1], f[2] == DeskTables[f[1]].Alias ? "" : f[2])))];
 
-    sealed record Parked(string Table, string Col, string Parent, Dictionary<string, JsonElement> Row, List<JsonElement> Key);
+    List<string> LocalTables() => [.. _cn.Rows("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' AND name NOT LIKE 'desk\\_%' ESCAPE '\\'")
+        .Select(r => r[0]).Where(t => !DeskShared.Contains(t))];
 
-    /// <summary>Takes those rows out, with the key of what they point at, while the shared rows are put back or replaced.</summary>
+    /// <summary>A row of this desk's own taken out, with the key of what it points at, and its own rows that would go with it.</summary>
+    sealed record Parked(string Table, string Col, string Parent, bool ByKey, Dictionary<string, JsonElement> Row, List<JsonElement> Key, List<(string Table, Dictionary<string, JsonElement> Row)> Kids);
+
+    Dictionary<string, JsonElement> RowOf(string table, string where, params object?[] args)
+    {
+        var cols = _cn.Rows($"SELECT name FROM pragma_table_info('{table}')").Select(r => r[0]).ToList();
+        return Dict((string)_cn.Scalar($"SELECT json_object({string.Join(", ", cols.Select(c => $"'{c}', {Q(c)}"))}) FROM {Q(table)} WHERE {where}", args)!)!;
+    }
+
+    /// <summary>
+    /// Takes those rows out, with the key of what they point at, while the shared rows are put back or replaced. Rows of
+    /// this desk's that would be deleted with them (what is waiting to go to a front office) are taken out too, and kept.
+    /// </summary>
     List<Parked> Park(Func<string, HashSet<long>?> which)
     {
         var parked = new List<Parked>();
-        foreach (var (table, col, parent) in LocalRefs())
+        var cascades = LocalTables().SelectMany(k => _cn.Rows($"SELECT \"table\", \"from\" FROM pragma_foreign_key_list('{k}') WHERE on_delete = 'CASCADE'").Select(f => (Kid: k, Parent: f[0], Col: f[1]))).ToList();
+        foreach (var (table, col, parent, to) in LocalRefs())
         {
             var ids = which(parent);
             if (ids is { Count: 0 }) continue;
-            var cols = _cn.Rows($"SELECT name FROM pragma_table_info('{table}')").Select(r => r[0]).ToList();
             var p = DeskTables[parent];
-            var rows = _cn.Rows($"SELECT rowid, {Q(col)}, json_object({string.Join(", ", cols.Select(c => $"'{c}', {Q(c)}"))}), (SELECT {DeskNk(p, "x")} FROM {Q(parent)} x WHERE x.rowid = {Q(table)}.{Q(col)}) FROM {Q(table)} WHERE {Q(col)} IS NOT NULL").ToList();
-            foreach (var r in rows.Where(r => ids == null || ids.Contains(long.Parse(r[1]))))
+            var join = to == "" ? "x.rowid" : $"x.{Q(to)}";
+            var rows = _cn.Rows($"SELECT {Q(table)}.rowid, (SELECT x.rowid FROM {Q(parent)} x WHERE {join} = {Q(table)}.{Q(col)}), (SELECT {DeskNk(p, "x")} FROM {Q(parent)} x WHERE {join} = {Q(table)}.{Q(col)}) FROM {Q(table)} WHERE {Q(col)} IS NOT NULL").ToList();
+            foreach (var r in rows.Where(r => ids == null || r[1] != "" && ids.Contains(long.Parse(r[1]))))
             {
-                parked.Add(new(table, col, parent, Dict(r[2])!, r[3] == "" ? [] : KeyOf(parent, Dict(r[3])!)));
-                _cn.Run($"DELETE FROM {Q(table)} WHERE rowid = ?1", long.Parse(r[0]));
+                var rowid = long.Parse(r[0]);
+                var kids = new List<(string, Dictionary<string, JsonElement>)>();
+                foreach (var c in cascades.Where(c => c.Parent == table))
+                {
+                    var cols = _cn.Rows($"SELECT name FROM pragma_table_info('{c.Kid}')").Select(x => x[0]).ToList();
+                    kids.AddRange(_cn.Rows($"SELECT json_object({string.Join(", ", cols.Select(k => $"'{k}', {Q(k)}"))}) FROM {Q(c.Kid)} WHERE {Q(c.Col)} = ?1", rowid).Select(x => (c.Kid, Dict(x[0])!)).ToList());
+                }
+                parked.Add(new(table, col, parent, to != "", RowOf(table, "rowid = ?1", rowid), r[2] == "" ? [] : KeyOf(parent, Dict(r[2])!), kids));
+                _cn.Run($"DELETE FROM {Q(table)} WHERE rowid = ?1", rowid);
             }
         }
         return parked;
@@ -291,12 +315,16 @@ public sealed partial class Station
     /// <summary>Back in, pointing at the same thing by its new number. What it pointed at may be gone: then it goes too.</summary>
     void Unpark(List<Parked> parked)
     {
+        void Put(string table, Dictionary<string, JsonElement> row)
+        {
+            var cols = row.Keys.ToList();
+            _cn.Run($"INSERT INTO {Q(table)}({string.Join(", ", cols.Select(Q))}) VALUES({string.Join(", ", cols.Select((_, i) => $"?{i + 1}"))})", [.. cols.Select(c => Change.Value(row[c]))]);
+        }
         foreach (var p in parked)
         {
             if (p.Key.Count == 0 || Find(DeskTables[p.Parent], p.Key) is not { } id) continue;
-            var row = new Dictionary<string, JsonElement>(p.Row) { [p.Col] = JsonSerializer.SerializeToElement(id) };
-            var cols = row.Keys.ToList();
-            _cn.Run($"INSERT INTO {Q(p.Table)}({string.Join(", ", cols.Select(Q))}) VALUES({string.Join(", ", cols.Select((_, i) => $"?{i + 1}"))})", [.. cols.Select(c => Change.Value(row[c]))]);
+            Put(p.Table, p.ByKey ? p.Row : new(p.Row) { [p.Col] = JsonSerializer.SerializeToElement(id) });
+            foreach (var (t, row) in p.Kids) Put(t, row);
         }
     }
 
@@ -465,7 +493,7 @@ public sealed partial class Station
     internal void DeskTakeIn(List<(DeskFile File, DeskBatch Batch)> files)
     {
         if (files.Count == 0) return;
-        var me = DeskMe;
+        var me = DeskMe; _tellAgain.Clear();
         using var tx = _cn.BeginTransaction();
         var pending = _cn.Rows("SELECT seq, action_id, body, raw, state FROM desk_out ORDER BY seq").Select(r => (Seq: long.Parse(r[0]), Id: r[1], Card: JsonSerializer.Deserialize<DeskCard>(r[2], DeskJson)!,
             Raw: JsonSerializer.Deserialize<List<DeskRaw>>(r[3], DeskJson)!, Ok: r[4] == "ok")).ToList();
@@ -502,6 +530,10 @@ public sealed partial class Station
         });
         foreach (var (f, _) in files) _cn.Run("INSERT OR IGNORE INTO desk_seen(file_id, name, created) VALUES(?1, ?2, ?3)", f.Id, f.Name, f.Created);
         SetDesk("mark", files[^1].File.Order);
+        // Files from well before the mark are never looked at again (DeskSync looks back an hour).
+        var keepFrom = DateTimeOffset.Parse(files[^1].File.Created, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal).AddDays(-2).UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture);
+        _cn.Run("DELETE FROM desk_seen WHERE created < ?1", keepFrom);
+        DeskTellAgain();
         _cn.Run("DELETE FROM desk_capture");
         tx.Commit();
         Load();
@@ -514,7 +546,31 @@ public sealed partial class Station
         var what = string.Join(" ", new[] { action, serial }.Where(x => x != ""));
         var by = c.Ops.Find(o => o.T == "event" && o.Now!["id"].GetString() == c.Id)?.Now?["operator"].GetString() ?? Operator;
         _cn.Run("INSERT INTO desk_not_used(action_id, at, operator, what, why) VALUES(?1, ?2, ?3, ?4, ?5)", c.Id, c.At, by, what == "" ? note : what, why);
+        // Google, Jamf and SolarWinds may have been told already, before the other desk's came first: they are told again,
+        // as things now stand, once the records are whole again (DeskTellAgain).
+        _tellAgain.UnionWith(c.Ops.SelectMany(o => (o.T == "device" ? o.K : []).Concat(new[] { o.Was, o.Now }.Where(r => r != null).SelectMany(r => new[] { "device_id", "loaner_device_id" }.Where(r!.ContainsKey).Select(k => r![k]))))
+            .Where(v => v.ValueKind == JsonValueKind.String).Select(v => v.GetString()!));
     }
+
+    readonly HashSet<string> _tellAgain = new(StringComparer.OrdinalIgnoreCase);
+
+    void DeskTellAgain()
+    {
+        if (!Office)
+        {
+            var at = Now.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
+            foreach (var sn in _tellAgain)
+                if (_cn.Scalar("SELECT id FROM device WHERE serial = ?1", sn) is long id)
+                {
+                    Change.Ask(_cn, "google_send", id, at); Change.Ask(_cn, "solarwinds_send", id, at); Change.AskJamf(_cn, id, at);
+                }
+        }
+        _tellAgain.Clear();
+    }
+
+    /// <summary>A file in the folder no desk can read: it is gone without, and said here once.</summary>
+    internal void DeskSkipped(DeskFile f) => _cn.Run("INSERT INTO desk_not_used(action_id, at, operator, what, why) SELECT ?1, ?2, '', ?3, ?4 WHERE NOT EXISTS (SELECT 1 FROM desk_not_used WHERE action_id = ?1)",
+        "file:" + f.Id, f.Created, $"A file in the group's folder ({f.Name})", "It can't be read: it was changed, or locked with another passphrase. Every desk goes on without it, and what was in it isn't in the records.");
 
     public List<DeskNotUsed> DeskNotUsedList() => [.. _cn.Rows("SELECT id, at, operator, what, why FROM desk_not_used WHERE seen = 0 ORDER BY id").Select(r => new DeskNotUsed(long.Parse(r[0]), r[1], r[2], r[3], r[4]))];
     public void DeskNotUsedSeen() => _cn.Run("UPDATE desk_not_used SET seen = 1 WHERE seen = 0");
@@ -523,14 +579,22 @@ public sealed partial class Station
 
     // ------------------------------------------------------------ a copy of the whole records, to start from
 
-    sealed record DeskCopy(int V, string Mark, Dictionary<string, List<Dictionary<string, JsonElement>>> Tables, bool Live = false);
-
-    /// <summary>A copy of the shared records as every desk has them, when nothing done here is still waiting. Null otherwise.</summary>
+    /// <summary>
+    /// A copy of the shared records as every desk has them, when nothing done here is still waiting. Null otherwise. Made
+    /// by SQLite itself, so a scan waits as little as can be: {"v":1,"mark":...,"tables":{"device":[{...}],...},"live":...}.
+    /// </summary>
     internal string? DeskSnapshot()
     {
         if (_cn.Scalar("SELECT 1 FROM desk_out") != null) return null;
-        var tables = DeskTables.Values.ToDictionary(t => t.Name, t => _cn.Rows($"SELECT {DeskRawSql(t, Q(t.Name))} FROM {Q(t.Name)} ORDER BY rowid").Select(r => Dict(r[0])!).ToList());
-        return JsonSerializer.Serialize(new DeskCopy(1, DeskMark, tables, !Settings.Practice), DeskJson);
+        var sb = new System.Text.StringBuilder($"{{\"v\":1,\"mark\":{JsonSerializer.Serialize(DeskMark)},\"tables\":{{");
+        var first = true;
+        foreach (var t in DeskTables.Values)
+        {
+            sb.Append(first ? "" : ",").Append(JsonSerializer.Serialize(t.Name)).Append(':');
+            sb.Append((string)_cn.Scalar($"SELECT coalesce(json_group_array(json(x)), '[]') FROM (SELECT {DeskRawSql(t, Q(t.Name))} AS x FROM {Q(t.Name)} ORDER BY rowid)")!);
+            first = false;
+        }
+        return sb.Append($"}},\"live\":{(Settings.Practice ? "false" : "true")}}}").ToString();
     }
 
     internal bool DeskWantsSnapshot => DeskSetting("snapshot") == "1";
@@ -542,11 +606,13 @@ public sealed partial class Station
     /// </summary>
     internal void DeskRebuild(string copy, List<(DeskFile File, DeskBatch Batch)> files)
     {
-        var c = JsonSerializer.Deserialize<DeskCopy>(copy, DeskJson)!;
-        if (c.V != 1) throw new RefusedException("The group's records were saved by a newer version of ATS. Update this one first.");
+        using var doc = JsonDocument.Parse(copy);
+        var c = doc.RootElement;
+        if (c.GetProperty("v").GetInt32() != 1) throw new RefusedException("The group's records were saved by a newer version of ATS. Update this one first.");
+        var live = c.TryGetProperty("live", out var l) && l.ValueKind == JsonValueKind.True; var copyMark = c.GetProperty("mark").GetString() ?? "";
         // A practice copy never takes in live records, and nothing done in one ever reaches live desks.
-        if (c.Live == Settings.Practice) throw new RefusedException(c.Live ? "That group is live, and this is a practice copy: it can't join." : "That group is a practice one, and this desk is live: it can't join.");
-        var me = DeskMe;
+        if (live == Settings.Practice) throw new RefusedException(live ? "That group is live, and this is a practice copy: it can't join." : "That group is a practice one, and this desk is live: it can't join.");
+        var me = DeskMe; _tellAgain.Clear();
         using var tx = _cn.BeginTransaction();
         var pending = _cn.Rows("SELECT seq, action_id, body FROM desk_out ORDER BY seq").Select(r => (Seq: long.Parse(r[0]), Id: r[1], Card: JsonSerializer.Deserialize<DeskCard>(r[2], DeskJson)!)).ToList();
         var mine = pending.ToDictionary(p => p.Id);
@@ -555,7 +621,15 @@ public sealed partial class Station
             var parked = Park(_ => null);
             Capture(false);
             foreach (var t in Enumerable.Reverse(DeskShared)) _cn.Run($"DELETE FROM {Q(t)}");
-            foreach (var t in DeskShared) foreach (var row in c.Tables.GetValueOrDefault(t) ?? []) InsertRaw(DeskTables[t], row);
+            var tables = c.GetProperty("tables");
+            foreach (var name in DeskShared)
+            {
+                if (!tables.TryGetProperty(name, out var rows) || rows.GetArrayLength() == 0) continue;
+                // In one statement for each table, by SQLite: a rebuild holds up the desk for as short a time as can be.
+                var t = DeskTables[name];
+                var cols = rows[0].EnumerateObject().Select(p => p.Name).Where(k => k == "rowid" || t.Cols.Contains(k)).ToList();
+                _cn.Run($"INSERT INTO {Q(name)}({string.Join(", ", cols.Select(Q))}) SELECT {string.Join(", ", cols.Select(k => $"value ->> '{k}'"))} FROM json_each(?1)", rows.GetRawText());
+            }
             Capture(true);
             foreach (var card in files.SelectMany(f => f.Batch.Cards))
             {
@@ -573,7 +647,8 @@ public sealed partial class Station
         });
         _cn.Run("DELETE FROM desk_seen");
         foreach (var (f, _) in files) _cn.Run("INSERT OR IGNORE INTO desk_seen(file_id, name, created) VALUES(?1, ?2, ?3)", f.Id, f.Name, f.Created);
-        SetDesk("since", c.Mark); SetDesk("mark", files.Count > 0 ? files[^1].File.Order : c.Mark); SetDesk("rebuild", "0");
+        SetDesk("since", copyMark); SetDesk("mark", files.Count > 0 ? files[^1].File.Order : copyMark); SetDesk("rebuild", "0");
+        DeskTellAgain();
         _cn.Run("DELETE FROM desk_capture");
         tx.Commit();
         Load(); _deskTables = null;
