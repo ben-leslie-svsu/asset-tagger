@@ -224,7 +224,7 @@ public sealed class StationSignIns(string folder, string? clientFolder = null)
 /// What Google, Jamf and SolarWinds say about one device right now, beside what ATS has. Read-only (ReadOnlyGate): the
 /// new version looks, and never sends.
 /// </summary>
-public sealed class Outside
+public sealed partial class Outside
 {
     public sealed record Field(string Name, string Theirs, string Ours);
     /// <summary>Recent: who signed in to it lately, newest first (Google only). Shown, never kept.</summary>
@@ -976,18 +976,21 @@ public sealed class Outside
 }
 
 /// <summary>
-/// The one way to Google Drive, for Add a school: reading, making a folder or Sheet, turning on limited access, sharing a
-/// folder. Never a delete, a move or a copy: DELETE is stopped, and so is anything that isn't Drive's own address.
+/// The one way to Google Drive, for Add a school and the tech desks' folder: reading, making a folder, a Sheet or a file,
+/// turning on limited access, sharing a folder. Never a delete, a move, a copy or a change to a file: DELETE is stopped,
+/// and so is anything that isn't Drive's own address.
 /// </summary>
 public sealed class DriveGate(HttpMessageHandler? inner = null)
     : DelegatingHandler(inner ?? new SocketsHttpHandler { AllowAutoRedirect = false, PooledConnectionLifetime = TimeSpan.FromMinutes(10) })
 {
     public static bool Allows(HttpMethod m, Uri u) => u.Scheme == Uri.UriSchemeHttps && u.UserInfo == "" && u.Host.Equals("www.googleapis.com", StringComparison.OrdinalIgnoreCase)
-        && u.AbsolutePath.StartsWith("/drive/v3/", StringComparison.Ordinal) && !u.AbsolutePath.Contains("/copy", StringComparison.Ordinal)
-        && (m == HttpMethod.Get || m == HttpMethod.Post || (m == HttpMethod.Patch && u.Query.Contains("fields=id", StringComparison.Ordinal) && !u.Query.Contains("Parents", StringComparison.OrdinalIgnoreCase)));
+        && ((u.AbsolutePath.StartsWith("/drive/v3/", StringComparison.Ordinal) && !u.AbsolutePath.Contains("/copy", StringComparison.Ordinal)
+            && (m == HttpMethod.Get || m == HttpMethod.Post || (m == HttpMethod.Patch && u.Query.Contains("fields=id", StringComparison.Ordinal) && !u.Query.Contains("Parents", StringComparison.OrdinalIgnoreCase))))
+        // A new file, sent up in one go or in a resumable upload: never one that is there already.
+        || (u.AbsolutePath == "/upload/drive/v3/files" && (m == HttpMethod.Post || (m == HttpMethod.Put && u.Query.Contains("upload_id=", StringComparison.Ordinal)))));
 
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage q, CancellationToken ct) =>
-        Allows(q.Method, q.RequestUri!) ? base.SendAsync(q, ct) : throw new ReadOnlyException($"ATS didn't send {q.Method} {q.RequestUri!.Host}{q.RequestUri.AbsolutePath}: not something Add a school does.");
+        Allows(q.Method, q.RequestUri!) ? base.SendAsync(q, ct) : throw new ReadOnlyException($"ATS didn't send {q.Method} {q.RequestUri!.Host}{q.RequestUri.AbsolutePath}: not something ATS does in Drive.");
 
     protected override HttpResponseMessage Send(HttpRequestMessage q, CancellationToken ct) => throw new NotSupportedException();
 }

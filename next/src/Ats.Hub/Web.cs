@@ -30,6 +30,8 @@ public static class Web
     sealed record RecycleBody(long List, long[] Rows, string Action);
     sealed record PileBody(long[] Devices);
     sealed record FillBody(int Id, Dictionary<string, string> Values, string[] Typed);
+    sealed record DeskStartBody(string Name, string? ShareWith, string Passphrase);
+    sealed record DeskJoinBody(string Link, string Passphrase);
 
     public static WebApplication Build(Station station, int port, bool demo = false, Outside? outside = null, Labels? labels = null)
     {
@@ -56,6 +58,9 @@ public static class Web
         // Hand-outs and check-ins for Google and SolarWinds (locked: recorded, not sent). Never with made-up records: they aren't linked.
         Sender[] senders = outside == null ? [] : [new GoogleSender(station, gate, outside), new SolarWindsSender(station, gate, outside), new JamfSender(station, gate, outside)];
         foreach (var s in senders) app.Lifetime.ApplicationStarted.Register(() => _ = s.Run(app.Lifetime.ApplicationStopping));
+        var desks = new DeskLoop(station, gate, outside, keys);
+        app.Lifetime.ApplicationStarted.Register(desks.Start);
+        app.Lifetime.ApplicationStopping.Register(desks.Dispose);
         object Send(Action<Desk> act) { view.Do(act); sharing.Look(); foreach (var s in senders) s.Poke(); view.SheetsAccount = keys.Account; return view.After(_ => { }); }
 
         app.Use(async (ctx, next) =>
@@ -143,7 +148,7 @@ public static class Web
         app.MapGet("/api/batch", () => { lock (gate) return Results.Json(view.Pile()); });
         app.MapGet("/api/schools", () => { lock (gate) return Results.Json(view.Schools()); });
         app.MapGet("/api/recycles", () => { lock (gate) return Results.Json(view.Recycles()); });
-        app.MapGet("/api/ping", () => { lock (gate) return Results.Json(new { news = sharing.News }); });
+        app.MapGet("/api/ping", () => { lock (gate) return Results.Json(new { news = sharing.News + desks.News }); });
         app.MapPost("/api/news", () => { lock (gate) return Results.Json(view.After(_ => { })); });
         app.MapGet("/api/clashes", () => { lock (gate) return Results.Json(view.Clashes()); });
         app.MapGet("/api/people", (string q) => { lock (gate) return Results.Json(station.Suggestions(q, 8).Select(x => new { id = x.Person.Key, name = x.Person.Name, info = x.Elsewhere == "" ? x.Person.Info : $"{x.Person.Info}{(x.Person.Info == "" ? "" : ", ")}{x.Elsewhere}" })); });
@@ -318,6 +323,72 @@ public static class Web
             var got = outside!.Keys.BringOver(outside.Keys.OldFolder); await outside.Reload();
             return Results.Json(got.Count == 0 ? new { error = "Nothing was brought over: ATS-Next has sign-ins of its own already, or the old station has none." } : (object)new { text = $"Brought over from the old station: {string.Join(", ", got)}." });
         });
+        // Tech desks: back-office desks that keep one set of records through a folder in the ATS-Next drive (Station.Desks.cs).
+        app.MapGet("/api/desks", () =>
+        {
+            lock (gate)
+            {
+                var d = station.DeskStatus();
+                return Results.Json(new
+                {
+                    d.On, d.Folder, d.Waiting, d.SyncedAt, d.Desks, problem = desks.Problem, offline = desks.Offline, office = station.Office,
+                    google = outside?.GoogleLinked == true, drive = outside?.GoogleDrive == true, practice = outside == null,
+                    notUsed = station.DeskNotUsedList().Select(n => new { n.Id, n.At, n.By, n.What, n.Why }),
+                });
+            }
+        });
+        static string FolderId(string link) => System.Text.RegularExpressions.Regex.Match(link.Trim(), @"folders/([\w-]+)") is { Success: true } m ? m.Groups[1].Value
+            : System.Text.RegularExpressions.Regex.IsMatch(link.Trim(), @"^[\w-]{10,}$") ? link.Trim() : "";
+        IResult? NoDesks(string passphrase)
+        {
+            if (NoConnect() is { } no) return no;
+            lock (gate) if (station.DeskOn) return Results.Json(new { error = "This desk is in a group already." });
+            if (passphrase.Trim().Length < 8) return Results.Json(new { error = "The passphrase needs at least 8 characters. A few words together is best." });
+            return null;
+        }
+        app.MapPost("/api/desks/start", async (DeskStartBody b) =>
+        {
+            if (NoDesks(b.Passphrase) is { } no) return no;
+            try
+            {
+                var (folder, text) = await outside!.MakeDeskFolder(b.Name, [.. (b.ShareWith ?? "").Split([',', ';', ' ', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)]);
+                var key = await Task.Run(() => DeskCipher.KeyFrom(b.Passphrase, folder));
+                keys.Keep(DeskLoop.KeyName(folder), key);
+                lock (gate) station.StartDesks(folder);
+                desks.Soon();
+                return Results.Json(new { text = $"{text} This desk's records go up to it in a minute. On each other desk: Settings, Tech desks, Join, with the folder's link and the passphrase." });
+            }
+            catch (Exception e) when (e is DeskException or RefusedException) { return Results.Json(new { error = e.Message }); }
+        });
+        app.MapPost("/api/desks/join", async (DeskJoinBody b) =>
+        {
+            if (NoDesks(b.Passphrase) is { } no) return no;
+            var folder = FolderId(b.Link);
+            if (folder == "") return Results.Json(new { error = "Paste the folder's link from Google Drive (it has /folders/ in it)." });
+            try
+            {
+                var name = await outside!.DeskFolderName(folder);
+                var key = await Task.Run(() => DeskCipher.KeyFrom(b.Passphrase, folder));
+                var (copies, _) = await outside.DeskList(folder, "copy", "");
+                var newest = copies.OrderBy(c => c.Created, StringComparer.Ordinal).LastOrDefault();
+                if (newest == null) return Results.Json(new { error = $"{name} has no copy of the records yet. Start ATS on the desk that started the group, wait a minute, and try again." });
+                if (new DeskCipher(key).Open("copy/" + newest.Name, await outside.DeskRead(newest)) == null) return Results.Json(new { error = "That is not the group's passphrase. Type it exactly as it was typed on the first desk." });
+                keys.Keep(DeskLoop.KeyName(folder), key);
+                lock (gate) station.JoinDesks(folder);
+                desks.Soon();
+                return Results.Json(new { text = $"Joined {name}. This desk's records are replaced by the group's in a minute." });
+            }
+            catch (Exception e) when (e is DeskException or RefusedException) { return Results.Json(new { error = e.Message }); }
+        });
+        app.MapPost("/api/desks/leave", () =>
+        {
+            string folder;
+            lock (gate) { folder = station.DeskFolder; station.LeaveDesks(); }
+            try { if (folder != "") keys.Forget(DeskLoop.KeyName(folder)); } catch (RefusedException) { }
+            return Results.Json(new { text = "This desk has left the group. Its records stay as they are, and nothing more goes up or comes down." });
+        });
+        app.MapPost("/api/desks/sync", () => { desks.Soon(); return Results.Json(new { text = "Syncing now." }); });
+        app.MapPost("/api/desks/seen", () => { lock (gate) station.DeskNotUsedSeen(); return Results.Json(new { text = "" }); });
         // Add a school, at IT: its folder and empty Sheet in the ATS-Next drive (Outside.MakeSchoolSheet), then connected as usual.
         app.MapPost("/api/schools/{id:long}/sheet", async (long id, SchoolSheetBody b) =>
         {
