@@ -395,10 +395,13 @@ desk; front office Sheets are handled by whichever desk is on.
       with the folder link and passphrase (the records are replaced, after a backup), sync now,
       not used, leave. A header pill shows how the desks stand.
 - [x] Only the desk that did something queues it for Google, Jamf and SolarWinds.
-- [ ] **Front office Sheets with tech desks.** Today each school's Sheet is connected at one
-      desk, and only that desk syncs it. The plan: whichever desk is on takes a school's turn
-      (a lease file in the group's folder), and the Sheet's bookkeeping travels with it.
-      Until then, connect each school's Sheet on one desk only.
+- [x] **Front office Sheets with tech desks** (built 2026-12-25). A Sheet connected at one
+      desk is shared with the group (its key, encrypted, in a "sheet" file). The desk with the
+      newest "turn" file for a Sheet keeps it up to date and writes a new one every 3 minutes.
+      After 10 minutes without one, another desk that is on (with Google Sheets allowed) takes
+      the turn. Once no other desk took it at the same moment, it reconnects where the Sheet
+      is, and the front office gets IT's records afresh. A desk that couldn't renew stops after
+      6 minutes. Disconnecting at one desk disconnects at all.
 - [ ] Practice run on two copies (never the live database), then the live turn-on, step by
       step with the user.
 - [ ] Old files in the folder are never deleted. When there are very many, a desk could start

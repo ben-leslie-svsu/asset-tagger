@@ -18,6 +18,11 @@ sealed class Sharing(Station st, Desk desk, Lock gate, GoogleSheets google, Shee
     /// <summary>Goes up when the screen should look again.</summary>
     public long News { get; private set; }
     public Status How(string sheet) => _how.GetValueOrDefault(sheet) ?? new();
+    /// <summary>In a group of tech desks only the desk whose turn it is talks to a Sheet (DeskLoop). Asked with the gate shut.</summary>
+    public Func<string, bool> Turn { get; set; } = _ => true;
+    /// <summary>A Sheet was connected or disconnected here: the other tech desks of the group are told.</summary>
+    public Func<string, string, byte[], Task> Connected { get; set; } = (_, _, _) => Task.CompletedTask;
+    public Func<string, Task> Disconnected { get; set; } = _ => Task.CompletedTask;
 
     public void Start() => _timer = new(async _ => await Round(), null, Soon, Every);
     public void Dispose() => _timer?.Dispose();
@@ -26,9 +31,9 @@ sealed class Sharing(Station st, Desk desk, Lock gate, GoogleSheets google, Shee
     public void Look()
     {
         if (desk.Joining is { } j) { desk.Joining = null; _ = Task.Run(() => Join(j)); }
-        foreach (var sheet in desk.Left) { _how.Remove(sheet); try { keys.Forget(sheet); } catch (RefusedException) { } }
-        // With nothing left to share, the permission isn't needed any more.
-        if (desk.Left.Count > 0 && st.Shares().Count == 0) try { keys.Allow("", ""); } catch (RefusedException) { }
+        foreach (var sheet in desk.Left) { _how.Remove(sheet); try { keys.Forget(sheet); } catch (RefusedException) { } _ = Disconnected(sheet).ContinueWith(t => _ = t.Exception, TaskScheduler.Default); }
+        // With nothing left to share, the permission isn't needed any more. A tech desk of a group may still take turns with others.
+        if (desk.Left.Count > 0 && st.Shares().Count == 0 && !st.DeskOn) try { keys.Allow("", ""); } catch (RefusedException) { }
         desk.Left.Clear();
         if (desk.SyncNow) { desk.SyncNow = false; _hold.Clear(); (_seen, _now) = (-1, true); }
         if (st.LastEvent is var last && last != _seen) { _seen = last; if (_now || (st.Office && st.Shares().Count > 0)) _timer?.Change(Soon, Every); _now = false; }
@@ -41,6 +46,7 @@ sealed class Sharing(Station st, Desk desk, Lock gate, GoogleSheets google, Shee
         {
             var (r, key) = await new SheetSync(google, st, gate, keys.Key).Connect(j.School, j.Sheet, j.Passphrase);
             keys.Keep(j.Sheet, key);
+            try { await Connected(j.Sheet, j.School, key); } catch (Exception) { /* The desks' next round tells the group. */ }
             lock (gate) { desk.Joined(r, j); News++; _seen = -1; }
             _timer?.Change(TimeSpan.Zero, Every);
         }
@@ -55,7 +61,7 @@ sealed class Sharing(Station st, Desk desk, Lock gate, GoogleSheets google, Shee
         if (!await _one.WaitAsync(0)) return;
         try
         {
-            List<Share> all; lock (gate) all = st.Shares();
+            List<Share> all; lock (gate) all = [.. st.Shares().Where(s => !s.It || Turn(s.Sheet))];
             foreach (var s in all.Where(s => !s.Replaced && _hold.GetValueOrDefault(s.Sheet) <= DateTime.UtcNow))
             {
                 Status how;

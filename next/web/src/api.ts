@@ -162,7 +162,7 @@ export const makeSchoolSheet = (id: number, folder: string, shareWith: string) =
 export const bringOver = () => call<Told>('POST', 'connections/bring-over');
 export type DeskPill = { waiting: number; synced: string; notUsed: number; count: number; problem: string; offline: boolean };
 export type DeskNotUsed = { id: number; at: string; by: string; what: string; why: string };
-export type Desks = { on: boolean; folder: string; waiting: number; syncedAt: string; desks: number; problem: string; offline: boolean; office: boolean; google: boolean; drive: boolean; practice: boolean; notUsed: DeskNotUsed[] };
+export type Desks = { on: boolean; folder: string; waiting: number; syncedAt: string; desks: number; problem: string; offline: boolean; office: boolean; google: boolean; drive: boolean; practice: boolean; notUsed: DeskNotUsed[]; sheets: number; turns: number; sheetsAllowed: boolean };
 export const desks = () => call<Desks>('GET', 'desks');
 export const deskStart = (name: string, shareWith: string, passphrase: string) => call<Told>('POST', 'desks/start', { name, shareWith, passphrase });
 export const deskJoin = (link: string, passphrase: string) => call<Told>('POST', 'desks/join', { link, passphrase });

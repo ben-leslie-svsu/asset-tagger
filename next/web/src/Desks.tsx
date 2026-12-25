@@ -46,7 +46,10 @@ export function DeskSettings({ stamp }: { stamp: number }) {
           <dt>Group folder</dt><dd><a href={`https://drive.google.com/drive/folders/${d.folder}`} target="_blank" rel="noreferrer">Open in Drive</a></dd>
           <dt>Last synced</dt><dd>{d.syncedAt ? when(d.syncedAt) : 'not yet'}{d.desks > 1 && `, ${d.desks} desks`}</dd>
           <dt>Waiting to go up</dt><dd>{d.waiting === 0 ? 'nothing' : `${d.waiting} ${d.waiting === 1 ? 'change' : 'changes'}`}</dd>
+          {d.sheets > 0 && <><dt>Front office Sheets</dt><dd>{d.turns === 0 ? 'another desk has them' : d.turns === d.sheets ? `this desk has ${d.sheets === 1 ? 'it' : `all ${d.sheets}`}` : `this desk has ${d.turns} of ${d.sheets}`}
+            <Hint>One desk at a time keeps each school's Sheet up to date. When that desk is off for 10 minutes, another desk that is on takes its turn, and the front office gets IT's records afresh.</Hint></dd></>}
         </dl>
+        {d.sheets > 0 && !d.sheetsAllowed && <p className="told">This desk can't take a turn with the front office Sheets until Google Sheets is allowed here: Settings, Connections, Allow Google Sheets.</p>}
         {d.problem && <p className={d.offline ? 'told' : 'refused'} role="alert">{d.problem}</p>}
         {d.notUsed.length > 0 && <div className="not-used" role="alert">
           <h3>Not used: another desk got there first</h3>

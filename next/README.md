@@ -382,8 +382,14 @@ a stand-in for Google Drive so far.**
   encrypted with the group's passphrase. A copy of all the records goes up once a day, for a
   new desk to start from.
 - **Leave:** Settings, Tech desks, Leave the group. That desk's records stay as they are.
-- **Front office Sheets:** for now, connect each school's Sheet on one desk only; that desk
-  has to be on for the front office to sync. Whichever desk is on taking a turn is planned.
+- **Front office Sheets:** connect each school's Sheet at any one desk, as in "Share with a
+  front office" below. The other desks get its key through the folder. One desk at a time keeps
+  a Sheet up to date: the one with the turn. When that desk is off (or without internet) for 10
+  minutes, another desk that is on takes the turn. The front office then gets IT's records
+  afresh ("IT'S RECORDS ARE HERE"), and nothing it did is lost. Settings, Tech desks says how
+  many Sheets this desk has. A desk takes a turn only with Google Sheets allowed on it
+  (Settings, Connections, Allow Google Sheets). Disconnecting a Sheet at one desk disconnects
+  it at every desk.
 - **Practice and live never mix:** a practice copy can only start or join a practice group.
 
 ### Share with a front office

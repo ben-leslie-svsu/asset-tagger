@@ -91,6 +91,8 @@ public sealed partial class Station
     public string DeskFolder => DeskSetting("folder");
     /// <summary>This database among the desks: two desks of the same name are still two.</summary>
     internal string DeskMe => DeskSetting("me");
+    /// <summary>The turns this desk took with front office Sheets (DeskTurns), kept as it says.</summary>
+    internal string DeskTurnMarks { get => DeskSetting("turns"); set => SetDesk("turns", value); }
     /// <summary>The last file done here, in the folder's order.</summary>
     internal string DeskMark => DeskSetting("mark");
     /// <summary>Files up to here were in the copy this desk started from.</summary>

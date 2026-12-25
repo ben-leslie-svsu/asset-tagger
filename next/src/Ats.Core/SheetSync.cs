@@ -47,6 +47,19 @@ public sealed class SheetSync(ISheets google, Station st, Lock gate, Func<string
         lock (gate) return (st.ConnectShare(school, sheet, outRows, inRows), key);
     }
 
+    /// <summary>This tech desk takes its turn with a Sheet another desk of the group set up, with the key that desk shared.</summary>
+    public async Task TakeTurn(string school, string sheet)
+    {
+        var key = keys(sheet) ?? throw new SheetException("This desk doesn't have that Sheet's key.");
+        var cipher = new SheetCipher(key);
+        var tabs = await google.Tabs(sheet);
+        bool Has(string tab) => tabs.Contains(tab, StringComparer.OrdinalIgnoreCase);
+        if (!Has(AboutTab) || !Has(Station.ItTab) || !Has(Station.OfficeTab)) throw new SheetException("That Sheet isn't set up for ATS any more.");
+        if ((await google.Read(sheet, AboutTab, 1)).Find(r => r.A == CheckName).B != cipher.Check()) throw new SheetException("The Sheet's passphrase isn't the one the other tech desk shared.");
+        var outRows = Opened(cipher, Station.ItTab, await google.Read(sheet, Station.ItTab, 1)); var inRows = Opened(cipher, Station.OfficeTab, await google.Read(sheet, Station.OfficeTab, 1));
+        lock (gate) st.TakeTurn(school, sheet, outRows, inRows);
+    }
+
     static List<(long Seq, string? Body)> Opened(SheetCipher cipher, string tab, List<(string A, string B)> rows) => [.. rows.Where(r => Seq(r.A) > 0).Select(r => (Seq(r.A), cipher.Open(tab, Seq(r.A), r.B)))];
 
     static long Seq(string a) => long.TryParse(a, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : 0;

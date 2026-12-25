@@ -50,7 +50,7 @@ public static class Web
         var session = "";
         var google = new GoogleSignIn(station.Folder);
         station.SignInReady = () => google.Ready;
-        var keys = new SheetKeys(station.Folder); var sharing = new Sharing(station, desk, gate, new(keys, google), keys);
+        var keys = new SheetKeys(station.Folder); var sheets = new GoogleSheets(keys, google); var sharing = new Sharing(station, desk, gate, sheets, keys);
         (view.Sharing, view.SheetsAccount) = (sharing, keys.Account);
         desk.SheetsAllowed = () => keys.Permission != ""; desk.SheetId = GoogleSheets.IdFrom;
         // For the screen tests: a folder stands in for the USB stick that carries the setup card.
@@ -58,8 +58,9 @@ public static class Web
         // Hand-outs and check-ins for Google and SolarWinds (locked: recorded, not sent). Never with made-up records: they aren't linked.
         Sender[] senders = outside == null ? [] : [new GoogleSender(station, gate, outside), new SolarWindsSender(station, gate, outside), new JamfSender(station, gate, outside)];
         foreach (var s in senders) app.Lifetime.ApplicationStarted.Register(() => _ = s.Run(app.Lifetime.ApplicationStopping));
-        var desks = new DeskLoop(station, gate, outside, keys);
+        var desks = new DeskLoop(station, gate, outside, keys, sheets);
         view.Desks = desks;
+        (sharing.Turn, sharing.Connected, sharing.Disconnected) = (desks.Turn, desks.Connected, desks.Disconnected);
         app.Lifetime.ApplicationStarted.Register(desks.Start);
         app.Lifetime.ApplicationStopping.Register(desks.Dispose);
         object Send(Action<Desk> act) { view.Do(act); sharing.Look(); foreach (var s in senders) s.Poke(); view.SheetsAccount = keys.Account; return view.After(_ => { }); }
@@ -335,6 +336,7 @@ public static class Web
                     d.On, d.Folder, d.Waiting, d.SyncedAt, d.Desks, problem = desks.Problem, offline = desks.Offline, office = station.Office,
                     google = outside?.GoogleLinked == true, drive = outside?.GoogleDrive == true, practice = outside == null,
                     notUsed = station.DeskNotUsedList().Select(n => new { n.Id, n.At, n.By, n.What, n.Why }),
+                    sheets = desks.Sheets.Known, turns = desks.Sheets.Held, sheetsAllowed = keys.Permission != "",
                 });
             }
         });

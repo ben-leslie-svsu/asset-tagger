@@ -97,14 +97,7 @@ public sealed partial class Station
     public Result ConnectShare(string school, string sheet, List<(long Seq, string? Body)> mine, List<(long Seq, string? Body)> theirs)
     {
         NeedShareable(school, sheet);
-        long Tail(List<(long Seq, string? Body)> rows) => rows.Count == 0 ? 0 : rows.Max(r => r.Seq);
-        var (outTail, inTail, them, fresh) = (Tail(mine), Tail(theirs), "", 0);
-        // The front office may have been here first. What it did since IT read that tab last still has to be done here.
-        if (!Office && theirs.Select(r => (r.Seq, Message: r.Body == null ? null : Read(r.Body))).LastOrDefault(r => r.Message?.Type == "hello") is { Message: { } hello } first)
-        {
-            var read = mine.Select(r => r.Body == null ? null : Read(r.Body)).Where(m => m?.To == hello.From).Select(m => m!.Ack).DefaultIfEmpty(0).Max();
-            (inTail, them, fresh) = read >= first.Seq ? (read, hello.From, 1) : (first.Seq - 1, "", 0);
-        }
+        var (outTail, inTail, them, fresh) = StartAt(mine, theirs);
         // Another front office computer on this Sheet with work IT hasn't read yet: that work would be lost (the two would
         // number their rows the same way). It goes up first; then this one can be set up.
         if (Office)
@@ -127,6 +120,55 @@ public sealed partial class Station
         _sentAt.Clear();
         return Office ? new("CONNECTED TO IT", "IT's records for this school come as soon as ATS is running at IT's computer, and then replace the ones here. Until then nothing is different.", "ok")
             : new("CONNECTED", $"The front office of {school} can connect to the same Sheet now, with the same passphrase. It gets {school}'s students and devices, and nothing of the other schools.", "ok");
+    }
+
+    /// <summary>
+    /// Where this side starts in a Sheet somebody used before: after what is in its own tab. The front office may have been
+    /// here first; what it did since IT read that tab last still has to be done here.
+    /// </summary>
+    (long Out, long In, string Them, int Fresh) StartAt(List<(long Seq, string? Body)> mine, List<(long Seq, string? Body)> theirs)
+    {
+        static long Tail(List<(long Seq, string? Body)> rows) => rows.Count == 0 ? 0 : rows.Max(r => r.Seq);
+        var (outTail, inTail, them, fresh) = (Tail(mine), Tail(theirs), "", 0);
+        if (!Office && theirs.Select(r => (r.Seq, Message: r.Body == null ? null : Read(r.Body))).LastOrDefault(r => r.Message?.Type == "hello") is { Message: { } hello } first)
+        {
+            var read = mine.Select(r => r.Body == null ? null : Read(r.Body)).Where(m => m?.To == hello.From).Select(m => m!.Ack).DefaultIfEmpty(0).Max();
+            (inTail, them, fresh) = read >= first.Seq ? (read, hello.From, 1) : (first.Seq - 1, "", 0);
+        }
+        return (outTail, inTail, them, fresh);
+    }
+
+    /// <summary>
+    /// Another tech desk of the group had this Sheet, and now this one takes its turn: it carries on after what is in the
+    /// Sheet, and the front office gets everything afresh. Done in the background, so nobody has to be signed in.
+    /// </summary>
+    public void TakeTurn(string school, string sheet, List<(long Seq, string? Body)> mine, List<(long Seq, string? Body)> theirs)
+    {
+        if (Office) throw new RefusedException("Only a tech desk takes turns with a Sheet.");
+        var (outTail, inTail, them, fresh) = StartAt(mine, theirs);
+        using var tx = _cn.BeginTransaction();
+        if (_cn.Scalar("SELECT id FROM share WHERE sheet = ?1", sheet) is long id)
+        {
+            _cn.Run("UPDATE share SET out_seq = ?2, in_seq = ?3, in_row = 0, them = ?4, fresh = ?5, replaced = 0 WHERE id = ?1", id, outTail, inTail, them, fresh);
+            _cn.Run("DELETE FROM share_out WHERE share_id = ?1", id);
+            _cn.Run("DELETE FROM share_seen WHERE share_id = ?1", id);
+        }
+        else
+        {
+            var place = _cn.Scalar("SELECT id FROM building WHERE name = ?1", school) ?? throw new RefusedException($"{school} isn't in the list of schools here.");
+            _cn.Run("INSERT INTO share(building_id, sheet, side, me, them, out_seq, in_seq, fresh) VALUES(?1, ?2, 'it', ?3, ?4, ?5, ?6, ?7)", place, sheet, Guid.NewGuid().ToString("N"), them, outTail, inTail, fresh);
+            id = (long)_cn.Scalar("SELECT last_insert_rowid()")!;
+        }
+        tx.Commit();
+        ShareChecked.Remove(id); _sentAt.Remove(id);
+    }
+
+    /// <summary>Another tech desk disconnected this Sheet: it goes here too, unless something here still needs deciding.</summary>
+    public void DropShare(string sheet)
+    {
+        if (Shares().Find(s => s.Sheet == sheet && s.It) is not { Clashes: 0 } s) return;
+        _cn.Run("DELETE FROM share WHERE id = ?1", s.Id);
+        ShareChecked.Remove(s.Id); _sentAt.Remove(s.Id);
     }
 
     public Result DisconnectShare(long id)
