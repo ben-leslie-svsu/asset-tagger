@@ -380,6 +380,30 @@ The first ones were fixed in commit "Bug check..."; these, left at first, are fi
       email as the Chromebook's user in Google and the username in Jamf, as built. Students still
       send only their ID.
 
+## New version: tech desks share one set of records (asked 2026-12-24, built 2026-12-25)
+
+Several back-office desks, none of them the main one, share through a folder in the ATS-Next
+shared drive (option B). The user decided: first to sync wins; lists can be brought in at any
+desk; front office Sheets are handled by whichever desk is on.
+
+- [x] Every change to the shared records is caught row by row (triggers) and goes up in an
+      encrypted file. Every desk does every file in Drive's order. A change that no longer fits
+      is used on no desk, and its own desk lists it as not used. Unsent work is taken back and
+      done again on top when an earlier file from another desk comes in. A file that Drive lists
+      late has the records rebuilt from the daily copy.
+- [x] Settings, Tech desks: start (folder with limited access, shared with the techs), join
+      with the folder link and passphrase (the records are replaced, after a backup), sync now,
+      not used, leave. A header pill shows how the desks stand.
+- [x] Only the desk that did something queues it for Google, Jamf and SolarWinds.
+- [ ] **Front office Sheets with tech desks.** Today each school's Sheet is connected at one
+      desk, and only that desk syncs it. The plan: whichever desk is on takes a school's turn
+      (a lease file in the group's folder), and the Sheet's bookkeeping travels with it.
+      Until then, connect each school's Sheet on one desk only.
+- [ ] Practice run on two copies (never the live database), then the live turn-on, step by
+      step with the user.
+- [ ] Old files in the folder are never deleted. When there are very many, a desk could start
+      from the newest copy and skip the rest; not needed yet.
+
 ## Ideas, 2026-12-23 (notes, not built)
 
 - [ ] **Students from Clever.** The user is an admin of the district's Clever account. Clever

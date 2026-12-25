@@ -75,6 +75,7 @@ public sealed class DeskSync(IDeskFolder folder, Station st, Lock gate, byte[] k
     readonly DeskCipher _cipher = new(key);
     static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
     int _sent;
+    bool _live;
 
     static string Iso(DateTimeOffset t) => t.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture);
     static DateTimeOffset Time(string iso) => DateTimeOffset.Parse(iso, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal);
@@ -88,13 +89,13 @@ public sealed class DeskSync(IDeskFolder folder, Station st, Lock gate, byte[] k
         {
             if (!st.DeskOn) return;
             st.DeskSweep();
-            (me, mark, since, rebuild, send, seen) = (st.DeskMe, st.DeskMark, st.DeskSince, st.DeskNeedsRebuild, st.DeskToSend(), st.DeskSeen());
+            (me, mark, since, rebuild, send, seen, _live) = (st.DeskMe, st.DeskMark, st.DeskSince, st.DeskNeedsRebuild, st.DeskToSend(), st.DeskSeen(), !st.Settings.Practice);
         }
         if (rebuild) { await Rebuild(); return; }
         if (send.Count > 0)
         {
             var name = $"{me}-{DateTime.UtcNow.Ticks}-{++_sent}.ats";
-            var body = JsonSerializer.Serialize(new DeskBatch(1, me, [.. send.Select(s => s.Card)]), Json);
+            var body = JsonSerializer.Serialize(new DeskBatch(1, me, [.. send.Select(s => s.Card)], _live), Json);
             await folder.Write("log", name, _cipher.Lock("log/" + name, body));
             lock (gate) st.DeskSent(send.Select(s => s.Seq), name);
         }
@@ -121,7 +122,8 @@ public sealed class DeskSync(IDeskFolder folder, Station st, Lock gate, byte[] k
         var text = _cipher.Open("log/" + f.Name, await folder.Read(f)) ?? throw new DeskException($"A file in the group's folder can't be read ({f.Name}): it was changed, or locked with another passphrase.");
         var b = JsonSerializer.Deserialize<DeskBatch>(text, Json)!;
         if (b.V != 1) throw new DeskException("Another desk has a newer version of ATS. Update this one first.");
-        return b;
+        // From a practice copy into a live group, or the other way: no desk uses it.
+        return b.Live == _live ? b : b with { Cards = [] };
     }
 
     /// <summary>A copy of the whole records goes up now and then, when nothing here is waiting, for a new desk to start from.</summary>
@@ -146,6 +148,7 @@ public sealed class DeskSync(IDeskFolder folder, Station st, Lock gate, byte[] k
     /// <summary>The newest copy, then every file after it.</summary>
     async Task Rebuild()
     {
+        lock (gate) _live = !st.Settings.Practice;
         var (copies, now) = await folder.List("copy", "");
         var newest = copies.OrderBy(c => c.Created, StringComparer.Ordinal).ThenBy(c => c.Name, StringComparer.Ordinal).LastOrDefault()
             ?? throw new DeskException("The group's folder has no copy of the records yet. Start ATS on the desk that started the group, and try again in a few minutes.");

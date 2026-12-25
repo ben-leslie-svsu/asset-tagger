@@ -13,6 +13,7 @@ sealed class View(Station st, Desk desk, bool demo)
     /// <summary>Why the last copy couldn't be made, or "".</summary>
     public string BackupProblem { get; set; } = "";
     public Sharing? Sharing { get; set; }
+    internal DeskLoop? Desks { get; set; }
     public string SheetsAccount { get; set; } = "";
 
     public object Everything(string session)
@@ -80,7 +81,8 @@ sealed class View(Station st, Desk desk, bool demo)
                 fields = a.Fields?.Select(f => new { name = f.Name, kind = f.Kind, label = f.Label, value = f.Value, required = f.Required, options = (f.Options ?? []).Select(x => new { value = x.Value, text = x.Text, when = x.When }) }) } : null,
             @lock = desk.Lock == null ? null : new { seconds = desk.LockSecondsLeft, alarms = desk.Alarms },
             options = new { bulkSwap = desk.BulkSwap, bulkReturn = desk.BulkReturn, batch = desk.Batch, tagType = desk.TagType, tagBuilding = desk.TagBuilding, serialMustContain = st.Settings.SerialMustContain, loansDue = desk.LoansDue, checkLabels = desk.CheckLabels, workingOn = desk.WorkingOn },
-            news = Sharing?.News ?? 0, sheets = SheetsAccount,
+            news = (Sharing?.News ?? 0) + (Desks?.News ?? 0), sheets = SheetsAccount,
+            desks = st.DeskStatus() is { On: true } ds ? new { waiting = ds.Waiting, synced = ds.SyncedAt, notUsed = ds.NotUsed, count = ds.Desks, problem = Desks?.Problem ?? "", offline = Desks?.Offline ?? false } : null,
             shares = st.Shares().Select(s => (s, how: Sharing?.How(s.Sheet) ?? new())).Select(x => new { id = x.s.Id, school = x.s.School, link = $"https://docs.google.com/spreadsheets/d/{x.s.Sheet}", known = x.s.Known, replaced = x.s.Replaced, waiting = x.s.Waiting, clashes = x.s.Clashes, synced = x.s.SyncedAt, offline = x.how.Offline, problem = x.how.Problem }),
             here = st.Here, covers = st.Covers, techCovers = st.TechCovers(), repairs, late, backupProblem = BackupProblem,
             cart = desk.Cart is { } c ? new { id = c, slot = desk.Slot, counting = desk.Counted != null } : null, collection = desk.Collection ?? 0, audit = desk.AuditId ?? 0, recycle = desk.RecycleId ?? 0,

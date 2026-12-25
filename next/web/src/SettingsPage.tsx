@@ -7,6 +7,7 @@ import { SharingSettings } from './Sharing';
 import { LayoutSettings, type Layout } from './Layouts';
 import { Window } from './Panels';
 import { Hint } from './Hint';
+import { DeskSettings } from './Desks';
 
 interface Props { stamp: number; state: State; all: Everything; send: Send; allow: () => void; layout: Layout; setLayout: (l: Layout) => void }
 
@@ -41,6 +42,7 @@ const parts: Part[] = [
   { id: 'station', title: 'This station', about: 'Which school it is at, tech desk or front office, the screen layout and the scanning options.', find: 'school here layout screen scanning options front office desk pin' },
   { id: 'schools', title: 'Schools', about: "The schools, each one's OU in Google, its grade OUs and its Jamf building.", find: 'school ou grade jamf building' },
   { id: 'connections', title: 'Connections', about: "Google, Jamf and SolarWinds, and the front offices' Google Sheets.", find: 'google jamf solarwinds sheet sheets front office share connect sign-in' },
+  { id: 'desks', title: 'Tech desks', about: 'Two or more back-office computers that keep one set of records, through a folder in the ATS-Next drive.', find: 'desks desk sync share computers drive group folder' },
   { id: 'checkout', title: 'Check out and check in', about: 'Check-in reasons, how long a scanned student waits, the same-student alarm, Jamf on check-in.', find: '' },
   { id: 'repairs', title: 'Repairs and loaners', about: 'When day loans are due, the repair words, maintenance kinds, repeat repairs, the helpdesk link.', find: 'loaner loan' },
   { id: 'labels', title: 'Tagging and labels', about: 'Typed serials, the asset ID warning, the Brother templates and printer.', find: 'tag brother print printer' },
@@ -66,6 +68,7 @@ function AllSettings(props: Props) {
     station: { text: `${state.here ? `At ${state.here}` : 'No school chosen'}, ${state.office ? 'front office desk' : 'tech desk'}` },
     schools: { text: list ? `${list.length} ${list.length === 1 ? 'school' : 'schools'}` : '' },
     connections: { text: links ? [linked('Google', links.google), linked('Jamf', links.jamf), linked('SolarWinds', links.solarWinds)].join(', ') : '' },
+    desks: state.desks ? (state.desks.notUsed || state.desks.problem ? { text: state.desks.notUsed ? `${state.desks.notUsed} not used` : 'Not syncing', attention: true } : { text: `In a group${state.desks.count > 1 ? ` of ${state.desks.count}` : ''}` }) : { text: 'Not in a group' },
     checkout: { text: `${count('CheckInReasons')} reasons, same-student alarm ${v('DupWindowMinutes') === '0' ? 'off' : `within ${v('DupWindowMinutes')} minutes`}` },
     repairs: { text: `Day loans due at ${v('LoanerDueTime')}, ${count('MaintenanceReasonWords')} repair words, ${count('MaintenanceTypes')} maintenance kinds` },
     labels: { text: v('LabelTemplate') ? `Labels from ${v('LabelTemplate').split(/[\\/]/).pop()}${yes('LabelAfterTag') ? ', printed when tagged' : ''}` : 'No label template' },
@@ -151,6 +154,7 @@ function PartWindow({ part, settings: list, find, close, stamp, state, all: ever
           <Linked />
           <SharingSettings stamp={stamp} state={state} send={send} allow={allow} />
         </>}
+        {part.id === 'desks' && <DeskSettings stamp={stamp} />}
         {part.id === 'signin' && <p>{state.signIn.email ? `Signed in as ${state.signIn.email}.` : state.signIn.ready ? 'Nobody is signed in: use Sign in at the top right.' : 'Signing in is not set up on this computer: there is no Google client file beside the records.'}</p>}
         {boxes.map((b) => {
           const these = list.filter((s) => s.box === b);

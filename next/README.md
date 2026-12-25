@@ -353,6 +353,39 @@ text from tagging) only when Jamf has none. A different asset tag in Jamf is lef
   as the station's update client. Never an MDM command
   (lock, wipe), a delete, or a new profile, policy or group.
 
+### Tech desks: one set of records on several back-office computers
+
+Two or more back-office computers can keep one set of records, with **no computer that has to
+stay on**. They share through a folder of their own in the ATS-Next shared drive. About once a
+minute, each desk sends up what it did and takes in what the others did. **Tested only against
+a stand-in for Google Drive so far.**
+
+- **Start:** on the desk whose records the group should have, open Settings, Tech desks, Start
+  a group. Give the folder a name, the other techs' Google accounts (they must be members of
+  the ATS-Next drive), and a passphrase of a few words. The passphrase isn't kept anywhere:
+  write it down somewhere safe. The desk needs Google signed in on Connections, with Drive ticked.
+- **Join:** on each other desk, open Settings, Tech desks, Join a group, paste the folder's link
+  from Drive, and type the passphrase. That desk's records are **replaced** by the group's. A
+  backup is made first.
+- **First to sync wins:** when two desks change the same thing (both hand out 31004), the
+  change that reached the folder first is kept on every desk. The other desk's is taken back,
+  and Settings, Tech desks lists it under "Not used", with why. The header says "1 not used"
+  until someone presses Got it.
+- **Offline:** keep working. What was done goes up when Drive can be reached again.
+- **Each desk keeps its own:** settings, sign-ins, the queues to Google, Jamf and SolarWinds,
+  and the saved copies of them. Only the desk that did something tells Google, Jamf and
+  SolarWinds.
+- **Lists:** a list brought in at any desk (students, staff, devices, asset IDs) reaches every
+  desk as it was brought in. If another desk changed one of its students first, the list isn't
+  used on any desk: bring it in again.
+- **In the folder:** files are only ever added, never changed or deleted. Each file is
+  encrypted with the group's passphrase. A copy of all the records goes up once a day, for a
+  new desk to start from.
+- **Leave:** Settings, Tech desks, Leave the group. That desk's records stay as they are.
+- **Front office Sheets:** for now, connect each school's Sheet on one desk only; that desk
+  has to be on for the front office to sync. Whichever desk is on taking a turn is planned.
+- **Practice and live never mix:** a practice copy can only start or join a practice group.
+
 ### Share with a front office
 
 A Google Sheet for each school carries what's new between IT and that front office. Both keep

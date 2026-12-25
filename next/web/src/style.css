@@ -405,3 +405,15 @@ ul.linked li .pick { display: inline-flex; gap: 6px; }
 .label-tools > div { display: flex; flex-wrap: wrap; gap: 8px; }
 .tools > p.overdue-note { white-space: normal; }
 .panel .quick .buttons button { padding-inline: 11px; }
+
+/* Settings, Tech desks */
+.desks .facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 8px 0; }
+.desks .facts dt { color: var(--slate); }
+.desks .facts dd { margin: 0; }
+.desks .pick { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+.desks .ask-inline { display: grid; gap: 8px; max-width: 520px; padding: 10px 12px; border: 1px solid var(--rule); border-radius: 6px; margin: 8px 0; }
+.desks .ask-inline label { display: grid; gap: 3px; }
+.desks .ask-inline label.check { display: flex; gap: 6px; align-items: center; }
+.desks .not-used { border-left: 4px solid var(--red); padding: 4px 12px; margin: 10px 0; }
+.desks .not-used ul { padding-left: 18px; }
+.desks .not-used li { margin: 4px 0; }

@@ -23,6 +23,7 @@ import { DeskView, JobsHome, jobs, useLayout, useTiles, type Job } from './Layou
 import { FrontOffice, howItGoes } from './Sharing';
 import { TicketUrl } from './Ticket';
 import { useCutScans, useScansElsewhere } from './typing';
+import { deskPill } from './Desks';
 
 /** The top bar: devices going out and coming in, and everything else under Manage. */
 /** What the Check in/out button says while the desk is checking devices out or in. */
@@ -270,6 +271,7 @@ export function App() {
         </button>
         {office && <button className="main" disabled={!!state.lock} title="Type the student's name or scan their card, then scan the loaner" onClick={() => { void send('do', { key: 'f0', action: 'handout' }); focusScan(); }}>Hand out device</button>}
         {office && sharing && <div className={`sync ${sharing.kind}`} role="status" title={sharing.about}><i />{sharing.text}</div>}
+        {!office && state.desks && (() => { const p = deskPill(state.desks); return <div className={`sync ${p.kind}`} role="status" title={p.about}><i />{p.text}</div>; })()}
         <div className="operator">{state.operator}<small>{state.station}{state.signIn.email && <button className="link" onClick={() => void send('sign-out')}>Sign out</button>}</small></div>
         {state.signIn.ready && !state.signIn.email && <button className={state.signIn.needed ? 'main' : ''} onClick={() => void toGoogle()}>Sign in with Google</button>}
       </header>

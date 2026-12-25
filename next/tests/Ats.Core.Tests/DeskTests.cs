@@ -202,6 +202,15 @@ public sealed class DeskTests : IDisposable
     }
 
     [Fact]
+    public async Task A_practice_copy_never_joins_a_live_group()
+    {
+        var a = Desk(true); a.Station.Settings.GoLive(); await Sync(a);
+        var b = Desk(); var was = b.Everything();
+        var e = await Assert.ThrowsAsync<RefusedException>(() => _sync[b].Once());
+        Assert.Contains("practice copy", e.Message); Assert.Equal(was, b.Everything());
+    }
+
+    [Fact]
     public async Task Offline_nothing_is_lost()
     {
         var (a, b) = await Two();

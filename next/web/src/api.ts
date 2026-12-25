@@ -38,6 +38,8 @@ export interface State {
   repairs: number; late: number; backupProblem: string;
   /** Goes up when something came in from the Google Sheet. */
   news: number; sheets: string; shares: Share[];
+  /** This desk's group of tech desks, when it is in one. */
+  desks: DeskPill | null;
   cart: { id: number; slot: number; counting: boolean } | null; collection: number; audit: number; recycle: number;
   signIn: { ready: boolean; needed: boolean; email: string };
   undo: string; select: string; keepText: string;
@@ -158,6 +160,13 @@ export const connectSolarWinds = (b: { api: string; token: string }) => call<Tol
 export const connectionDo = (system: 'google' | 'jamf' | 'solarwinds', what: 'out' | 'test') => call<Told>('POST', `connections/${system}/${what}`);
 export const makeSchoolSheet = (id: number, folder: string, shareWith: string) => call<Told>('POST', `schools/${id}/sheet`, { folder, shareWith });
 export const bringOver = () => call<Told>('POST', 'connections/bring-over');
+export type DeskPill = { waiting: number; synced: string; notUsed: number; count: number; problem: string; offline: boolean };
+export type DeskNotUsed = { id: number; at: string; by: string; what: string; why: string };
+export type Desks = { on: boolean; folder: string; waiting: number; syncedAt: string; desks: number; problem: string; offline: boolean; office: boolean; google: boolean; drive: boolean; practice: boolean; notUsed: DeskNotUsed[] };
+export const desks = () => call<Desks>('GET', 'desks');
+export const deskStart = (name: string, shareWith: string, passphrase: string) => call<Told>('POST', 'desks/start', { name, shareWith, passphrase });
+export const deskJoin = (link: string, passphrase: string) => call<Told>('POST', 'desks/join', { link, passphrase });
+export const deskDo = (what: 'leave' | 'sync' | 'seen') => call<Told>('POST', `desks/${what}`);
 export const outsideStatus = () => call<{ google?: boolean; jamf?: boolean; solarWinds?: boolean; folder?: string; found?: boolean }>('GET', 'outside');
 let linked: Promise<boolean> | null = null;
 /** Whether ATS was started with the station's sign-ins: never with made-up records. Asked once. */

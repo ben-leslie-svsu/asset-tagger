@@ -10,8 +10,8 @@ namespace Ats.Core;
 sealed record DeskOp(string T, List<JsonElement> K, string O, Dictionary<string, JsonElement>? Was, Dictionary<string, JsonElement>? Now);
 /// <summary>One action done at one desk, row by row. Steps: it can be undone (not a whole list at once).</summary>
 sealed record DeskCard(string Id, string At, string Desk, bool Steps, List<DeskOp> Ops);
-/// <summary>What one desk sent up in one go, in the order it was done.</summary>
-sealed record DeskBatch(int V, string Desk, List<DeskCard> Cards);
+/// <summary>What one desk sent up in one go, in the order it was done. Live: from a live database, not a practice copy.</summary>
+sealed record DeskBatch(int V, string Desk, List<DeskCard> Cards, bool Live = false);
 /// <summary>A change as it is in this database, to take it back.</summary>
 sealed record DeskRaw(string T, long Row, string O, string? Old, string? New);
 
@@ -118,6 +118,7 @@ public sealed partial class Station
     {
         if (DeskOn) throw new RefusedException("This desk is in a group already.");
         if (Office) throw new RefusedException("A front office can't be a tech desk.");
+        Backup(true);    // what was here, should it be wanted
         using var tx = _cn.BeginTransaction();
         SetDesk("folder", folder); SetDesk("me", Guid.NewGuid().ToString("N")); SetDesk("mark", ""); SetDesk("since", ""); SetDesk("rebuild", "1");
         Capture(true);
@@ -520,14 +521,14 @@ public sealed partial class Station
 
     // ------------------------------------------------------------ a copy of the whole records, to start from
 
-    sealed record DeskCopy(int V, string Mark, Dictionary<string, List<Dictionary<string, JsonElement>>> Tables);
+    sealed record DeskCopy(int V, string Mark, Dictionary<string, List<Dictionary<string, JsonElement>>> Tables, bool Live = false);
 
     /// <summary>A copy of the shared records as every desk has them, when nothing done here is still waiting. Null otherwise.</summary>
     internal string? DeskSnapshot()
     {
         if (_cn.Scalar("SELECT 1 FROM desk_out") != null) return null;
         var tables = DeskTables.Values.ToDictionary(t => t.Name, t => _cn.Rows($"SELECT {DeskRawSql(t, Q(t.Name))} FROM {Q(t.Name)} ORDER BY rowid").Select(r => Dict(r[0])!).ToList());
-        return JsonSerializer.Serialize(new DeskCopy(1, DeskMark, tables), DeskJson);
+        return JsonSerializer.Serialize(new DeskCopy(1, DeskMark, tables, !Settings.Practice), DeskJson);
     }
 
     internal bool DeskWantsSnapshot => DeskSetting("snapshot") == "1";
@@ -541,6 +542,8 @@ public sealed partial class Station
     {
         var c = JsonSerializer.Deserialize<DeskCopy>(copy, DeskJson)!;
         if (c.V != 1) throw new RefusedException("The group's records were saved by a newer version of ATS. Update this one first.");
+        // A practice copy never takes in live records, and nothing done in one ever reaches live desks.
+        if (c.Live == Settings.Practice) throw new RefusedException(c.Live ? "That group is live, and this is a practice copy: it can't join." : "That group is a practice one, and this desk is live: it can't join.");
         var me = DeskMe;
         using var tx = _cn.BeginTransaction();
         var pending = _cn.Rows("SELECT seq, action_id, body FROM desk_out ORDER BY seq").Select(r => (Seq: long.Parse(r[0]), Id: r[1], Card: JsonSerializer.Deserialize<DeskCard>(r[2], DeskJson)!)).ToList();

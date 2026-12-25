@@ -59,6 +59,7 @@ public static class Web
         Sender[] senders = outside == null ? [] : [new GoogleSender(station, gate, outside), new SolarWindsSender(station, gate, outside), new JamfSender(station, gate, outside)];
         foreach (var s in senders) app.Lifetime.ApplicationStarted.Register(() => _ = s.Run(app.Lifetime.ApplicationStopping));
         var desks = new DeskLoop(station, gate, outside, keys);
+        view.Desks = desks;
         app.Lifetime.ApplicationStarted.Register(desks.Start);
         app.Lifetime.ApplicationStopping.Register(desks.Dispose);
         object Send(Action<Desk> act) { view.Do(act); sharing.Look(); foreach (var s in senders) s.Poke(); view.SheetsAccount = keys.Account; return view.After(_ => { }); }
@@ -372,7 +373,10 @@ public static class Web
                 var (copies, _) = await outside.DeskList(folder, "copy", "");
                 var newest = copies.OrderBy(c => c.Created, StringComparer.Ordinal).LastOrDefault();
                 if (newest == null) return Results.Json(new { error = $"{name} has no copy of the records yet. Start ATS on the desk that started the group, wait a minute, and try again." });
-                if (new DeskCipher(key).Open("copy/" + newest.Name, await outside.DeskRead(newest)) == null) return Results.Json(new { error = "That is not the group's passphrase. Type it exactly as it was typed on the first desk." });
+                var copy = new DeskCipher(key).Open("copy/" + newest.Name, await outside.DeskRead(newest));
+                if (copy == null) return Results.Json(new { error = "That is not the group's passphrase. Type it exactly as it was typed on the first desk." });
+                var groupLive = System.Text.Json.JsonDocument.Parse(copy).RootElement.TryGetProperty("live", out var l) && l.ValueKind == System.Text.Json.JsonValueKind.True;
+                lock (gate) if (groupLive == station.Settings.Practice) return Results.Json(new { error = groupLive ? "That group is live, and this is a practice copy: it can't join." : "That group is a practice one, and this desk is live: it can't join." });
                 keys.Keep(DeskLoop.KeyName(folder), key);
                 lock (gate) station.JoinDesks(folder);
                 desks.Soon();
