@@ -39,7 +39,11 @@ sealed class Change : IDisposable
         // The screen asks first. This is for whatever forgets to.
         if (st.NeedsSignIn && !always) throw new RefusedException(Station.SignInFirst);
         _st = st; _cn = cn; _tx = cn.BeginTransaction(); At = st.Now.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
+        _desk = st.DeskStart();
     }
+
+    /// <summary>Where this action's changes start among those caught for the other desks; -1 when this desk isn't in a group.</summary>
+    readonly long _desk;
 
     /// <summary>Something done on another computer, saved as it was there: its ID, its time, and who did it.</summary>
     public Change(Station st, SqliteConnection cn, string id, string at, string station, string by) : this(st, cn, true) { Id = id; At = at; _station = station; _operator = by; AnySchool = true; }
@@ -125,6 +129,7 @@ sealed class Change : IDisposable
             foreach (var d in handled.Concat(_entries.Where(e => e.Device != null && e.Action is "cart.in" or "cart.out").Select(e => e.Device!.Value)).Distinct()) AskJamf(d);
         }
         if (_station == null && KeepSteps && _st.Office) _st.ShareAction(Id, At, _entries[_main].Undoes, _main, [.. _entries.Select(e => (e.Action, e.Device, e.Person, e.Note, e.Data))], _steps);
+        _st.DeskDone(Id, At, _desk);
         _tx.Commit();
     }
 
