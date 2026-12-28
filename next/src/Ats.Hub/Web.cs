@@ -34,7 +34,7 @@ public static class Web
     sealed record DeskJoinBody(string Link, string Passphrase);
     sealed record OldConnectBody(string Link, string Passphrase, bool Test);
 
-    public static WebApplication Build(Station station, int port, bool demo = false, Outside? outside = null, Labels? labels = null)
+    public static WebApplication Build(Station station, int port, bool demo = false, Outside? outside = null, Labels? labels = null, Shell? shell = null)
     {
         labels ??= new Labels(demo, [station.Folder]);
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { ContentRootPath = AppContext.BaseDirectory });
@@ -146,6 +146,13 @@ public static class Web
             catch (RefusedException e) { done = d => d.SignInFailed(e.Message); }
             lock (gate) Send(done);
             ctx.Response.Headers.CacheControl = "no-store";
+            // ATS-Next's own window sent the sign-in to the browser (Google refuses one inside an app's window): the browser tab
+            // only says so, and the window reloads and comes to the front.
+            if (shell != null)
+            {
+                shell.SignedIn?.Invoke();
+                return Results.Content("<!DOCTYPE html><html lang=\"en\"><meta charset=\"utf-8\"><title>ATS-Next</title><body style=\"font: 16px system-ui; margin: 3em\"><h1 style=\"font-size: 22px\">Done</h1><p>Go back to the ATS-Next window. You can close this tab.</p></body></html>", "text/html");
+            }
             return Results.Redirect($"http://127.0.0.1:{ctx.Connection.LocalPort}/");
         });
         app.MapPost("/api/sign-out", () => { lock (gate) return Results.Json(view.After(d => d.SignOut())); });

@@ -50,7 +50,7 @@ test('a hand-out and a check-in reach the old station\'s Sheet in its own column
 
   await it.page.keyboard.press('F2'); await it.page.locator('.app.mode-HandOut').waitFor(); await it.scan('9100009'); await it.scan('DEMO1007'); await it.banner('HANDED OUT DEMO1007');
   await it.page.keyboard.press('F3'); await it.scan('DEMO1007'); await it.scan('9100009'); await it.banner('CHECKED IN DEMO1007'); await it.page.getByRole('dialog').waitFor(); await it.page.keyboard.press('Escape'); await it.many(it.page.getByRole('dialog'), 0);
-  for (let i = 0; i < 40 && g.sheets[sheet].issues.length < 3; i++) await new Promise((ok) => setTimeout(ok, 500));
+  for (let i = 0; i < 60 && (g.sheets[sheet].issues.length < 3 || g.sheets[sheet]['device-places'].length < 3); i++) await new Promise((ok) => setTimeout(ok, 500));
 
   const issues = records('issues');
   assert.deepEqual(issues.map((r) => [r.AssetID, r.StudentID, r.Action, r.Extra]), [['DEMO1007', '9100009', 'Issued', ''], ['DEMO1007', '9100009', 'Returned', '']]);

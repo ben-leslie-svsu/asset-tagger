@@ -540,9 +540,13 @@ out again.
 
 - [x] **Right-click menus** on list rows (built 2026-12-23): devices and people, the same actions
       as their panel, plus copying the asset ID or serial. Cart slots and the Jamf list's rows (those in ATS) too, 2026-12-24.
-- [ ] **Its own window** instead of a browser tab. Quick: shortcuts that open Edge in app mode
-      (`msedge --app=http://127.0.0.1:5280`). Full: ATS opens a WebView2 window of its own and
-      stops when it closes; it could also turn off the browser's own menu (Back, Reload, Inspect).
+- [x] **Its own window** instead of a browser tab (built 2026-12-28, the full one): `ATS-Next.exe`
+      (src/Ats.Window) runs the same hub in a WebView2 window, with no console, and stops when it
+      closes. The browser's menu and keys (Back, Reload, Inspect, F5, Ctrl+R/P) are off; links and
+      Google's sign-in open in the PC's browser (Google refuses embedded sign-ins), and the window
+      reloads when the sign-in finishes. `ats.exe` stays for the console jobs.
+      - Not yet: the desktop shortcuts still run `ats.exe`; switch them to `ATS-Next.exe` (same
+        arguments) when the user says. Not tried with the real Google sign-in yet.
 
 ## New version: GUI tweak list (started 2026-12-22)
 

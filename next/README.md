@@ -50,6 +50,24 @@ Run `ats.exe`. It opens in the browser, on the database `ats-import.exe` made in
 `C:\ATS-next` (`ATS-next` in your home folder on a Mac or Linux). With no database it offers made-up records. Keep its black window
 open: closing it stops ATS.
 
+**Its own window (Windows):** run `ATS-Next.exe` instead, with the same `--db`, `--port` and
+`--demo` as `ats.exe` (for example `ATS-Next.exe --db "C:\ATS-next\ats.db"`). It is the same ATS in
+a window of its own, with no browser around it and no black console window. Closing the window
+stops ATS (after its last backup).
+
+- There is no address bar, Back, Reload or Inspect. F5, Ctrl+R, Ctrl+P and the browser's other
+  keys go to ATS, so Ctrl+R is always Reprint a label. Right-click gives ATS's own menus, and Cut,
+  Copy and Paste in a box.
+- Links that leave ATS (a Sheet, help pages) open in the PC's browser. So does **Sign in with
+  Google**, because Google refuses to sign in inside an app's window: sign in there, and the
+  browser tab says "Go back to the ATS-Next window". The window then reloads and comes to the
+  front, signed in.
+- It needs Microsoft Edge WebView2, which Windows 11 has. Without it, ATS opens in the browser,
+  and a message keeps it running until OK is pressed.
+- Going live (`--go-live`) is still typed in `ats.exe`'s console. `ATS-Next.exe` starts only
+  on a database that is there: it says so if there isn't one.
+- Its cache is in `%LOCALAPPDATA%\ATS-Next\WebView2`. The records stay in the database.
+
 Import with the `ats-import.exe` that came with it, because older ones didn't
 bring the scan settings across. Close ATS before importing. An import replaces the
 database, so practice work is thrown away.
@@ -574,6 +592,12 @@ of `win-x64`:
 
 ```
 dotnet publish src/Ats.Hub -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
+```
+
+On Windows, `ATS-Next.exe` (its own window) too:
+
+```
+dotnet publish src/Ats.Window -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
 ```
 
 | Where | What |
