@@ -504,6 +504,15 @@ public static class Web
             var done = job == null ? new Labels.Outcome(false, error, 0) : await labels.Print(job);
             lock (gate) return Results.Json(Send(d => d.LabelOutcome(b.Id, done.Copies, done.Error)));
         });
+        // The student label after a hand-out (Student label on): printed outside the lock, then only a failure is said.
+        app.MapPost("/api/name-label/handout", async (NameLabelBody b) =>
+        {
+            Labels.Job? job; string error;
+            try { lock (gate) (job, error) = labels.ForName(station.Settings, NameLabel.Make(b.Name, b.Id, 1)); }
+            catch (RefusedException e) { (job, error) = (null, e.Message); }
+            var done = job == null ? new Labels.Outcome(false, error, 0) : await labels.Print(job);
+            lock (gate) return Results.Json(Send(d => d.NameLabelOutcome(done.Error)));
+        });
         app.MapGet("/api/label/printers", async () => Results.Json(await labels.Printers()));
         app.MapGet("/api/label/templates", () => Results.Json(labels.Templates()));
         // Settings, Browse..., Choose a file...: the Windows Open dialog on this computer. Null when closed without a file.
@@ -556,6 +565,8 @@ public static class Web
                 case "tagType": d.SetTagType(b.Value); break;
                 case "tagBuilding": d.SetTagBuilding(b.Value); break;
                 case "serialMustContain": d.SetSerialMustContain(b.Value); break;
+                case "nameLabel": d.SetNameLabel(b.Value == "true"); break;
+                case "nameLabelTemplate": d.SetNameLabelTemplate(b.Value); break;
             }
         });
 

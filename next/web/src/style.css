@@ -72,6 +72,9 @@ header > button { flex: none; } header > .undo { flex: 0 1 auto; min-width: 104p
 .options .field input { width: 116px; } .options .field select { max-width: 160px; } .options-menu .field input, .options-menu .field select { width: 100%; max-width: none; }
 .switch { display: flex; align-items: center; gap: 9px; border-color: rgb(255 255 255 / .5); background: transparent; color: #fff; }
 .switch:hover:not(:disabled) { background: rgb(255 255 255 / .14); }
+.top-switches { display: flex; gap: 8px; align-items: center; }
+.label-size { background: transparent; color: #fff; border: 1px solid rgb(255 255 255 / .5); border-radius: 6px; padding: 6px 8px; font: inherit; }
+.label-size option { color: var(--ink); background: #fff; }
 .switch i { width: 30px; height: 17px; border-radius: 9px; background: rgb(255 255 255 / .35); position: relative; }
 .switch i::after { content: ""; position: absolute; inset: 2px auto 2px 2px; width: 13px; border-radius: 50%; background: #fff; transition: translate .12s; }
 .switch[aria-checked=true] { background: #ffd257; color: #3b2a00; font-weight: 600; } .switch[aria-checked=true] i { background: #8a5a00; } .switch[aria-checked=true] i::after { translate: 13px; }

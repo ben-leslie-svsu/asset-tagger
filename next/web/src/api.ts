@@ -34,7 +34,7 @@ export interface State {
   here: string;
   /** Every school being worked at: the ones the signed-in tech covers, or just here. techCovers: the ones they picked. */
   covers: string[]; techCovers: string[];
-  options: { bulkSwap: boolean; bulkReturn: boolean; batch: string; tagType: string; tagBuilding: string; serialMustContain: string; loansDue: boolean; workingOn: string; checkLabels: boolean };
+  options: { bulkSwap: boolean; bulkReturn: boolean; batch: string; tagType: string; tagBuilding: string; serialMustContain: string; loansDue: boolean; workingOn: string; checkLabels: boolean; nameLabel: boolean; nameLabelTemplate: string };
   repairs: number; late: number; backupProblem: string;
   /** Goes up when something came in from the Google Sheet. */
   news: number; sheets: string; shares: Share[];
@@ -47,7 +47,7 @@ export interface State {
 }
 
 export interface Everything { session: string; state: State; rows: Row[]; types: string[]; defaultType: string; buildings: string[]; typedGapMs: number; alarmVolume: number; reports: ReportInfo[]; grades: string[]; ticketUrl: string }
-export interface Reply { state: State; rows: Row[]; gone: string[]; reload: boolean; printLabel?: number | null }
+export interface Reply { state: State; rows: Row[]; gone: string[]; reload: boolean; printLabel?: number | null; printName?: { name: string; id: string } | null }
 export interface Person { id: string; name: string; info: string }
 export interface Action { name: string; text: string; main: boolean; more: boolean; danger?: boolean }
 export interface Repair {

@@ -117,6 +117,8 @@ export function App() {
         const r = await act(path, body); if (r.reload) show(await readAll()); else take(r);
         // Just tagged, with labels printed then: print it now, in its turn.
         if (r.printLabel) { const l = await act('label', { id: r.printLabel }); take(l); }
+        // Just handed out, with Student label on: the student's name label, the same way.
+        if (r.printName) { const l = await act('name-label/handout', { ...r.printName, copies: 1 }); take(l); }
         return r.reload;
       } catch (e) { trouble(e); return false; } finally { if (same) pending.current.delete(same); }
     });

@@ -57,7 +57,10 @@ sealed class View(Station st, Desk desk, bool demo)
         // Just tagged, and labels are printed then: the screen asks for it, so the print goes outside the lock.
         var tagged = desk.JustTagged; desk.JustTagged = null;
         var printLabel = st.Settings.LabelAfterTag && st.Settings.LabelTemplate != "" ? tagged : null;
-        return new { state = State(), rows, gone, reload, printLabel };
+        // Just handed out, with Student label on: the same, for the student's name label.
+        var named = desk.JustHandedOut; desk.JustHandedOut = null;
+        var printName = named == null ? null : new { name = named.Name, id = named.Id };
+        return new { state = State(), rows, gone, reload, printLabel, printName };
     }
 
     /// <summary>The asset IDs to use. One waiting on the old list is on a device somewhere, and is listed as that.</summary>
@@ -80,7 +83,7 @@ sealed class View(Station st, Desk desk, bool demo)
             ask = desk.Ask is { } a ? new { id = a.Id, kind = a.Kind, title = a.Title, text = a.Text, yes = a.Yes, no = a.No, required = a.Required, suggestions = a.Suggestions, ignored = desk.Ignored, error = a.Error,
                 fields = a.Fields?.Select(f => new { name = f.Name, kind = f.Kind, label = f.Label, value = f.Value, required = f.Required, options = (f.Options ?? []).Select(x => new { value = x.Value, text = x.Text, when = x.When }) }) } : null,
             @lock = desk.Lock == null ? null : new { seconds = desk.LockSecondsLeft, alarms = desk.Alarms },
-            options = new { bulkSwap = desk.BulkSwap, bulkReturn = desk.BulkReturn, batch = desk.Batch, tagType = desk.TagType, tagBuilding = desk.TagBuilding, serialMustContain = st.Settings.SerialMustContain, loansDue = desk.LoansDue, checkLabels = desk.CheckLabels, workingOn = desk.WorkingOn },
+            options = new { bulkSwap = desk.BulkSwap, bulkReturn = desk.BulkReturn, batch = desk.Batch, tagType = desk.TagType, tagBuilding = desk.TagBuilding, serialMustContain = st.Settings.SerialMustContain, loansDue = desk.LoansDue, checkLabels = desk.CheckLabels, workingOn = desk.WorkingOn, nameLabel = st.Settings.NameLabelAtHandOut, nameLabelTemplate = st.Settings.NameLabelTemplate },
             news = (Sharing?.News ?? 0) + (Desks?.News ?? 0), sheets = SheetsAccount,
             desks = st.DeskStatus() is { On: true } ds ? new { waiting = ds.Waiting, synced = ds.SyncedAt, notUsed = ds.NotUsed, count = ds.Desks, problem = Desks?.Problem ?? "", offline = Desks?.Offline ?? false } : null,
             shares = st.Shares().Select(s => (s, how: Sharing?.How(s.Sheet) ?? new())).Select(x => new { id = x.s.Id, school = x.s.School, link = $"https://docs.google.com/spreadsheets/d/{x.s.Sheet}", known = x.s.Known, replaced = x.s.Replaced, waiting = x.s.Waiting, clashes = x.s.Clashes, synced = x.s.SyncedAt, offline = x.how.Offline, problem = x.how.Problem }),

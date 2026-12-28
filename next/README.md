@@ -188,8 +188,14 @@ this computer:
   - **Just done** on the desk has an **Undo** on each of the last five steps. It is refused if
     something since changed the same device or person.
 
-  **F2** (hand out only) and **F3** (check in only, with Bulk return in Options) are for bulk
-  runs; **Esc** goes back to the desk. The screen shows what the next scan is for, the steps
+  **F2** (hand out only) and **F3** (check in only) are for bulk
+  runs. While checking out or in, the scan bar's top row always shows **Bulk swap** (Hand out) or
+  **Bulk return** (Check in), and in Hand out and Check in/out the **Student label** switch and its
+  size (18 mm label, 24 mm label: the name label templates found). With Student label on, each
+  hand-out to a student prints their name, ID and ID barcode on the Brother with that template
+  (never for staff); a label that fails says so and the hand-out stands. Student label and its
+  size are saved (Settings, Tagging and labels, "Print a student label with every hand-out" and
+  "Name label template"); **Esc** goes back to the desk. The screen shows what the next scan is for, the steps
   so far, what was just done and what is waiting. **F4 Manage** has the lists.
 - **Jobs**: a home screen of jobs (Hand out, Check in, Repairs, Loaners, Collection day,
   Audit…), each opening on a screen of its own. **F4** goes back to Jobs.

@@ -111,6 +111,38 @@ public sealed partial class Desk
     public bool Reload { get; set; }
     /// <summary>The device just tagged, for its label to be printed. Whoever prints it clears it.</summary>
     public long? JustTagged { get; set; }
+    /// <summary>The student just handed a device, for their name label to be printed (Student label on). Whoever prints it clears it.</summary>
+    public NameLabel? JustHandedOut { get; set; }
+
+    /// <summary>How printing the student label after a hand-out went. The hand-out stands either way; only a failure is said.</summary>
+    public void NameLabelOutcome(string error)
+    {
+        if (error != "") Say("STUDENT LABEL NOT PRINTED", $"{error} The hand-out itself is recorded. Print the label again from People, Print name labels.", "warn");
+    }
+
+    /// <summary>Student label on the top row: saved, so it stays until turned off.</summary>
+    public void SetNameLabel(bool on)
+    {
+        if (Busy || SignInNeeded() || ItDoes()) return;
+        Try("NOT CHANGED", () =>
+        {
+            _st.SaveSettings(new Dictionary<string, string> { ["NameLabelAtHandOut"] = on ? "true" : "false" });
+            Say(on ? "STUDENT LABELS ON" : "STUDENT LABELS OFF", on
+                ? $"Each hand-out prints the student's label on the Brother ({Path.GetFileNameWithoutExtension(_st.Settings.NameLabelTemplate)}). It stays on until you turn it off."
+                : "Hand-outs no longer print a student label. People, Print name labels still prints one.", "ok");
+        });
+    }
+
+    /// <summary>The student label size on the top row: the name label template, saved.</summary>
+    public void SetNameLabelTemplate(string path)
+    {
+        if (Busy || SignInNeeded() || ItDoes()) return;
+        Try("NOT CHANGED", () =>
+        {
+            _st.SaveSettings(new Dictionary<string, string> { ["NameLabelTemplate"] = path });
+            Say("STUDENT LABEL SIZE", $"Student labels now print with {Path.GetFileNameWithoutExtension(path)}. Load that tape in the Brother.", "ok");
+        });
+    }
 
     /// <summary>How printing a label went: a device's label, or a test one (id 0).</summary>
     public void LabelOutcome(long id, int copies, string error)
@@ -580,6 +612,8 @@ public sealed partial class Desk
         {
             var r = _st.HandOut(p, d, owned.Count > 0, takeOk, reason, Bulk && !back, Batch, oldBack || back);
             Drop();
+            if (_st.Settings.NameLabelAtHandOut && !p.Staff && _st.Settings.NameLabelTemplate != "")
+                try { JustHandedOut = NameLabel.Make(p.Name, p.Key, 1); } catch (RefusedException) { }   // a name too long for a label: the hand-out still stands
             // Not returned, but it is here after all: one click takes it in.
             // A broken one goes to Broken and on to a repair, never straight back into service.
             bool broken = reason.Equals("Broken", StringComparison.OrdinalIgnoreCase);

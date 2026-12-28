@@ -81,6 +81,8 @@ public sealed class Settings(SqliteConnection? cn)
     public string LabelSerialObject => Text("LabelSerialObject", "Serial").Trim();
     public string LabelSerialBarcodeObject => Text("LabelSerialBarcodeObject", "SerialBarcode").Trim();
     public bool LabelAfterTag => Text("LabelAfterTag", "false") == "true";
+    /// <summary>Each hand-out to a student prints their name label on the Brother (the top row's Student label switch).</summary>
+    public bool NameLabelAtHandOut => Text("NameLabelAtHandOut", "false") == "true";
 
     /// <summary>A setting as the settings screen has it: lists one to a line.</summary>
     public string Shown(string key) => typeof(Settings).GetProperty(key)!.GetValue(this) switch

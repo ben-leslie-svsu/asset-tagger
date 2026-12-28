@@ -22,6 +22,23 @@ public sealed class LabelTests : IDisposable
     }
 
     [Fact]
+    public void Student_label_on_queues_the_students_label_at_each_hand_out_but_never_for_staff()
+    {
+        _r.Scan("1000008", "31004"); Assert.Equal("HANDED OUT 31004", _r.Main); Assert.Null(_r.Desk.JustHandedOut);   // off to start with
+        _r.Desk.SetNameLabel(true); Assert.Equal("STUDENT LABELS ON", _r.Main); Assert.True(_r.Station.Settings.NameLabelAtHandOut);
+        _r.Scan("1000007", "31003"); Assert.Equal("HANDED OUT 31003", _r.Main);
+        var l = _r.Desk.JustHandedOut; Assert.NotNull(l); Assert.Equal("1000007", l.Id); Assert.Equal(1, l.Copies);
+        _r.Desk.JustHandedOut = null;
+        _r.Desk.NameLabelOutcome(""); Assert.Equal("HANDED OUT 31003", _r.Main);   // printed: the hand-out's banner stays
+        _r.Desk.NameLabelOutcome("The printer didn't start."); Assert.Equal("STUDENT LABEL NOT PRINTED", _r.Main); Assert.Contains("hand-out itself is recorded", _r.Sub);
+        _r.Station.AddStaff("kai@example.org", "Kai Poe", "", "");
+        _r.Mode(ScanMode.Tag).Scan("5CND2001A"); _r.Mode(ScanMode.HandOut).Scan("kai@example.org", "31015"); Assert.Equal("HANDED OUT 31015", _r.Main); Assert.Null(_r.Desk.JustHandedOut);
+        _r.Desk.SetNameLabelTemplate(@"templates\Brother\student-label-75.lbx"); Assert.Equal("STUDENT LABEL SIZE", _r.Main); Assert.Equal(@"templates\Brother\student-label-75.lbx", _r.Station.Settings.NameLabelTemplate);
+        _r.Desk.SetNameLabelTemplate("label.txt"); Assert.Equal("NOT CHANGED", _r.Main);
+        _r.Desk.SetNameLabel(false); Assert.Equal("STUDENT LABELS OFF", _r.Main); Assert.False(_r.Station.Settings.NameLabelAtHandOut);
+    }
+
+    [Fact]
     public void The_print_action_shows_once_a_template_is_set()
     {
         _r.Mode(ScanMode.Tag).Scan("5CND2001A"); var d = _r.Device("31015");

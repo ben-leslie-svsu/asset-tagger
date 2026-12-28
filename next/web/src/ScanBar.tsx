@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type RefObject, useId } from 'react';
-import { people, type Everything, type Person, type State } from './api';
+import { labelTemplates, people, type Everything, type LabelTemplate, type Person, type State } from './api';
 import type { Send } from './App';
 import { useTyping } from './typing';
 import { windowOpen, windowsChanged } from './Panels';
@@ -176,9 +176,7 @@ function Options({ state, all, send, onOptions }: { state: State; all: Everythin
   const close = () => { setOpen(false); document.getElementById('scan')?.focus(); };
   const batch = !['Cart', 'Collect', 'Audit', 'Recycle', 'Batch', 'Look'].includes(m);
   const chips: [string, (() => void) | null][] = [];
-  if (m === 'HandOut' && o.bulkSwap) chips.push(['Bulk swap on', () => set('bulkSwap', 'false')]);
   if ((m === 'HandOut' || m === 'Auto') && o.loansDue) chips.push(['Loans due today', () => set('loansDue', 'false')]);
-  if (m === 'CheckIn' && o.bulkReturn) chips.push(['Bulk return on', () => set('bulkReturn', 'false')]);
   if (m === 'Audit' && o.checkLabels) chips.push(['Checking labels', () => set('checkLabels', 'false')]);
   if (m === 'Tag') chips.push([`Type: ${o.tagType}`, null]);
   if (m === 'Tag' && o.tagBuilding) chips.push([`School: ${o.tagBuilding}`, null]);
@@ -186,6 +184,7 @@ function Options({ state, all, send, onOptions }: { state: State; all: Everythin
   if (batch && o.batch) chips.push([`Batch / PO: ${o.batch}`, () => set('batch', '')]);
   return (
     <div className="options" ref={box} onKeyDown={(e) => { if (open && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } }}>
+      <TopSwitches state={state} set={(name, value) => { set(name, value); document.getElementById('scan')?.focus(); }} />
       {chips.map(([text, off]) => off
         ? <button key={text} className="chip-on" title={`Turn off: ${text}`} onClick={() => { off(); document.getElementById('scan')?.focus(); }}>{text}<span aria-hidden="true">✕</span></button>
         : <button key={text} className="chip-on fixed" title="Change it in Options" onClick={() => setOpen(true)}>{text}</button>)}
@@ -197,6 +196,42 @@ function Options({ state, all, send, onOptions }: { state: State; all: Everythin
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * On the top row while handing out and checking in, always in view: Bulk swap (Hand out), Bulk return (Check in), and
+ * the student label printed with each hand-out with its size (Hand out, and Check in/out where a scan can be a hand-out).
+ */
+function TopSwitches({ state, set }: { state: State; set: (name: string, value: string) => void }) {
+  const o = state.options, m = state.mode;
+  const handing = m === 'HandOut' || m === 'Auto';
+  if (!handing && m !== 'CheckIn') return null;
+  return (
+    <div className="top-switches" role="group" aria-label="Hand out and check in switches">
+      {m === 'HandOut' && <Switch text="Bulk swap" hint="A student's old device comes off them without asking, and is marked Not returned" on={o.bulkSwap} set={(v) => set('bulkSwap', v)} />}
+      {m === 'CheckIn' && <Switch text="Bulk return" hint="Check devices in without scanning the student" on={o.bulkReturn} set={(v) => set('bulkReturn', v)} />}
+      {handing && <Switch text="Student label" hint="Each hand-out prints the student's name label on the Brother. Saved: it stays on until you turn it off" on={o.nameLabel} set={(v) => set('nameLabel', v)} />}
+      {handing && <LabelSize now={o.nameLabelTemplate} set={(p) => set('nameLabelTemplate', p)} />}
+    </div>
+  );
+}
+
+const studentObjects = ['StudentName', 'StudentID', 'StudentIDBarcode'];
+
+/** The student label's size: the name label templates found, by tape width. Picking one saves it. */
+function LabelSize({ now, set }: { now: string; set: (path: string) => void }) {
+  const [all, setAll] = useState<LabelTemplate[]>([]);
+  useEffect(() => { labelTemplates().then((t) => setAll(t.filter((x) => x.objects.some((o) => studentObjects.includes(o))).sort((a, b) => a.tape - b.tape || a.name.localeCompare(b.name)))).catch(() => setAll([])); }, []);
+  const cur = now.trim().replace(/^[\\/]+/, '');
+  const listed = all.some((t) => t.path.toLowerCase() === cur.toLowerCase());
+  const twice = (t: LabelTemplate) => all.filter((x) => x.tape === t.tape).length > 1;
+  if (all.length === 0 && !cur) return null;
+  return (
+    <select className="label-size" aria-label="Student label size" title="The student label's design and tape size" value={listed ? all.find((t) => t.path.toLowerCase() === cur.toLowerCase())!.path : cur} onChange={(e) => set(e.target.value)}>
+      {all.map((t) => <option key={t.path} value={t.path}>{t.tape ? `${t.tape} mm label` : t.name}{t.tape && twice(t) ? ` (${t.name})` : ''}</option>)}
+      {!listed && cur && <option value={cur}>{cur.split(/[\\/]/).pop()}</option>}
+    </select>
   );
 }
 

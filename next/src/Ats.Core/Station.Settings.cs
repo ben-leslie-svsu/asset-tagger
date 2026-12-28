@@ -37,6 +37,7 @@ public sealed partial class Station
         new("LabelCopies", "labels", "Copies of each label", "number", 1, 10, Box: "Brother labels"),
         new("LabelAfterTag", "labels", "Print a label as soon as a device is tagged", "check", Box: "Brother labels"),
         new("NameLabelTemplate", "labels", "Name label template", "text", About: "For People, Print name labels, Print on the Brother. Its objects StudentName, StudentID and StudentIDBarcode get the name and ID. Empty: the usual one.", Box: "Brother labels"),
+        new("NameLabelAtHandOut", "labels", "Print a student label with every hand-out", "check", About: "On the Brother, with the name label template: the student's name, ID and ID barcode. Not for staff. Also the Student label switch on the top row.", Box: "Brother labels"),
         new("LabelAssetObject", "labels", "Object for the asset ID", "text", About: "Empty: not on the label.", Box: "Advanced"),
         new("LabelAssetBarcodeObject", "labels", "Object for the asset ID barcode", "text", About: "Empty: not on the label.", Box: "Advanced"),
         new("LabelSerialObject", "labels", "Object for the serial", "text", About: "Empty: not on the label.", Box: "Advanced"),
