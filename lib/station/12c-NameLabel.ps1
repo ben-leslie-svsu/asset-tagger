@@ -5,6 +5,70 @@
 # printer, like the label printed at hand-out (Invoke-PrintStudentLabel).
 
 $script:NameLabelPrinted = 0   # labels sent (self-test; DryRun included)
+$script:LabelDesignInfo = @{}  # full path -> @{ Stamp; Student; Tape }, read once per change of the file
+
+function Get-LabelDesignInfo([string]$Full) {
+    # Whether a Brother design is a student label (it has StudentName, StudentID
+    # or StudentIDBarcode) and its tape width in mm (0: couldn't be read).
+    $stamp = (Get-Item -LiteralPath $Full).LastWriteTimeUtc.Ticks
+    $c = $script:LabelDesignInfo[$Full]
+    if ($c -and $c.Stamp -eq $stamp) { return $c }
+    $student = $false; $tape = 0
+    try {
+        $xml = Get-TemplateXml $Full
+        if ($xml) {
+            $student = $xml -match 'objectName\s*=\s*"(StudentName|StudentID|StudentIDBarcode)"'
+            $paper = [regex]::Match($xml, '<style:paper\b[^>]*>').Value
+            $w = [regex]::Match($paper, '\bwidth="([\d.]+)pt"'); $h = [regex]::Match($paper, '\bheight="([\d.]+)pt"')
+            if ($w.Success -and $h.Success) {
+                $inv = [System.Globalization.CultureInfo]::InvariantCulture
+                $tape = [int][Math]::Round([Math]::Min([double]::Parse($w.Groups[1].Value, $inv), [double]::Parse($h.Groups[1].Value, $inv)) * 25.4 / 72)
+            }
+        }
+    } catch { }
+    $c = @{ Stamp = $stamp; Student = $student; Tape = $tape }
+    $script:LabelDesignInfo[$Full] = $c
+    return $c
+}
+
+function Get-StudentLabelDesigns {
+    # The student label sizes to pick from: every design in templates\Brother
+    # with a student object, smallest tape first, plus the one in use if it is
+    # somewhere else or missing. Each: Path (as saved in StudentLabelTemplate),
+    # Name, Tape (mm, 0 if unknown), Text (what the menu and the window show),
+    # Current.
+    $now = [string]$cfg.StudentLabelTemplate
+    $nowFull = Resolve-AppPath $now
+    $list = New-Object System.Collections.ArrayList
+    $dir = Join-Path $script:AppRoot 'templates\Brother'
+    if (Test-Path -LiteralPath $dir) {
+        foreach ($f in @(Get-ChildItem -LiteralPath $dir -Filter '*.lbx' -File)) {
+            $i = Get-LabelDesignInfo $f.FullName
+            $cur = [bool]($nowFull -and [string]::Equals($f.FullName, [System.IO.Path]::GetFullPath($nowFull), [System.StringComparison]::OrdinalIgnoreCase))
+            if (-not $i.Student -and -not $cur) { continue }
+            [void]$list.Add(@{ Path = 'templates\Brother\' + $f.Name; Name = $f.BaseName; Tape = $i.Tape; Current = $cur })
+        }
+    }
+    if ($now -and -not @($list | Where-Object { $_.Current }).Count) {
+        $there = Test-Path -LiteralPath $nowFull
+        $tape = if ($there) { (Get-LabelDesignInfo $nowFull).Tape } else { 0 }
+        [void]$list.Add(@{ Path = $now; Name = [System.IO.Path]::GetFileNameWithoutExtension($now); Tape = $tape; Current = $true; Missing = (-not $there) })
+    }
+    $sorted = @($list | Sort-Object @{ Expression = { if ($_.Tape) { $_.Tape } else { 999 } } }, @{ Expression = { $_.Name } })
+    foreach ($d in $sorted) {
+        $size = if ($d.Tape) { '{0} mm ({1} in)' -f $d.Tape, ([Math]::Round($d.Tape / 25.4, 1)).ToString([System.Globalization.CultureInfo]::InvariantCulture) } else { 'Size unknown' }
+        $d.Text = "$size - $($d.Name)$(if ($d.Missing) { ' (not found)' })"
+    }
+    return $sorted
+}
+
+function Set-StudentLabelDesign([string]$Path) {
+    # The student label design for name labels and hand-out labels (saved).
+    # The Setup menu and the Print name label window both come here.
+    if ([string]$cfg.StudentLabelTemplate -eq $Path) { return }
+    $cfg['StudentLabelTemplate'] = $Path
+    try { Save-Config } catch { }
+}
 
 function Invoke-NameLabelPrint([string]$Name, [string]$Id, [int]$Copies = 1) {
     # Prints one name label (-Copies of it). Returns '' or why nothing printed.
@@ -28,7 +92,7 @@ function Show-NameLabelDialog {
     $dlg.Text = 'Print name label'
     $dlg.FormBorderStyle = 'FixedDialog'; $dlg.MaximizeBox = $false; $dlg.MinimizeBox = $false
     $dlg.StartPosition = 'CenterParent'; $dlg.ShowInTaskbar = $false
-    $dlg.ClientSize = New-Object System.Drawing.Size(440, 236)
+    $dlg.ClientSize = New-Object System.Drawing.Size(440, 270)
     $dlg.Font = New-Object System.Drawing.Font('Segoe UI', 9)
     $dlg.BackColor = [System.Drawing.Color]::White
     $u = @{ Form = $dlg }
@@ -42,9 +106,25 @@ function Show-NameLabelDialog {
     $null = Add-DialogControl $dlg 'Label' '' 'Copies:' 16 126 70 22
     $u.Copies = Add-DialogControl $dlg 'NumericUpDown' 'numLabelCopies' '' 90 123 70 24
     $u.Copies.Minimum = 1; $u.Copies.Maximum = 20; $u.Copies.Value = 1
-    $u.Note = Add-DialogControl $dlg 'Label' 'lblLabelNote' '' 16 156 408 34
-    $u.Print = Add-DialogControl $dlg 'Button' 'btnLabelPrint' 'Print' 236 194 92 32
-    $u.Close = Add-DialogControl $dlg 'Button' 'btnLabelClose' 'Close' 332 194 92 32
+    # Size: the student label design, the same setting as Setup > Student label
+    # size, so it is kept for hand-out labels too.
+    $null = Add-DialogControl $dlg 'Label' '' 'Size:' 16 160 70 22
+    $u.Size = Add-DialogControl $dlg 'ComboBox' 'cboLabelSize' '' 90 157 334 24
+    $u.Size.DropDownStyle = 'DropDownList'
+    $u.Designs = @(Get-StudentLabelDesigns)
+    foreach ($d in $u.Designs) { [void]$u.Size.Items.Add($d.Text) }
+    for ($k = 0; $k -lt $u.Designs.Count; $k++) { if ($u.Designs[$k].Current) { $u.Size.SelectedIndex = $k } }
+    $u.Size.Enabled = ($u.Designs.Count -gt 1)
+    $u.Note = Add-DialogControl $dlg 'Label' 'lblLabelNote' '' 16 190 408 34
+    $u.Print = Add-DialogControl $dlg 'Button' 'btnLabelPrint' 'Print' 236 228 92 32
+    $u.Close = Add-DialogControl $dlg 'Button' 'btnLabelClose' 'Close' 332 228 92 32
+    $u.Size.Add_SelectedIndexChanged({
+        $d = $u.Designs[$u.Size.SelectedIndex]
+        if (-not $d -or [string]$cfg.StudentLabelTemplate -eq $d.Path) { return }
+        Set-StudentLabelDesign $d.Path
+        $u.Note.ForeColor = [System.Drawing.Color]::FromArgb(70, 70, 70)
+        $u.Note.Text = "Name and hand-out labels now print on $($d.Text). Load that tape in the Brother."
+    })
     $u.Close.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
     $dlg.CancelButton = $u.Close
     $u.Print.Enabled = $false

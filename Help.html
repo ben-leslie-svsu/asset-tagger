@@ -101,6 +101,7 @@ closing the window, or a power cut, loses nothing.</p>
     <tr><td><strong>Setup</strong></td><td>Labels... (<kbd>Ctrl</kbd>+<kbd>L</kbd>),
       <a href="#settings">Station settings...</a>,
       <a href="#studentlabel">Print a student label with every hand-out</a>,
+      <a href="#labelsize">Student label size</a>,
       <a href="#updategoogle">Update Google with each hand-out and check-in</a>, then under
       <strong>Today's mode</strong> (off each time the station starts):
       <a href="#bulkswap">Bulk swap: check old devices in without asking</a> and
@@ -494,6 +495,8 @@ two labels. Every replacement is listed under <em>Replacement labels</em> in the
 preferred name, a replacement, a spare. Nothing is checked against the student list and nothing is recorded.</p>
 <ol>
   <li>Type the <strong>Name</strong> and the <strong>ID</strong> (you can scan the ID). Pick how many <strong>Copies</strong>.</li>
+  <li>Check the <strong>Size</strong>: the tape the label is made for, such as 18 mm (0.7 in) or 24 mm. Changing it here
+      changes it for hand-out labels too (see <a href="#labelsize">Student label size</a>).</li>
   <li>Click <span class="btn">Print</span> or press <kbd>Enter</kbd>. The boxes clear for the next label; the window stays
       open until you click <span class="btn">Close</span>.</li>
 </ol>
@@ -917,6 +920,14 @@ Hand back. It stays on until you turn it off, and the scan box shows <strong>LAB
 the student's name, a barcode of their student ID, and the ID number, for the device's case or charger. In Hand out
 and Check in, scanning that barcode works the same as scanning their ID card. It prints on the Brother printer. Long names are made
 smaller to fit. To print one again later, use <span class="btn">Student label</span> (see above).</p>
+<h3 id="labelsize">Student label size</h3>
+<p><strong>Setup &rarr; Student label size</strong> lists every student label design in <code>templates\Brother</code>
+by its tape width, for example <em>18 mm (0.7 in) - student-label-75</em> and <em>24 mm (0.9 in) - student-label</em>.
+The one ticked is used for name labels and for the label printed at hand-out. Pick another to switch; it stays until
+you change it again (here, or with <strong>Size</strong> in Print name label). Load the matching tape in the Brother.
+A design counts as a student label when it has a <code>StudentName</code>, <code>StudentID</code> or
+<code>StudentIDBarcode</code> object, so a new one saved in that folder from P-touch Editor shows up the next time
+the menu opens.</p>
 <h3 id="dupguard">Duplicate assignment (the same student scanned twice)</h3>
 <p>If a student who was given a device in the last 30 minutes is scanned again with another device - usually the
 same card scanned twice in a line - nothing is handed out. Instead:</p>
