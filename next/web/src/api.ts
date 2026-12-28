@@ -197,6 +197,11 @@ interface GoogleSend { id: number; at: string; asset: string; serial: string; st
 export const sends = (to: 'Google' | 'SolarWinds' | 'Jamf') => call<{ linked: boolean; unlocked: boolean; rows: GoogleSend[] }>('GET', `sends/${to}`);
 export interface LabelPrinters { ok: boolean; printers?: { name: string; online: boolean }[]; error?: string }
 export const labelPrinters = () => call<LabelPrinters>('GET', 'label/printers');
+/** A Brother template ATS can find by a short name. Tape and length in mm (0: couldn't be read). */
+export interface LabelTemplate { path: string; name: string; folder: string; tape: number; length: number; objects: string[] }
+export const labelTemplates = () => call<LabelTemplate[]>('GET', 'label/templates');
+/** The Windows Open dialog on this computer. path: as it goes in Settings; null when closed without a file. */
+export const pickTemplate = () => call<{ path?: string | null; error?: string }>('POST', 'label/pick', {});
 /** Where to go to sign in, or nowhere: then the banner says why. */
 export const signIn = (sheets = false) => call<{ url: string }>('POST', sheets ? 'sign-in?sheets' : 'sign-in');
 export interface LogRow { seq: number; at: string; station: string; operator: string; action: string; asset: string; serial: string; person: string; note: string; undone: boolean; undo: boolean; id: string; canUndo: boolean }

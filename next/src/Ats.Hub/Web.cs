@@ -505,6 +505,13 @@ public static class Web
             lock (gate) return Results.Json(Send(d => d.LabelOutcome(b.Id, done.Copies, done.Error)));
         });
         app.MapGet("/api/label/printers", async () => Results.Json(await labels.Printers()));
+        app.MapGet("/api/label/templates", () => Results.Json(labels.Templates()));
+        // Settings, Browse..., Choose a file...: the Windows Open dialog on this computer. Null when closed without a file.
+        app.MapPost("/api/label/pick", async () =>
+        {
+            try { var file = await FilePicker.Template(labels.PickFolder()); return Results.Json(new { path = file == null ? null : labels.Setting(file) }); }
+            catch (RefusedException e) { return Results.Json(new { error = e.Message }); }
+        });
         app.MapGet("/api/log", (string? q, long? before, int? count) => { lock (gate) return Results.Json(station.AdminLog(q ?? "", before ?? long.MaxValue, Math.Clamp(count ?? 200, 1, 200))); });
         app.MapGet("/api/backups", () => { lock (gate) return Results.Json(view.Backups()); });
 

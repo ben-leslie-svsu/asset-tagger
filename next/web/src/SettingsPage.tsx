@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, useId } from 'react';
-import { bringOver, outsideStatus, connectGoogle, connectJamf, connectSolarWinds, connectionDo, connections, labelPrinters, localTime, schools, type Link, settings, type Everything, type LabelPrinters, type Setting, type State } from './api';
+import { useEffect, useRef, useState, useId, type ReactNode } from 'react';
+import { bringOver, outsideStatus, connectGoogle, connectJamf, connectSolarWinds, connectionDo, connections, labelPrinters, labelTemplates, localTime, pickTemplate, schools, type Link, settings, type Everything, type LabelPrinters, type LabelTemplate, type Setting, type State } from './api';
 import { WorkOptions } from './ScanBar';
 import type { Send } from './App';
 import { useLatest } from './Lists';
@@ -161,7 +161,7 @@ function PartWindow({ part, settings: list, find, close, stamp, state, all: ever
           if (b === 'Advanced') return <details key={b} open={these.some((s) => !!find && `${s.text} ${s.about}`.toLowerCase().includes(find))}><summary>Advanced: the template's object names</summary>{these.map(one)}</details>;
           return b ? <fieldset key={b}><legend>{b}</legend>{these.map(one)}</fieldset> : <div key="-">{these.map(one)}</div>;
         })}
-        {part.id === 'labels' && <LabelTools send={send} saved={!changed.length} />}
+        {part.id === 'labels' && <><TemplateObjects template={edits.LabelTemplate ?? list.find((s) => s.key === 'LabelTemplate')?.value ?? ''} /><LabelTools send={send} saved={!changed.length} /></>}
         {part.id === 'backups' && <section>
           {state.backupProblem && <p className="refused" role="alert">The last backup could not be made: {state.backupProblem}</p>}
           <p>The copies are listed, and put back, under Records, Backups.</p>
@@ -255,18 +255,97 @@ function One({ setting: s, value, set, lit, reasons }: { setting: Setting; value
   const about = [s.about, s.kind === 'number' ? `${s.min} to ${s.max.toLocaleString('en')}.` : ''].filter(Boolean).join(' ');
   const hint = about && <Hint>{about}</Hint>;
   const id = useId();   // the label's own control: the hint's button inside it is not it
+  const [browsing, setBrowsing] = useState(false);
   const cls = `setting${lit ? ' lit' : ''}`;
   if (s.kind === 'check') return <div className={cls}><label className="tick"><input type="checkbox" name={s.key} checked={value === 'true'} onChange={(e) => set(String(e.target.checked))} />{s.text}{hint}</label>{usual && <small>{usual}</small>}</div>;
   if (s.kind === 'lines') return <div className={cls}><ListEdit setting={s} value={value} set={set} />{reasons !== undefined && <Catches words={value} />}</div>;
-  return (
+  const template = s.key === 'LabelTemplate' || s.key === 'NameLabelTemplate';
+  if (s.key === 'LabelPrinter') return <PrinterPick setting={s} value={value} set={set} cls={cls} hint={hint} usual={usual} />;
+  const field = (
     <label className={`${cls} field ${s.kind}`} htmlFor={id}><span>{s.text}{hint}</span>
       <span className="with-unit">
-        <input id={id} name={s.key} value={value} inputMode={s.kind === 'number' ? 'numeric' : undefined} maxLength={400} autoComplete="off" spellCheck={false} onChange={(e) => set(e.target.value)} />
+        <input id={id} name={s.key} value={value} list={/^Label.*Object$/.test(s.key) ? 'label-objects' : undefined} inputMode={s.kind === 'number' ? 'numeric' : undefined} maxLength={400} autoComplete="off" spellCheck={false} onChange={(e) => set(e.target.value)} />
         {s.unit && <em>{s.unit}</em>}
+        {template && <button type="button" aria-label={`Browse for the ${s.text.toLowerCase()}`} aria-expanded={browsing} onClick={() => setBrowsing(!browsing)}>Browse...</button>}
       </span>
       {usual && <small>{usual}</small>}
     </label>
   );
+  return template ? <div className="with-browse">{field}{browsing && <Templates now={value} names={s.key === 'NameLabelTemplate'} pick={(p) => { set(p); setBrowsing(false); }} />}</div> : field;
+}
+
+const nameObjects = ['StudentName', 'StudentID', 'StudentIDBarcode'];
+
+/** The Brother templates ATS can find by a short name, to pick one instead of typing its path. */
+function Templates({ now, names, pick }: { now: string; names: boolean; pick: (path: string) => void }) {
+  const [all, setAll] = useState<LabelTemplate[] | string | null>(null);
+  const [asking, setAsking] = useState('');
+  useEffect(() => { labelTemplates().then(setAll).catch((e: unknown) => setAll(String(e))); }, []);
+  const choose = async () => {
+    setAsking('The Windows file picker is open. Pick the .lbx file there.');
+    try { const r = await pickTemplate(); if (r.error) setAsking(r.error); else { setAsking(''); if (r.path) pick(r.path); } }
+    catch (e) { setAsking(String(e)); }
+  };
+  const other = (
+    <div className="templates-other">
+      <button type="button" onClick={() => void choose()} disabled={asking.startsWith('The Windows')}>Choose a file...</button>
+      <small>{asking || 'Any .lbx file, in the Windows file picker.'}</small>
+    </div>
+  );
+  if (all === null) return <p className="templates">Looking for templates...</p>;
+  if (typeof all === 'string') return <div className="templates"><p className="refused" role="alert">{all}</p>{other}</div>;
+  if (all.length === 0) return <div className="templates"><p>No Brother templates (.lbx) were found in a templates folder beside the database or in Documents\asset-tagger.</p>{other}</div>;
+  const fitting = (t: LabelTemplate) => (names ? t.objects.some((o) => nameObjects.includes(o)) : t.objects.length > 0 && !t.objects.some((o) => nameObjects.includes(o)));
+  const sorted = [...all.filter(fitting), ...all.filter((t) => !fitting(t))];   // the ones made for this label first
+  return (
+    <div className="templates">
+    <ul className="templates" aria-label="Label templates">{sorted.map((t) => {
+      const fits = fitting(t);
+      const size = t.tape ? `${t.tape} mm tape, ${t.length} mm long` : "couldn't be read";
+      return (
+        <li key={t.path}>
+          <button type="button" className={t.path.toLowerCase() === now.trim().replace(/^[\\/]+/, '').toLowerCase() ? 'on' : ''} onClick={() => pick(t.path)}>
+            <b>{t.name}</b><small>{size}{t.objects.length > 0 && `. Fills in ${t.objects.join(', ')}`}{!fits && t.tape > 0 && (names ? '. Not a name label' : t.objects.length ? '. A name label' : '. It has nothing to fill in')}</small>
+            <small className="where">{t.path} in {t.folder}</small>
+          </button>
+        </li>
+      );
+    })}</ul>
+    {other}
+    </div>
+  );
+}
+
+/** The label printer: the printers Brother's software sees, or the template's own. A name no longer there stays listed so it isn't lost by opening the window. */
+function PrinterPick({ setting: s, value, set, cls, hint, usual }: { setting: Setting; value: string; set: (v: string) => void; cls: string; hint: ReactNode; usual: string }) {
+  const id = useId();
+  const [found, setFound] = useState<LabelPrinters | null>(null);
+  const look = () => { setFound(null); labelPrinters().then(setFound).catch((e: unknown) => setFound({ ok: false, error: String(e) })); };
+  useEffect(look, []);
+  const names = found?.ok ? found.printers ?? [] : [];
+  const gone = value !== '' && !names.some((p) => p.name === value);
+  return (
+    <label className={`${cls} field text`} htmlFor={id}><span>{s.text}{hint}</span>
+      <span className="with-unit">
+        <select id={id} name={s.key} value={value} onChange={(e) => set(e.target.value)}>
+          <option value="">The printer the template was made for</option>
+          {names.map((p) => <option key={p.name} value={p.name}>{p.name}{p.online ? '' : ' (off or not connected)'}</option>)}
+          {gone && <option value={value}>{value}{found ? ' (not found now)' : ''}</option>}
+        </select>
+        <button type="button" onClick={look} disabled={found === null}>Refresh</button>
+      </span>
+      {found === null ? <small>Asking Brother's software for its printers...</small> : !found.ok ? <small className="refused">{found.error}</small> : names.length === 0 ? <small>No Brother printers are set up on this computer.</small> : usual && <small>{usual}</small>}
+    </label>
+  );
+}
+
+/** Suggestions for the Advanced object names: the objects in the asset label template being set. */
+function TemplateObjects({ template }: { template: string }) {
+  const [all, setAll] = useState<LabelTemplate[]>([]);
+  useEffect(() => { labelTemplates().then(setAll).catch(() => setAll([])); }, []);
+  const want = template.trim().replace(/^[\\/]+/, '').toLowerCase();
+  const t = all.find((x) => x.path.toLowerCase() === want);
+  return <datalist id="label-objects">{(t?.objects ?? []).map((o) => <option key={o} value={o} />)}</datalist>;
 }
 
 /** A list setting, edited as a list: change an item in place, move it, take it off, add one. A repeat is refused as it is typed. */
@@ -312,18 +391,9 @@ function Catches({ words }: { words: string }) {
 
 /** Which printers Brother's software can see, and one made-up label to check the template and printer. */
 function LabelTools({ send, saved }: { send: Send; saved: boolean }) {
-  const [found, setFound] = useState<LabelPrinters | 'looking' | null>(null);
-  const look = () => { setFound('looking'); labelPrinters().then(setFound).catch((e: unknown) => setFound({ ok: false, error: String(e) })); };
   return (
     <div className="label-tools">
-      <div>
-        <button onClick={look} disabled={found === 'looking'}>Check printers</button>
-        <button onClick={() => void send('label', { id: 0 })} disabled={!saved} title={saved ? '' : 'Save the label settings first'}>Print a test label</button>
-      </div>
-      {found === 'looking' && <p>Asking Brother's software...</p>}
-      {found && found !== 'looking' && (found.ok
-        ? <ul aria-label="Label printers">{(found.printers ?? []).map((p) => <li key={p.name}>{p.name}: {p.online ? 'on' : 'off or not connected'}</li>)}{found.printers?.length === 0 && <li>No Brother printers are set up on this computer.</li>}</ul>
-        : <p className="refused" role="alert">{found.error}</p>)}
+      <div><button onClick={() => void send('label', { id: 0 })} disabled={!saved} title={saved ? '' : 'Save the label settings first'}>Print a test label</button></div>
       <p>The test label has asset ID 00000 and serial TESTLABEL. Throw it away.</p>
     </div>
   );

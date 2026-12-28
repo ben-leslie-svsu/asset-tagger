@@ -301,12 +301,15 @@ Open a device and choose **Look it up** under *In Google, Jamf and SolarWinds*. 
 
 ### Brother labels
 
-ATS prints the asset label on the station's Brother printer, with Brother's b-PAC as the current ATS does. The import takes the label profile the station is using (its template, printer, copies and the template's object names); **Settings, Labels** shows and changes them.
+ATS prints the asset label on the station's Brother printer, with Brother's b-PAC as the current ATS does. The import takes the label profile the station is using (its template, printer, copies and the template's object names); **Settings, Tagging and labels** shows and changes them.
 
 - **Print label** (or **Reprint label**) is in a device's window. A printed label takes it off *Needs a label*, and its history says so.
 - **Print a label as soon as a device is tagged** does that in New asset setup. It is off until you tick it.
-- **Check printers** lists the printers b-PAC can see and whether each is on. **Print a test label** prints asset ID 00000 and serial TESTLABEL.
+- **Printer** is a list of the printers b-PAC can see (one that is off says so), with **Refresh**; the first choice, the printer the template was made for, leaves it to the template. **Print a test label** prints asset ID 00000 and serial TESTLABEL.
+- **Choose a file...**, under **Browse...**, opens the Windows file picker in `templates\Brother`, like the old station. A file inside a folder ATS looks in is saved by its short path. The Advanced object name boxes suggest the objects in the asset label template.
+- A template path typed with a leading `\` (`\templates\Brother\label.lbx`) is read as the short path, not the top of the drive.
 - A template named without a full path, like `templates\Brother\label.lbx`, is looked for beside the database, then in the folder above `--station-data`, then in `Documents\asset-tagger`.
+- **Browse...** beside the asset and name label templates (Settings, Tagging and labels) lists the `.lbx` files in a `templates` folder in those places, with each one's tape size, length and the objects it fills in. The ones made for that label come first. Pick one to fill in the box, then **Save**. A new template dropped in `Documents\asset-tagger\templates\Brother` shows up there.
 - b-PAC works only in a 32-bit program, so printing goes through `ats-print.exe`, which has to be beside `ats.exe`. It sends exactly what ATS gives it, and checks that each object on the template took its text before it prints.
 - Made-up records (`--demo`) never reach a printer.
 

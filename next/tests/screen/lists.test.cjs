@@ -92,7 +92,7 @@ test('labels: checked, a test print, printed after tagging, and reprinted (made-
   await template.fill('label.txt'); await save.click(); await banner('SETTINGS NOT SAVED');
   await template.fill('templates\\Brother\\made-up.lbx'); await page.locator('[name=LabelAfterTag]').check(); await save.click(); await banner('SETTINGS SAVED');
   await page.locator('.settings-menu', { hasText: 'Labels from made-up.lbx, printed when tagged' }).waitFor(); await t.part('Tagging and labels');
-  await click('Check printers'); await page.getByText('Made-up label printer: on').waitFor();
+  await page.locator('select[name=LabelPrinter] option', { hasText: 'Made-up label printer' }).waitFor({ state: 'attached' });
   await click('Print a test label'); await banner('TEST LABEL PRINTED');
   await tab('New asset setup'); await t.scan('5CD0000091'); await banner(/^LABEL PRINTED DEMO\d+/);
   const asset = (await page.locator('.banner h1').innerText()).replace('LABEL PRINTED ', '');

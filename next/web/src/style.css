@@ -354,6 +354,13 @@ ol.recent li { padding: 5px 0; font-family: var(--mono, ui-monospace, monospace)
 .part .setting > span:first-child { font-weight: 600; }
 .part .with-unit { display: flex; align-items: center; gap: 8px; } .part .with-unit input { width: 120px; } .part .field.text .with-unit input { flex: 1; width: auto; }
 .part .with-unit em { font-style: normal; color: var(--slate); }
+.part .with-browse { min-width: 0; } .part .with-browse > .templates { margin: -4px 0 12px; min-width: 0; }
+.part .with-unit select { flex: 1; min-width: 0; }
+.part .templates-other { display: flex; align-items: center; gap: 10px; margin-top: 8px; } .part .templates-other small { color: var(--slate); }
+.part ul.templates { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; max-height: 320px; overflow-y: auto; }
+.part ul.templates button { display: grid; gap: 2px; width: 100%; text-align: left; padding: 8px 10px; }
+.part ul.templates button.on { border-color: var(--cobalt, #1f5fbf); box-shadow: inset 3px 0 0 var(--cobalt, #1f5fbf); }
+.part ul.templates small { color: var(--slate); } .part ul.templates small { overflow-wrap: anywhere; } .part ul.templates small.where { font-size: 11px; }
 .part h3 { font-size: 16px; } .part section { display: grid; gap: 10px; } .part p { color: var(--slate); }
 .list-edit { margin: 0; } .list-edit legend small { font-weight: 400; }
 .list-edit ol { list-style: none; margin: 4px 0; padding: 0; display: grid; gap: 4px; }
