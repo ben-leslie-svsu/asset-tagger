@@ -73,7 +73,7 @@ nothing has happened yet it is one quiet line, so the list has the room.
 
 Settings for a stretch of work (Bulk swap, Loans due today, Bulk return, Batch / PO,
 New asset setup's Type and School, and the audit's Check labels) are
-in **Settings, This station**, under "For this stretch of work". **Serial must contain** shows only
+in **Settings, General**, under "For this stretch of work". **Serial must contain** shows only
 in Options while on New asset setup (tagging, or tagging again after Untag): it only guards against
 scanning a barcode that isn't the serial. **Options** at the right of the scan bar
 opens the same switches as a menu over the job, so a student waiting at the desk is kept;
@@ -122,10 +122,10 @@ What works:
 | **Recycling** | Scan or paste a pile. See which are ready and which somebody still has, then mark the ticked ones decommissioned in one go |
 | **Batch** | Scan or paste a list, or press **Put these in Batch** under the device list or a report. Then one action for all of it: into a cart, out of their carts, a school, or a type. It says first which ones it can't be done for, and one Undo takes it all back |
 | **Reports** | 16 of them, by date or grade where it fits, with audits due, suspected missing, and two audits compared. Any list or report prints, or saves as a CSV |
-| **Ad hoc reports** | Reports → **New ad hoc report**: start from ATS's devices or the saved copy of Jamf, Google's Chromebooks or SolarWinds' assets; pick columns from any of them (matched by serial, SolarWinds also by asset ID) and filters (is, has, empty, before/after, more than or within so many days ago). **Save as a report** keeps it in the Reports list under Your own. The copies are read on **Refresh from …** (signed in on Connections; no user fields, no notes). It changes nothing. Example: start from SolarWinds, Service Date more than 365 days ago |
+| **Ad hoc reports** | Reports → **New ad hoc report**: start from ATS's devices or the saved copy of Jamf, Google's Chromebooks or SolarWinds' assets; pick columns from any of them (matched by serial, SolarWinds also by asset ID) and filters (is, has, empty, before/after, more than or within so many days ago). **Save as a report** keeps it in the Reports list under Your own. The copies are read on **Refresh from …** (signed in under Settings, Google, Jamf or SolarWinds; no user fields, no notes). It changes nothing. Example: start from SolarWinds, Service Date more than 365 days ago |
 | **Records** | Bring in students, staff or asset IDs (CSV, text or `.xlsx`), or make a run of asset IDs. Bring in devices that already have labels: a whole list, one by hand, or several with only the scanner. Backups, and putting one back |
 | **Admin log** | Every step recorded, newest first: when, who and at which computer, the device, the person and the note. Undone steps are struck through. A Find box searches all of it, and **Show older** pages back |
-| **Settings** | A menu of nine parts (This station, Schools, Connections, Check out and check in, Repairs and loaners, Tagging and labels, Audits and the school year, Sign-in, Backups), each with a line saying how it stands now. A part opens in a window of its own with **Save** and **Cancel**: nothing in it is saved until Save, and then all of it or none; closing with changes asks first. Each setting shows its unit, and its usual value when it differs. Lists (check-in reasons, repair words, maintenance kinds, who may sign in) are edited a line at a time: change in place, Up/Down, Remove, Add, and "Put back the usual list"; a repeat is refused. The repair words show which check-in reasons they catch. The search box narrows the menu to the parts that have the word. Schools: add, rename or take one off, with its OUs |
+| **Settings** | A menu of ten parts, grouped like the original ATS's Station settings tabs (General, Hand out and check in, Google, Reports, Loaners, Repairs, Office and sharing, Labels, Jamf, SolarWinds), each with a line saying how it stands now. A part opens in a window of its own with **Save** and **Cancel**: nothing in it is saved until Save, and then all of it or none; closing with changes asks first. Each setting shows its unit, and its usual value when it differs. Lists (check-in reasons, repair words, maintenance kinds, who may sign in) are edited a line at a time: change in place, Up/Down, Remove, Add, and "Put back the usual list"; a repeat is refused. The repair words show which check-in reasons they catch. The search box narrows the menu to the parts that have the word. General holds this station's school and layout, the schools, sign-in and backups. Schools: add, rename or take one off, with its OUs |
 
 A list import says what it would do before it does it, and makes a backup first.
 It can't be undone with Undo: put that backup back instead. A list of existing devices
@@ -135,6 +135,29 @@ Backups go in `backups` beside the database: when ATS starts and stops, and ever
 10 minutes if something changed. It keeps the newest 30, and the last of each day
 for 90 days. They hold student data.
 
+### The menu bar
+
+A menu bar like the original ATS's sits above the tabs, with the same menus in the same order:
+**File, Reports, Fix, Setup, Help**. Each item opens the ATS-Next place that does the job:
+
+- **File:** import asset IDs, students, staff and existing devices (Records), generate asset IDs,
+  student barcode sheets, add a staff member or an existing device, Back up now, Restore from a
+  backup, Open the station folder.
+- **Reports:** Audit devices (scan a pile), All reports, Daily activity, Why devices came back,
+  Maintenance and touches, Grade report, Student device history, Repeat repairs, Loaners, iPads
+  and Macs in Jamf, Manage Chromebooks, Admin log, Export for the asset system.
+- **Fix:** Reprint a label (by asset ID or serial), Print name label, Undo last, Undo an earlier
+  hand-out or check-in (the Admin log), Reassign or untag an asset ID, SolarWinds: check and update.
+- **Setup:** Labels, Station settings, the student label at hand-out and its size, Bulk swap
+  and Bulk return (ticks, the same switches as the top row), Google, Jamf and SolarWinds
+  sign-in, Office and sharing.
+- **Help:** Keyboard shortcuts, About ATS-Next.
+
+The original's shortcuts work: **Ctrl+I** import asset IDs, **Ctrl+H** Daily activity, **Ctrl+M**
+Manage Chromebooks, **Ctrl+E** export for the asset system, **Ctrl+R** reprint a label (it doesn't
+reload the page), **Ctrl+L** labels, **Ctrl+Z** undo, **F1** the shortcuts. **Alt** with a menu's
+underlined letter opens it. The front office desk has no menu bar.
+
 ### Sign in
 
 Without this, what is done is recorded under the computer's user name.
@@ -143,7 +166,7 @@ Without this, what is done is recorded under the computer's user name.
    `ats.db`. Keep it on the PC: never in Drive or GitHub.
 2. Reload the page. **Sign in with Google** appears at the top right, and nothing
    can be changed until somebody signs in.
-3. In Settings, Sign-in, add the school's domain to "Who may sign in". Empty lets in any
+3. In Settings, General, Sign-in, add the school's domain to "Who may sign in". Empty lets in any
    Google account.
 
 It asks Google for the address only, keeps no password or key, and stays signed in
@@ -152,7 +175,7 @@ real one yet.
 
 ### Screen layouts
 
-Settings, This station, **Screen layout** picks how the screen is laid out, for whoever is signed in on
+Settings, General, **Screen layout** picks how the screen is laid out, for whoever is signed in on
 this computer:
 
 - **Lists**: the device list fills the screen, with Manage and Check in/out on top. It opens on Manage → Devices.
@@ -194,7 +217,7 @@ this computer:
   size (18 mm label, 24 mm label: the name label templates found). With Student label on, each
   hand-out to a student prints their name, ID and ID barcode on the Brother with that template
   (never for staff); a label that fails says so and the hand-out stands. Student label and its
-  size are saved (Settings, Tagging and labels, "Print a student label with every hand-out" and
+  size are saved (Settings, Labels, "Print a student label with every hand-out" and
   "Name label template"); **Esc** goes back to the desk. The screen shows what the next scan is for, the steps
   so far, what was just done and what is waiting. **F4 Manage** has the lists.
 - **Jobs**: a home screen of jobs (Hand out, Check in, Repairs, Loaners, Collection day,
@@ -233,7 +256,7 @@ Change it during the day at the top of the page. With one school, or none, nothi
 
 ### Front office mode
 
-For the computer at a school's front office. Turn it on in **Settings, This station, Front office desk**, with a
+For the computer at a school's front office. Turn it on in **Settings, Office and sharing, Front office desk**, with a
 PIN if you like: changing it back then takes the PIN. Importing the records of a front office
 that runs the current ATS brings its mode and PIN along.
 
@@ -276,7 +299,7 @@ Open a device and choose **Look it up** under *In Google, Jamf and SolarWinds*. 
 - **Practice or live.** An imported database starts as practice: nothing is sent to Google, Jamf or SolarWinds, and
   the yellow PRACTICE bar shows. `ats --go-live --db <the database>` makes it live, once (type LIVE to confirm): from
   then on its changes are sent, and an import refuses to replace it. Made-up records never go live.
-- **It has its own sign-ins (Settings, Connections).** Google (sign in as the Workspace admin account: Chrome devices, and Drive for Add a school), Jamf (the address, the read-only client and, optionally, the update client) and SolarWinds (the API token), each with **Sign in...**, **Test** (one read, nothing changed) and **Sign out**. They are kept in the `sign-ins` folder beside the database, encrypted for this Windows user on this PC, never in the database, its backups, a Sheet or a log; a secret is never shown again. While it has none of its own, **Bring over the old station's sign-ins** copies them once from `Documents\asset-tagger\data` (or `ats --station-data <folder>`), so nothing is retyped; after that it uses only its own. It never does this by itself. Sending stays locked in this version. A front office has none. `ats --no-outside` leaves the links off.
+- **It has its own sign-ins (Settings, Google, Jamf and SolarWinds, or Setup in the menu bar).** Google (sign in as the Workspace admin account: Chrome devices, and Drive for Add a school), Jamf (the address, the read-only client and, optionally, the update client) and SolarWinds (the API token), each with **Sign in...**, **Test** (one read, nothing changed) and **Sign out**. They are kept in the `sign-ins` folder beside the database, encrypted for this Windows user on this PC, never in the database, its backups, a Sheet or a log; a secret is never shown again. While it has none of its own, **Bring over the old station's sign-ins** copies them once from `Documents\asset-tagger\data` (or `ats --station-data <folder>`), so nothing is retyped; after that it uses only its own. It never does this by itself. Sending stays locked in this version. A front office has none. `ats --no-outside` leaves the links off.
 - **It is locked to reading.** Every request goes through one lock in the program (`ReadOnlyGate` in `Outside.cs`). It lets out only `GET` requests, over https, to Google's Admin API, the station's Jamf and its SolarWinds, plus the one request each that gets an access token. Anything else, such as a change, a move, a wipe, another site or a redirect, is stopped before it is sent. No setting turns the lock off.
 - **Jamf warnings.** For an iPad or Mac, the look-up also says whether Jamf manages it (and supervises an iPad), when
   it last checked in, and warns when something doesn't add up: not managed, not supervised, a Mac not enrolled
@@ -307,7 +330,7 @@ Open a device and choose **Look it up** under *In Google, Jamf and SolarWinds*. 
 
 ### Brother labels
 
-ATS prints the asset label on the station's Brother printer, with Brother's b-PAC as the current ATS does. The import takes the label profile the station is using (its template, printer, copies and the template's object names); **Settings, Tagging and labels** shows and changes them.
+ATS prints the asset label on the station's Brother printer, with Brother's b-PAC as the current ATS does. The import takes the label profile the station is using (its template, printer, copies and the template's object names); **Settings, Labels** (Setup, Labels; Ctrl+L) shows and changes them.
 
 - **Print label** (or **Reprint label**) is in a device's window. A printed label takes it off *Needs a label*, and its history says so.
 - **Print a label as soon as a device is tagged** does that in New asset setup. It is off until you tick it.
@@ -315,7 +338,7 @@ ATS prints the asset label on the station's Brother printer, with Brother's b-PA
 - **Choose a file...**, under **Browse...**, opens the Windows file picker in `templates\Brother`, like the old station. A file inside a folder ATS looks in is saved by its short path. The Advanced object name boxes suggest the objects in the asset label template.
 - A template path typed with a leading `\` (`\templates\Brother\label.lbx`) is read as the short path, not the top of the drive.
 - A template named without a full path, like `templates\Brother\label.lbx`, is looked for beside the database, then in the folder above `--station-data`, then in `Documents\asset-tagger`.
-- **Browse...** beside the asset and name label templates (Settings, Tagging and labels) lists the `.lbx` files in a `templates` folder in those places, with each one's tape size, length and the objects it fills in. The ones made for that label come first. Pick one to fill in the box, then **Save**. A new template dropped in `Documents\asset-tagger\templates\Brother` shows up there.
+- **Browse...** beside the asset and name label templates (Settings, Labels) lists the `.lbx` files in a `templates` folder in those places, with each one's tape size, length and the objects it fills in. The ones made for that label come first. Pick one to fill in the box, then **Save**. A new template dropped in `Documents\asset-tagger\templates\Brother` shows up there.
 - b-PAC works only in a 32-bit program, so printing goes through `ats-print.exe`, which has to be beside `ats.exe`. It sends exactly what ATS gives it, and checks that each object on the template took its text before it prints.
 - Made-up records (`--demo`) never reach a printer.
 
@@ -352,7 +375,7 @@ as Duplicate, Hold or Replacement is never changed. **Records, Updates to SolarW
 Jamf is told what the current ATS's Update Jamf tells it, each time an iPad or Mac is handed out, checked in, or put
 in or taken out of a cart: the **username** (the student ID on a hand-out, nothing else about them, or a staff member's email; cleared on a
 check-in or for a loaner), the **building** (the school, only a building Jamf has; on a check-in only when
-*Settings, Check out and check in, A check-in also sets an iPad's or Mac's building in Jamf to the school* is ticked), the **room** (the cart slot, like
+*Settings, Hand out and check in, A check-in also sets an iPad's or Mac's building in Jamf to the school* is ticked), the **room** (the cart slot, like
 "Cart one #5"; a slot label left from a cart is cleared), and the **asset tag** and **PO number** (the Batch / PO
 text from tagging) only when Jamf has none. A different asset tag in Jamf is left as it is, and said so.
 **Records, Updates to Jamf** lists each one.
@@ -369,16 +392,16 @@ stay on**. They share through a folder of their own in the ATS-Next shared drive
 minute, each desk sends up what it did and takes in what the others did. **Tested only against
 a stand-in for Google Drive so far.**
 
-- **Start:** on the desk whose records the group should have, open Settings, Tech desks, Start
+- **Start:** on the desk whose records the group should have, open Settings, Office and sharing, Tech desks, Start
   a group. Give the folder a name, the other techs' Google accounts (they must be members of
   the ATS-Next drive), and a passphrase of a few words. The passphrase isn't kept anywhere:
-  write it down somewhere safe. The desk needs Google signed in on Connections, with Drive ticked.
-- **Join:** on each other desk, open Settings, Tech desks, Join a group, paste the folder's link
+  write it down somewhere safe. The desk needs Google signed in (Settings, Google), with Drive ticked.
+- **Join:** on each other desk, open Settings, Office and sharing, Tech desks, Join a group, paste the folder's link
   from Drive, and type the passphrase. That desk's records are **replaced** by the group's. A
   backup is made first.
 - **First to sync wins:** when two desks change the same thing (both hand out 31004), the
   change that reached the folder first is kept on every desk. The other desk's is taken back,
-  and Settings, Tech desks lists it under "Not used", with why. The header says "1 not used"
+  and Settings, Office and sharing, Tech desks lists it under "Not used", with why. The header says "1 not used"
   until someone presses Got it. If that desk had already told Google, Jamf or SolarWinds, it
   tells them again, as the records now stand.
 - **Offline:** keep working. What was done goes up when Drive can be reached again.
@@ -397,15 +420,15 @@ a stand-in for Google Drive so far.**
   the techs need to be **content managers** of the ATS-Next drive; otherwise Settings, Tech
   desks says the old files can't be moved to the trash.
 - **A file no desk can read** (changed, or locked with another passphrase) is tried once more,
-  then every desk goes on without it, and Settings, Tech desks lists it under "Not used".
-- **Leave:** Settings, Tech desks, Leave the group. That desk's records stay as they are.
+  then every desk goes on without it, and Settings, Office and sharing, Tech desks lists it under "Not used".
+- **Leave:** Settings, Office and sharing, Tech desks, Leave the group. That desk's records stay as they are.
 - **Front office Sheets:** connect each school's Sheet at any one desk, as in "Share with a
   front office" below. The other desks get its key through the folder. One desk at a time keeps
   a Sheet up to date: the one with the turn. When that desk is off (or without internet) for 10
   minutes, another desk that is on takes the turn. The front office then gets IT's records
-  afresh ("IT'S RECORDS ARE HERE"), and nothing it did is lost. Settings, Tech desks says how
+  afresh ("IT'S RECORDS ARE HERE"), and nothing it did is lost. Settings, Office and sharing, Tech desks says how
   many Sheets this desk has. A desk takes a turn only with Google Sheets allowed on it
-  (Settings, Connections, Allow Google Sheets). Disconnecting a Sheet at one desk disconnects
+  (Settings, Office and sharing, Allow Google Sheets). Disconnecting a Sheet at one desk disconnects
   it at every desk.
 - **Practice and live never mix:** a practice copy can only start or join a practice group.
 
@@ -416,9 +439,9 @@ check-in done here goes to the old station through its shared Google Sheet ("ATS
 The old station reads that Sheet every few minutes and adds the rows the way it adds a front
 office's.
 
-- **Connect:** Settings, The old station, Connect. Paste the old station's Sheet link and its
+- **Connect:** Settings, Office and sharing, The old station, Connect. Paste the old station's Sheet link and its
   shared passphrase (both are at the old station: Setup, Station settings, Office and sharing).
-  - Google Sheets has to be allowed here first (Settings, Connections), and the Sheet must be
+  - Google Sheets has to be allowed here first (Settings, Office and sharing), and the Sheet must be
     shared with that account as an editor.
   - ATS-Next checks the passphrase against the Sheet before it connects. The key is kept in
     `google-sheets.key` beside the records; the passphrase itself isn't kept.
@@ -433,7 +456,7 @@ office's.
   before connecting. Nothing comes back from the old station this way.
 - **Only what is done here:** a front office's actions and another tech desk's aren't sent
   again. Each row goes once: one sent twice has the same key, and the old station adds it once.
-- **Offline:** rows wait here and go when Google can be reached. Settings, The old station shows
+- **Offline:** rows wait here and go when Google can be reached. Settings, Office and sharing, The old station shows
   how many are waiting and when the last went.
 - **Practice copies** connect only to a Sheet ticked as a test Sheet, so made-up hand-outs never
   reach the real old station.
@@ -447,20 +470,20 @@ their own records and work without internet. **Tested only against a stand-in fo
 **Once, before connecting:**
 
 1. In the Cloud project ATS uses, turn on the **Google Sheets API**, if it isn't already.
-2. Add the school under **Settings, Schools**, with its OU: the front office gets the students in
+2. Add the school under **Settings, General, Schools**, with its OU: the front office gets the students in
    that OU. The OU box suggests where the students are in Google, from the student list.
 3. In the ATS-Next shared drive, make a folder for the school with limited access, and a new,
    empty Google Sheet in it. Share the folder with the account the front office uses. The Sheet
    the current ATS uses is refused.
 4. Put the `client_secret...json` beside `ats.db` on both computers (see Sign in).
 
-**Making the school's folder and Sheet:** with ATS-Next signed in to Google with Drive allowed (Connections), a
+**Making the school's folder and Sheet:** with ATS-Next signed in to Google with Drive allowed (Settings, Google), a
 school with no front office has **Make its folder and Sheet...** under Sharing with front offices. ATS makes a folder
 with limited access in the ATS-Next shared drive and an empty Sheet "ATS-Next <folder>" in it (one there already is
 used), shares the folder with the front office's account if you give one (it must be a member of the drive too), and
 then connects it: the setup card follows. It never deletes or moves anything in Drive.
 
-**On IT's computer:** in **Settings, Connections**, press **Allow Google Sheets**. Under **Sharing with front
+**On IT's computer:** in **Settings, Office and sharing**, press **Allow Google Sheets**. Under **Sharing with front
 offices** every school is listed: connected or not, how the sync goes, and a warning when it has
 no OU. Press **Connect a front office...** beside the school and paste the Sheet's link. ATS
 makes the passphrase itself (nobody types or remembers it) and shows a **setup card**: a QR code
@@ -470,8 +493,8 @@ The code and the passphrase are kept nowhere, so if the card is lost before it i
 disconnect the Sheet, make a new empty Sheet in the school's folder and connect that ("Show the
 setup card again" on the banner works until ATS closes).
 
-**On the front office's computer:** press **Allow Google Sheets** in Settings, Connections, then **Make this
-the front office desk...** in Settings, This station. Type the 6-digit code, then scan the QR code on IT's screen with the
+**On the front office's computer:** press **Allow Google Sheets** in Settings, Office and sharing, then **Make this
+the front office desk...** in the same window. Type the 6-digit code, then scan the QR code on IT's screen with the
 barcode scanner (it has to read QR codes), or leave the scan box empty with IT's USB stick in:
 ATS finds the card on the stick and deletes it once it is connected. Add a PIN if you want
 one. That one step makes it the front office and connects it to IT. The link and a typed
@@ -495,7 +518,7 @@ before can still use **Connect to IT...**.)
 **On purpose, not the same as the station:**
 
 - **Name labels print on paper** from the browser, several to a page, or one at a time on the
-  Brother with **Print on the Brother**. That uses the hand-out label's design (Settings, Tagging and labels,
+  Brother with **Print on the Brother**. That uses the hand-out label's design (Settings, Labels,
   "Name label template"; `templates\Brother\student-label.lbx` unless changed):
   its objects StudentName, StudentID and StudentIDBarcode get what was typed, and the ones the
   design doesn't have are left out. Asset labels go to the Brother too (see *Brother labels*).

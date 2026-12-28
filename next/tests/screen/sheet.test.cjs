@@ -8,8 +8,8 @@ const google = require('./google.cjs');
 const it = require('./desk.cjs')(7, true, ['--office']), of = require('./desk.cjs')(8, true, ['--office']);
 const sheet = 'sheet-for-the-tests-1', words = 'correct horse battery';
 const dialog = (t) => t.page.locator('[role=dialog]:not(.list-window)');   // a question, not a Settings window
-/** Sharing is in Settings: at a tech desk in its Connections window, at a front office on the page itself. */
-async function sharing(t) { await t.tab('Settings'); await t.page.locator('.settings-menu, .settings section[aria-label="Front office"]').first().waitFor(); if (await t.page.locator('.settings-menu').count()) await t.part('Connections'); }
+/** Sharing is in Settings: at a tech desk in its Office and sharing window, at a front office on the page itself. */
+async function sharing(t) { await t.tab('Settings'); await t.page.locator('.settings-menu, .settings section[aria-label="Front office"]').first().waitFor(); if (await t.page.locator('.settings-menu').count()) await t.part('Office and sharing'); }
 let g;
 // The setup card goes on a "USB stick": a folder both programs are told about.
 const usb = require('node:fs').mkdtempSync(path.join(require('node:os').tmpdir(), 'ats-usb-')); process.env.ATS_USB_FOLDER = usb;
@@ -78,6 +78,6 @@ const many = (l, n) => of.many(l, n);
 test('a front office is made and connected to IT in one step', async () => {
   await allow(it); const code = await connectIt();
   await of.stopHub(); await of.startHub(['--db', of.folder(), '--leave-office']); await of.page.reload(); await dialog(of).getByRole('button', { name: 'Start' }).click(); await of.banner('WORKING AT: North High');
-  await allow(of); await of.part('This station'); await of.click('Make this the front office desk...'); await dialog(of).getByLabel('The 6-digit code IT read out (to connect to IT)').fill(code);
+  await allow(of); await of.part('Office and sharing'); await of.click('Make this the front office desk...'); await dialog(of).getByLabel('The 6-digit code IT read out (to connect to IT)').fill(code);
   await of.click('Make it the front office'); await of.banner('CONNECTED TO IT'); await sync(it, of); await of.shows(state(), 'Up to date');
 });

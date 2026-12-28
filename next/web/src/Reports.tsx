@@ -14,8 +14,13 @@ const Pick = ({ text, value, set, from }: { text: string; value: number; set: (i
   <label className="field side">{text}<select value={value} onChange={(e) => set(Number(e.target.value))}>{from.map((a) => <option key={a.list.id} value={a.list.id}>{a.list.name}</option>)}</select></label>
 );
 
-export function Reports({ scope, all, grades, stamp, open, onOpen, focusScan, toBatch }: ListProps & { toBatch: (keys: string[]) => void; all: ReportInfo[]; grades: string[] }) {
+/** The last menu bar request done here. */
+let askedReport = 0;
+
+export function Reports({ scope, all, grades, stamp, open, onOpen, focusScan, toBatch, want }: ListProps & { toBatch: (keys: string[]) => void; all: ReportInfo[]; grades: string[]; want?: { report?: string; n: number } }) {
   const [key, setKey] = useState('');
+  // The menu bar asked for one report (Reports, Daily activity...): once.
+  useEffect(() => { if (want && want.n > askedReport) { askedReport = want.n; if (want.report) setKey(want.report); } }, [want]);
   const [from, setFrom] = useState(day()), [to, setTo] = useState(day());
   const [grade, setGrade] = useState('');
   const [before, setBefore] = useState(0), [after, setAfter] = useState(0);

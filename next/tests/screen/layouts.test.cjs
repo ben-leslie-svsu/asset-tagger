@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const t = require('./desk.cjs')(9);
 const { banner, scan, tab, many, shows } = t;
 let page; beforeEach(() => { page = t.page; });
-const station = () => page.locator('.settings-menu button', { hasText: 'This station' }).first().click();   // Settings, This station: the layout is in its window
+const station = () => page.locator('.settings-menu button', { has: page.locator('b', { hasText: /^General$/ }) }).first().click();   // Settings, General: the layout is in its window
 const pick = async (name) => { await page.keyboard.press('F4'); await tab('Settings'); await station(); await page.getByRole('radio', { name: new RegExp(`^${name}`) }).check(); };
 
 test('Jobs: a home of jobs, one job at a time, and F4 goes back', async () => {

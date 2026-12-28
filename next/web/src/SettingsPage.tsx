@@ -10,7 +10,7 @@ import { Hint } from './Hint';
 import { DeskSettings } from './Desks';
 import { OldStationSettings } from './OldStation';
 
-interface Props { stamp: number; state: State; all: Everything; send: Send; allow: () => void; layout: Layout; setLayout: (l: Layout) => void }
+interface Props { stamp: number; state: State; all: Everything; send: Send; allow: () => void; layout: Layout; setLayout: (l: Layout) => void; want?: { part?: string; n: number } }
 
 /** What can be changed about how ATS works. Nothing is saved until Save, and then all of it or none. */
 export function SettingsPage(props: Props) {
@@ -38,48 +38,64 @@ function OfficeSettings({ stamp, state, send, allow }: Props) {
   );
 }
 
-interface Part { id: string; title: string; about: string; find: string }
+/**
+ * The parts of Settings, named and ordered as the original ATS's Station settings tabs (General, Hand out and check in, Google,
+ * Reports, Loaners, Repairs, Office and sharing), then Labels, Jamf and SolarWinds, which the original has under Setup. Groups:
+ * the server's setting groups shown in it, in order; only and skip pick single settings out of a group.
+ */
+interface Part { id: string; title: string; about: string; find: string; groups: string[]; only?: string[]; skip?: string[] }
 const parts: Part[] = [
-  { id: 'station', title: 'This station', about: 'Which school it is at, tech desk or front office, the screen layout and the scanning options.', find: 'school here layout screen scanning options front office desk pin' },
-  { id: 'schools', title: 'Schools', about: "The schools, each one's OU in Google, its grade OUs and its Jamf building.", find: 'school ou grade jamf building' },
-  { id: 'connections', title: 'Connections', about: "Google, Jamf and SolarWinds, and the front offices' Google Sheets.", find: 'google jamf solarwinds sheet sheets front office share connect sign-in' },
-  { id: 'desks', title: 'Tech desks', about: 'Two or more back-office computers that keep one set of records, through a folder in the ATS-Next drive.', find: 'desks desk sync share computers drive group folder' },
-  { id: 'old-station', title: 'The old station', about: "Hand-outs and check-ins done here go to the old ATS through its shared Google Sheet, while both are in use.", find: 'old station ats sheet shared log sync back powershell' },
-  { id: 'checkout', title: 'Check out and check in', about: 'Check-in reasons, how long a scanned student waits, the same-student alarm, Jamf on check-in.', find: '' },
-  { id: 'repairs', title: 'Repairs and loaners', about: 'When day loans are due, the repair words, maintenance kinds, repeat repairs, the helpdesk link.', find: 'loaner loan' },
-  { id: 'labels', title: 'Tagging and labels', about: 'Typed serials, the asset ID warning, the Brother templates and printer.', find: 'tag brother print printer' },
-  { id: 'audits', title: 'Audits and the school year', about: 'When an audit is due, when a device is suspected missing, when the school year starts.', find: 'audit missing year' },
-  { id: 'signin', title: 'Sign-in', about: 'Who is signed in, whether signing in is needed, who may sign in.', find: 'sign in google account' },
-  { id: 'backups', title: 'Backups', about: 'How often the records are copied and how many copies are kept.', find: 'backup copy restore' },
+  { id: 'general', title: 'General', about: 'Which school this station is at, the screen layout and scanning options, the schools, sign-in and backups.', find: 'school here layout screen scanning options schools ou grade jamf building sign in google account backup copy restore', groups: ['station', 'schools', 'signin', 'backups'] },
+  { id: 'checkout', title: 'Hand out and check in', about: 'Check-in reasons, how long a scanned student waits, the same-student alarm, Jamf on check-in.', find: 'check out check in reason alarm', groups: ['checkout'] },
+  { id: 'google', title: 'Google', about: "ATS-Next's own Google sign-in: Chromebooks' asset ID and user, and Drive for Add a school.", find: 'google sign-in sign in connect drive workspace admin', groups: [] },
+  { id: 'reports', title: 'Reports', about: 'When an audit is due, when a device is suspected missing, when the school year starts.', find: 'audit missing year', groups: ['audits'] },
+  { id: 'loaners', title: 'Loaners', about: 'When day loans are due back.', find: 'loaner loan day', groups: ['repairs'], only: ['LoanerDueTime'] },
+  { id: 'repairs', title: 'Repairs', about: 'The repair words, maintenance kinds, repeat repairs, the helpdesk link.', find: 'repair maintenance helpdesk ticket', groups: ['repairs'], skip: ['LoanerDueTime'] },
+  { id: 'sharing', title: 'Office and sharing', about: "Front office desks and their Google Sheets, tech desks that keep one set of records, and the old station.", find: 'front office desk pin sheet sheets share desks sync computers drive group folder old station ats shared log powershell', groups: [] },
+  { id: 'labels', title: 'Labels', about: 'The Brother templates and printer, the student label, typed serials, the asset ID warning.', find: 'tag brother print printer label student name', groups: ['labels'] },
+  { id: 'jamf', title: 'Jamf', about: "ATS-Next's own Jamf sign-in: iPads' and Macs' username, building, room and groups.", find: 'jamf ipad mac sign-in sign in', groups: [] },
+  { id: 'solarwinds', title: 'SolarWinds', about: "ATS-Next's own SolarWinds sign-in: assets' status, site and Service Date.", find: 'solarwinds sign-in sign in', groups: [] },
 ];
+/** A heading for a group's settings when a part shows more than one group. */
+const groupTitle: Record<string, string> = { schools: 'Schools', signin: 'Sign-in', backups: 'Backups' };
+const inPart = (p: Part, s: Setting) => p.groups.includes(s.group) && (!p.only || p.only.includes(s.key)) && !p.skip?.includes(s.key);
+/** The part of Settings that has a setting or a section, for the menu bar (Setup, Labels...). */
+export const settingsParts = parts.map((p) => ({ id: p.id, title: p.title }));
+
+/** The last menu bar request done here. */
+let askedPart = 0;
 
 function AllSettings(props: Props) {
-  const { stamp, state } = props;
+  const { stamp, state, want } = props;
   const all = useLatest(settings, [stamp]);
   const list = useLatest(schools, [stamp]);
   const [links, setLinks] = useState<{ google?: boolean; jamf?: boolean; solarWinds?: boolean } | null>(null);
   useEffect(() => { outsideStatus().then(setLinks).catch(() => setLinks({})); }, []);
   const [open, setOpen] = useState<string | null>(null);
   const [find, setFind] = useState('');
+  // The menu bar asked for one part (Setup, Labels...): opened once, not again when Settings is come back to.
+  useEffect(() => { if (want && want.n > askedPart) { askedPart = want.n; if (want.part) setOpen(want.part); } }, [want]);
   if (!all) return null;
   const v = (key: string) => all.find((s) => s.key === key)?.value ?? '';
   const count = (key: string) => v(key).split('\n').filter(Boolean).length;
   const yes = (key: string) => v(key) === 'true';
   const linked = (name: string, on?: boolean) => `${name} ${on ? 'linked' : 'not linked'}`;
   const now: Record<string, { text: string; attention?: boolean }> = {
-    station: { text: `${state.here ? `At ${state.here}` : 'No school chosen'}, ${state.office ? 'front office desk' : 'tech desk'}` },
-    schools: { text: list ? `${list.length} ${list.length === 1 ? 'school' : 'schools'}` : '' },
-    connections: { text: links ? [linked('Google', links.google), linked('Jamf', links.jamf), linked('SolarWinds', links.solarWinds)].join(', ') : '' },
-    desks: state.desks ? (state.desks.notUsed || state.desks.problem ? { text: state.desks.notUsed ? `${state.desks.notUsed} not used` : 'Not syncing', attention: true } : { text: `In a group${state.desks.count > 1 ? ` of ${state.desks.count}` : ''}` }) : { text: 'Not in a group' },
+    general: state.backupProblem ? { text: 'The last backup could not be made', attention: true }
+      : { text: [state.here ? `At ${state.here}` : 'No school chosen', list ? `${list.length} ${list.length === 1 ? 'school' : 'schools'}` : '', state.signIn.email ? `signed in as ${state.signIn.email}` : 'nobody signed in', `backed up every ${v('BackupEveryMinutes')} minutes`].filter(Boolean).join(', ') },
     checkout: { text: `${count('CheckInReasons')} reasons, same-student alarm ${v('DupWindowMinutes') === '0' ? 'off' : `within ${v('DupWindowMinutes')} minutes`}` },
-    repairs: { text: `Day loans due at ${v('LoanerDueTime')}, ${count('MaintenanceReasonWords')} repair words, ${count('MaintenanceTypes')} maintenance kinds` },
+    google: { text: links ? linked('Google', links.google) : '' },
+    reports: { text: `Audit due after ${v('AuditEveryDays')} days, missing after ${v('MissingDays')} days` },
+    loaners: { text: `Day loans due at ${v('LoanerDueTime')}` },
+    repairs: { text: `${count('MaintenanceReasonWords')} repair words, ${count('MaintenanceTypes')} maintenance kinds` },
+    sharing: state.desks && (state.desks.notUsed || state.desks.problem) ? { text: state.desks.notUsed ? `Tech desks: ${state.desks.notUsed} not used` : 'Tech desks not syncing', attention: true }
+      : { text: [state.shares.length ? `${state.shares.length} front office ${state.shares.length === 1 ? 'Sheet' : 'Sheets'}` : 'No front office Sheets', state.desks ? 'in a group of tech desks' : ''].filter(Boolean).join(', ') },
     labels: { text: v('LabelTemplate') ? `Labels from ${v('LabelTemplate').split(/[\\/]/).pop()}${yes('LabelAfterTag') ? ', printed when tagged' : ''}` : 'No label template' },
-    audits: { text: `Audit due after ${v('AuditEveryDays')} days, missing after ${v('MissingDays')} days` },
-    signin: { text: `${state.signIn.email ? `Signed in as ${state.signIn.email}` : 'Nobody is signed in'}, ${yes('RequireSignIn') ? 'needed to change anything' : 'not needed'}` },
-    backups: state.backupProblem ? { text: 'The last backup could not be made', attention: true } : { text: `Every ${v('BackupEveryMinutes')} minutes when something changed, ${v('BackupKeep')} copies kept` },
+    jamf: { text: links ? linked('Jamf', links.jamf) : '' },
+    solarwinds: { text: links ? linked('SolarWinds', links.solarWinds) : '' },
   };
   const f = find.trim().toLowerCase();
-  const shown = parts.filter((p) => !f || `${p.title} ${p.about} ${p.find} ${all.filter((s) => s.group === p.id).map((s) => `${s.text} ${s.about} ${s.box}`).join(' ')}`.toLowerCase().includes(f));
+  const shown = parts.filter((p) => !f || `${p.title} ${p.about} ${p.find} ${all.filter((s) => inPart(p, s)).map((s) => `${s.text} ${s.about} ${s.box}`).join(' ')}`.toLowerCase().includes(f));
   const part = parts.find((p) => p.id === open);
   return (
     <div className="settings"><div className="settings-menu">
@@ -92,7 +108,7 @@ function AllSettings(props: Props) {
         </li>))}
         {shown.length === 0 && <li><p>No setting has "{find.trim()}".</p></li>}
       </ul>
-      {part && <PartWindow {...props} part={part} settings={all.filter((s) => s.group === part.id)} find={f} close={() => setOpen(null)} />}
+      {part && <PartWindow {...props} part={part} settings={all.filter((s) => inPart(part, s))} find={f} close={() => setOpen(null)} />}
     </div></div>
   );
 }
@@ -133,7 +149,6 @@ function PartWindow({ part, settings: list, find, close, stamp, state, all: ever
   const shut = () => { if (changed.length) setLeaving(true); else close(); };
   const count = useRef(0); count.current = changed.length;
   useEffect(() => { guard = () => { if (count.current) { setLeaving(true); return true; } return false; }; return () => { guard = () => false; }; }, []);
-  const boxes = [...new Set(list.map((s) => s.box))];
   const one = (s: Setting) => <One key={s.key} setting={s} value={edits[s.key] ?? s.value} set={(x) => set(s.key, x)} lit={!!find && `${s.text} ${s.about}`.toLowerCase().includes(find)} reasons={s.key === 'MaintenanceReasonWords' ? (edits.CheckInReasons ?? '') : undefined} />;
   const foot = list.length === 0 ? <button onClick={close}>Done</button> : leaving
     ? <><span>{n(changed.length)} changed and not saved. Close anyway?</span><button onClick={() => setLeaving(false)}>Keep changing</button><button onClick={close}>Close without saving</button><button className="main" onClick={() => void save()}>Save</button></>
@@ -142,34 +157,44 @@ function PartWindow({ part, settings: list, find, close, stamp, state, all: ever
     <Window title={part.title} onClose={shut} foot={foot}>
       <div className="part">
         {problem && <p className="refused" role="alert">{problem}</p>}
-        {part.id === 'station' && <>
-          <LayoutSettings layout={layout} set={setLayout} />
-          <WorkOptions state={state} all={everything} send={send} />
+        {part.id === 'google' && <Linked only="google" />}
+        {part.id === 'jamf' && <Linked only="jamf" />}
+        {part.id === 'solarwinds' && <Linked only="solarwinds" />}
+        {part.id === 'sharing' && <>
           <section aria-label="Front office">
             <h3>Front office desk</h3>
-            <p>For the computer at a school's front office: it only lends loaners and takes them back, sends broken devices for repair, and shows what is marked missing. Connect the school's Google Sheet first (Connections). This happens at once, in a question of its own.</p>
+            <p>For the computer at a school's front office: it only lends loaners and takes them back, sends broken devices for repair, and shows what is marked missing. Connect the school's Google Sheet first (below). This happens at once, in a question of its own.</p>
             <div><button onClick={() => void send('do', { key: 'f0', action: 'change' })}>Make this the front office desk...</button></div>
           </section>
-        </>}
-        {part.id === 'schools' && <Schools stamp={stamp} send={send} />}
-        {part.id === 'connections' && <>
-          <Linked />
           <SharingSettings stamp={stamp} state={state} send={send} allow={allow} />
+          <h3>Tech desks</h3>
+          <DeskSettings stamp={stamp} />
+          <h3>The old station</h3>
+          <OldStationSettings stamp={stamp} />
         </>}
-        {part.id === 'desks' && <DeskSettings stamp={stamp} />}
-        {part.id === 'old-station' && <OldStationSettings stamp={stamp} />}
-        {part.id === 'signin' && <p>{state.signIn.email ? `Signed in as ${state.signIn.email}.` : state.signIn.ready ? 'Nobody is signed in: use Sign in at the top right.' : 'Signing in is not set up on this computer: there is no Google client file beside the records.'}</p>}
-        {boxes.map((b) => {
-          const these = list.filter((s) => s.box === b);
-          if (b === 'Advanced') return <details key={b} open={these.some((s) => !!find && `${s.text} ${s.about}`.toLowerCase().includes(find))}><summary>Advanced: the template's object names</summary>{these.map(one)}</details>;
-          return b ? <fieldset key={b}><legend>{b}</legend>{these.map(one)}</fieldset> : <div key="-">{these.map(one)}</div>;
+        {(part.groups.length ? part.groups : ['']).map((g) => {
+          const mine = list.filter((s) => s.group === g);
+          const boxes = [...new Set(mine.map((s) => s.box))];
+          return (
+            <div key={g || '-'} className="part-group">
+              {part.groups.length > 1 && groupTitle[g] && <h3>{groupTitle[g]}</h3>}
+              {g === 'station' && <><LayoutSettings layout={layout} set={setLayout} /><WorkOptions state={state} all={everything} send={send} /></>}
+              {g === 'schools' && <Schools stamp={stamp} send={send} />}
+              {g === 'signin' && <p>{state.signIn.email ? `Signed in as ${state.signIn.email}.` : state.signIn.ready ? 'Nobody is signed in: use Sign in at the top right.' : 'Signing in is not set up on this computer: there is no Google client file beside the records.'}</p>}
+              {boxes.map((b) => {
+                const these = mine.filter((s) => s.box === b);
+                if (b === 'Advanced') return <details key={b} open={these.some((s) => !!find && `${s.text} ${s.about}`.toLowerCase().includes(find))}><summary>Advanced: the template's object names</summary>{these.map(one)}</details>;
+                return b ? <fieldset key={b}><legend>{b}</legend>{these.map(one)}</fieldset> : <div key="-">{these.map(one)}</div>;
+              })}
+              {g === 'labels' && <><TemplateObjects template={edits.LabelTemplate ?? list.find((s) => s.key === 'LabelTemplate')?.value ?? ''} /><LabelTools send={send} saved={!changed.length} /></>}
+              {g === 'backups' && <section>
+                {state.backupProblem && <p className="refused" role="alert">The last backup could not be made: {state.backupProblem}</p>}
+                <p>The copies are listed, and put back, under Records, Backups.</p>
+                <div><button onClick={() => void send('backup')}>Back up now</button></div>
+              </section>}
+            </div>
+          );
         })}
-        {part.id === 'labels' && <><TemplateObjects template={edits.LabelTemplate ?? list.find((s) => s.key === 'LabelTemplate')?.value ?? ''} /><LabelTools send={send} saved={!changed.length} /></>}
-        {part.id === 'backups' && <section>
-          {state.backupProblem && <p className="refused" role="alert">The last backup could not be made: {state.backupProblem}</p>}
-          <p>The copies are listed, and put back, under Records, Backups.</p>
-          <div><button onClick={() => void send('backup')}>Back up now</button></div>
-        </section>}
       </div>
     </Window>
   );
@@ -178,7 +203,7 @@ function PartWindow({ part, settings: list, find, close, stamp, state, all: ever
 const cleanLines = (text: string) => { const seen = new Set<string>(); return text.split('\n').map((l) => l.trim()).filter((l) => l && !seen.has(l.toLowerCase()) && seen.add(l.toLowerCase())).join('\n'); };
 
 /** Connections: ATS-Next's own sign-ins to Google, Jamf and SolarWinds. A secret is typed once and never shown again. */
-function Linked() {
+function Linked({ only }: { only: 'google' | 'jamf' | 'solarwinds' }) {
   const [round, setRound] = useState(0);
   const o = useLatest(connections, [round]);
   const [said, setSaid] = useState<{ text: string; bad: boolean } | null>(null);
@@ -192,7 +217,7 @@ function Linked() {
     p.then((r) => { if (r.url) { window.location.assign(r.url); return; } setSaid({ text: r.error ?? r.text ?? '', bad: !!r.error }); if (!r.error) after?.(); setRound((n) => n + 1); })
       .catch((e: unknown) => setSaid({ text: String(e), bad: true })).finally(() => setBusy(false));
   };
-  const box = (name: string, system: 'google' | 'jamf' | 'solarwinds', l: Link | undefined, what: string, signIn: () => void) => (
+  const box = (name: string, system: 'google' | 'jamf' | 'solarwinds', l: Link | undefined, what: string, signIn: () => void) => system !== only ? null : (
     <li key={name}>
       <b>{name}</b> <span className={l?.linked ? 'pill' : 'pill off'}>{l?.linked ? 'linked' : 'not linked'}</span>
       <small>{l?.linked ? `${l.who}${l.at ? `, since ${localTime(l.at)}` : ''}. ` : ''}{what} {l?.locked ? 'Sending is locked in a practice copy: ATS only reads.' : 'Sending is on.'}</small>
@@ -205,8 +230,7 @@ function Linked() {
   );
   const none = !o.google?.linked && !o.jamf?.linked && !o.solarWinds?.linked;
   return (
-    <section aria-label="Google, Jamf and SolarWinds">
-      <h3>Google, Jamf and SolarWinds</h3>
+    <section aria-label={`${only === 'google' ? 'Google' : only === 'jamf' ? 'Jamf' : 'SolarWinds'} sign-in`}>
       {o.practice && <p><small>This copy has made-up records or was started without links, so it keeps no sign-ins.</small></p>}
       <ul className="linked">
         {box('Google', 'google', o.google, "Chromebooks' asset ID and user, and Drive for Add a school. Sign in as the Workspace admin account.", () => run(connectGoogle()))}

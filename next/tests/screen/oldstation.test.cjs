@@ -6,7 +6,7 @@ const google = require('./google.cjs');
 const it = require('./desk.cjs')(10, true, ['--office']);
 const sheet = 'old-station-sheet-for-tests', words = 'old station test words';
 const dialog = (t) => t.page.locator('[role=dialog]:not(.list-window)');
-const win = () => it.page.getByRole('dialog', { name: 'The old station', exact: true });
+const win = () => it.page.getByRole('dialog', { name: 'Office and sharing', exact: true }).locator('section[aria-label="The old station"]');
 let g;
 
 // The old station's encryption (lib\station\47-SheetSync.ps1): a 64-byte key from the passphrase and the Sheet's ID, AES-256-CBC
@@ -26,12 +26,12 @@ beforeEach(async () => {
   g.sheets[sheet] = { 'Read me': [], _ats: [['Check', mac(Buffer.from('ATS shared sheet check')).toString('hex')]] };
   for (const [tab, h] of Object.entries(heads)) g.sheets[sheet][tab] = [['Key', 'Station', 'Data', lock(h.split(',').map((c) => `"${c}"`).join(','))]];
   await it.stopHub(); await it.startHub(['--db', it.folder(), '--leave-office']); await it.page.reload(); await dialog(it).getByRole('button', { name: 'Start' }).click(); await it.banner('WORKING AT: North High');
-  await g.join(it.folder()); await it.page.reload(); await it.page.waitForSelector('section.scan'); await it.part('Connections'); await it.click('Allow Google Sheets...'); await it.banner('GOOGLE SHEETS ALLOWED');
+  await g.join(it.folder()); await it.page.reload(); await it.page.waitForSelector('section.scan'); await it.part('Office and sharing'); await it.click('Allow Google Sheets...'); await it.banner('GOOGLE SHEETS ALLOWED');
 });
 afterEach(() => g.close());
 
 async function connect(link, passphrase, test = true, press = true) {
-  await it.part('The old station'); await it.click("Connect to the old station's Sheet...");
+  await it.part('Office and sharing'); await it.click("Connect to the old station's Sheet...");
   const d = win(); await d.getByLabel('Sheet link').fill(link); await d.getByLabel('Passphrase').fill(passphrase);
   if (test) await d.getByLabel("This is a test Sheet, not the old station's real one").check();
   if (press) await d.getByRole('button', { name: 'Connect', exact: true }).click();
@@ -59,7 +59,7 @@ test('a hand-out and a check-in reach the old station\'s Sheet in its own column
   // Only added: the column names stay where the old station put them.
   assert.equal(open(g.sheets[sheet].issues[0][3]), heads.issues.split(',').map((c) => `"${c}"`).join(','));
 
-  await it.part('The old station'); await win().getByText('nothing', { exact: true }).waitFor();
+  await it.part('Office and sharing'); await win().getByText('nothing', { exact: true }).waitFor();
   await it.click('Disconnect...'); await it.page.locator('.ask-inline').getByRole('button', { name: 'Disconnect', exact: true }).click(); await win().getByText('Disconnected: nothing more goes').waitFor();
   await it.page.keyboard.press('Escape'); await it.page.keyboard.press('F2'); await it.scan('9100009'); await it.scan('DEMO1007'); await it.banner('HANDED OUT DEMO1007');
   await new Promise((ok) => setTimeout(ok, 5000)); assert.equal(g.sheets[sheet].issues.length, 3);

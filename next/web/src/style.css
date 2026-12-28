@@ -427,3 +427,25 @@ ul.linked li .pick { display: inline-flex; gap: 6px; }
 .desks .not-used { border-left: 4px solid var(--red); padding: 4px 12px; margin: 10px 0; }
 .desks .not-used ul { padding-left: 18px; }
 .desks .not-used li { margin: 4px 0; }
+
+/* The menu bar, as the original ATS has it: File, Reports, Fix, Setup, Help (MenuBar.tsx). */
+.menubar { display: flex; flex: none; padding: 0 8px; background: var(--paper); border-bottom: 1px solid var(--mist); font-size: 14px; position: relative; z-index: 8; }   /* under the windows' veil (9, 10) */
+.menubar .menu { position: relative; }
+.menubar .menu > button { min-height: 28px; padding: 2px 10px; border: 0; border-radius: 4px; background: none; }
+.menubar .menu.open > button, .menubar .menu > button:hover { background: var(--mist); }
+.menubar u { text-decoration: underline; text-underline-offset: 2px; }
+.menubar ul { position: absolute; top: 100%; left: 0; min-width: 300px; margin: 2px 0 0; padding: 4px 0; list-style: none; background: var(--paper); border: 1px solid var(--rule); border-radius: 6px; box-shadow: 0 6px 20px rgb(0 0 0 / .14); }
+.menubar li { position: relative; }
+.menubar li[role=separator] { height: 1px; margin: 4px 0; background: var(--mist); }
+.menubar li button { display: flex; align-items: center; width: 100%; min-height: 30px; padding: 3px 14px 3px 6px; border: 0; border-radius: 0; background: none; text-align: left; }
+.menubar li button:hover:not(:disabled), .menubar li button:focus-visible { background: color-mix(in srgb, var(--cobalt) 12%, #fff); }
+.menubar li button span { flex: 1; }
+.menubar li .tick { width: 22px; font-style: normal; text-align: center; color: var(--cobalt); }
+.menubar li .more { font-style: normal; margin-left: 12px; color: var(--slate); }
+.menubar li kbd { margin-left: 24px; background: none; color: var(--slate); }
+.menubar li > ul { display: none; top: -5px; left: 100%; margin: 0 0 0 -2px; }
+.menubar li.has-sub:hover > ul, .menubar li.has-sub:focus-within > ul { display: block; }
+.shortcuts { border-collapse: collapse; }
+.shortcuts th { text-align: left; padding: 4px 16px 4px 0; font-weight: normal; white-space: nowrap; }
+.shortcuts kbd { margin: 0; }
+.part-group + .part-group { margin-top: 18px; }

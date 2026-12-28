@@ -7,7 +7,7 @@ let page; beforeEach(() => { page = t.page; });
 const dialog = () => page.locator('[role=dialog]:not(.list-window), [role=alertdialog]');   // a question, not a Settings window
 const chip = (name) => page.locator('.chips button', { hasText: name });
 const answer = async (name) => { await dialog().getByRole('button', { name, exact: true }).click(); };
-const school = async (name, ou = '') => { await t.part('Schools'); await click('Add a school...'); await dialog().locator('[name=name]').fill(name); await dialog().locator('[name=ou]').fill(ou); await answer('Save'); await banner(`SCHOOL: ${name}`); };
+const school = async (name, ou = '') => { await t.part('General'); await click('Add a school...'); await dialog().locator('[name=name]').fill(name); await dialog().locator('[name=ou]').fill(ou); await answer('Save'); await banner(`SCHOOL: ${name}`); };
 const cart = async (code, slots) => {
   await tab('Carts'); await click('Add a cart'); for (const [n, v] of [['code', code], ['name', `Cart ${code}`], ['slots', slots]]) await dialog().locator(`[name=${n}]`).fill(v);
   await answer('Save'); await banner(`CART ${code}`);
@@ -45,6 +45,6 @@ test('schools: add, change, take off, undo', async () => {
   await dialog().locator('[name=name]').fill('North Academy'); await dialog().locator('[name=grades]').fill('3 = /Students/North/3\n4 = /Students/North/4'); await answer('Save'); await banner('SCHOOL: North Academy'); await shows(line('North Academy'), /2 grades have their own/);
   await tab('New asset setup'); await banner('TAG NEW DEVICES'); await click('Options'); await many(page.getByLabel('School').locator('option'), 3); assert.deepEqual(await page.getByLabel('School').locator('option').allInnerTexts().then((x) => x.slice(1)), ['North Academy', 'South']);
   await click('Options');   // closes the menu, which sits over the tabs
-  await t.part('Schools'); await page.getByRole('button', { name: 'Take South off the list' }).click(); await answer('Yes, take it off'); await banner('SCHOOL: South'); await many(page.locator('section[aria-label="Schools"] li'), 1);
+  await t.part('General'); await page.getByRole('button', { name: 'Take South off the list' }).click(); await answer('Yes, take it off'); await banner('SCHOOL: South'); await many(page.locator('section[aria-label="Schools"] li'), 1);
   await page.keyboard.press('Control+z'); await banner('UNDONE South'); await many(page.locator('section[aria-label="Schools"] li'), 2);
 });

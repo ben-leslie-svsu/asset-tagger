@@ -167,6 +167,10 @@ export const desks = () => call<Desks>('GET', 'desks');
 export const deskStart = (name: string, shareWith: string, passphrase: string) => call<Told>('POST', 'desks/start', { name, shareWith, passphrase });
 export const deskJoin = (link: string, passphrase: string) => call<Told>('POST', 'desks/join', { link, passphrase });
 export const deskDo = (what: 'leave' | 'sync' | 'seen') => call<Told>('POST', `desks/${what}`);
+/** Help, About: where the records are, and when this program was built. */
+export const about = () => call<{ folder: string; built: string }>('GET', 'about');
+/** File, Open the station folder: in Windows Explorer. */
+export const openFolder = () => call<Told>('POST', 'folder');
 /** The old station's shared Sheet: hand-outs and check-ins done here go to it. */
 export type OldStation = { on: boolean; sheet: string; waiting: number; sent: number; sentAt: string; since: string; name: string; problem: string; offline: boolean; office: boolean; practice: boolean; sheetsAllowed: boolean; account: string };
 export const oldStation = () => call<OldStation>('GET', 'old-station');

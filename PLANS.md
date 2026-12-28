@@ -690,6 +690,62 @@ Small changes to the new version's screens, gathered here and built together lat
         on screen), so the page stays quick.
       - A Tiles / Rows switch per job, remembered per tech, so rows are one click away.
 
+- [x] **Menus and Settings laid out like the original ATS** (asked 2026-12-28; built 2026-12-28,
+      keeping the tab row: the user chose "Build it, keep tabs"). The
+      user is unsure about the new version's menus and Settings and wants them set up like the
+      original's, so moving between the two is easy.
+  - **Today:**
+    - The original has a menu bar: File, Reports, Fix, Setup, Help, then Refresh from Google and
+      the sign-in at the right.
+    - ATS-Next has no menu bar. It has a row of tabs (Devices, People, Carts, Repairs, Loaners |
+      New asset setup, Audit, Collection day, Recycle, Batch | Reports, Records, Admin log,
+      Settings, Front office), and Settings is a list of 12 sections.
+  - **1. A menu bar like the original's**, above the tabs, with the same menus in the same order
+    and the same item names where ATS-Next has the feature. Each item opens the ATS-Next place
+    that does it (check each one while building):
+    - **File:** Import asset IDs, Generate asset IDs (Records, Asset IDs). Import student roster,
+      Import staff list, Add staff member (Records, Students / Staff). Student barcode sheets,
+      Command barcode sheet. Import existing devices, Add an existing device, Add existing
+      devices by scanning (Records, Existing devices). Back up now, Restore from a backup
+      (backups). Open the station folder. Exit.
+    - **Reports:** Audit devices (scan a pile). All reports (Reports tab). Student device history,
+      Grade report, Maintenance and touches. Today's hand-outs (live), Today's check-ins (live),
+      Daily activity. Loaners. iPads and Macs in Jamf. Export for the asset system, Export the
+      list as shown.
+    - **Fix:** Reprint a label, Print name label, Undo last. Undo last hand-out, Undo last
+      check-in, Void a check-in, Undo last import, Match imports to Google. Reassign or untag an
+      asset ID. SolarWinds: check and update.
+    - **Setup:** Labels. Station settings. Print a student label with every hand-out, Student
+      label size, Update Google with each hand-out and check-in. Bulk swap, Bulk return (ticks,
+      the same switches as the top row). Google sign-in, Jamf sign-in, SolarWinds sign-in.
+    - **Help:** Help guide (F1), Keyboard shortcuts, Open the error log, About. Check for updates.
+    - Items only ATS-Next has go where they fit best: Tech desks, The old station and front
+      office Sheets under Setup; Admin log under Reports.
+    - Same keyboard shortcuts as the original where they don't clash: Ctrl+I import asset IDs,
+      Ctrl+H today's hand-outs, Ctrl+R reprint, Ctrl+Z undo, Ctrl+L labels, Ctrl+M manage, Ctrl+E
+      export, F1 help.
+  - **2. Settings grouped as the original's Station settings tabs:** General, Hand out and check
+    in, Google, Reports, Loaners, Repairs, Office and sharing, Email. Labels stays its own window
+    (Setup, Labels), as in the original.
+    - ATS-Next's own sections fold in: This station and Backups into General; Check out and
+      check in into Hand out and check in; Repairs and loaners split into Loaners and Repairs;
+      Audits and the school year into Reports; Connections' sign-ins into Google (Jamf and
+      SolarWinds as their own Setup items, like the original); Tech desks, The old station and
+      front office Sheets into Office and sharing.
+    - Schools and Sign-in have no tab in the original: Schools under General, Sign-in at the
+      right of the menu bar as in the original.
+  - **Built:** the menu bar above the tabs (not at a front office desk), the shortcuts, and
+    Settings in ten parts: General (this station, schools, sign-in, backups), Hand out and check
+    in, Google, Reports, Loaners, Repairs, Office and sharing (front office desk and Sheets, tech
+    desks, the old station), Labels, Jamf, SolarWinds. The tab row and screen layouts stay.
+    - Left out, because ATS-Next has no such feature yet: Exit, Help guide, Open the error log,
+      Check for updates, Command barcode sheet, Update Google with each hand-out and check-in
+      (sends are always on), Undo last import / Match imports to Google, Void a check-in, Export
+      the list as shown (each list has Save as CSV), Today's hand-outs/check-ins live (Daily
+      activity instead). Sign-in stays at the top right of the header, not in the menu bar.
+    - Undo last hand-out / check-in are one item, "Undo an earlier hand-out or check-in", which
+      opens the Admin log.
+
 ## New version: where the front office Sheets live (decided 2026-12-22)
 
 - **One shared drive for everything: "ATS-Next".** The user doesn't want a drive per school.

@@ -50,16 +50,16 @@ test('two audits side by side', async () => {
 });
 
 test('settings: a window saves all of its part or none of it, and its lists are edited a line at a time', async () => {
-  await t.part('Backups'); const win = page.getByRole('dialog', { name: 'Backups' }), save = win.getByRole('button', { name: 'Save', exact: true }); assert.ok(await save.isDisabled());
+  await t.part('General'); const win = page.getByRole('dialog', { name: 'General' }), save = win.getByRole('button', { name: 'Save', exact: true }); assert.ok(await save.isDisabled());
   // The bar behind rests in grey, and a scan still goes to it.
   await page.locator('.scan.resting').getByText('A window is open. A scan still works').waitFor(); await many(page.locator('.scan.away'), 0);
   await win.getByRole('button', { name: 'Cancel', exact: true }).focus(); await scan('9100009'); await banner('Grace Okonkwo'); await many(win, 1);
   const every = win.getByLabel(/^Back up every/), keep = win.getByLabel(/^Copies to keep/);
   await every.fill('20'); await keep.fill('0'); await save.click(); await banner('SETTINGS NOT SAVED'); await win.getByText(/^Nothing was saved/).waitFor(); assert.equal(await every.inputValue(), '20');
   await keep.fill('50'); await save.click(); await banner('SETTINGS SAVED'); await many(win, 0);
-  await page.locator('.settings-menu', { hasText: 'Every 20 minutes when something changed, 50 copies kept' }).waitFor();
+  await page.locator('.settings-menu', { hasText: 'backed up every 20 minutes' }).waitFor();
 
-  await t.part('Check out and check in'); const w = page.getByRole('dialog', { name: 'Check out and check in' }), add = w.getByLabel('Add to Check-in reasons');
+  await t.part('Hand out and check in'); const w = page.getByRole('dialog', { name: 'Hand out and check in' }), add = w.getByLabel('Add to Check-in reasons');
   await add.fill('Moved'); await page.keyboard.press('Enter'); await w.getByRole('button', { name: 'Take Moved off' }).waitFor();
   await add.fill('moved'); await w.getByText('That is in the list already.').waitFor(); assert.ok(await w.getByRole('button', { name: 'Add', exact: true }).isDisabled());   // the same, in other letters
   await add.fill(''); await w.getByRole('button', { name: 'Move Moved up' }).click(); assert.ok(await w.getByRole('button', { name: 'Move Moved down' }).isEnabled());
@@ -68,10 +68,10 @@ test('settings: a window saves all of its part or none of it, and its lists are 
   await page.keyboard.press('F2'); await w.getByText('2 settings changed and not saved. Close anyway?').waitFor();   // another screen waits for the question
   await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await w.getByText(/2 settings changed and not saved/).waitFor();   // Esc twice loses nothing
   await click('Close without saving'); await many(w, 0);
-  await t.part('Check out and check in'); await many(w.getByRole('button', { name: 'Take Moved off' }), 0);
+  await t.part('Hand out and check in'); await many(w.getByRole('button', { name: 'Take Moved off' }), 0);
   await add.fill('Moved'); await page.keyboard.press('Enter'); await w.getByRole('button', { name: 'Save', exact: true }).click(); await banner('SETTINGS SAVED'); await many(w, 0);
-  await page.reload(); await page.waitForSelector('section.scan'); await t.part('Backups'); assert.equal(await every.inputValue(), '20');
-  await t.part('Check out and check in'); await w.getByRole('button', { name: 'Take Moved off' }).waitFor();
+  await page.reload(); await page.waitForSelector('section.scan'); await t.part('General'); assert.equal(await every.inputValue(), '20');
+  await t.part('Hand out and check in'); await w.getByRole('button', { name: 'Take Moved off' }).waitFor();
 });
 
 test('signing in, by way of Google and back', async () => {
@@ -88,10 +88,10 @@ test('signing in, by way of Google and back', async () => {
 });
 
 test('labels: checked, a test print, printed after tagging, and reprinted (made-up records never reach a printer)', async () => {
-  await t.part('Tagging and labels'); const save = page.getByRole('button', { name: 'Save', exact: true }), template = page.locator('[name=LabelTemplate]');
+  await t.part('Labels'); const save = page.getByRole('button', { name: 'Save', exact: true }), template = page.locator('[name=LabelTemplate]');
   await template.fill('label.txt'); await save.click(); await banner('SETTINGS NOT SAVED');
   await template.fill('templates\\Brother\\made-up.lbx'); await page.locator('[name=LabelAfterTag]').check(); await save.click(); await banner('SETTINGS SAVED');
-  await page.locator('.settings-menu', { hasText: 'Labels from made-up.lbx, printed when tagged' }).waitFor(); await t.part('Tagging and labels');
+  await page.locator('.settings-menu', { hasText: 'Labels from made-up.lbx, printed when tagged' }).waitFor(); await t.part('Labels');
   await page.locator('select[name=LabelPrinter] option', { hasText: 'Made-up label printer' }).waitFor({ state: 'attached' });
   await click('Print a test label'); await banner('TEST LABEL PRINTED');
   await tab('New asset setup'); await t.scan('5CD0000091'); await banner(/^LABEL PRINTED DEMO\d+/);

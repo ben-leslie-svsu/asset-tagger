@@ -9,6 +9,7 @@ import { DeviceList } from './DeviceList';
 import { LoanerList, MissingList, PeopleList, RepairList } from './Lists';
 import { DevicePanel, HeldPanel, OldPanel, PersonPanel, windowOpen } from './Panels';
 import { RowMenu } from './RowMenu';
+import { MenuBar, type MenuActs } from './MenuBar';
 import { Paper, Sheet } from './paper';
 import { Records } from './Records';
 import { RecycleList } from './Recycling';
@@ -80,6 +81,8 @@ export function App() {
   const [job, setJob] = useState<Job | null>(null);
   const toHome = useRef(() => {});
   const [sheet, setSheet] = useState<ReactNode>(null);
+  // What the menu bar asked a place to open: a Settings part, a list in Records, a report. n: asked again.
+  const [want, setWant] = useState<{ part?: string; kind?: string; report?: string; n: number }>({ n: 0 });
   const scanBox = useRef<HTMLInputElement>(null);
   const queue = useRef<Promise<void>>(Promise.resolve());
 
@@ -234,6 +237,17 @@ export function App() {
   const goHome = () => { setMode('Look'); setTab('Devices'); setJob(null); };
   const toManage = (t: Tab) => { setMode('Look'); setTab(t); };
   const banner = <Banner state={state} volume={all.alarmVolume} send={send} />;
+  // The menu bar's items open ATS-Next's own places (MenuBar.tsx).
+  const goTo = (t: Tab, w: { part?: string; kind?: string; report?: string } = {}) => {
+    toManage(t); setPanel(null);
+    if (lay === 'jobs') setJob({ id: t, name: t, mode: 'Look', tab: t, colour: '', about: () => '' });
+    setWant((x) => ({ ...w, n: x.n + 1 }));
+  };
+  const acts: MenuActs = {
+    tab: (t) => goTo(t as Tab), records: (kind) => goTo('Records', { kind }), report: (report) => goTo('Reports', { report }), part: (part) => goTo('Settings', { part }),
+    job: (text) => { const i = manage.find((x) => x.text === text); if (i) { go(i); if (lay === 'jobs') { const j = jobs.find((x) => x.mode === i.mode); if (j) setJob(j); } } },
+    sheet: setSheet,
+  };
   const deskNav = (
     <nav aria-label="Scan mode">
       <button className={`mode ${state.mode === 'CheckIn' ? 'CheckIn' : 'HandOut'}`} aria-pressed={checking(state.mode)} disabled={!!state.lock} onClick={() => { if (state.mode !== 'Auto') setMode('Auto'); }}>Desk</button>
@@ -256,6 +270,7 @@ export function App() {
           <span>{state.demo ? 'Made-up records. ' : ''}Nothing here counts or is sent anywhere.<Hint label="About practice">{state.shares.length ? 'Changes go to the test Sheet only, never to Google, Jamf or SolarWinds.' : 'Nothing is sent to Google, Jamf or SolarWinds.'} Use the live copy for real devices.</Hint></span>
         </div>
       )}
+      {!office && <MenuBar state={state} rows={list} send={send} acts={acts} blocked={blocked} focusScan={focusScan} />}
       <header>
         {office ? <h1 className="desk" title="This computer is a front office desk: loaners, repairs and what is missing. IT does the rest.">Front office{here && <small>{here}</small>}</h1> : lay === 'jobs' ? jobsNav : lay === 'desk' ? deskNav : <nav aria-label="Scan mode">
           <button className="mode Manage" aria-pressed={managing} disabled={!!state.lock} title={needs ? `Needs looking at: ${needs}` : 'Devices, people, carts, audits, new asset setup, repairs, loaners and the rest'} onClick={() => { if (!managing) { void send('mode', { mode: 'Look' }); setTab('Devices'); setPanel(null); } focusScan(); }}>
@@ -302,7 +317,7 @@ export function App() {
             : tab === 'Carts' ? <CartList {...shared} state={state} send={send} /> : tab === 'Collections' ? <CollectionList {...shared} at={state.mode === 'Collect' ? state.collection : 0} send={send} /> : tab === 'Audits' ? <AuditList {...shared} at={state.mode === 'Audit' ? state.audit : 0} send={send} />
             : tab === 'Recycling' ? <RecycleList {...shared} at={state.mode === 'Recycle' ? state.recycle : 0} send={send} />
             : tab === 'Batch' ? <BatchList {...shared} state={state} schools={all.buildings.length > 0} types={all.types.length} send={send} />
-            : tab === 'Settings' ? <SettingsPage stamp={stamp} state={state} all={all} send={send} allow={() => void toGoogle(true)} layout={layout} setLayout={(l) => { setLayout(l); if (l === 'jobs') setJob({ id: 'Settings', name: 'Settings', mode: 'Look', tab: 'Settings', colour: '', about: () => '' }); }} /> : tab === 'Front office' ? <FrontOffice stamp={stamp} state={state} send={send} /> : tab === 'Reports' ? <Reports {...shared} toBatch={toBatch} all={all.reports} grades={all.grades} /> : tab === 'Admin log' ? <AdminLog stamp={stamp} /> : <Records stamp={stamp} problem={state.backupProblem} types={all.types} send={send} />}
+            : tab === 'Settings' ? <SettingsPage stamp={stamp} state={state} all={all} send={send} want={want} allow={() => void toGoogle(true)} layout={layout} setLayout={(l) => { setLayout(l); if (l === 'jobs') setJob({ id: 'Settings', name: 'Settings', mode: 'Look', tab: 'Settings', colour: '', about: () => '' }); }} /> : tab === 'Front office' ? <FrontOffice stamp={stamp} state={state} send={send} /> : tab === 'Reports' ? <Reports {...shared} toBatch={toBatch} all={all.reports} grades={all.grades} want={want} /> : tab === 'Admin log' ? <AdminLog stamp={stamp} /> : <Records stamp={stamp} problem={state.backupProblem} types={all.types} send={send} want={want} />}
         </section></TilesContext.Provider>}
         <RowMenu send={send} locked={!!state.lock} onOpen={openPanel} />
         {shownPanel?.[0] === 'd' && <DevicePanel key={shownPanel} id={shownPanel} stamp={stamp} locked={!!state.lock} send={send} onOpen={openPanel} onClose={closePanel} />}

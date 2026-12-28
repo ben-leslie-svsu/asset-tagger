@@ -15,9 +15,15 @@ const kinds = [
 ] as const;
 const replaces: Record<string, string> = { staff: 'Take staff who are not in the file off the list', assets: 'Take unused asset IDs that are not in the file off the list', sequence: 'Take the unused asset IDs there are now off the list' };
 
+/** The last menu bar request done here. */
+let askedKind = 0;
+
 /** Lists to bring in, and the backups. */
-export function Records({ stamp, problem, types, send }: { stamp: number; problem: string; types: string[]; send: Send }) {
-  const [kind, setKind] = useState<(typeof kinds)[number]['kind']>('students');
+export function Records({ stamp, problem, types, send, want }: { stamp: number; problem: string; types: string[]; send: Send; want?: { kind?: string; n: number } }) {
+  type Kind = (typeof kinds)[number]['kind'];
+  const [kind, setKind] = useState<Kind>('students');
+  // The menu bar asked for one list (File, Import asset IDs...): once.
+  useEffect(() => { if (want && want.n > askedKind) { askedKind = want.n; const k = kinds.find((x) => x.kind === want.kind); if (k) setKind(k.kind); } }, [want]);
   const [round, setRound] = useState(0);
   const copies = useLatest(backups, [stamp]);
   const about = kinds.find((k) => k.kind === kind)!;

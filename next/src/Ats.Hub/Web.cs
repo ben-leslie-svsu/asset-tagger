@@ -400,6 +400,18 @@ public static class Web
         });
         app.MapPost("/api/desks/sync", () => { desks.Soon(); return Results.Json(new { text = "Syncing now." }); });
         app.MapPost("/api/desks/seen", () => { lock (gate) station.DeskNotUsedSeen(); return Results.Json(new { text = "" }); });
+        // Help, About: where the records are, and when this program was built. File, Open the station folder: in Explorer.
+        app.MapGet("/api/about", () =>
+        {
+            var built = Environment.ProcessPath is { } exe && File.Exists(exe) ? File.GetLastWriteTime(exe).ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture) : "";
+            return Results.Json(new { folder = station.Folder, built });
+        });
+        app.MapPost("/api/folder", () =>
+        {
+            if (!OperatingSystem.IsWindows()) return Results.Json(new { error = $"The records are in {station.Folder}." });
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{station.Folder}\"") { UseShellExecute = true });
+            return Results.Json(new { text = "" });
+        });
         // The old station's shared Sheet: each hand-out and check-in done here goes to it as the old station's own record lines.
         app.MapGet("/api/old-station", () =>
         {
