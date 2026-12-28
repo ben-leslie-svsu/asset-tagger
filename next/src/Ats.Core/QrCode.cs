@@ -77,7 +77,7 @@ public static class QrCode
         return r;
     }
 
-    static int DataCodewords(int ver) { var (e, s, d, l) = M[ver]; return s * d + l * (d + 1); }
+    static int DataCodewords(int ver) { var (_, s, d, l) = M[ver]; return s * d + l * (d + 1); }
 
     /// <summary>For the tests: the table agrees with the size of each version.</summary>
     public static bool TableFits() => Enumerable.Range(1, 20).All(v => DataCodewords(v) + M[v].Ecc * (M[v].Short + M[v].Long) == RawModules(v) / 8);

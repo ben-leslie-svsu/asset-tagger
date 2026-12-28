@@ -98,7 +98,7 @@ public sealed class ImportRun
         return run;
     }
 
-    static StringBuilder Head(string source, Snapshot snap)
+    static StringBuilder Head(string source)
     {
         var sb = new StringBuilder().AppendLine("ATS import report").AppendLine($"Made {DateTime.Now:yyyy-MM-dd HH:mm} from {source}")
             .AppendLine("It has asset IDs, serials and counts, but no names or student IDs.").AppendLine();
@@ -111,7 +111,7 @@ public sealed class ImportRun
 
     static string Stopped(string source, Snapshot snap)
     {
-        var sb = Head(source, snap).AppendLine("RESULT: STOPPED. Nothing was imported.").AppendLine()
+        var sb = Head(source).AppendLine("RESULT: STOPPED. Nothing was imported.").AppendLine()
             .AppendLine("The importer doesn't know these files, so it can't tell whether they matter:");
         foreach (var u in snap.Unknown) sb.AppendLine($"  {LegacyFiles.Shown(u)}");
         return sb.AppendLine().AppendLine("If one isn't the station's (a copy somebody made), move it out of the data folder, or run again with")
@@ -120,7 +120,7 @@ public sealed class ImportRun
 
     static string Describe(string source, Snapshot snap, LegacyRecords rec, Outcome outcome, List<Problem> problems, Comparison cmp)
     {
-        var sb = Head(source, snap);
+        var sb = Head(source);
         var open = cmp.Checks.SelectMany(c => c.Differences).Count(d => !d.Explained);
         var fix = problems.Count(p => p.Severity == Severity.Fix);
         sb.AppendLine(outcome switch

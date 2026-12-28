@@ -20,7 +20,7 @@ const views: Record<string, (r: Row) => boolean> = {
 };
 
 /** Check out and Check in find with the scan box, and their Filter button sits beside it. */
-export interface OutsideFind { find: string; slot: HTMLElement | null; matches: RefObject<Matches | null>; clear: () => void }
+interface OutsideFind { find: string; slot: HTMLElement | null; matches: RefObject<Matches | null>; clear: () => void }
 
 export function DeviceList({ scope, rows, state, defaultType, open, onOpen, focusScan, toBatch, outside, lead }: { scope: Scope; rows: Row[]; state: State; defaultType: string; open: string | null; onOpen: (key: string) => void; focusScan: () => void; toBatch: (keys: string[]) => void; outside?: OutsideFind; lead?: ReactNode }) {
   const [view, setView] = useState('All devices');

@@ -11,7 +11,7 @@ export const usePaper = () => useContext(Paper);
 export const PrintReady = createContext<(ready: boolean) => void>(() => {});
 
 /** A CSV a spreadsheet opens as it should: quoted, and a name that starts like a formula stays a name. */
-export function toCsv(g: Grid): string {
+function toCsv(g: Grid): string {
   const cell = (v: string) => `"${(/^[=+\-@\t\r]/.test(v) ? `'${v}` : v).replaceAll('"', '""')}"`;
   return '\uFEFF' + [g.columns, ...g.rows].map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n';
 }

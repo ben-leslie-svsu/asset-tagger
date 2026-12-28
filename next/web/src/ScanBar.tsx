@@ -26,7 +26,7 @@ function prompt(s: State): string {
 export interface Matches { text: string; n: number; only?: string; exact: boolean }
 
 /** Check out and Check in: the scan box is the list's search box too. */
-export interface OneBox { set: (text: string) => void; slot: (el: HTMLDivElement | null) => void; matches: RefObject<Matches | null>; clear: number }
+interface OneBox { set: (text: string) => void; slot: (el: HTMLDivElement | null) => void; matches: RefObject<Matches | null>; clear: number }
 
 export function ScanBar({ state, all, box, send, blocked, onCancel, find, onOptions }: { state: State; all: Everything; box: RefObject<HTMLInputElement | null>; send: Send; blocked: boolean; onCancel?: () => void; find?: OneBox; onOptions?: () => void }) {
   const [text, setText] = useState('');

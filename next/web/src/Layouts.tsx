@@ -8,7 +8,7 @@ import { adminLog, localTime, type LogRow, type Mode, type State } from './api';
  * screen of jobs, each opening on its own.
  */
 export type Layout = 'lists' | 'desk' | 'jobs';
-export const layouts: { id: Layout; name: string; about: string; good: string }[] = [
+const layouts: { id: Layout; name: string; about: string; good: string }[] = [
   { id: 'lists', name: 'Lists', about: 'The device list fills the screen, with Check out, Check in and Manage across the top.', good: 'Good when you work from the list: filtering, sorting, and checking many devices at once.' },
   { id: 'desk', name: 'Desk', about: 'The scan fills the screen: what just happened, what ATS waits for next, the last few steps, and what is waiting on the desk.', good: 'Good at a busy desk with a scanner: you always see what the next scan is for.' },
   { id: 'jobs', name: 'Jobs', about: 'A home screen of jobs (hand out, check in, repairs, collection day, audit...). Each opens on a screen of its own, and Jobs goes back.', good: 'Good for jobs done now and then: nothing on screen but the job.' },
@@ -131,7 +131,7 @@ export const jobs: Job[] = [
   { id: 'recycle', name: 'Recycle', mode: 'Recycle', tab: 'Recycling', colour: '#566a1e', about: () => 'Scan a pile to decommission' },
   { id: 'batch', name: 'Batch', mode: 'Batch', tab: 'Batch', colour: '#3d4f66', about: () => 'One change for a whole list' },
 ];
-export const jobLinks = ['Reports', 'Records', 'Admin log', 'Settings'];
+const jobLinks = ['Reports', 'Records', 'Admin log', 'Settings'];
 
 export function JobsHome({ state, start, link }: { state: State; start: (j: Job) => void; link: (tab: string) => void }) {
   return (

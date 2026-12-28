@@ -41,7 +41,7 @@ public sealed class Labels(bool demo, IReadOnlyList<string> folders)
     public async Task<Outcome> Print(Job job)
     {
         if (demo) return new(true, "", job.Copies);
-        var (ok, answer, error) = await Run(["print"], JsonSerializer.Serialize(job));
+        var (ok, _, error) = await Run(["print"], JsonSerializer.Serialize(job));
         return ok ? new(true, "", job.Copies) : new(false, error, job.Copies);
     }
 

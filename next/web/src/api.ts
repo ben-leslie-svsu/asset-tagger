@@ -1,7 +1,7 @@
 // What the program sends, and how to ask it for things. The rules are all on its side.
 
 export type Mode = 'HandOut' | 'CheckIn' | 'Tag' | 'Cart' | 'Collect' | 'Audit' | 'Recycle' | 'Batch' | 'Desk' | 'Look' | 'Auto';
-export type Kind = 'info' | 'ok' | 'warn' | 'error' | 'idle';
+type Kind = 'info' | 'ok' | 'warn' | 'error' | 'idle';
 
 export interface Row {
   key: string; asset: string; serial: string; status: string; who: string; type: string; building: string;
@@ -10,7 +10,7 @@ export interface Row {
 
 /** A Google Sheet this computer shares through. */
 export interface Share { id: number; school: string; link: string; known: boolean; replaced: boolean; waiting: number; clashes: number; synced: string; offline: boolean; problem: string }
-export interface Clash { key: string; school: string; at: string; by: string; what: string; why: string; behind: number }
+interface Clash { key: string; school: string; at: string; by: string; what: string; why: string; behind: number }
 
 export interface FormField {
   name: string; kind: 'text' | 'digits' | 'scan' | 'choice' | 'many' | 'lines' | 'check' | 'when' | 'pin' | 'qr'; label: string; value: string; required: boolean;
@@ -61,7 +61,7 @@ export interface PersonDetail {
   had: { key: string; asset: string; serial: string; loan: boolean; from: string; fromBy: string; to: string; toBy: string; note: string; reason: string; why: string }[];
 }
 export interface CartRow { key: string; id: number; code: string; name: string; building: string; ou: string; slots: number; filled: number; counted: string; countedAs: string }
-export interface CartDetail {
+interface CartDetail {
   cart: CartRow; strays: { asset: string; about: string }[];
   devices: { slot: number; key: string; asset: string; status: string; who: string; seen: boolean }[];
 }
@@ -161,7 +161,7 @@ export const connectionDo = (system: 'google' | 'jamf' | 'solarwinds', what: 'ou
 export const makeSchoolSheet = (id: number, folder: string, shareWith: string) => call<Told>('POST', `schools/${id}/sheet`, { folder, shareWith });
 export const bringOver = () => call<Told>('POST', 'connections/bring-over');
 export type DeskPill = { waiting: number; synced: string; notUsed: number; count: number; problem: string; offline: boolean };
-export type DeskNotUsed = { id: number; at: string; by: string; what: string; why: string };
+type DeskNotUsed = { id: number; at: string; by: string; what: string; why: string };
 export type Desks = { on: boolean; folder: string; waiting: number; syncedAt: string; desks: number; problem: string; offline: boolean; office: boolean; google: boolean; drive: boolean; practice: boolean; notUsed: DeskNotUsed[]; sheets: number; turns: number; sheetsAllowed: boolean };
 export const desks = () => call<Desks>('GET', 'desks');
 export const deskStart = (name: string, shareWith: string, passphrase: string) => call<Told>('POST', 'desks/start', { name, shareWith, passphrase });
@@ -193,7 +193,7 @@ export const schools = () => call<School[]>('GET', 'schools');
 export const recycles = () => call<{ key: string; list: ListRow; scanned: number; done: number }[]>('GET', 'recycles');
 export const recycle = (id: number) => call<{ list: ListRow; rows: RecycleItem[] }>('GET', `recycles/${id}`);
 export const settings = () => call<Setting[]>('GET', 'settings');
-export interface GoogleSend { id: number; at: string; asset: string; serial: string; state: string; kind: string; plan: string; note: string; tries: number }
+interface GoogleSend { id: number; at: string; asset: string; serial: string; state: string; kind: string; plan: string; note: string; tries: number }
 export const sends = (to: 'Google' | 'SolarWinds' | 'Jamf') => call<{ linked: boolean; unlocked: boolean; rows: GoogleSend[] }>('GET', `sends/${to}`);
 export interface LabelPrinters { ok: boolean; printers?: { name: string; online: boolean }[]; error?: string }
 export const labelPrinters = () => call<LabelPrinters>('GET', 'label/printers');
