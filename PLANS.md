@@ -438,8 +438,11 @@ Google Sheet ("ATS shared log", `lib/station/47-SheetSync.ps1`). The old IT stat
 - The front office stations read the same tabs, so they would see ATS-Next's work too.
 
 **Plan:**
-- [ ] **1. ATS-Next sends its changes to the Sheet.** ATS-Next joins as one more station,
-      with its own station name, such as "ATS-Next".
+- [x] **1. ATS-Next sends its changes to the Sheet** (built 2026-12-28; README, "Send hand-outs
+      and check-ins to the old station"). Settings, The old station. Rows are made from what an
+      action changed in `checkout`, so swaps, take-overs, undos and reasons are caught. The
+      encryption was checked against the old station's own functions in both directions. Not
+      yet tried against the real old station: that is step 5. Notes kept from the plan:
   - Setup: the Sheet ID and the same passphrase, typed once in Settings. The key is kept
     encrypted for the Windows user, like the other secrets, and the passphrase is never saved.
   - After each hand-out and check-in, ATS-Next adds the rows the old station would have

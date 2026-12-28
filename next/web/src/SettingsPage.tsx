@@ -8,6 +8,7 @@ import { LayoutSettings, type Layout } from './Layouts';
 import { Window } from './Panels';
 import { Hint } from './Hint';
 import { DeskSettings } from './Desks';
+import { OldStationSettings } from './OldStation';
 
 interface Props { stamp: number; state: State; all: Everything; send: Send; allow: () => void; layout: Layout; setLayout: (l: Layout) => void }
 
@@ -43,6 +44,7 @@ const parts: Part[] = [
   { id: 'schools', title: 'Schools', about: "The schools, each one's OU in Google, its grade OUs and its Jamf building.", find: 'school ou grade jamf building' },
   { id: 'connections', title: 'Connections', about: "Google, Jamf and SolarWinds, and the front offices' Google Sheets.", find: 'google jamf solarwinds sheet sheets front office share connect sign-in' },
   { id: 'desks', title: 'Tech desks', about: 'Two or more back-office computers that keep one set of records, through a folder in the ATS-Next drive.', find: 'desks desk sync share computers drive group folder' },
+  { id: 'old-station', title: 'The old station', about: "Hand-outs and check-ins done here go to the old ATS through its shared Google Sheet, while both are in use.", find: 'old station ats sheet shared log sync back powershell' },
   { id: 'checkout', title: 'Check out and check in', about: 'Check-in reasons, how long a scanned student waits, the same-student alarm, Jamf on check-in.', find: '' },
   { id: 'repairs', title: 'Repairs and loaners', about: 'When day loans are due, the repair words, maintenance kinds, repeat repairs, the helpdesk link.', find: 'loaner loan' },
   { id: 'labels', title: 'Tagging and labels', about: 'Typed serials, the asset ID warning, the Brother templates and printer.', find: 'tag brother print printer' },
@@ -155,6 +157,7 @@ function PartWindow({ part, settings: list, find, close, stamp, state, all: ever
           <SharingSettings stamp={stamp} state={state} send={send} allow={allow} />
         </>}
         {part.id === 'desks' && <DeskSettings stamp={stamp} />}
+        {part.id === 'old-station' && <OldStationSettings stamp={stamp} />}
         {part.id === 'signin' && <p>{state.signIn.email ? `Signed in as ${state.signIn.email}.` : state.signIn.ready ? 'Nobody is signed in: use Sign in at the top right.' : 'Signing in is not set up on this computer: there is no Google client file beside the records.'}</p>}
         {boxes.map((b) => {
           const these = list.filter((s) => s.box === b);

@@ -32,6 +32,7 @@ public static class Web
     sealed record FillBody(int Id, Dictionary<string, string> Values, string[] Typed);
     sealed record DeskStartBody(string Name, string? ShareWith, string Passphrase);
     sealed record DeskJoinBody(string Link, string Passphrase);
+    sealed record OldConnectBody(string Link, string Passphrase, bool Test);
 
     public static WebApplication Build(Station station, int port, bool demo = false, Outside? outside = null, Labels? labels = null)
     {
@@ -63,7 +64,11 @@ public static class Web
         (sharing.Turn, sharing.Connected, sharing.Disconnected, sharing.Changed) = (desks.Turn, desks.Connected, desks.Disconnected, desks.Soon);
         app.Lifetime.ApplicationStarted.Register(desks.Start);
         app.Lifetime.ApplicationStopping.Register(desks.Dispose);
-        object Send(Action<Desk> act) { view.Do(act); sharing.Look(); foreach (var s in senders) s.Poke(); view.SheetsAccount = keys.Account; return view.After(_ => { }); }
+        // Hand-outs and check-ins done here, for the old station's shared Sheet (only once it is connected).
+        var old = new OldStationSender(station, gate, sheets, keys);
+        app.Lifetime.ApplicationStarted.Register(old.Start);
+        app.Lifetime.ApplicationStopping.Register(old.Dispose);
+        object Send(Action<Desk> act) { view.Do(act); sharing.Look(); foreach (var s in senders) s.Poke(); old.Poke(); view.SheetsAccount = keys.Account; return view.After(_ => { }); }
 
         app.Use(async (ctx, next) =>
         {
@@ -395,6 +400,55 @@ public static class Web
         });
         app.MapPost("/api/desks/sync", () => { desks.Soon(); return Results.Json(new { text = "Syncing now." }); });
         app.MapPost("/api/desks/seen", () => { lock (gate) station.DeskNotUsedSeen(); return Results.Json(new { text = "" }); });
+        // The old station's shared Sheet: each hand-out and check-in done here goes to it as the old station's own record lines.
+        app.MapGet("/api/old-station", () =>
+        {
+            lock (gate)
+            {
+                var o = station.OldStatus();
+                return Results.Json(new
+                {
+                    o.On, o.Sheet, o.Waiting, o.Sent, o.SentAt, o.Since, name = OldStationSender.Name(station), problem = old.Problem, offline = old.Offline,
+                    office = station.Office, practice = station.Settings.Practice, sheetsAllowed = keys.Permission != "", account = keys.Account,
+                });
+            }
+        });
+        app.MapPost("/api/old-station/connect", async (OldConnectBody b) =>
+        {
+            bool practice;
+            lock (gate)
+            {
+                try { station.MayConnect(); } catch (RefusedException e) { return Results.Json(new { error = e.Message }); }
+                if (station.Office) return Results.Json(new { error = "A front office doesn't send to the old station: IT's station does." });
+                if (station.OldOn) return Results.Json(new { error = "This station already sends to the old station's Sheet. Disconnect first." });
+                practice = station.Settings.Practice;
+            }
+            // Made-up hand-outs must never reach the real old station.
+            if (practice && !b.Test) return Results.Json(new { error = "This is a practice copy. Connect it only to a test Sheet, never the old station's real one, and tick that it is a test Sheet." });
+            if (keys.Permission == "") return Results.Json(new { error = "Allow Google Sheets on this computer first: Settings, Connections." });
+            string sheet;
+            try { sheet = GoogleSheets.IdFrom(b.Link); } catch (RefusedException e) { return Results.Json(new { error = e.Message }); }
+            if (b.Passphrase.Length < 12) return Results.Json(new { error = "Type the old station's shared passphrase (it has at least 12 characters)." });
+            try
+            {
+                var key = await Task.Run(() => OldSheetCipher.KeyFrom(b.Passphrase, sheet));
+                if (await old.Refused(sheet, new OldSheetCipher(key)) is { } no) return Results.Json(new { error = no });
+                keys.Keep(OldStationSender.KeyName(sheet), key);
+                lock (gate) station.ConnectOld(sheet);
+                old.Reset(); old.Poke();
+                return Results.Json(new { text = "Connected. From now on each hand-out and check-in done here goes to the old station's Sheet. The old station adds it at its next sync." });
+            }
+            catch (Exception e) when (e is SheetException or RefusedException) { return Results.Json(new { error = e.Message }); }
+        });
+        app.MapPost("/api/old-station/disconnect", () =>
+        {
+            string sheet; int left;
+            lock (gate) { sheet = station.OldSheet; left = station.DisconnectOld(); }
+            try { if (sheet != "") keys.Forget(OldStationSender.KeyName(sheet)); } catch (RefusedException) { }
+            old.Reset();
+            return Results.Json(new { text = "Disconnected: nothing more goes to the old station." + (left == 0 ? "" : $" {left} {(left == 1 ? "row that hadn't gone yet was" : "rows that hadn't gone yet were")} dropped.") });
+        });
+        app.MapPost("/api/old-station/send", () => { old.Poke(); return Results.Json(new { text = "Sending now." }); });
         // Add a school, at IT: its folder and empty Sheet in the ATS-Next drive (Outside.MakeSchoolSheet), then connected as usual.
         app.MapPost("/api/schools/{id:long}/sheet", async (long id, SchoolSheetBody b) =>
         {

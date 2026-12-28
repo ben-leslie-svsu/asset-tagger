@@ -167,6 +167,11 @@ export const desks = () => call<Desks>('GET', 'desks');
 export const deskStart = (name: string, shareWith: string, passphrase: string) => call<Told>('POST', 'desks/start', { name, shareWith, passphrase });
 export const deskJoin = (link: string, passphrase: string) => call<Told>('POST', 'desks/join', { link, passphrase });
 export const deskDo = (what: 'leave' | 'sync' | 'seen') => call<Told>('POST', `desks/${what}`);
+/** The old station's shared Sheet: hand-outs and check-ins done here go to it. */
+export type OldStation = { on: boolean; sheet: string; waiting: number; sent: number; sentAt: string; since: string; name: string; problem: string; offline: boolean; office: boolean; practice: boolean; sheetsAllowed: boolean; account: string };
+export const oldStation = () => call<OldStation>('GET', 'old-station');
+export const oldConnect = (link: string, passphrase: string, test: boolean) => call<Told>('POST', 'old-station/connect', { link, passphrase, test });
+export const oldDo = (what: 'disconnect' | 'send') => call<Told>('POST', `old-station/${what}`);
 export const outsideStatus = () => call<{ google?: boolean; jamf?: boolean; solarWinds?: boolean; folder?: string; found?: boolean }>('GET', 'outside');
 let linked: Promise<boolean> | null = null;
 /** Whether ATS was started with the station's sign-ins: never with made-up records. Asked once. */

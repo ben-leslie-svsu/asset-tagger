@@ -40,6 +40,23 @@ sealed partial class GoogleSheets(SheetKeys keys, GoogleSignIn google) : ISheets
     public async Task Append(string sheet, string tab, IReadOnlyList<(string A, string B)> rows) =>
         await Call(HttpMethod.Post, $"{sheet}/values/{Uri.EscapeDataString($"'{tab}'!A:B")}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS", new { majorDimension = "ROWS", values = rows.Select(r => new[] { r.A, r.B }) });
 
+    // ------------------------------------------------------------ what the old station's Sheet needs (OldStationSender)
+
+    /// <summary>Cells as text, row by row. A tab that isn't there, or a range past its end, gives nothing.</summary>
+    public async Task<List<List<string>>> Cells(string sheet, string tab, string cells)
+    {
+        try
+        {
+            var r = await Call(HttpMethod.Get, $"{sheet}/values/{Uri.EscapeDataString($"'{tab}'!{cells}")}?majorDimension=ROWS");
+            return !r.TryGetProperty("values", out var v) ? [] : [.. v.EnumerateArray().Select(row => row.EnumerateArray().Select(c => c.ToString()).ToList())];
+        }
+        catch (PastTheEndException) { return []; }
+    }
+
+    /// <summary>Rows of three cells (Key, Station, Data), added after the last.</summary>
+    public async Task AppendRows(string sheet, string tab, IReadOnlyList<string[]> rows) =>
+        await Call(HttpMethod.Post, $"{sheet}/values/{Uri.EscapeDataString($"'{tab}'!A:C")}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS", new { majorDimension = "ROWS", values = rows });
+
     // ------------------------------------------------------------ talking to Google
 
     /// <summary>The tab doesn't go that far.</summary>

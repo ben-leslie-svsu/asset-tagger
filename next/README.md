@@ -409,6 +409,36 @@ a stand-in for Google Drive so far.**
   it at every desk.
 - **Practice and live never mix:** a practice copy can only start or join a practice group.
 
+### Send hand-outs and check-ins to the old station
+
+While both versions are in use, ATS-Next can keep the old ATS up to date. Each hand-out and
+check-in done here goes to the old station through its shared Google Sheet ("ATS shared log").
+The old station reads that Sheet every few minutes and adds the rows the way it adds a front
+office's.
+
+- **Connect:** Settings, The old station, Connect. Paste the old station's Sheet link and its
+  shared passphrase (both are at the old station: Setup, Station settings, Office and sharing).
+  - Google Sheets has to be allowed here first (Settings, Connections), and the Sheet must be
+    shared with that account as an editor.
+  - ATS-Next checks the passphrase against the Sheet before it connects. The key is kept in
+    `google-sheets.key` beside the records; the passphrase itself isn't kept.
+- **What goes:** the record lines the old station would have written itself.
+  - `issues`: Issued or Returned, with the asset ID, serial, student ID and name, time and
+    operator.
+  - `device-places`: the school, with no OU, so the old station's Update Google doesn't move
+    the device.
+  - `return-reasons`: a check-in's reason.
+  - A swap, a take-over and an undo are sent as the hand-outs and check-ins they make.
+- **What doesn't go:** loans, repairs, conditions such as Not returned, carts, and anything done
+  before connecting. Nothing comes back from the old station this way.
+- **Only what is done here:** a front office's actions and another tech desk's aren't sent
+  again. Each row goes once: one sent twice has the same key, and the old station adds it once.
+- **Offline:** rows wait here and go when Google can be reached. Settings, The old station shows
+  how many are waiting and when the last went.
+- **Practice copies** connect only to a Sheet ticked as a test Sheet, so made-up hand-outs never
+  reach the real old station.
+- **Disconnect** stops sending. Rows still waiting are dropped: enter those at the old station.
+
 ### Share with a front office
 
 A Google Sheet for each school carries what's new between IT and that front office. Both keep

@@ -128,6 +128,8 @@ sealed class Change : IDisposable
             // Jamf hears of an iPad's or Mac's hand-out, check-in or cart move (its building and slot), as the current ATS does.
             foreach (var d in handled.Concat(_entries.Where(e => e.Device != null && e.Action is "cart.in" or "cart.out").Select(e => e.Device!.Value)).Distinct()) AskJamf(d);
         }
+        // The old station hears of a hand-out or check-in done here (Station.OldStation.cs).
+        if (_station == null && KeepSteps && !_st.Office && _st.OldOn) _st.OldQueue(Id, At, By, _steps);
         if (_station == null && KeepSteps && _st.Office) _st.ShareAction(Id, At, _entries[_main].Undoes, _main, [.. _entries.Select(e => (e.Action, e.Device, e.Person, e.Note, e.Data))], _steps);
         _st.DeskDone(Id, At, _desk);
         _tx.Commit();

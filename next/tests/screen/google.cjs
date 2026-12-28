@@ -24,11 +24,14 @@ module.exports = async function google() {
     const tabs = g.sheets[sheet]; if (!tabs) { no(404, 'Requested entity was not found.'); return; }
     if (rest === '') { say(200, { sheets: Object.keys(tabs).map((title) => ({ properties: { title } })) }); return; }
     if (rest === ':batchUpdate') { for (const x of JSON.parse(body).requests) { const t = x.addSheet.properties.title; if (tabs[t]) { no(400, `A sheet with the name "${t}" already exists.`); return; } tabs[t] = []; } say(200, {}); return; }
-    const m = rest.match(/^\/values\/'([^']+)'!A(\d*):B(:append)?$/); if (!m || !tabs[m[1]]) { no(400, `Unable to parse range: ${rest}`); return; }
+    // A range from column A: A5:B (to the end), A1:D1 (one row), A:C (to append to).
+    const m = rest.match(/^\/values\/'([^']+)'!A(\d*):([A-Z])(\d*)(:append)?$/); if (!m || !tabs[m[1]]) { no(400, `Unable to parse range: ${rest}`); return; }
     const rows = tabs[m[1]];
-    if (m[3]) { if (u.searchParams.get('valueInputOption') !== 'RAW') { no(400, 'RAW'); return; } rows.push(...JSON.parse(body).values); say(200, {}); return; }
-    if (Number(m[2]) > Math.max(1, rows.length)) { no(400, `Range ('${m[1]}'!A${m[2]}:B) exceeds grid limits. Max rows: ${rows.length}, max columns: 26`); return; }
-    const values = rows.slice(Number(m[2]) - 1); say(200, values.length ? { range: 'x', values } : { range: 'x' });
+    if (m[5]) { if (u.searchParams.get('valueInputOption') !== 'RAW') { no(400, 'RAW'); return; } rows.push(...JSON.parse(body).values); say(200, {}); return; }
+    const from = Number(m[2] || 1);
+    if (from > Math.max(1, rows.length)) { no(400, `Range ('${m[1]}'!A${m[2]}:${m[3]}) exceeds grid limits. Max rows: ${rows.length}, max columns: 26`); return; }
+    const width = m[3].charCodeAt(0) - 64, values = rows.slice(from - 1, m[4] ? Number(m[4]) : undefined).map((r) => r.slice(0, width));
+    say(200, values.length ? { range: 'x', values } : { range: 'x' });
   });
   await new Promise((ok) => server.listen(0, '127.0.0.1', ok)); const at = `http://127.0.0.1:${server.address().port}`;
   /** The client file, beside a database. */
