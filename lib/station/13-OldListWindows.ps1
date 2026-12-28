@@ -287,12 +287,21 @@ function Show-AddExistingDeviceDialog {
                          else { [System.Drawing.Color]::FromArgb(178, 42, 42) }
         $ok.Enabled = [bool]$x.Ok
     }
-    foreach ($t in $boxes) { $t.Add_TextChanged($check) }
+    # The check reads the whole station (tens of ms), so it runs once typing
+    # pauses, not on every key: run on each key, it held up a scanned serial
+    # until it looked typed, and the serial had to be typed again. Enter and
+    # Add check at once.
+    $pause = New-Object System.Windows.Forms.Timer
+    $pause.Interval = 200
+    $pause.Add_Tick({ $pause.Stop(); & $check })
+    $now = { $pause.Stop(); & $check }
+    foreach ($t in $boxes) { $t.Add_TextChanged({ $pause.Stop(); $pause.Start() }) }
     # A scanner ends with Enter: move on rather than submit half-filled.
-    $txtA.Add_KeyDown({ if ($_.KeyCode -eq 'Return') { $_.SuppressKeyPress = $true; $txtS.Focus() | Out-Null } })
-    $txtS.Add_KeyDown({ if ($_.KeyCode -eq 'Return') { $_.SuppressKeyPress = $true; if ($chkB.Checked) { if ($ok.Enabled) { $ok.PerformClick() } } else { $txtStu.Focus() | Out-Null } } })
-    $txtStu.Add_KeyDown({ if ($_.KeyCode -eq 'Return' -and $ok.Enabled) { $_.SuppressKeyPress = $true; $ok.PerformClick() } })
+    $txtA.Add_KeyDown({ if ($_.KeyCode -eq 'Return') { $_.SuppressKeyPress = $true; & $now; $txtS.Focus() | Out-Null } })
+    $txtS.Add_KeyDown({ if ($_.KeyCode -eq 'Return') { $_.SuppressKeyPress = $true; & $now; if ($chkB.Checked) { if ($ok.Enabled) { $ok.PerformClick() } } else { $txtStu.Focus() | Out-Null } } })
+    $txtStu.Add_KeyDown({ if ($_.KeyCode -eq 'Return') { & $now; if ($ok.Enabled) { $_.SuppressKeyPress = $true; $ok.PerformClick() } } })
     $ok.Add_Click({
+        $pause.Stop()
         $x = Get-ExistingDevicePlan -AssetId $txtA.Text -Serial $txtS.Text -StudentText $txtStu.Text
         if (-not $x.Ok) { & $check; return }
         $sn = [string]@($x.Plan.Tag)[0].Serial
@@ -312,6 +321,7 @@ function Show-AddExistingDeviceDialog {
     & $check
     $dlg.Add_Shown({ $txtA.Focus() | Out-Null })
     [void]$dlg.ShowDialog($Owner)
+    $pause.Dispose()
     $dlg.Dispose()
     if ($st.Result) { Complete-AddExistingDevice $st.Result -Count $st.Added.Count }
     return $st.Result

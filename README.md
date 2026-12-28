@@ -2587,7 +2587,10 @@ so the records are those of an import (Assigned row `imported from hand entry
 and Undo last import takes it back. Unlike a file import it refuses instead of
 half-loading: skipped rows, an unknown student or one who already has a
 device stop it, so it never leaves a follow-up. The station's own unused IDs
-are refused (Fix > Reprint a label... records those). Never prints. A typed
+are refused (Fix > Reprint a label... records those). Never prints. The
+message under the boxes (`Get-ExistingDevicePlan`) is worked out once typing
+pauses (200 ms timer) and at once on Enter or Add, never per key: per key it
+took tens of ms, which slowed a scanned serial until it looked typed. A typed
 serial goes through `Confirm-TypedSerial`.
 
 **Undo last import** (Fix menu, `Invoke-UndoLastImport`). Each import gets an

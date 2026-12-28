@@ -33,6 +33,9 @@ $free = @($script:Roster.Keys | Where-Object { -not @(Get-StudentDevices $_).Cou
 $x = Get-ExistingDevicePlan -AssetId 'HAND0001' -Serial 'CND99HAND1' -StudentText $free[0]
 XCheck 'free student: Ok, names them with grade' ($x.Ok -and $x.Message -match "hands it out to .*\($($free[0])\), grade") $x.Message
 
+# The check runs once typing pauses (about 0.2 s), not on every key.
+function Wait-UiPause([int]$Ms = 450) { $end = [DateTime]::UtcNow.AddMilliseconds($Ms); while ([DateTime]::UtcNow -lt $end) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 15 } }
+
 # Through the dialog itself: a timer fills the boxes and presses Add.
 $beforeImports = @(Import-Csv -LiteralPath $script:ImportLogPath).Count
 $script:DlgSeen = ''
@@ -43,8 +46,16 @@ $tm.Add_Tick({
     if (-not $f) { return }
     $tm.Stop()
     $f.Controls['txtAsset'].Text = 'HAND0001'
-    $f.Controls['txtSerial'].Text = 'cnd99hand1'
     $btn = @($f.Controls | Where-Object { $_ -is [System.Windows.Forms.Button] -and $_.Text -eq 'Add' })[0]
+    # A serial coming in key by key: the full check doesn't run for each key.
+    $script:PlanCalls = 0
+    $script:PlanReal = ${function:Get-ExistingDevicePlan}
+    function script:Get-ExistingDevicePlan { $script:PlanCalls++; & $script:PlanReal @args }
+    foreach ($i in 1..10) { $f.Controls['txtSerial'].Text = 'cnd99hand1'.Substring(0, $i) }
+    $script:DlgKeys = "$script:PlanCalls|$($btn.Enabled)"
+    Wait-UiPause
+    $script:DlgKeys += "|$script:PlanCalls"
+    ${function:script:Get-ExistingDevicePlan} = $script:PlanReal
     $script:DlgSeen = "$($btn.Enabled)"
     $btn.PerformClick()
     if ($f.Visible) { $f.Close() }
@@ -52,6 +63,7 @@ $tm.Add_Tick({
 $tm.Start()
 $r = Show-AddExistingDeviceDialog $form
 $tm.Dispose()
+XCheck 'dialog: a serial typed key by key is checked once, when it pauses' ($script:DlgKeys -eq '0|False|1') $script:DlgKeys
 XCheck 'dialog: Add enabled once both are filled' ($script:DlgSeen -eq 'True') $script:DlgSeen
 XCheck 'dialog: added, serial cleaned to upper case' ($r -and $script:AssignedById['HAND0001'] -eq 'CND99HAND1' -and -not $script:IssuedByAsset.ContainsKey('HAND0001')) "$($script:AssignedById['HAND0001'])"
 XCheck '  banner ADDED, in Hand out, row selected, status Available' ($script:ScanMode -eq 'HandOut' -and $lblStatus.Text -eq 'ADDED HAND0001' -and $script:ItemById['HAND0001'].Selected -and $script:ItemById['HAND0001'].SubItems[3].Text -eq 'Available') "$($lblStatus.Text) | $($script:ItemById['HAND0001'].SubItems[3].Text)"
@@ -81,6 +93,7 @@ $probs = @(Get-RecordProblems | Where-Object { $_.Text -match 'HAND000' })
 XCheck 'record check: no problems' ($probs.Count -eq 0) (($probs | ForEach-Object { $_.Text }) -join ' / ')
 XCheck 'File menu has Add an existing device...' (@($mnuFile.DropDownItems | Where-Object { $_.Text -eq 'Add an existing device...' }).Count -eq 1)
 # Add existing devices by scanning: label, serial (its Enter adds it), next.
+Add-Type -Namespace AddDev -Name W -MemberDefinition '[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);'
 $script:BatchSeen = @()
 $tm = New-Object System.Windows.Forms.Timer
 $tm.Interval = 300
@@ -92,8 +105,9 @@ $tm.Add_Tick({
         $f.Controls['txtAsset'].Text = "BATCH000$n"
         $f.Controls['txtSerial'].Text = "CND99BATCH$n"
         $f.Controls['txtSerial'].Focus() | Out-Null
-        $btn = @($f.Controls | Where-Object { $_ -is [System.Windows.Forms.Button] -and $_.Text -eq 'Add' })[0]
-        $btn.PerformClick()
+        # The scanner's Enter, straight after the serial: checked at once, then added.
+        [void][AddDev.W]::PostMessage($f.Controls['txtSerial'].Handle, 0x100, [IntPtr]0x0D, [IntPtr]1)
+        foreach ($k in 1..5) { [System.Windows.Forms.Application]::DoEvents() }
         $script:BatchSeen += "$($f.Visible)|$($f.Controls['txtAsset'].Text)|$($f.Controls['txtStudent'].Enabled)"
     }
     $done = @($f.Controls | Where-Object { $_ -is [System.Windows.Forms.Button] -and $_.Text -eq 'Done' })[0]
