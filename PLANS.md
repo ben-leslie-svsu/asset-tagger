@@ -3,7 +3,7 @@
 Ideas and plans that have **not been built yet**. When something here is
 built, move it out of this file and into README.md and Help.html.
 
-Last updated: 2026-12-24.
+Last updated: 2026-12-28.
 
 ## One building per station (the old version's plan, replaced in ATS-Next)
 
@@ -412,6 +412,76 @@ desk; front office Sheets are handled by whichever desk is on.
       file no desk can read is skipped on the second try. The daily copy and a rebuild are
       done by SQLite in one statement per table. Fewer Drive calls. A front office action
       goes to the other desks within seconds.
+
+## New version: ATS-Next changes go back to the old station (asked 2026-12-28, plan only)
+
+While both versions are in use, hand-outs and returns done in ATS-Next must reach the old
+station, and the old station's work must reach ATS-Next, so the two sets of records don't drift
+apart. Nothing here is built.
+
+**What the old station already has:** it takes in other stations' work through the shared
+Google Sheet ("ATS shared log", `lib/station/47-SheetSync.ps1`). The old IT station has it on.
+- One tab per record file (issues, assignments, repairs, loans, missing, return-reasons, ...).
+  Each row is `Key, Station, Data`:
+  - Data is the record's CSV line, encrypted: `v1:` + base64(IV + AES-256-CBC text +
+    HMAC-SHA256).
+  - The 64-byte key is PBKDF2(passphrase, "ATS shared sheet|<Sheet ID>", 150000): 32 bytes to
+    encrypt, 32 to check.
+  - Key is the first 24 hex characters of HMAC("key|<line>"), so a row is only ever added once.
+- Row 1 of each tab holds the column names (encrypted, 4th cell). Rows are matched by column
+  name, so the column order doesn't have to match. `_ats` A1:B1 holds a check value for the
+  passphrase.
+- Every few minutes, when idle, the old station reads the rows after its cursor, skips keys it
+  already has, adds the rest to its file and reloads them on screen.
+  - It doesn't call Google, Jamf or SolarWinds for these rows: it only adds them to its files.
+  - It never edits or deletes a row.
+- The front office stations read the same tabs, so they would see ATS-Next's work too.
+
+**Plan:**
+- [ ] **1. ATS-Next sends its changes to the Sheet.** ATS-Next joins as one more station,
+      with its own station name, such as "ATS-Next".
+  - Setup: the Sheet ID and the same passphrase, typed once in Settings. The key is kept
+    encrypted for the Windows user, like the other secrets, and the passphrase is never saved.
+  - After each hand-out and check-in, ATS-Next adds the rows the old station would have
+    written itself:
+    - issues: `AssetID,Serial,StudentID,StudentName,Action (Issued/Returned),TimestampUtc,Operator,Notes`.
+    - The extra rows the old station writes alongside: a check-in reason (return-reasons,
+      keyed by the row's time), device-places, and maybe device-status. List these from the
+      old code first, and send only what the old station needs to show the right state.
+  - When offline, rows wait in an outbox table, sent by a loop built like `Sharing.cs`.
+  - Only actions done at ATS-Next are sent, never rows it took in from the old station, so
+    nothing comes back as a second copy.
+- [ ] **2. ATS-Next takes in the old station's work.** Pick one once step 1 works:
+  - a. **Refresh**: one click rebuilds ATS-Next from the old station's data folder with
+    ats-import.
+    - A backup is made first, and ATS-Next's own settings (station.*, email.*, mode) are
+      carried over.
+    - Before replacing anything, it checks that every row ATS-Next sent is in the old
+      station's files. If any aren't ("the old station hasn't picked up 3 changes yet"), it
+      stops.
+  - b. **Live**: ATS-Next also reads the old station's new rows from the Sheet and applies them
+    as they come in. There's no rebuild and it runs minutes behind, but it's more work: the
+    importer has to become a row-by-row apply.
+- [ ] **3. Clashes.** These come up when a device is changed in both versions before a sync,
+      such as handed out to two students.
+  - First check how the old station picks the current state when rows arrive out of order.
+  - Then add a "differs" list in ATS-Next: devices where the two versions disagree after a
+    refresh or read. The tech fixes each one in one place; nothing is changed automatically.
+- [ ] **4. Outside systems.** Each station tells Google, Jamf and SolarWinds about its own
+      actions only, so a hand-out done at ATS-Next updates Google once, from ATS-Next.
+  - The old station already doesn't send for rows from the Sheet.
+  - ATS-Next must not send for rows it takes in.
+- [ ] **5. Test before live.**
+  - Use a test Sheet, a practice copy of the old station (a worktree with demo data) and
+    ATS-Next in practice mode.
+  - Try hand-outs and returns in both directions, offline and back, a clash and a refresh.
+  - Then, only on the user's go-ahead, join ATS-Next to the live Sheet.
+
+**Rules that still hold:**
+- Student data in the Sheet stays in Google, which is allowed.
+- "Issued to" is never changed from Google data.
+- The Sheet is not opened in a browser, and its rows are never deleted.
+- The live ATS-Next database is never replaced without a backup and the user's OK.
 
 ## Ideas, 2026-12-23 (notes, not built)
 
