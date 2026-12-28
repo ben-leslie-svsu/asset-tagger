@@ -1021,6 +1021,34 @@ $miStudentLabels.Add_CheckedChanged({
     Reset-Input
 })
 $mnuSetup.Add_DropDownOpening({ $script:LabelMenuSync = $true; $miStudentLabels.Checked = [bool]$cfg.PrintStudentLabel; $miUpdateGoogle.Checked = [bool]$cfg.UpdateGoogleOnHandOut; $script:LabelMenuSync = $false })
+# Student label size: which student label design name labels and hand-out
+# labels print on (saved; the same setting as Size in Print name label). The
+# list is read again each time Setup opens, so a new design shows up.
+$miStudentLabelSize = New-Object System.Windows.Forms.ToolStripMenuItem 'Student label size'
+function Update-StudentLabelSizeMenu {
+    $miStudentLabelSize.DropDownItems.Clear()
+    $designs = @(Get-StudentLabelDesigns)
+    foreach ($d in $designs) {
+        $mi = New-Object System.Windows.Forms.ToolStripMenuItem $d.Text
+        $mi.Checked = [bool]$d.Current
+        $mi.Tag = $d
+        $mi.Add_Click({
+            param($sender)
+            $d = $sender.Tag
+            Set-StudentLabelDesign $d.Path
+            Set-Status 'STUDENT LABEL SIZE' "Name labels and hand-out labels now print on $($d.Text). Load that tape in the Brother. It stays until you change it here or in Fix > Print name label." 'ok'
+            Reset-Input
+        })
+        [void]$miStudentLabelSize.DropDownItems.Add($mi)
+    }
+    if (-not $designs.Count) {
+        $none = New-Object System.Windows.Forms.ToolStripMenuItem 'No student label designs in templates\Brother'
+        $none.Enabled = $false
+        [void]$miStudentLabelSize.DropDownItems.Add($none)
+    }
+}
+Update-StudentLabelSizeMenu
+$mnuSetup.Add_DropDownOpening({ Update-StudentLabelSizeMenu })
 # Update Google with each hand-out and check-in: saved, on to start with.
 $miUpdateGoogle = New-Object System.Windows.Forms.ToolStripMenuItem 'Update Google with each hand-out and check-in'
 $miUpdateGoogle.CheckOnClick = $true
@@ -1062,6 +1090,7 @@ $miBulkReturn.Add_CheckedChanged({
 })
 # Saved settings first, then the two switches that are only for today.
 [void]$mnuSetup.DropDownItems.Add($miStudentLabels)
+[void]$mnuSetup.DropDownItems.Add($miStudentLabelSize)
 [void]$mnuSetup.DropDownItems.Add($miUpdateGoogle)
 [void]$mnuSetup.DropDownItems.Add((New-Object System.Windows.Forms.ToolStripSeparator))
 $lblTodayMode = New-Object System.Windows.Forms.ToolStripLabel "Today's mode (off each time the station starts)"
